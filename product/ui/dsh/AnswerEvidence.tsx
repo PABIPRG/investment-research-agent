@@ -1,0 +1,148 @@
+import { productFetch } from '../transport.js'
+import { useEffect, useRef, useState } from 'react'
+import { answerEvidencePath } from '../../source-evidence.js'
+import type { DshUiContext } from '../dsh-face.js'
+import type { EvidenceOrigin } from '../evidence-provenance.js'
+import { evidenceNode, evidenceNodeKind } from './evidence-node.js'
+import { installCitationNavigation } from './citation-navigation.js'
+import css from './AnswerEvidence.module.css'
+
+export type EvidenceLink = {
+  href: string
+  label: string
+  origin?: EvidenceOrigin
+  provider?: string
+  sourceAt?: string
+}
+export type EvidenceIndex = { cited: EvidenceLink[]; queried: EvidenceLink[] }
+type Props = { sessionId: string; node: { data: { turn: number; seq: number; running: boolean } } }
+
+function AnswerEvidence({ node, sessionId }: Props) {
+  return <Index key={sessionId + ':' + node.data.turn} sessionId={sessionId} {...node.data} />
+}
+
+function CompletedEvidence({
+  turn,
+  sessionId,
+  seq,
+}: {
+  turn: { turn: number }
+  sessionId: string
+  seq: number
+}) {
+  return (
+    <Index
+      key={sessionId + ':' + turn.turn}
+      sessionId={sessionId}
+      turn={turn.turn}
+      seq={seq}
+      running={false}
+    />
+  )
+}
+
+function Index({ sessionId, turn, seq, running }: Props['node']['data'] & { sessionId: string }) {
+  const [result, setResult] = useState<EvidenceIndex>()
+  const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({ session: sessionId, seq: String(seq) })
+    setError(false)
+    productFetch(answerEvidencePath + '?' + params, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw Error('无法读取出处索引')
+        return response.json() as Promise<EvidenceIndex>
+      })
+      .then((index) => {
+        if (!controller.signal.aborted) setResult(index)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true)
+      })
+    return () => controller.abort()
+  }, [sessionId, seq, retry])
+  useEffect(() => {
+    if (root.current) return installCitationNavigation(root.current, turn, running)
+  }, [result, turn, running])
+  if (!result && !error) return null
+  const cited = result?.cited ?? []
+  const queried = result?.queried ?? []
+  if (!cited.length && !queried.length && !error) return null
+  const rows = (links: EvidenceLink[], offset = 0) => (
+    <ol className={css.sources}>
+      {links.map(({ href, label, origin, provider, sourceAt }, index) => (
+        <li
+          key={href}
+          tabIndex={-1}
+          data-evidence-href={href}
+          data-evidence-number={offset + index + 1}
+        >
+          <span className={css.number}>[{offset + index + 1}]</span>
+          <div>
+            <a href={href} target="_blank" rel="noreferrer noopener">
+              {label}
+            </a>
+            <span className={css.meta}>
+              {[
+                provider,
+                sourceAt,
+                origin === 'external' ? '外部数据' : origin === 'internal' ? '内部记录' : undefined,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+  return (
+    <section ref={root} className={css.index} data-huohuo-evidence={turn} aria-label="数据出处">
+      <header>
+        <strong>数据出处</strong>
+        {running && <span>随查询更新</span>}
+      </header>
+      {rows(cited)}
+      {!!queried.length &&
+        (cited.length ? (
+          <details className={css.queries}>
+            <summary>本轮另查 {queried.length} 份资料</summary>
+            <p>以下资料已查询，尚未被正文引用。</p>
+            {rows(queried, cited.length)}
+          </details>
+        ) : (
+          <>
+            <p className={css.hint}>本轮已查询的资料，尚未被正文引用。</p>
+            {rows(queried)}
+          </>
+        ))}
+      {error && (
+        <div className={css.failure} role="status">
+          出处暂未更新{result ? '，已加载的资料仍可查看。' : '。'}
+          <button
+            type="button"
+            className={css.retry}
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            重试加载出处
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function installAnswerEvidence(ctx: DshUiContext) {
+  ctx.effect(() => ctx.uiConversation.events.register(evidenceNode), '对话末尾出处投影')
+  ctx.slots.inject('conversation.chat.node', () =>
+    ctx.slots.register({ name: 'conversation.chat.node', key: evidenceNodeKind }, AnswerEvidence),
+  )
+  ctx.slots.inject('conversation.chat.turnTail', () =>
+    ctx.slots.register(
+      { name: 'conversation.chat.turnTail', id: 'huohuo-answer-evidence', order: 10 },
+      CompletedEvidence,
+    ),
+  )
+}

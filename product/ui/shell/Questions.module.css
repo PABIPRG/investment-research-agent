@@ -1,0 +1,158 @@
+.questions:has(:global([data-question-key])) {
+  container-type: size;
+}
+.questions :global([data-content-phase='active'] [data-composer-seat]:has([data-question-key])) {
+  background: transparent;
+}
+.questions :global([data-huohuo-question-submit])::after {
+  content: '（↵）';
+}
+.questions :global([data-question-key] .Mbwy4a_footerActions > button:last-child) {
+  background: var(--hh-accent);
+  border-color: var(--hh-accent);
+  color: var(--hh-on-accent);
+  font-weight: 600;
+}
+.questions :global([data-question-key] > section) {
+  max-height: min(60dvh, 520px, calc(100cqh - var(--hh-question-space, 6px) - 24px));
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  border: 1px solid var(--hh-line);
+  border-radius: 16px;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--hh-ink) 8%, transparent);
+}
+/* Reserve space for choices and actions; long prompts scroll inside the heading. */
+.questions :global([data-question-key] > section:not(.Mbwy4a_cardMinimized)) {
+  display: grid;
+  grid-template-rows: minmax(0, auto) minmax(112px, 1fr) auto;
+}
+.questions :global([data-question-key] .Mbwy4a_headingBlock) {
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.questions :global([data-question-key] .Mbwy4a_headingBlock:focus-visible) {
+  outline: 2px solid var(--hh-accent);
+  outline-offset: -2px;
+}
+.questions :global([data-question-key] h2) {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.questions :global([data-question-key] .Mbwy4a_header) {
+  padding: 18px 16px 6px 20px;
+  min-height: 0;
+  max-height: min(30dvh, 260px);
+  overflow: hidden;
+}
+.questions :global([data-question-key] .Mbwy4a_eyebrow),
+.questions :global([data-question-key] .Mbwy4a_progress) {
+  color: var(--hh-muted);
+}
+.questions :global([data-question-key] .Mbwy4a_options) {
+  gap: 6px;
+  padding: 4px 12px;
+}
+.questions :global([data-question-key] button[role='radio']),
+.questions :global([data-question-key] button[role='checkbox']),
+.questions :global([data-question-key] .Mbwy4a_customRow) {
+  border-radius: 10px;
+  padding: 10px 12px;
+  gap: 10px;
+  color: var(--hh-ink);
+  opacity: 1;
+}
+.questions :global([data-question-key] button[aria-checked='false']:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--hh-soft) 45%, var(--hh-surface));
+  border-color: var(--hh-line);
+}
+.questions :global([data-question-key] button[aria-checked='true']) {
+  background: var(--hh-soft);
+  border-color: var(--hh-accent);
+}
+.questions :global([data-question-key] .Mbwy4a_optionLine) {
+  gap: 4px 8px;
+}
+.questions :global([data-question-key] .Mbwy4a_optionLabel) {
+  overflow-wrap: anywhere;
+}
+.questions :global([data-question-key] .Mbwy4a_description) {
+  flex-basis: 100%;
+  display: block;
+  color: var(--hh-muted);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 22px;
+}
+.questions :global([data-question-key] .Mbwy4a_number) {
+  background: var(--hh-paper);
+  color: var(--hh-muted);
+}
+.questions :global([data-question-key] button[aria-checked='true'] .Mbwy4a_number),
+.questions :global([data-question-key] .Mbwy4a_badge) {
+  background: var(--hh-accent);
+  color: var(--hh-on-accent);
+}
+.questions :global([data-question-key] .Mbwy4a_checkboxChecked) {
+  color: var(--hh-on-accent);
+}
+.questions :global([data-question-key] .Mbwy4a_checkboxChecked::before) {
+  background: var(--hh-accent);
+  border-color: var(--hh-accent);
+}
+.questions :global([data-question-key] .Mbwy4a_customRow:hover) {
+  background: color-mix(in srgb, var(--hh-soft) 45%, var(--hh-surface));
+}
+.questions :global([data-question-key] .Mbwy4a_customRowActive),
+.questions
+  :global([data-question-key] .Mbwy4a_customRow:focus-within:not(.Mbwy4a_customRowYielded)) {
+  background: var(--hh-soft);
+  border-color: var(--hh-accent);
+}
+.questions :global([data-question-key] .Mbwy4a_fieldInput) {
+  color: var(--hh-ink);
+}
+.questions :global([data-question-key] .Mbwy4a_fieldInput::placeholder) {
+  color: var(--hh-muted);
+}
+.questions :global([data-question-key] .Mbwy4a_footer) {
+  border-top: 1px solid var(--hh-line);
+  margin: 8px 16px 0;
+  padding: 12px 4px 2px;
+}
+@media (max-width: 600px) {
+  .questions :global([data-question-key]) {
+    padding: 6px 8px 10px;
+  }
+  .questions :global([data-question-key] > section) {
+    max-height: min(
+      calc(100dvh - 240px),
+      520px,
+      calc(100cqh - var(--hh-question-space, 6px) - 24px)
+    );
+  }
+  .questions :global([data-question-key] .Mbwy4a_header) {
+    padding: 14px 12px 4px;
+  }
+  .questions :global([data-question-key] .Mbwy4a_options) {
+    padding-inline: 8px;
+  }
+  .questions :global([data-question-key] .Mbwy4a_footer) {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-inline: 12px;
+  }
+  .questions :global([data-question-key] .Mbwy4a_footerActions) {
+    margin-left: auto;
+  }
+}
+
+@container (max-height: 400px) {
+  .questions :global([data-question-key]) {
+    --hh-question-space: 6px;
+  }
+}

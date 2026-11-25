@@ -1,0 +1,189 @@
+.menuRoot {
+  position: relative;
+  display: inline-flex;
+}
+.menuRoot.menuRoot > button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  color: var(--hh-ink);
+  background: var(--hh-paper);
+  font-size: 23px;
+  cursor: pointer;
+}
+.menuRoot > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.menu {
+  position: absolute;
+  bottom: 44px;
+  left: var(--hh-reference-offset-x, 0px);
+  z-index: 50;
+  width: min(280px, calc(100vw - 64px));
+  max-height: var(--hh-reference-max-height, calc(100dvh - 160px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--hh-line);
+  border-radius: 12px;
+  background: var(--hh-surface);
+  box-shadow: 0 12px 30px #0002;
+}
+.menu.menu > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--hh-ink);
+  background: transparent;
+  cursor: pointer;
+}
+.menu.menu button:hover,
+.menu.menu button:focus-visible {
+  background: var(--hh-soft);
+  outline: none;
+}
+.menu small {
+  color: var(--hh-muted);
+  font-size: 12px;
+}
+.menu p {
+  padding: 0 10px;
+  color: var(--hh-warning);
+  font-size: 12px;
+}
+.picker {
+  width: min(380px, calc(100vw - 64px));
+  padding: 12px;
+}
+.pickerHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pickerHead strong {
+  font-size: 14px;
+}
+.picker.picker .pickerHead button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hh-muted);
+  font-size: 22px;
+}
+.picker.picker .search {
+  width: 100%;
+  height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--hh-line);
+  border-radius: 0;
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+  font: inherit;
+  outline-offset: 2px;
+}
+.pickerList {
+  max-height: min(280px, 32dvh);
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.picker.picker .pickerList button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--hh-ink);
+  text-align: left;
+  font-size: 14px;
+}
+.pickerList button span,
+.pickerList button small {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker.picker .pickerList button[aria-selected='true'] {
+  background: var(--hh-soft);
+}
+.pickerState {
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 0 8px;
+  color: var(--hh-muted);
+  font-size: 13px;
+}
+.picker.picker .pickerState p {
+  margin: 0;
+  padding: 0;
+  color: var(--hh-muted);
+}
+.picker.picker .pickerState button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 4px 8px;
+  color: var(--hh-accent);
+  font-size: 13px;
+}
+.picker.picker .hint {
+  color: var(--hh-muted);
+  margin: 8px 0 0;
+  padding: 0 2px;
+}
+@media (max-width: 600px) {
+  .picker {
+    width: min(380px, calc(100vw - 96px));
+  }
+  .menuRoot.menuRoot > button {
+    width: 40px;
+    height: 40px;
+  }
+  .picker.picker .pickerHead button {
+    width: 36px;
+    min-height: 36px;
+  }
+}
+:global([data-ask-mandate]) {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+:global([data-ask-mandate] small) {
+  color: var(--hh-warning);
+  font-size: 12px;
+}
+
+.reference {
+  display: inline;
+  border: 1px solid var(--hh-line);
+  border-radius: 5px;
+  background: var(--hh-soft);
+  color: var(--hh-ink);
+  padding: 1px 5px;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}

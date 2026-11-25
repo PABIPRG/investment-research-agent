@@ -1,0 +1,31 @@
+- id: agent-preset-registry
+  config:
+    default: huohuo-dsh
+    selectedDefault: huohuo-dsh
+- id: ui-sidebar
+  disabled: true
+- id: ui-brand-official
+  disabled: true
+- id: ui-agent-preset
+  disabled: true
+- id: ui-open-in-app
+  disabled: true
+- insert:
+    - id: huohuo-dsh-connection
+      name: '@pab-iprg/huohuo-dsh'
+    - id: preset-huohuo-dsh
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: huohuo-dsh
+        name: 火火
+        description: 连接本机或服务器火火实例，在完整投研界面使用研究、持仓与委托。
+        plugins:
+          - id: huohuo-dsh-agent
+            name: '@pab-iprg/huohuo-dsh/agent'
+          - id: huohuo-dsh-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: huohuo-dsh-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+            config:
+              mode: timed
+              timeout: -1

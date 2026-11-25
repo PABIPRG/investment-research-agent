@@ -1,0 +1,182 @@
+import type { EvidenceRecord } from '../source-evidence.js'
+import { evidenceOriginLabel, type EvidenceProvenance } from './evidence-provenance.js'
+
+export const escape = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!,
+  )
+
+const styles = `
+  :root{color-scheme:light;--canvas:#f4f6fa;--paper:#fff;--ink:#17253e;--quiet:#4d5e75;--rule:#dbe2ec;--action:#3446a8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.65 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  main{max-width:48rem;margin:0 auto;padding:clamp(1.25rem,5vw,3.25rem) clamp(1rem,4vw,2rem)}
+  article{background:var(--paper);border-top:3px solid var(--action);padding:clamp(1.15rem,5vw,2.75rem);overflow-wrap:anywhere}
+  header>p{margin:0 0 .75rem;color:var(--quiet);font-size:.875rem}
+  h1{margin:0;font-size:clamp(1.45rem,4vw,2rem);line-height:1.4;font-weight:650}
+  h2{margin:0 0 .5rem;font-size:1rem}
+  .byline{margin:1rem 0 0;color:var(--quiet);display:flex;flex-wrap:wrap;gap:.15rem 1rem;font-size:.875rem}
+  .origin{display:inline-block;border:1px solid var(--rule);border-radius:.35rem;padding:.02rem .4rem;color:var(--quiet);font-size:.8rem}
+  .provenance{margin:.5rem 0 0}
+  .evidence{margin:1.5rem 0 0;padding-top:1.1rem;border-top:1px solid var(--rule)}
+  .evidence p{margin:.35rem 0;white-space:pre-wrap}
+  .quote{font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.3}
+  .unit{font-size:1rem;font-weight:400}
+  .quiet{color:var(--quiet)}
+  .original{display:inline-flex;align-items:center;min-height:44px;margin-top:1.25rem;padding:.4rem .9rem;background:var(--action);color:#fff;text-decoration:none}
+  a{color:var(--action);text-underline-offset:.18em}
+  a:focus-visible,summary:focus-visible{outline:2px solid var(--action);outline-offset:4px}
+  details{border-top:1px solid var(--rule);margin-top:1.5rem;padding-top:.55rem}
+  summary{cursor:pointer;color:var(--quiet);padding:.35rem 0;min-height:44px;font-size:.875rem}
+  dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.4rem .8rem;font-size:.875rem}
+  dt{color:var(--quiet)}
+  dd{margin:0}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--canvas);padding:.75rem;font-size:.8rem}
+  ul{padding-left:1.2rem}
+`
+
+export function evidencePage(status: number, title: string, body = '', type = '资料出处') {
+  return new Response(
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)} | 火火</title><style>${styles}</style></head><body><main><article><header><p>火火 / ${escape(type)}</p><h1>${escape(title)}</h1></header>${body}</article></main></body></html>`,
+    {
+      status,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy':
+          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    },
+  )
+}
+
+function dateLabel(value?: string) {
+  if (!value) return undefined
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1年$2月$3日')
+  // Do not invent a time zone for source timestamps that omit one.
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return value.replace('T', ' ')
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return undefined
+  return (
+    new Intl.DateTimeFormat('zh-CN', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: 'Asia/Shanghai',
+    }).format(date) + '（北京时间）'
+  )
+}
+
+export function renderEvidence(
+  record: EvidenceRecord,
+  receipt: Record<string, unknown>,
+  id: string,
+  browse: string,
+  provenance: EvidenceProvenance,
+  siteOrigin: string,
+) {
+  const row = (record.value ?? {}) as Record<string, unknown>
+  const text = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined
+  const disclosure = record.kind === 'announcement' || record.kind === 'official'
+  const quote = record.kind === 'quote'
+  const news = record.kind === 'news'
+  const type = {
+    announcement: '公告出处',
+    official: '政策文件出处',
+    quote: '行情依据',
+    news: '新闻出处',
+    report: '研报出处',
+    generic: '资料出处',
+  }[record.kind]
+  const title =
+    quote && text(row.code) && record.label !== row.code
+      ? `${record.label}（${row.code}）`
+      : record.label
+  const sourceAt = dateLabel(record.sourceAt)
+  const collectedAt = dateLabel(record.collectedAt)
+  const byline = [
+    provenance.origin && `<span class="origin">${evidenceOriginLabel[provenance.origin]}</span>`,
+    record.simulated && '<span class="origin">模拟行情</span>',
+    sourceAt &&
+      `<span>${quote ? '报价时间' : news || disclosure ? '发布于' : '资料时间'} ${escape(sourceAt)}</span>`,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .join('')
+  const excerpt = record.excerpt
+  const priceUnit = (row.units as Record<string, unknown> | undefined)?.price ?? row.price_unit
+  const price =
+    typeof row.price === 'number' && Number.isFinite(row.price)
+      ? String(row.price)
+      : typeof row.price === 'string' && /^\d+(?:\.\d+)?$/.test(row.price)
+        ? row.price
+        : undefined
+  let body: string
+  if (quote) {
+    body = price
+      ? `<p class="quote">${escape(price)} <span class="unit">${priceUnit === 'CNY/share' ? '元/股' : '单位待核对'}</span></p>`
+      : '<p>当次没有留存可用报价。</p>'
+    body += `<p class="quiet">${row.stale === true ? '该报价当时已过期。' : '这是当次留存的报价。'}${collectedAt ? `采集于 ${escape(collectedAt)}。` : ''}</p>`
+  } else if (excerpt && excerpt !== record.label) {
+    body = `<p>${escape(excerpt)}</p>`
+  } else if (disclosure || news) {
+    body = `<p>火火当时留存了${record.kind === 'official' ? '政策文件' : disclosure ? '公告' : '新闻'}标题${record.original ? '和原文链接' : ''}，正文未随这条记录留存。</p>`
+  } else {
+    const value =
+      text(row.value) ?? (typeof row.value === 'number' ? String(row.value) : text(record.value))
+    body = value ? `<p>${escape(value)}</p>` : '<p>可查看这次引用的留存条目和原始记录。</p>'
+  }
+  const warnings = receipt.warnings ?? receipt.limitations
+  const notes = Array.isArray(warnings)
+    ? warnings
+        .flatMap((value) => (text(value) ? [`<p class="quiet">${escape(value)}</p>`] : []))
+        .join('')
+    : ''
+  const externalLinkLabel = (href: string) =>
+    new URL(href).origin !== siteOrigin ? ' <span class="origin">外部链接</span>' : ''
+  const original = record.original
+    ? `<p><a class="original" href="${escape(record.original)}" target="_blank" rel="noopener noreferrer">${record.kind === 'official' ? '打开政策原文' : disclosure ? '打开公告原文' : news ? '打开新闻原文' : '打开研报原文'}</a>${externalLinkLabel(record.original)}</p>`
+    : ''
+  const channel =
+    record.channel && record.channel !== record.original
+      ? `<p><a href="${escape(record.channel)}" target="_blank" rel="noopener noreferrer">${new URL(record.channel).pathname === '/' && !new URL(record.channel).search ? '查看渠道主页' : '查看采集渠道'}</a>${externalLinkLabel(record.channel)}</p>`
+      : ''
+  const fields = (entries: [string, string | undefined][]) =>
+    entries
+      .flatMap(([key, value]) =>
+        value ? [`<dt>${escape(key)}</dt><dd>${escape(value)}</dd>`] : [],
+      )
+      .join('')
+  const attribution = fields([
+    [provenance.origin === 'internal' ? '记录来源' : '数据提供方', provenance.provider],
+    ['发布方', record.publisher !== provenance.provider ? record.publisher : undefined],
+    ['火火工具', provenance.tool],
+  ])
+  const details = fields([
+    ['采集接口', provenance.adapter],
+    ['工具标识', provenance.toolId],
+    ['采集时间', collectedAt],
+    ['原文位置', record.location],
+    ['证据编号', id],
+  ])
+  return evidencePage(
+    200,
+    title,
+    `
+    ${byline ? `<p class="byline">${byline}</p>` : ''}
+    ${attribution ? `<dl class="provenance">${attribution}</dl>` : ''}
+    ${['unavailable', 'error', 'empty'].includes(String(receipt.status)) ? '<p>这次未取得可用的来源数据。</p>' : ''}
+    <section class="evidence"><h2>${quote ? '当次留存报价' : '火火留存了什么'}</h2>${body}</section>
+    ${original}${channel}${browse}
+    <details><summary>查看记录详情</summary><dl>${details}</dl>${notes}<pre>${escape(JSON.stringify(record.value, null, 2))}</pre></details>
+  `,
+    type,
+  )
+}

@@ -1,0 +1,238 @@
+import { productFetch } from '../transport.js'
+import { primeDraftReferences } from '../references/context.js'
+import page from '../shared/Page.module.css'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { companionMotion } from '../companion-state.js'
+import type { ChatRuntime } from '../dsh-face.js'
+import type { MandateView } from '../mandates/model.js'
+import { Account } from './Account.js'
+import { Arrival } from './Arrival.js'
+import motionCss from './Companion.module.css'
+import introCss from './Intro.module.css'
+import css from './Conversation.module.css'
+import questionsCss from './Questions.module.css'
+import { History } from './History.js'
+import { isHistoryTransition } from './history-transition.js'
+import { presentCompanion } from './companion-presentation.js'
+import type { Actions } from './types.js'
+import { ViewTabs } from './ViewTabs.js'
+import { useConversationFeedback } from './useConversationFeedback.js'
+import { useCompanionDock } from './useCompanionDock.js'
+import { useQuiet } from './useQuiet.js'
+import { beginWelcomeTransition } from './welcome-transition.js'
+import { conversationActivity } from './companion-feedback.js'
+import { useQuestionShortcut } from './useQuestionShortcut.js'
+import { useDeliverableProseGuard } from '../deliverables/useDeliverableProseGuard.js'
+const View = createContext<'chat' | 'trajectory'>('chat')
+function NativeViews(props: ChatRuntime) {
+  const view = useContext(View)
+  return props.renderSlot('conversation.session', { view })
+}
+const contentSlots = { views: NativeViews }
+let introPlayed = false
+export function Conversation(props: ChatRuntime & Actions) {
+  const needsWorkspace = props.useWorkspaces((s) => s.phase === 'ready' && s.items.length === 0)
+  const [workspaceError, setWorkspaceError] = useState('')
+  const [workspacePath, setWorkspacePath] = useState('')
+  const { quiet } = useQuiet(),
+    [history, setHistory] = useState(false),
+    [view, setView] = useState<'chat' | 'trajectory'>('chat')
+  const session = props.useSession((s) => s),
+    status = props.useSessionStatus((s) => (props.sessionId ? s.get(props.sessionId) : undefined)),
+    input = props.useInput((s) => s)
+  const hasTrajectory = props.useTrajectory((s) =>
+    Boolean(
+      s.eventNodes.length ||
+        s.requests.length ||
+        s.partial ||
+        s.runningCalls.length ||
+        s.systemPrompts?.length,
+    ),
+  )
+  useEffect(() => {
+    if (input?.draft) primeDraftReferences(input.draft)
+  }, [input?.draft])
+  const activityPhase = props.useTrajectory(conversationActivity)
+  useEffect(() => {
+    if (!hasTrajectory) setView('chat')
+  }, [hasTrajectory, props.sessionId])
+  const blank = session?.blank === true || (!session && !props.sessionId),
+    pending = !!status?.pendingInteraction
+  const historyLoading =
+    isHistoryTransition(props.sessionId) && (!session || session.openState === 'loading')
+  const [intro, setIntro] = useState(false)
+  useLayoutEffect(() => {
+    if (
+      blank &&
+      Boolean(props.sessionId && session?.openState === 'open' && session.blank) &&
+      !introPlayed &&
+      !quiet &&
+      view === 'chat' &&
+      !isHistoryTransition(props.sessionId)
+    ) {
+      introPlayed = true
+      setIntro(true)
+    }
+    if (!blank) setIntro(false)
+  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank])
+  const [activity, setActivity] = useState<MandateView[]>([]),
+    [loadError, setLoadError] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(
+    () => (root.current ? props.mountComposer(root.current) : undefined),
+    [props.mountComposer],
+  )
+  useQuestionShortcut(root)
+  useDeliverableProseGuard(root, props.sessionId)
+  const { failed } = useConversationFeedback(
+    root,
+    props.sessionId,
+    Boolean(input?.draft?.trim() || pending),
+  )
+  useEffect(() => {
+    const abort = new AbortController()
+    productFetch('api/huohuo/mandate-summaries', { signal: abort.signal, cache: 'no-store' })
+      .then((r) => {
+        if (!r.ok) throw Error()
+        return r.json()
+      })
+      .then((data) => setActivity(data.items))
+      .catch(() => {
+        if (!abort.signal.aborted) setLoadError(true)
+      })
+    return () => abort.abort()
+  }, [props.sessionId])
+  useCompanionDock(root, {
+    sessionId: props.sessionId,
+    blank,
+    pending,
+    quiet,
+    view,
+    openState: session?.openState,
+  })
+  const motion = companionMotion({
+    pending,
+    running: status?.running,
+    streaming: Boolean(status?.running && activityPhase === 'speaking'),
+    working: activityPhase === 'working',
+    failed,
+    draft: input?.draft,
+  })
+  useLayoutEffect(() => {
+    presentCompanion({
+      motion,
+      arrival: intro && blank && !isHistoryTransition(props.sessionId),
+      visible: !quiet && view === 'chat',
+    })
+    return () => presentCompanion({ motion: 'idle', arrival: false, visible: false })
+  }, [motion, intro, blank, quiet, view, props.sessionId])
+  return (
+    <View.Provider value={view}>
+      <section
+        ref={root}
+        className={`${page.surface} ${css.conversation}`}
+        data-huohuo-conversation
+        data-huohuo-session={props.sessionId}
+        data-view={view}
+        data-arrival={blank && view === 'chat'}
+        data-intro={intro && blank && view === 'chat'}
+        data-question={pending}
+        data-history-loading={historyLoading}
+        data-quiet={quiet}
+        aria-label="与火火的对话"
+      >
+        <header className={`${page.header} ${css.chatHead}`}>
+          <div className={css.heading}>
+            <h1 className={page.srOnly}>与火火的对话</h1>
+            {hasTrajectory && <ViewTabs view={view} select={setView} />}
+          </div>
+          {status?.running && (
+            <span className={css.muted} role="status">
+              正在处理
+            </span>
+          )}
+          <div className={css.chatActions}>
+            <button
+              onClick={() => {
+                const dock = root.current?.querySelector<HTMLElement>('[data-huohuo-companion]')
+                if (
+                  !blank &&
+                  !quiet &&
+                  view === 'chat' &&
+                  dock &&
+                  getComputedStyle(dock).visibility !== 'hidden'
+                )
+                  beginWelcomeTransition(dock.getBoundingClientRect())
+                props.start()
+              }}
+            >
+              新对话
+            </button>
+            <button onClick={() => setHistory(true)}>历史对话</button>
+          </div>
+        </header>
+        <div className={css.chatBody} data-huohuo-chat-body>
+          {needsWorkspace && (
+            <form
+              role="region"
+              aria-label="准备对话工作区"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void props
+                  .chooseWorkspace(workspacePath.trim())
+                  .catch(() => setWorkspaceError('文件夹未能打开，请核对目录后重试。'))
+              }}
+            >
+              <p>选择 DSH 保存对话资料的本机文件夹后即可开始。</p>
+              <label>
+                对话工作区目录
+                <input
+                  value={workspacePath}
+                  onChange={(event) => setWorkspacePath(event.target.value)}
+                  placeholder="已有本机文件夹的绝对路径"
+                  required
+                />
+              </label>
+              <button type="submit">使用这个文件夹</button>
+              {workspaceError && <p role="alert">{workspaceError}</p>}
+            </form>
+          )}
+          {intro && blank && view === 'chat' && !quiet && !isHistoryTransition(props.sessionId) && (
+            <>
+              <div className={introCss.iris} aria-hidden="true" />
+              <div className={introCss.message} data-huohuo-intro-message aria-hidden="true">
+                火火，你的投研好伙伴
+              </div>
+            </>
+          )}
+          {blank && view === 'chat' && <Account select={props.select} />}
+          {!quiet && view === 'chat' && (
+            <div className={motionCss.dock} data-huohuo-companion aria-hidden="true" />
+          )}
+          {historyLoading && (
+            <p className={css.historyLoading} role="status">
+              正在打开对话…
+            </p>
+          )}
+          {blank && view === 'chat' && (
+            <Arrival
+              select={props.select}
+              input={input}
+              inputActions={props.inputActions}
+              items={activity}
+              error={loadError}
+            />
+          )}
+          <div className={`${css.native} ${questionsCss.questions}`}>
+            {props.renderFactorySlot(
+              'conversation.content',
+              { variant: 'embedded', phase: blank ? 'hero' : 'active', hero: false },
+              { slots: contentSlots },
+            )}
+          </div>
+        </div>
+        {history && <History {...props} close={() => setHistory(false)} />}
+      </section>
+    </View.Provider>
+  )
+}

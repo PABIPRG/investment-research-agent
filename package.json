@@ -1,0 +1,96 @@
+{
+  "name": "@huohuo/research-agent",
+  "version": "1.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "description": "火火投研伙伴：基于 DSH Profile 与 Bundle 的独立产品候选",
+  "exports": {
+    ".": "./lib/product/tools/index.js",
+    "./chat-tools": "./lib/product/chat/tools.js",
+    "./chat-guard": "./lib/product/chat/guard.js",
+    "./ui-host": "./lib/product/ui/host.js",
+    "./strategy-worker": "./lib/product/strategy-worker.js"
+  },
+  "bin": {
+    "huohuo": "./lib/distribution/cli.js"
+  },
+  "engines": {
+    "node": "^24.8.0 || ^26.0.0",
+    "npm": "^11.0.0",
+    "dsh": "0.2.1-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./product/bundle/cordis.patch.yml"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "LICENSES",
+    "LICENSING.md",
+    "product/bundle",
+    "product/skills",
+    "sidecar/huohuo",
+    "third-party",
+    "npm-shrinkwrap.json",
+    "ui",
+    "product/ui/assets",
+    "sidecar/requirements.txt",
+    "sidecar/requirements.lock",
+    "lib/distribution",
+    "lib/product",
+    "lib/runtime",
+    "product/profile"
+  ],
+  "scripts": {
+    "start": "node lib/distribution/cli.js",
+    "plugin:pack": "tsc && node scripts/pack-dsh-plugin.mjs",
+    "build": "npm run tools:generate && tsc && node scripts/build-chat-ui.mjs",
+    "distribution:pack": "node scripts/pack-distribution.mjs",
+    "distribution:measure": "node scripts/measure-distribution.mjs",
+    "build:bootstrap": "tsc && node scripts/build-bootstrap.mjs",
+    "test:bootstrap": "node --test lib/tests/bootstrap.test.js lib/tests/bootstrap-catalog.test.js",
+    "check": "node scripts/check-runtime-compatibility.mjs && npm run tools:check && npm run capabilities:check && npm run check:ui && node scripts/check-dsh-composer.mjs && tsc --noEmit",
+    "test:python": "PYTHONPATH=sidecar python3 -m unittest discover -s tests -p 'test_*.py' -v",
+    "test:assembly": "node lib/tests/assembly.js",
+    "test:node": "node --test lib/tests/*.test.js",
+    "smoke": "node scripts/smoke.mjs",
+    "dsh:demo": "node scripts/smoke.mjs --observe",
+    "update:instance": "node scripts/update-instance.mjs",
+    "dev:start": "node scripts/start.mjs",
+    "tools:generate": "node scripts/generate-research-tools.mjs",
+    "tools:check": "node scripts/generate-research-tools.mjs --check",
+    "pack:release": "npm run check && npm run build && node scripts/package-release.mjs",
+    "smoke:skills": "node scripts/smoke-skills.mjs",
+    "handoff": "node scripts/export-handoff.mjs",
+    "public:repo": "npm run handoff && node scripts/prepare-public-repo.mjs",
+    "check:ui": "node scripts/check-ui-source.mjs",
+    "format:ui": "prettier --write \"product/ui/**/*.{ts,tsx,css,js}\" \"!product/ui/assets/companion/vendor/**\"",
+    "capabilities:check": "node scripts/check-capabilities.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.0.5",
+    "@deepseek-ai/dsh": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-agent": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-agent-loop": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-app-boot": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-sdk-client": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-session": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-session-projection": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-session-query": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-skill": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-skill-filesystem": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-tool-present": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-tools": "0.2.1-rc.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.7.2",
+    "@types/react": "18.3.26",
+    "esbuild": "0.25.11",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

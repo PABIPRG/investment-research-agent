@@ -1,0 +1,12 @@
+%%{init: {"themeCSS": ".edgeLabel rect { opacity: 1 !important; fill: white !important; }"}}%%
+flowchart LR
+    D["DSH Web · 对话入口<br/>在你使用的电脑上打开"]
+    H["火火实例 · 常驻服务<br/>在本机或常开的小主机上"]
+
+    D -->|"通过火火插件提交委托"| H
+    H -->|"返回进展与结果"| D
+
+    classDef client fill:#eef5fa,stroke:#48758a,color:#142f3d
+    classDef instance fill:#fff2e5,stroke:#a85b23,color:#4b2c19
+    class D client
+    class H instance

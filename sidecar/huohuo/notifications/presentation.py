@@ -1,0 +1,170 @@
+"""人类可读的通知投影；数据来自正式记录，不解释计算日志，不调用模型。"""
+import json
+import math
+import os
+import re
+from datetime import datetime
+from urllib.parse import urlencode, urlsplit
+from zoneinfo import ZoneInfo
+
+from ..research_partner.model_admission import rule_kind
+from .brief_conclusion import brief_message
+
+
+def text(value, limit=180):
+    return re.sub(r'[\x00-\x1f\x7f]+', ' ', str(value or '')).strip()[:limit]
+
+
+def price_message(name, value, operator, threshold):
+    return {'title': f'{text(name, 32)}到你设定的价位了',
+            'body': f'价格已到 {value:.2f} 元，提醒价是 {threshold:.2f} 元。'}
+
+
+def t_trade_message(name, value, marker):
+    reference = marker.get('reference_price')
+    surge = marker.get('surge_percent')
+    if type(reference) not in (int, float) or not math.isfinite(reference) or reference <= 0:
+        return {'title': f'{text(name, 32)}到了做T观察线',
+                'body': '低吸提醒后的价格已达到你设定的做T观察幅度。只提醒，不交易。'}
+    pct = (value / reference - 1) * 100
+    surge = float(surge) if type(surge) in (int, float) and math.isfinite(surge) else 0.0
+    status = marker.get('holding_status')
+    base = marker.get('base_quantity')
+    if status == 'recorded_with_base':
+        holding = f'本实例投资记录显示该股底仓 {base} 股；实际可卖以券商为准。'
+    elif status == 'recorded_without_position':
+        holding = '本实例投资记录未见该股持仓；若今天才买入，受 A 股 T+1 限制，最早下一交易日才能卖出。'
+    elif status == 'not_recorded':
+        holding = '本实例尚无持仓记录，无法确认是否具备同日做T基础；若今天才买入，受 A 股 T+1 限制。'
+    else:
+        holding = '读取本实例持仓失败，无法判断是否具备同日做T基础；不要假设已有底仓。'
+    window = marker.get('window_end')
+    if type(window) in (int, float) and math.isfinite(window):
+        clock = datetime.fromtimestamp(window, ZoneInfo('Asia/Shanghai')).strftime('%m-%d %H:%M')
+        window_text = f'观察窗口至 {clock}（北京时间）收盘，到期自动结束。'
+        if marker.get('window_basis') == 'estimated':
+            window_text += '交易日历暂不可用，按工作日估算。'
+    else:
+        window_text = '观察窗口有限，到期自动结束。'
+    quantity = marker.get('suggested_quantity')
+    quantity_text = f'你设置的参考数量是 {quantity} 股；' if quantity else ''
+    body = (
+        f'价格从提醒时 {reference:.2f} 元升至 {value:.2f} 元（{pct:+.1f}%），'
+        f'达到你设定的 {surge:g}% 做T观察线。\n'
+        f'{holding}\n'
+        f'{quantity_text}{window_text}\n'
+        '这只是观察提醒，不会自动下单。做T有卖出后接不回、交易成本和税费风险，请自行判断。'
+    )
+    return {'title': f'{text(name, 32)}低吸后拉升，到了做T观察线', 'body': body}
+
+
+def name_for(revision):
+    scope, basis = revision.scope, revision.basis
+    confirmed=basis.get('entity_confirmation')
+    label = confirmed.get('label') if isinstance(confirmed,dict) else None
+    return text(label or scope.get('name') or scope.get('entity_id', '').split(':')[-1] or '这项研究', 32)
+
+
+def decision_message(store, decision_id, *, research_only=False):
+    db = store._connect()
+    d = db.execute('SELECT * FROM contact_decisions WHERE decision_id=?', (decision_id,)).fetchone()
+    revision = store.get_revision(d['mandate_id'], d['mandate_revision'])
+    name = name_for(revision)
+    condition = revision.contact_policy.get('condition') or {}
+    if not isinstance(condition,dict):condition={}
+    results = [
+        (row, json.loads(row['structured_result_json']))
+        for row in db.execute('SELECT * FROM research_job_results WHERE job_id=?', (d['job_id'],))
+    ]
+    results = [(row, value) for row, value in results if isinstance(value, dict)]
+    if d['evidence_ref']:
+        results = [(row, value) for row, value in results if
+                   d['evidence_ref'] == row['evidence_batch_id'] or d['evidence_ref'] in value.get('evidence_ids', [])]
+    saved, result = results[0] if len(results) == 1 else (None, {})
+    metrics=result.get('metrics')
+    entry = metrics.get('price') if isinstance(metrics,dict) else None
+    if not isinstance(entry,dict):entry={}
+    value, threshold = entry.get('value'), condition.get('threshold')
+    marker = revision.basis.get('t_trade') if isinstance(revision.basis, dict) else None
+    if (isinstance(marker, dict) and marker.get('kind') == 't_watch'
+            and d['condition_result'] == 'met'
+            and type(value) in (float, int) and math.isfinite(value)):
+        return None if research_only else t_trade_message(name, value, marker)
+    if (d['condition_result']=='met' and condition.get('type') == 'numeric' and condition.get('metric') == 'price'
+            and condition.get('transform', 'value') == 'value' and entry.get('unit') == 'CNY/share'
+            and type(value) in (float, int) and type(threshold) in (float, int)
+            and math.isfinite(value) and math.isfinite(threshold)):
+        message=price_message(name, value, condition.get('operator'), threshold)
+        if condition.get('operator') in {'<','<='} and '首次建仓' in revision.goal and '回落' in revision.goal:
+            message['body']+='\n你之前想等回落后再考虑首次建仓，现在可以重新看看是否合适。'
+        if isinstance(marker, dict) and marker.get('kind') == 'low_buy' and marker.get('enabled') is True:
+            message['body'] += '\n如果随后快速拉升，我会按你设定的幅度再提醒一次做T观察；只提醒，不交易。'
+        return None if research_only else message
+    if d['reason_code'] == 'due_reminder' or (saved and saved['run_id'] == 'reminder:' + d['job_id']):
+        return None if research_only else {'title': f'{name}：到约好的提醒时间了', 'body': text(revision.goal, 160)}
+    if revision.scope.get('operation') == 'market_brief':
+        return brief_message(db, name, revision.scope, saved, result)
+    if not result.get('price_snapshot'):
+        completed = saved and saved['outcome'] == 'completed' and not saved['stale']
+        summary = result.get('summary') if completed and rule_kind(condition) != 'numeric' else None
+        if summary:
+            body = text(summary, 501)
+            truncated = len(body) > 500
+            if body:
+                message = {'title': f'{name} · 本次研究结论',
+                           'body': body[:499].rstrip() + '…' if truncated else body}
+                if research_only and truncated:
+                    message['truncated'] = True
+                return message
+        if saved and saved['outcome'] == 'failed':
+            return {'title': f'{name} · 本次研究未完成',
+                    'body': text(result.get('error'), 240) or '本次未取得足以形成结论的资料。'}
+        if d['reason_code'] == 'scheduled_delivery':
+            return {'title': f'{name} · 本次研究结论',
+                    'body': '缺少这次执行的可核对研究结果。'}
+    if research_only:
+        return None
+    judgements=result.get('judgements')
+    judgement = judgements.get(condition.get('claim', 'notable_change')) if isinstance(judgements,dict) else None
+    if not isinstance(judgement,dict):judgement={}
+    reason = text(judgement.get('reason') or result.get('summary'), 180)
+    return {'title': f'{name}：你关注的研究有了新进展',
+            'body': reason or '这次复核达到了你约定的提醒条件，可以查看具体变化和依据。'}
+
+
+def execution_conclusion(store, execution_id):
+    row = store._connect().execute(
+        'SELECT d.decision_id FROM execution_jobs x JOIN contact_decisions d USING(job_id) '
+        'WHERE x.execution_id=? AND d.mandate_id=x.mandate_id AND d.mandate_revision=x.revision',
+        (execution_id,),
+    ).fetchone()
+    return decision_message(store, row['decision_id'], research_only=True) if row else None
+
+
+def product_link(target, origin=None):
+    """仅使用受信 Host 或操作员配置的公开地址；不从模型或正文推断，不携带凭据。"""
+    origin = origin if origin is not None else os.environ.get('HUOHUO_PUBLIC_URL', '')
+    try:
+        parsed = urlsplit(origin)
+        _=parsed.port
+        if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+                or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
+            return None
+        params = {k: v for k, v in target.items() if v}
+        return f'{parsed.scheme}://{parsed.netloc}/huohuo/open#' + urlencode(params)
+    except (ValueError, TypeError):
+        return None
+
+
+def external_message(message, target, channel, origin=None):
+    link = product_link(target,origin)
+    # 防止研究文本或用户标题被当作渠道 Markdown 指令。
+    def escape(value):
+        bounded = text(value, 501)
+        if len(bounded) > 500:
+            bounded = bounded[:499].rstrip() + '…'
+        return re.sub(r'([\\`*_{}\[\]()<>#])', r'\\\1', bounded)
+    body = message['body'] if channel == 'email' else escape(message['body'])
+    label = '查看待处理事项' if target.get('attention') else '查看这次提醒'
+    ending = (f'{label}：{link}' if channel == 'email' else f'[{label} →]({link})') if link else '打开火火，在「动态」查看详情。'
+    return {'title': text(message['title'], 64) if channel=='email' else escape(message['title']), 'content': body + '\n\n' + ending}

@@ -1,0 +1,24 @@
+name: 商业授权咨询（Commercial Licensing）
+description: 咨询超出免费个人投资与非商业许可范围的机构或商业授权
+title: "[Commercial] "
+labels: ["licensing"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        个人学习研究与管理本人自有投资资金可按 [LICENSING.md](https://github.com/PABIPRG/investment-research-agent/blob/main/LICENSING.md) 免费使用，无需申请。
+        若拟用于公司内部投研流程、客户资产服务、商业咨询、托管 SaaS 或商业产品集成，请填写以下公开摘要（**请勿在公开 Issue 中填写商业机密或敏感信息**），维护者会回复私密沟通方式。
+  - type: input
+    id: organization
+    attributes:
+      label: 使用主体类型
+      placeholder: "例如：私募/资管机构内部投研、企业内部工具、金融信息产品集成等"
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 计划使用场景与部署形式概述
+      description: 简述计划用途（内部自用 / 面向客户提供服务 / 修改再分发）及希望沟通的事项
+    validations:
+      required: true

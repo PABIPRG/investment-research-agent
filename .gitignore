@@ -1,0 +1,25 @@
+node_modules/
+lib/
+__pycache__/
+*.pyc
+*.tgz
+.instance/
+.venv/
+artifacts/
+
+/ui/
+
+.cache/
+logs/
+packages/cli/cli.js
+packages/cli/release.json
+
+# 用户保留的可编辑 IP 母版不进入公开仓库或交接包。
+design/huohuo/huohuo-warm-cheeks.blend
+design/huohuo/huohuo-magnifier-cheeks.blend
+
+# build-bootstrap 生成的许可副本；事实源为仓库根目录。
+packages/cli/LICENSE
+packages/cli/LICENSES/
+packages/cli/LICENSING.md
+packages/cli/third-party/

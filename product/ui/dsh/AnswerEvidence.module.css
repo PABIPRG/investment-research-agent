@@ -1,0 +1,96 @@
+.index {
+  color: var(--dsw-alias-label-secondary, #455773);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  border-top: 1px solid var(--dsw-alias-border-l1, #dbe4f2);
+  padding: 0.85rem 0;
+  line-height: 1.6;
+}
+.index header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.index header > span,
+.hint,
+.queries p {
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+.hint,
+.queries p {
+  margin: 0.3rem 0 0.5rem;
+}
+.sources {
+  display: grid;
+  gap: 0.55rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sources li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  border-radius: 6px;
+  padding: 0.25rem 0.35rem;
+  scroll-margin-block: 5rem;
+}
+.sources li:focus {
+  outline: 2px solid var(--hh-accent, #4054ca);
+  outline-offset: 2px;
+  background: var(--hh-paper, #f6f9ff);
+}
+.sources li > div {
+  min-width: 0;
+}
+.number {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.index a,
+.retry {
+  color: var(--hh-accent, #4054ca);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.index a:hover,
+.retry:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.meta {
+  display: block;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.queries {
+  margin-top: 0.6rem;
+}
+.queries summary {
+  cursor: pointer;
+}
+.failure {
+  margin-top: 0.5rem;
+}
+.retry {
+  margin-inline-start: 0.5rem;
+  font-size: inherit;
+  cursor: pointer;
+}
+:global(a.huohuo-citation) {
+  font-size: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+:global(a.huohuo-citation)::after {
+  content: attr(data-hh-citation);
+  font-size: 0.8rem;
+  vertical-align: super;
+  padding-inline: 0.15rem;
+  color: var(--hh-accent, #4054ca);
+}
+:global(a.huohuo-citation:focus-visible) {
+  outline: 2px solid var(--hh-accent, #4054ca);
+  outline-offset: 2px;
+}

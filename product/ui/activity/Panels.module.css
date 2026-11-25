@@ -1,0 +1,17 @@
+.viewport {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+}
+.panel {
+  min-width: 0;
+}
+.panel:not([data-active]) {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.panel[data-active] {
+  position: relative;
+  z-index: 1;
+}

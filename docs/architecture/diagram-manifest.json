@@ -1,0 +1,31 @@
+{
+  "source": "docs/当前架构与装配.md",
+  "renderer": "@mermaid-js/mermaid-cli@11.12.0",
+  "config_sha256": "fd036404f9eccc5d884adfd0dc15c53b47defede57968d4313e1d3d976c11fe1",
+  "diagrams": {
+    "product-flow": {
+      "source_sha256": "f8fee9b877c85f6dfe578e1876dc8a2b36e4350ed64789e0d9e058bf788a5590",
+      "svg_sha256": "c33552bd68c96b3f5da785415f8eeaac11dc1caf8020d98054a493dd01a4aae4"
+    },
+    "business-architecture": {
+      "source_sha256": "f7b26b0fdb816d960dbcc6c203c9cbab1278ade35ebf0fa248b4efbbd03091b5",
+      "svg_sha256": "03091a2c1b27793f9e765cbde1eede85207308b44d7ded84c56452668f5a3dd8"
+    },
+    "ownership": {
+      "source_sha256": "7ba5c8bbc880e4bae7cfa1e27f30db31611ca3fcb016aae3fb8908a151dbc1f3",
+      "svg_sha256": "c8328f044aeb1d2c7adb6d8272c9526525125a4f23c994bde8f466194b50cd34"
+    },
+    "skills": {
+      "source_sha256": "24834e967d354a586abe455a4fa48386ed97474100df5c6b7868f522bae77d2e",
+      "svg_sha256": "bdc41a941bc5a2a0260307f3e64f8edc13e26c9cdf7500cba64cf679d41fff52"
+    },
+    "background": {
+      "source_sha256": "ce3a8f25b15ac69de5c87996f8c65fed447f2856afc7633c0425fa9ac32e9d6c",
+      "svg_sha256": "db38a76e4b9b9d65cc077991281af37aa2e1fbdea22fb8ee5394e1fcb1925b33"
+    },
+    "dsh-instance": {
+      "source_sha256": "37af50806a540355c4c0014353b8a09fa97040ad38528387c546ba1d025520e2",
+      "svg_sha256": "126d17c93003614e596c46855eec551175bad9d5e41f1dcfe024c849384e1a4d"
+    }
+  }
+}

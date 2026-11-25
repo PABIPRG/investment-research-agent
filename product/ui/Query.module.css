@@ -1,0 +1,260 @@
+.note {
+  font-size: 0.8571rem;
+  line-height: 1.5;
+  color: var(--hh-muted);
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.button,
+.textButton {
+  font: inherit;
+  cursor: pointer;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: 999px;
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+}
+.textButton {
+  border: 0;
+  color: var(--hh-accent);
+  background: none;
+}
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.button:focus-visible,
+.textButton:focus-visible {
+  outline: 2px solid var(--hh-accent);
+  outline-offset: 3px;
+}
+.rowHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.status {
+  display: inline-block;
+  font-size: 0.8571rem;
+  line-height: 1.5;
+  padding: 3px 8px;
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+}
+.detail {
+  padding: 0;
+}
+.detail h2 {
+  font-size: 1.2857rem;
+  line-height: 1.5;
+}
+.question {
+  font-size: 1.2857rem;
+  line-height: 1.5;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hh-line);
+}
+.section h3 {
+  font-size: 1rem;
+  line-height: 1.5;
+  margin: 0 0 8px;
+}
+.section > summary {
+  cursor: pointer;
+  padding: 4px 0;
+  font-weight: 500;
+}
+.summary {
+  font-size: 1.1429rem;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.error {
+  padding: 12px;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-paper);
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.empty {
+  color: var(--hh-muted);
+  padding: 20px 0;
+}
+.timeline {
+  list-style: none;
+  padding: 0;
+}
+.timeline li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+.timeline strong {
+  font-weight: 500;
+}
+.timeline time {
+  font-size: 0.8571rem;
+  color: var(--hh-muted);
+}
+.evidence + .evidence {
+  border-top: 1px solid var(--hh-line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.evidence p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.evidence a {
+  color: var(--hh-accent);
+}
+.quote {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.quote dt {
+  font-size: 0.8571rem;
+  color: var(--hh-muted);
+}
+.quote dd {
+  margin: 4px 0;
+  font-size: 1.1429rem;
+  font-variant-numeric: tabular-nums;
+}
+.quote small {
+  font-size: 0.8571rem;
+}
+.meta {
+  font-size: 0.8571rem;
+  color: var(--hh-muted);
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+}
+.meta summary {
+  cursor: pointer;
+}
+.evidenceValues {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8571rem;
+}
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+.editForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.editForm .checkLabel {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+}
+.editForm input:focus-visible,
+.editForm textarea:focus-visible {
+  outline: 2px solid var(--hh-accent);
+  outline-offset: 2px;
+}
+.editForm fieldset {
+  border: 0;
+  padding: 0;
+}
+.editForm legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.brandMark {
+  object-fit: contain;
+  display: block;
+}
+.brandName {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.brandName strong {
+  font-size: 1.2857rem;
+}
+.brandName small {
+  font-size: 0.7143rem;
+  color: var(--hh-muted);
+}
+@media (max-width: 600px) {
+  .timeline li {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .quote {
+    gap: 12px;
+  }
+  .actions button {
+    min-height: 40px;
+  }
+}
+
+.readMore {
+  margin: 12px 0;
+}
+.readMore > summary {
+  cursor: pointer;
+  color: var(--hh-accent);
+  padding: 6px 0;
+}
+.readMore > summary:focus-visible {
+  outline: 2px solid var(--hh-accent);
+  outline-offset: 2px;
+}
+.readBody {
+  padding: 16px;
+  margin-top: 8px;
+  background: var(--hh-paper);
+}
+.readBody h4 {
+  margin: 12px 0 8px;
+  font-size: 1rem;
+}
+.readBody h4:first-child {
+  margin-top: 0;
+}
+.section > section,
+.section > details + section {
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .rowHeading {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .readBody {
+    padding: 12px;
+  }
+}
+
+.preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}

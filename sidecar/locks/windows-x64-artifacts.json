@@ -1,0 +1,1000 @@
+{
+  "format": 1,
+  "target": {
+    "os": "win32",
+    "arch": "x64",
+    "python": "3.13.18",
+    "abi": "cp313"
+  },
+  "requirementsSha256": "acb5dea55d39bda017e8c63c70fcfcd5dfb74eb987376d4612161257a9fd0900",
+  "python": {
+    "name": "cpython-3.13.18+20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.13.18%2B20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+    "sha256": "7369f7a35f261222a6ac8b3a87c1c88eeebee8af945d85346202591a64038dd3",
+    "downloadBytes": 22023022,
+    "executable": "python/python.exe",
+    "license": "python/LICENSE.txt",
+    "asset_id": 678578018,
+    "metadata_url": "https://api.github.com/repos/astral-sh/python-build-standalone/releases/tags/20261026",
+    "expandedBytes": 65192448
+  },
+  "wheels": [
+    {
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/aiohappyeyeballs/2.7.1/json",
+      "kind": "upstream-wheel",
+      "filename": "aiohappyeyeballs-2.7.1-py3-none-any.whl",
+      "size": 15038,
+      "url": "https://files.pythonhosted.org/packages/71/43/1947f06babed6b3f1d7f38b0c767f52df66bfb2bc10b468c4a7de9eceff2/aiohappyeyeballs-2.7.1-py3-none-any.whl",
+      "sha256": "9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "requires_dist": [
+        "aiohappyeyeballs>=2.5.0",
+        "aiosignal>=1.4.0",
+        "async-timeout<6.0,>=4.0; python_version < \"3.11\"",
+        "attrs>=17.3.0",
+        "frozenlist>=1.1.1",
+        "multidict<8.0,>=4.5",
+        "propcache>=0.2.0",
+        "typing_extensions>=4.4; python_version < \"3.13\"",
+        "yarl<2.0,>=1.25.1",
+        "aiodns>=3.3.0; (sys_platform != \"android\" and sys_platform != \"ios\") and extra == \"speedups\"",
+        "Brotli>=1.2; (platform_python_implementation == \"CPython\" and sys_platform != \"android\" and sys_platform != \"ios\") and extra == \"speedups\"",
+        "brotlicffi>=1.2; platform_python_implementation != \"CPython\" and extra == \"speedups\"",
+        "backports.zstd; (platform_python_implementation == \"CPython\" and python_version < \"3.14\" and sys_platform != \"android\" and sys_platform != \"ios\") and extra == \"speedups\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/aiohttp/3.14.5/json",
+      "kind": "upstream-wheel",
+      "filename": "aiohttp-3.14.5-cp313-cp313-win_amd64.whl",
+      "size": 505985,
+      "url": "https://files.pythonhosted.org/packages/8d/d0/8eca2c65aa467320990d78fb2005f38ed3588944280c39ff9deb6423fef1/aiohttp-3.14.5-cp313-cp313-win_amd64.whl",
+      "sha256": "d05e94cdfe0d15d0206f970722d2554780ce562787b21b218b275447f8751319",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "requires_dist": [
+        "frozenlist>=1.1.0",
+        "typing-extensions>=4.2; python_version < \"3.13\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/aiosignal/1.4.0/json",
+      "kind": "upstream-wheel",
+      "filename": "aiosignal-1.4.0-py3-none-any.whl",
+      "size": 7490,
+      "url": "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl",
+      "sha256": "053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "akshare",
+      "version": "1.17.86",
+      "requires_dist": [
+        "aiohttp>=3.11.13",
+        "beautifulsoup4>=4.9.1",
+        "lxml>=4.2.1",
+        "pandas>=0.25",
+        "requests>=2.22.0",
+        "html5lib>=1.0.1",
+        "xlrd>=1.2.0",
+        "urllib3>=1.25.8",
+        "tqdm>=4.43.0",
+        "openpyxl>=3.0.3",
+        "jsonpath>=0.82",
+        "tabulate>=0.8.6",
+        "decorator>=4.4.2",
+        "nest_asyncio>=1.6.0",
+        "mini-racer>=0.12.4; platform_system != \"Linux\"",
+        "py-mini-racer>=0.6.0; platform_system == \"Linux\"",
+        "akracer>=0.0.13; platform_system == \"Linux\"",
+        "akqmt; extra == \"full\"",
+        "akqmt; extra == \"qmt\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/akshare/1.17.86/json",
+      "kind": "upstream-wheel",
+      "filename": "akshare-1.17.86-py3-none-any.whl",
+      "size": 1068506,
+      "url": "https://files.pythonhosted.org/packages/5a/8a/ec44cbce6968afcdd9bc36b4ee9c8224b3102c24bab263b094b64070ccfa/akshare-1.17.86-py3-none-any.whl",
+      "sha256": "192623722004431c3a68eeda9b6fa1bc8abeaeb8024eeb8f4b8dcd488e1011b3",
+      "requires_python": ">=3.8"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/annotated-types/0.8.0/json",
+      "kind": "upstream-wheel",
+      "filename": "annotated_types-0.8.0-py3-none-any.whl",
+      "size": 13427,
+      "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/attrs/26.1.0/json",
+      "kind": "upstream-wheel",
+      "filename": "attrs-26.1.0-py3-none-any.whl",
+      "size": 67548,
+      "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+      "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "baostock",
+      "version": "0.9.4",
+      "requires_dist": [
+        "pandas>=0.18.0"
+      ],
+      "metadata_url": "https://pypi.org/pypi/baostock/0.9.4/json",
+      "kind": "upstream-wheel",
+      "filename": "baostock-0.9.4-py3-none-any.whl",
+      "size": 52424,
+      "url": "https://files.pythonhosted.org/packages/56/df/6984deaa036cc3467f85411d01a48018eb86ed7477e74f33aa5b012ace05/baostock-0.9.4-py3-none-any.whl",
+      "sha256": "0bf71c6069ab5890ff3596632f9c3f8f1fbc6bfcac582c2f9d6a5c11ab2cfaf8",
+      "requires_python": null
+    },
+    {
+      "name": "beautifulsoup4",
+      "version": "4.15.0",
+      "requires_dist": [
+        "soupsieve>=1.6.1",
+        "typing-extensions>=4.0.0",
+        "cchardet; extra == \"cchardet\"",
+        "chardet; extra == \"chardet\"",
+        "charset-normalizer; extra == \"charset-normalizer\"",
+        "html5lib; extra == \"html5lib\"",
+        "lxml; extra == \"lxml\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/beautifulsoup4/4.15.0/json",
+      "kind": "upstream-wheel",
+      "filename": "beautifulsoup4-4.15.0-py3-none-any.whl",
+      "size": 109924,
+      "url": "https://files.pythonhosted.org/packages/88/c6/92fcd42f1ba33e1184263f25bfabf3d27c383410470f169e4b8163bf9c17/beautifulsoup4-4.15.0-py3-none-any.whl",
+      "sha256": "d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9",
+      "requires_python": ">=3.7.0"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.10.19",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/certifi/2026.10.19/json",
+      "kind": "upstream-wheel",
+      "filename": "certifi-2026.10.19-py3-none-any.whl",
+      "size": 136464,
+      "url": "https://files.pythonhosted.org/packages/c4/51/29046e48f693c54e5b7412216d447a1d8362c9653148d98c02cdf65fa733/certifi-2026.10.19-py3-none-any.whl",
+      "sha256": "42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b",
+      "requires_python": ">=3.7"
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/charset-normalizer/3.5.2/json",
+      "kind": "upstream-wheel",
+      "filename": "charset_normalizer-3.5.2-cp313-cp313-win_amd64.whl",
+      "size": 206489,
+      "url": "https://files.pythonhosted.org/packages/9c/76/b8ec57f4e9ee3253541abf95e4a462c0175fe8032dcd070f1f2421240942/charset_normalizer-3.5.2-cp313-cp313-win_amd64.whl",
+      "sha256": "78456a747de8dc58360ffa581f30a002baf5aa28cb262536545e91f113ed7639",
+      "requires_python": ">=3.7"
+    },
+    {
+      "name": "colorama",
+      "version": "0.4.6",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/colorama/0.4.6/json",
+      "kind": "upstream-wheel",
+      "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+      "size": 25335,
+      "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+      "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,!=3.6.*,>=2.7"
+    },
+    {
+      "name": "decorator",
+      "version": "5.3.1",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/decorator/5.3.1/json",
+      "kind": "upstream-wheel",
+      "filename": "decorator-5.3.1-py3-none-any.whl",
+      "size": 10365,
+      "url": "https://files.pythonhosted.org/packages/05/7f/798705f5296a58ca505d600456748d1be48078eac8a7050d8a98bc9edb89/decorator-5.3.1-py3-none-any.whl",
+      "sha256": "f47fe6fdbd2edd623ecfe36875d37aba411624e2670dd395dddae1358689bb3c",
+      "requires_python": ">=3.8"
+    },
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/et_xmlfile/2.0.0/json",
+      "kind": "upstream-wheel",
+      "filename": "et_xmlfile-2.0.0-py3-none-any.whl",
+      "size": 18059,
+      "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+      "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "requires_python": ">=3.8"
+    },
+    {
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/frozenlist/1.8.0/json",
+      "kind": "upstream-wheel",
+      "filename": "frozenlist-1.8.0-cp313-cp313-win_amd64.whl",
+      "size": 43882,
+      "url": "https://files.pythonhosted.org/packages/d8/cf/174c91dbc9cc49bc7b7aab74d8b734e974d1faa8f191c74af9b7e80848e6/frozenlist-1.8.0-cp313-cp313-win_amd64.whl",
+      "sha256": "878be833caa6a3821caf85eb39c5ba92d28e85df26d57afb06b35b2efd937231",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "html5lib",
+      "version": "1.1",
+      "requires_dist": [
+        "six (>=1.9)",
+        "webencodings",
+        "genshi ; extra == 'all'",
+        "chardet (>=2.2) ; extra == 'all'",
+        "lxml ; (platform_python_implementation == 'CPython') and extra == 'all'",
+        "chardet (>=2.2) ; extra == 'chardet'",
+        "genshi ; extra == 'genshi'",
+        "lxml ; (platform_python_implementation == 'CPython') and extra == 'lxml'"
+      ],
+      "metadata_url": "https://pypi.org/pypi/html5lib/1.1/json",
+      "kind": "upstream-wheel",
+      "filename": "html5lib-1.1-py2.py3-none-any.whl",
+      "size": 112173,
+      "url": "https://files.pythonhosted.org/packages/6c/dd/a834df6482147d48e225a49515aabc28974ad5a4ca3215c18a882565b028/html5lib-1.1-py2.py3-none-any.whl",
+      "sha256": "0d78f8fde1c230e99fe37986a60526d7049ed4bf8a9fadbad5f00e22e58e041d",
+      "requires_python": ">=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*"
+    },
+    {
+      "name": "idna",
+      "version": "3.20",
+      "requires_dist": [
+        "ruff>=0.16.0; extra == \"all\"",
+        "mypy>=1.11.2; extra == \"all\"",
+        "ty>=0.0.37; extra == \"all\"",
+        "pytest>=8.3.2; extra == \"all\"",
+        "hypothesis>=6.141.1; extra == \"all\"",
+        "coverage>=7.10.0; extra == \"all\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/idna/3.20/json",
+      "kind": "upstream-wheel",
+      "filename": "idna-3.20-py3-none-any.whl",
+      "size": 69583,
+      "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "jsonpath",
+      "version": "0.82.2",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/jsonpath/0.82.2/json",
+      "kind": "local-wheel",
+      "filename": "jsonpath-0.82.2-py3-none-any.whl",
+      "size": 5666,
+      "sha256": "67d5718f1c14047fa1da46a23c2aae3a29c7c7bdc819bdc43bd394ce9336cdbd"
+    },
+    {
+      "name": "lxml",
+      "version": "6.1.3",
+      "requires_dist": [
+        "cssselect>=0.7; extra == \"cssselect\"",
+        "html5lib; extra == \"html5\"",
+        "BeautifulSoup4; extra == \"htmlsoup\"",
+        "lxml_html_clean; extra == \"html-clean\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/lxml/6.1.3/json",
+      "kind": "upstream-wheel",
+      "filename": "lxml-6.1.3-cp313-cp313-win_amd64.whl",
+      "size": 4004091,
+      "url": "https://files.pythonhosted.org/packages/c0/28/e46a7702bd95e9043291f7c3539b6184cba66f96cea9936f20939b284eeb/lxml-6.1.3-cp313-cp313-win_amd64.whl",
+      "sha256": "e477aca0bc0d19f3b4ae9e4f2a1cfd687c31bf772d78734910658186b40b2477",
+      "requires_python": ">=3.8"
+    },
+    {
+      "name": "mini-racer",
+      "version": "0.14.1",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/mini-racer/0.14.1/json",
+      "kind": "upstream-wheel",
+      "filename": "mini_racer-0.14.1-py3-none-win_amd64.whl",
+      "size": 15515732,
+      "url": "https://files.pythonhosted.org/packages/78/60/e0708ea8533e928f10f985be35af4c02dd2b61f4a7501dc88e8c927d85e5/mini_racer-0.14.1-py3-none-win_amd64.whl",
+      "sha256": "4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "multidict",
+      "version": "7.1.0",
+      "requires_dist": [
+        "typing-extensions>=4.1.0; python_version < \"3.11\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/multidict/7.1.0/json",
+      "kind": "upstream-wheel",
+      "filename": "multidict-7.1.0-cp313-cp313-win_amd64.whl",
+      "size": 93554,
+      "url": "https://files.pythonhosted.org/packages/4f/19/b26bdbef5bf5071ea5a3ba37c963af187fddb8b0a925bd39c0c5dd0ad04a/multidict-7.1.0-cp313-cp313-win_amd64.whl",
+      "sha256": "7de54b49e6da811b0321e412d14efdaa1ee0c0b6609296ea5b9022bc5b2bd843",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "nest-asyncio",
+      "version": "1.6.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/nest-asyncio/1.6.0/json",
+      "kind": "upstream-wheel",
+      "filename": "nest_asyncio-1.6.0-py3-none-any.whl",
+      "size": 5195,
+      "url": "https://files.pythonhosted.org/packages/a0/c4/c2971a3ba4c6103a3d10c4b0f24f461ddc027f0f09763220cf35ca1401b3/nest_asyncio-1.6.0-py3-none-any.whl",
+      "sha256": "87af6efd6b5e897c81050477ef65c62e2b2f35d51703cae01aff2905b1852e1c",
+      "requires_python": ">=3.5"
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.4",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/numpy/2.5.4/json",
+      "kind": "upstream-wheel",
+      "filename": "numpy-2.5.4-cp313-cp313-win_amd64.whl",
+      "size": 12566113,
+      "url": "https://files.pythonhosted.org/packages/90/8c/140a40398a66b4471211be1affdb6ed24c486d581bd28d07b7f2fcb69540/numpy-2.5.4-cp313-cp313-win_amd64.whl",
+      "sha256": "8b4d2fd2d34e5f8c9235ee787de5631a37a28402b15cb80814df973d2be54129",
+      "requires_python": ">=3.12"
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "requires_dist": [
+        "et-xmlfile"
+      ],
+      "metadata_url": "https://pypi.org/pypi/openpyxl/3.1.5/json",
+      "kind": "upstream-wheel",
+      "filename": "openpyxl-3.1.5-py2.py3-none-any.whl",
+      "size": 250910,
+      "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+      "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "requires_python": ">=3.8"
+    },
+    {
+      "name": "pandas",
+      "version": "3.1.0",
+      "requires_dist": [
+        "numpy>=2.0.2; python_version < \"3.14\"",
+        "numpy>=2.3.3; python_version >= \"3.14\"",
+        "python-dateutil>=2.9.0",
+        "tzdata; sys_platform == \"win32\"",
+        "tzdata; sys_platform == \"emscripten\"",
+        "pytest>=8.3.4; extra == \"test\"",
+        "pytest-xdist>=3.6.1; extra == \"test\"",
+        "pyarrow>=16.0.0; extra == \"pyarrow\"",
+        "bottleneck>=1.5.0; extra == \"performance\"",
+        "numba>=0.61.2; extra == \"performance\"",
+        "numexpr!=2.14.1,>=2.11.0; extra == \"performance\"",
+        "scipy>=1.16.1; extra == \"computation\"",
+        "xarray>=2025.7.1; extra == \"computation\"",
+        "fsspec>=2025.7.0; extra == \"fss\"",
+        "s3fs>=2025.7.0; extra == \"aws\"",
+        "gcsfs>=2025.7.0; extra == \"gcp\"",
+        "odfpy>=1.4.1; extra == \"excel\"",
+        "openpyxl>=3.1.5; extra == \"excel\"",
+        "python-calamine>=0.4.0; extra == \"excel\"",
+        "pyxlsb>=1.0.10; extra == \"excel\"",
+        "xlrd>=2.0.2; extra == \"excel\"",
+        "xlsxwriter>=3.2.5; extra == \"excel\"",
+        "pyarrow>=13.0.0; extra == \"parquet\"",
+        "pyarrow>=13.0.0; extra == \"feather\"",
+        "pyiceberg>=0.9.1; extra == \"iceberg\"",
+        "tables>=3.10.2; extra == \"hdf5\"",
+        "pyreadstat>=1.3.0; extra == \"spss\"",
+        "SQLAlchemy>=2.0.42; extra == \"postgresql\"",
+        "psycopg2>=2.9.10; extra == \"postgresql\"",
+        "adbc-driver-postgresql>=1.7.0; extra == \"postgresql\"",
+        "SQLAlchemy>=2.0.42; extra == \"mysql\"",
+        "pymysql>=1.1.1; extra == \"mysql\"",
+        "SQLAlchemy>=2.0.42; extra == \"sql-other\"",
+        "adbc-driver-postgresql>=1.7.0; extra == \"sql-other\"",
+        "adbc-driver-sqlite>=1.7.0; extra == \"sql-other\"",
+        "beautifulsoup4>=4.13.4; extra == \"html\"",
+        "html5lib>=1.1; extra == \"html\"",
+        "lxml>=6.0.0; extra == \"html\"",
+        "lxml>=6.0.0; extra == \"xml\"",
+        "matplotlib>=3.10.5; extra == \"plot\"",
+        "jinja2>=3.1.6; extra == \"output-formatting\"",
+        "tabulate>=0.9.0; extra == \"output-formatting\"",
+        "PyQt5>=5.15.11; extra == \"clipboard\"",
+        "qtpy>=2.4.3; extra == \"clipboard\"",
+        "zstandard>=0.23.0; extra == \"compression\"",
+        "pytz>=2020.1; extra == \"timezone\"",
+        "adbc-driver-postgresql>=1.7.0; extra == \"all\"",
+        "adbc-driver-sqlite>=1.7.0; extra == \"all\"",
+        "beautifulsoup4>=4.13.4; extra == \"all\"",
+        "bottleneck>=1.5.0; extra == \"all\"",
+        "fastparquet>=2024.11.0; extra == \"all\"",
+        "fsspec>=2025.7.0; extra == \"all\"",
+        "gcsfs>=2025.7.0; extra == \"all\"",
+        "html5lib>=1.1; extra == \"all\"",
+        "jinja2>=3.1.6; extra == \"all\"",
+        "lxml>=6.0.0; extra == \"all\"",
+        "matplotlib>=3.10.5; extra == \"all\"",
+        "numba>=0.61.2; extra == \"all\"",
+        "numexpr!=2.14.1,>=2.11.0; extra == \"all\"",
+        "odfpy>=1.4.1; extra == \"all\"",
+        "openpyxl>=3.1.5; extra == \"all\"",
+        "psycopg2>=2.9.10; extra == \"all\"",
+        "pyarrow>=16.0.0; extra == \"all\"",
+        "pyiceberg>=0.9.1; extra == \"all\"",
+        "pymysql>=1.1.1; extra == \"all\"",
+        "PyQt5>=5.15.11; extra == \"all\"",
+        "pyreadstat>=1.3.0; extra == \"all\"",
+        "pytest>=8.3.4; extra == \"all\"",
+        "pytest-xdist>=3.6.1; extra == \"all\"",
+        "python-calamine>=0.4.0; extra == \"all\"",
+        "pytz>=2020.1; extra == \"all\"",
+        "pyxlsb>=1.0.10; extra == \"all\"",
+        "qtpy>=2.4.3; extra == \"all\"",
+        "scipy>=1.16.1; extra == \"all\"",
+        "s3fs>=2025.7.0; extra == \"all\"",
+        "SQLAlchemy>=2.0.42; extra == \"all\"",
+        "tables>=3.10.2; extra == \"all\"",
+        "tabulate>=0.9.0; extra == \"all\"",
+        "xarray>=2025.7.1; extra == \"all\"",
+        "xlrd>=2.0.2; extra == \"all\"",
+        "xlsxwriter>=3.2.5; extra == \"all\"",
+        "zstandard>=0.23.0; extra == \"all\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/pandas/3.1.0/json",
+      "kind": "upstream-wheel",
+      "filename": "pandas-3.1.0-cp313-cp313-win_amd64.whl",
+      "size": 10729719,
+      "url": "https://files.pythonhosted.org/packages/e3/5c/ea5472e8444f5871427f3a6818725684fcdce74223ca1b22aa7ca345d490/pandas-3.1.0-cp313-cp313-win_amd64.whl",
+      "sha256": "07807035ad66de0d833d68f9bee05801dbf08b88d56a233b0e9fd189372c3261",
+      "requires_python": ">=3.11"
+    },
+    {
+      "name": "propcache",
+      "version": "0.5.4",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/propcache/0.5.4/json",
+      "kind": "upstream-wheel",
+      "filename": "propcache-0.5.4-cp313-cp313-win_amd64.whl",
+      "size": 45342,
+      "url": "https://files.pythonhosted.org/packages/01/bc/e0a7b84af04ec02d73a48aa71f091e1e4a2107e3074b7ce12195b66901f4/propcache-0.5.4-cp313-cp313-win_amd64.whl",
+      "sha256": "0c889f6fa84957bc7e8b4eab71fd16a0455068d5045e3aa40c733071d2b2fd77",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.12.3",
+      "requires_dist": [
+        "annotated-types>=0.6.0",
+        "pydantic-core==2.41.4",
+        "typing-extensions>=4.14.1",
+        "typing-inspection>=0.4.2",
+        "email-validator>=2.0.0; extra == \"email\"",
+        "tzdata; (python_version >= \"3.9\" and platform_system == \"Windows\") and extra == \"timezone\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/pydantic/2.12.3/json",
+      "kind": "upstream-wheel",
+      "filename": "pydantic-2.12.3-py3-none-any.whl",
+      "size": 462431,
+      "url": "https://files.pythonhosted.org/packages/a1/6b/83661fa77dcefa195ad5f8cd9af3d1a7450fd57cc883ad04d65446ac2029/pydantic-2.12.3-py3-none-any.whl",
+      "sha256": "6986454a854bc3bc6e5443e1369e06a3a456af9d339eda45510f517d9ea5c6bf",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.41.4",
+      "requires_dist": [
+        "typing-extensions>=4.14.1"
+      ],
+      "metadata_url": "https://pypi.org/pypi/pydantic_core/2.41.4/json",
+      "kind": "upstream-wheel",
+      "filename": "pydantic_core-2.41.4-cp313-cp313-win_amd64.whl",
+      "size": 2030735,
+      "url": "https://files.pythonhosted.org/packages/be/d8/fd0de71f39db91135b7a26996160de71c073d8635edfce8b3c3681be0d6d/pydantic_core-2.41.4-cp313-cp313-win_amd64.whl",
+      "sha256": "d081a1f3800f05409ed868ebb2d74ac39dd0c1ff6c035b5162356d76030736d4",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "pypdf",
+      "version": "6.21.3",
+      "requires_dist": [
+        "typing_extensions>=4.0; python_version < \"3.11\"",
+        "brotli>=1.2.0; extra == \"brotli\"",
+        "cryptography>3.0; extra == \"crypto\"",
+        "PyCryptodome; extra == \"cryptodome\"",
+        "flit; extra == \"dev\"",
+        "pip-tools; extra == \"dev\"",
+        "pre-commit; extra == \"dev\"",
+        "pytest-cov; extra == \"dev\"",
+        "pytest-socket; extra == \"dev\"",
+        "pytest-timeout; extra == \"dev\"",
+        "pytest-xdist; extra == \"dev\"",
+        "wheel; extra == \"dev\"",
+        "myst_parser; extra == \"docs\"",
+        "sphinx; extra == \"docs\"",
+        "sphinx_rtd_theme; extra == \"docs\"",
+        "fonttools; extra == \"fonts\"",
+        "arabic-reshaper; extra == \"full\"",
+        "brotli>=1.2.0; extra == \"full\"",
+        "cryptography>3.0; extra == \"full\"",
+        "fonttools; extra == \"full\"",
+        "Pillow>=8.0.0; extra == \"full\"",
+        "python-bidi; extra == \"full\"",
+        "Pillow>=8.0.0; extra == \"image\"",
+        "arabic-reshaper; extra == \"rtl-text\"",
+        "python-bidi; extra == \"rtl-text\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/pypdf/6.21.3/json",
+      "kind": "upstream-wheel",
+      "filename": "pypdf-6.21.3-py3-none-any.whl",
+      "size": 409554,
+      "url": "https://files.pythonhosted.org/packages/50/e2/84ba4c41a3ceb69de4f4066a784eb34ecbf97e3a315152e17d7ea17ef499/pypdf-6.21.3-py3-none-any.whl",
+      "sha256": "c8ca4d9a360dbd5d4b9bb7a8389e2a9ae6a106bee722b496f918040ba2daa17e",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "python-dateutil",
+      "version": "3.0.0",
+      "requires_dist": [
+        "six>=1.6",
+        "tzdata"
+      ],
+      "metadata_url": "https://pypi.org/pypi/python-dateutil/3.0.0/json",
+      "kind": "upstream-wheel",
+      "filename": "python_dateutil-3.0.0-py2.py3-none-any.whl",
+      "size": 94659,
+      "url": "https://files.pythonhosted.org/packages/5a/17/cebee01d1c0c1441174cf0456ddc91b280d79acb65340c05e41d77866ee8/python_dateutil-3.0.0-py2.py3-none-any.whl",
+      "sha256": "3c79630202e4152c6add678446984236efe4f57e84d8e892aab0637bab82e9fd",
+      "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7"
+    },
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "requires_dist": [
+        "charset_normalizer<4,>=2",
+        "idna<4,>=2.5",
+        "urllib3<3,>=1.26",
+        "certifi>=2023.5.7",
+        "PySocks!=1.5.7,>=1.5.6; extra == \"socks\"",
+        "chardet<8,>=3.0.2; extra == \"use-chardet-on-py3\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/requests/2.34.2/json",
+      "kind": "upstream-wheel",
+      "filename": "requests-2.34.2-py3-none-any.whl",
+      "size": 73075,
+      "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/six/1.17.0/json",
+      "kind": "upstream-wheel",
+      "filename": "six-1.17.0-py2.py3-none-any.whl",
+      "size": 11050,
+      "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7"
+    },
+    {
+      "name": "soupsieve",
+      "version": "3.0.4",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/soupsieve/3.0.4/json",
+      "kind": "upstream-wheel",
+      "filename": "soupsieve-3.0.4-py3-none-any.whl",
+      "size": 42458,
+      "url": "https://files.pythonhosted.org/packages/07/66/473f7ca0be0b06e38ee8c85ee2db184e3981bd769fac2e7c19c8a8865211/soupsieve-3.0.4-py3-none-any.whl",
+      "sha256": "8412826614f9c632227067d0985aeb9f584bd15efc852955430e097a9fe7afbf",
+      "requires_python": ">=3.11.5"
+    },
+    {
+      "name": "tabulate",
+      "version": "0.10.0",
+      "requires_dist": [
+        "wcwidth; extra == \"widechars\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/tabulate/0.10.0/json",
+      "kind": "upstream-wheel",
+      "filename": "tabulate-0.10.0-py3-none-any.whl",
+      "size": 39814,
+      "url": "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl",
+      "sha256": "f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "tqdm",
+      "version": "4.70.1",
+      "requires_dist": [
+        "colorama; platform_system == \"Windows\"",
+        "requests; extra == \"discord\"",
+        "envwrap; extra == \"discord\"",
+        "slack-sdk; extra == \"slack\"",
+        "envwrap; extra == \"slack\"",
+        "requests; extra == \"telegram\"",
+        "envwrap; extra == \"telegram\"",
+        "ipywidgets>=6; extra == \"notebook\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/tqdm/4.70.1/json",
+      "kind": "upstream-wheel",
+      "filename": "tqdm-4.70.1-py3-none-any.whl",
+      "size": 80199,
+      "url": "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl",
+      "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+      "requires_python": ">=3.8"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.4",
+      "requires_dist": [
+        "typing-extensions>=4.15.0"
+      ],
+      "metadata_url": "https://pypi.org/pypi/typing-inspection/0.4.4/json",
+      "kind": "upstream-wheel",
+      "filename": "typing_inspection-0.4.4-py3-none-any.whl",
+      "size": 14750,
+      "url": "https://files.pythonhosted.org/packages/67/81/4add07e5172b7ac40d8ed5ff580409a7801a4fe26d529bdd915401dabfbe/typing_inspection-0.4.4-py3-none-any.whl",
+      "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/typing_extensions/4.16.0/json",
+      "kind": "upstream-wheel",
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "size": 45571,
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "tzdata",
+      "version": "2026.5",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/tzdata/2026.5/json",
+      "kind": "upstream-wheel",
+      "filename": "tzdata-2026.5-py2.py3-none-any.whl",
+      "size": 347996,
+      "url": "https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10e7ed03ab25e006cd741092b718/tzdata-2026.5-py2.py3-none-any.whl",
+      "sha256": "b683bd1b6659ddcd810ff02ad09ba821d4bf1065072805063eb35c49617905ac",
+      "requires_python": ">=2"
+    },
+    {
+      "name": "urllib3",
+      "version": "2.8.0",
+      "requires_dist": [
+        "brotli>=1.2.0; platform_python_implementation == \"CPython\" and extra == \"brotli\"",
+        "brotlicffi>=1.2.0.0; platform_python_implementation != \"CPython\" and extra == \"brotli\"",
+        "h2<5,>=4; extra == \"h2\"",
+        "pysocks!=1.5.7,<2.0,>=1.5.6; extra == \"socks\"",
+        "backports-zstd>=1.0.0; python_version < \"3.14\" and extra == \"zstd\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/urllib3/2.8.0/json",
+      "kind": "upstream-wheel",
+      "filename": "urllib3-2.8.0-py3-none-any.whl",
+      "size": 135717,
+      "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "webencodings",
+      "version": "0.6.1",
+      "requires_dist": [
+        "sphinx; extra == \"doc\"",
+        "furo; extra == \"doc\"",
+        "pytest; extra == \"test\"",
+        "ruff; extra == \"test\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/webencodings/0.6.1/json",
+      "kind": "upstream-wheel",
+      "filename": "webencodings-0.6.1-py3-none-any.whl",
+      "size": 8745,
+      "url": "https://files.pythonhosted.org/packages/77/c6/040cbc72480d789a5f40d63fb484d3106554c4dfa2d2b70ad5022057750f/webencodings-0.6.1-py3-none-any.whl",
+      "sha256": "7fab6269c8bf237c657876b52058ccb182e861518d1c695c1a9aaa8c1c105d5b",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "xlrd",
+      "version": "2.0.2",
+      "requires_dist": [
+        "wheel; extra == \"build\"",
+        "twine; extra == \"build\"",
+        "sphinx; extra == \"docs\"",
+        "pytest; extra == \"test\"",
+        "pytest-cov; extra == \"test\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/xlrd/2.0.2/json",
+      "kind": "upstream-wheel",
+      "filename": "xlrd-2.0.2-py2.py3-none-any.whl",
+      "size": 96555,
+      "url": "https://files.pythonhosted.org/packages/1a/62/c8d562e7766786ba6587d09c5a8ba9f718ed3fa8af7f4553e8f91c36f302/xlrd-2.0.2-py2.py3-none-any.whl",
+      "sha256": "ea762c3d29f4cca48d82df517b6d89fbce4db3107f9d78713e48cd321d5c9aa9",
+      "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,>=2.7"
+    },
+    {
+      "name": "yarl",
+      "version": "1.25.1",
+      "requires_dist": [
+        "idna>=2.0",
+        "multidict>=4.0",
+        "propcache>=0.2.1"
+      ],
+      "metadata_url": "https://pypi.org/pypi/yarl/1.25.1/json",
+      "kind": "upstream-wheel",
+      "filename": "yarl-1.25.1-cp313-cp313-win_amd64.whl",
+      "size": 101945,
+      "url": "https://files.pythonhosted.org/packages/3a/8f/4db01cef62caff0d7a4593ed694fb8a41a27a11158cab80d290221f13e57/yarl-1.25.1-cp313-cp313-win_amd64.whl",
+      "sha256": "1f51020b2eb8a003c84925638ec63c21a750a4bddd3a22ec8eac6a742dadf1b9",
+      "requires_python": ">=3.10"
+    }
+  ],
+  "validation": {
+    "status": "metadata-validated",
+    "lockEntries": 41,
+    "upstreamWheels": 40,
+    "localWheels": 1,
+    "compatibleTagsChecked": true,
+    "windowsDependencyClosureChecked": true,
+    "dependencyChecks": [
+      {
+        "package": "aiohttp",
+        "requirement": "aiohappyeyeballs>=2.5.0",
+        "pinned": "2.7.1"
+      },
+      {
+        "package": "aiohttp",
+        "requirement": "aiosignal>=1.4.0",
+        "pinned": "1.4.0"
+      },
+      {
+        "package": "aiohttp",
+        "requirement": "attrs>=17.3.0",
+        "pinned": "26.1.0"
+      },
+      {
+        "package": "aiohttp",
+        "requirement": "frozenlist>=1.1.1",
+        "pinned": "1.8.0"
+      },
+      {
+        "package": "aiohttp",
+        "requirement": "multidict<8.0,>=4.5",
+        "pinned": "7.1.0"
+      },
+      {
+        "package": "aiohttp",
+        "requirement": "propcache>=0.2.0",
+        "pinned": "0.5.4"
+      },
+      {
+        "package": "aiohttp",
+        "requirement": "yarl<2.0,>=1.25.1",
+        "pinned": "1.25.1"
+      },
+      {
+        "package": "aiosignal",
+        "requirement": "frozenlist>=1.1.0",
+        "pinned": "1.8.0"
+      },
+      {
+        "package": "akshare",
+        "requirement": "aiohttp>=3.11.13",
+        "pinned": "3.14.5"
+      },
+      {
+        "package": "akshare",
+        "requirement": "beautifulsoup4>=4.9.1",
+        "pinned": "4.15.0"
+      },
+      {
+        "package": "akshare",
+        "requirement": "lxml>=4.2.1",
+        "pinned": "6.1.3"
+      },
+      {
+        "package": "akshare",
+        "requirement": "pandas>=0.25",
+        "pinned": "3.1.0"
+      },
+      {
+        "package": "akshare",
+        "requirement": "requests>=2.22.0",
+        "pinned": "2.34.2"
+      },
+      {
+        "package": "akshare",
+        "requirement": "html5lib>=1.0.1",
+        "pinned": "1.1"
+      },
+      {
+        "package": "akshare",
+        "requirement": "xlrd>=1.2.0",
+        "pinned": "2.0.2"
+      },
+      {
+        "package": "akshare",
+        "requirement": "urllib3>=1.25.8",
+        "pinned": "2.8.0"
+      },
+      {
+        "package": "akshare",
+        "requirement": "tqdm>=4.43.0",
+        "pinned": "4.70.1"
+      },
+      {
+        "package": "akshare",
+        "requirement": "openpyxl>=3.0.3",
+        "pinned": "3.1.5"
+      },
+      {
+        "package": "akshare",
+        "requirement": "jsonpath>=0.82",
+        "pinned": "0.82.2"
+      },
+      {
+        "package": "akshare",
+        "requirement": "tabulate>=0.8.6",
+        "pinned": "0.10.0"
+      },
+      {
+        "package": "akshare",
+        "requirement": "decorator>=4.4.2",
+        "pinned": "5.3.1"
+      },
+      {
+        "package": "akshare",
+        "requirement": "nest_asyncio>=1.6.0",
+        "pinned": "1.6.0"
+      },
+      {
+        "package": "akshare",
+        "requirement": "mini-racer>=0.12.4; platform_system != \"Linux\"",
+        "pinned": "0.14.1"
+      },
+      {
+        "package": "baostock",
+        "requirement": "pandas>=0.18.0",
+        "pinned": "3.1.0"
+      },
+      {
+        "package": "beautifulsoup4",
+        "requirement": "soupsieve>=1.6.1",
+        "pinned": "3.0.4"
+      },
+      {
+        "package": "beautifulsoup4",
+        "requirement": "typing-extensions>=4.0.0",
+        "pinned": "4.16.0"
+      },
+      {
+        "package": "html5lib",
+        "requirement": "six>=1.9",
+        "pinned": "1.17.0"
+      },
+      {
+        "package": "html5lib",
+        "requirement": "webencodings",
+        "pinned": "0.6.1"
+      },
+      {
+        "package": "openpyxl",
+        "requirement": "et-xmlfile",
+        "pinned": "2.0.0"
+      },
+      {
+        "package": "pandas",
+        "requirement": "numpy>=2.0.2; python_version < \"3.14\"",
+        "pinned": "2.5.4"
+      },
+      {
+        "package": "pandas",
+        "requirement": "python-dateutil>=2.9.0",
+        "pinned": "3.0.0"
+      },
+      {
+        "package": "pandas",
+        "requirement": "tzdata; sys_platform == \"win32\"",
+        "pinned": "2026.5"
+      },
+      {
+        "package": "pydantic",
+        "requirement": "annotated-types>=0.6.0",
+        "pinned": "0.8.0"
+      },
+      {
+        "package": "pydantic",
+        "requirement": "pydantic-core==2.41.4",
+        "pinned": "2.41.4"
+      },
+      {
+        "package": "pydantic",
+        "requirement": "typing-extensions>=4.14.1",
+        "pinned": "4.16.0"
+      },
+      {
+        "package": "pydantic",
+        "requirement": "typing-inspection>=0.4.2",
+        "pinned": "0.4.4"
+      },
+      {
+        "package": "pydantic_core",
+        "requirement": "typing-extensions>=4.14.1",
+        "pinned": "4.16.0"
+      },
+      {
+        "package": "python-dateutil",
+        "requirement": "six>=1.6",
+        "pinned": "1.17.0"
+      },
+      {
+        "package": "python-dateutil",
+        "requirement": "tzdata",
+        "pinned": "2026.5"
+      },
+      {
+        "package": "requests",
+        "requirement": "charset_normalizer<4,>=2",
+        "pinned": "3.5.2"
+      },
+      {
+        "package": "requests",
+        "requirement": "idna<4,>=2.5",
+        "pinned": "3.20"
+      },
+      {
+        "package": "requests",
+        "requirement": "urllib3<3,>=1.26",
+        "pinned": "2.8.0"
+      },
+      {
+        "package": "requests",
+        "requirement": "certifi>=2023.5.7",
+        "pinned": "2026.10.19"
+      },
+      {
+        "package": "tqdm",
+        "requirement": "colorama; platform_system == \"Windows\"",
+        "pinned": "0.4.6"
+      },
+      {
+        "package": "typing-inspection",
+        "requirement": "typing-extensions>=4.15.0",
+        "pinned": "4.16.0"
+      },
+      {
+        "package": "yarl",
+        "requirement": "idna>=2.0",
+        "pinned": "3.20"
+      },
+      {
+        "package": "yarl",
+        "requirement": "multidict>=4.0",
+        "pinned": "7.1.0"
+      },
+      {
+        "package": "yarl",
+        "requirement": "propcache>=0.2.1",
+        "pinned": "0.5.4"
+      }
+    ],
+    "nativeDllImports": "not-tested",
+    "windowsRuntime": "not-tested",
+    "pipDryRun": "not-tested (avoids downloading full binary wheels; all tags and dependency markers validated from official metadata)"
+  }
+}

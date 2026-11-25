@@ -1,0 +1,134 @@
+/* This public page precedes DSH theme loading; it owns only its fallback semantic tokens. */
+:root {
+  color-scheme: light dark;
+  --dsw-alias-bg-base: #ffffff;
+  --dsw-alias-text-primary: #243451;
+  --dsw-alias-text-secondary: #526079;
+  --dsw-alias-border-l2: #a1abba;
+  --dsw-alias-brand-primary: #245dd8;
+  --dsw-alias-text-on-brand: #ffffff;
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-text-primary);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --dsw-alias-bg-base: #171c26;
+    --dsw-alias-text-primary: #edf1fa;
+    --dsw-alias-text-secondary: #b6c2d7;
+    --dsw-alias-border-l2: #7e8ba3;
+    --dsw-alias-brand-primary: #99baff;
+    --dsw-alias-text-on-brand: #132345;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+}
+main {
+  width: min(100%, 560px);
+  margin: clamp(24px, 8vh, 80px) auto;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+p {
+  margin: 12px 0;
+}
+.brand,
+#help,
+section {
+  color: var(--dsw-alias-text-secondary);
+}
+h1 {
+  font-size: 1.5714rem;
+  margin: 16px 0;
+}
+h2,
+label {
+  font-size: 1rem;
+  font-weight: 600;
+}
+form {
+  margin-top: 24px;
+}
+input,
+textarea,
+button {
+  font: inherit;
+  min-height: 44px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+}
+input,
+textarea {
+  width: 100%;
+  padding: 8px 12px;
+  color: var(--dsw-alias-text-primary);
+  background: var(--dsw-alias-bg-base);
+}
+button {
+  margin-top: 16px;
+  padding: 10px 16px;
+  cursor: pointer;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-text-primary);
+}
+form button,
+#copy {
+  width: 100%;
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-text-on-brand);
+}
+:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 3px;
+}
+:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+section {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+#guidance {
+  margin-top: 24px;
+  padding-top: 0;
+  border-top: 0;
+}
+#guidance h2 {
+  color: var(--dsw-alias-text-primary);
+}
+#copy {
+  display: block;
+  width: 100%;
+}
+#retry {
+  margin-top: 8px;
+}
+#copy-status:empty {
+  margin: 0;
+}
+#login-help {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 10px 0;
+}
+#login-help p {
+  color: var(--dsw-alias-text-secondary);
+}

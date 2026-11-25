@@ -1,0 +1,56 @@
+// 精选产品源码导出。构建与实例永远不参与遍历；归档时间固定，可重复产生同一 SHA。
+import {mkdir,readdir,readFile,writeFile,copyFile,rm,lstat} from 'node:fs/promises'
+import {join,resolve,dirname} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {createHash} from 'node:crypto'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {assertPristineExport} from './export-handoff-guard.mjs'
+import {resolvePython} from '../runtime/python.mjs'
+const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url))
+const out=join(root,'artifacts/handoff'),dest=join(out,'investment-research-agent')
+const roots=['distribution','product','runtime','sidecar','tests','third-party','design/huohuo','.github']
+const files=['LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/prepare-public-repo.mjs',
+  'scripts/serve-dsh-plugin-uat.mjs','packages/dsh-plugin/package.json','packages/dsh-plugin/cordis.patch.yml','packages/dsh-plugin/README.md','docs/DSH插件首版设计与验收.md','scripts/check-runtime-compatibility.mjs','.gitignore','.prettierrc.json','scripts/check-capabilities.mjs','scripts/check-ui-source.mjs','AGENTS.md','README.md','package.json','npm-shrinkwrap.json','tsconfig.json',
+ 'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
+ 'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
+ 'scripts/prepare-windows-preview.mjs','scripts/pack-npm-preview.mjs','docs/Windows安装与验收.md',
+ 'scripts/build-chat-ui.mjs','scripts/generate-research-tools.mjs','scripts/start.mjs','scripts/update-instance.mjs','scripts/smoke.mjs','scripts/smoke-provenance.mjs','scripts/smoke-skills.mjs','scripts/migration-strategy-profile.mjs','scripts/smoke-strategy-runtime.mjs','scripts/uat-skills.mjs','scripts/package-release.mjs','scripts/export-handoff.mjs','scripts/export-handoff-guard.mjs','scripts/render-architecture.py','scripts/verify-release.mjs',
+ 'scripts/export-brand-assets.py','docs/火火外观接入.md','scripts/uat-deliverables.mjs','scripts/uat-deliverables-restart.mjs','scripts/uat-reminders.mjs','scripts/uat-reminder-clarity.mjs','scripts/uat-integrated-failures.mjs','scripts/uat-mandate-detail.mjs','scripts/uat-mandate-chat.mjs','scripts/uat-mandate-history-pages.mjs','scripts/seed-mandate-history-uat.py','scripts/check-dsh-composer.mjs','scripts/uat-activity-density.mjs','scripts/uat-activity-history.mjs','scripts/uat-activity-summary.mjs','scripts/uat-evidence.mjs','scripts/uat-question-overflow.mjs','scripts/uat-notification-entry.mjs',
+ 'docs/低吸与做T提醒.md','docs/动态页委托读取修复.md','docs/动态页层级设计与验收.md','docs/提醒可读性与回车验收.md','docs/研究与数据覆盖缺口.md','docs/通知回访认证.md','docs/提醒闭环优化.md','docs/委托详情布局优化.md','docs/委托引用与对话跟进.md','docs/失败处理分支设计与验收.md','docs/待提交工作区集成与验收.md','docs/DSH输入适配边界.md','docs/研究成果交付设计与实施.md',
+ 'docs/Skill与Tool能力目录.md','docs/聊天业务操作实施计划.md','docs/聊天业务操作验收.md','docs/策略能力使用指南.md','docs/阅读入口.md','docs/火火常驻与服务器配对.md','docs/插件完整界面接入.md','docs/消推机制与代码审核.md','docs/消推算法.md','docs/本机使用流程与交付工作.md','docs/当前架构与装配.md','docs/架构对齐与验证.md','docs/启动指引.md','docs/开发指引.md','docs/交付与验收.md']
+const forbidden=/(^|\/)(?:node_modules|lib|artifacts|__pycache__|\.git|\.venv|\.instance|\.cache)(\/|$)|(?:^|\/)(?:instance|credentials|secrets)\.json$|(?:^|\/)\.env(?:\.|$)|\.(?:blend|blend1|pyc|sqlite3?|db|tgz|pem|key)$/i
+async function walk(rel){for(const item of await readdir(join(root,rel),{withFileTypes:true})){
+ const path=`${rel}/${item.name}`
+ if(forbidden.test(path))continue
+ if(item.isSymbolicLink())throw Error('不能导出符号链接 '+path)
+ // 三个仅绑定历史实例的运行脚本保留在本地，不进入新仓。
+ if(['tests/final-package-startup.mjs','tests/worker-finish-runtime.mjs','tests/night-research-runtime.mjs'].includes(path))continue
+ if(item.isDirectory())await walk(path);else files.push(path)
+}}
+for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
+const manifest=[]
+const sensitivePattern=/\/Users\/[^/\s"'`]+\/|\.codex[\\/]|xiexin|https?:\/\/(?:linear\.app|chatgpt\.com\/space)|08905897-5bb3|01a1679c-bbe8|Date\.parse\(['"]20[0-9]{2}-/i
+for(const path of [...new Set(files)].sort()){
+ if(forbidden.test(path))throw Error('禁止路径 '+path)
+ const data=await readFile(join(root,path))
+ if(/\.(?:md|ts|tsx|mjs|py|json|yml|mmd|svg)$/.test(path)&&path!=='scripts/export-handoff.mjs'&&path!=='scripts/prepare-public-repo.mjs'&&sensitivePattern.test(data.toString()))throw Error('开发者路径或内部敏感记录泄漏 '+path)
+ manifest.push({path,sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length})
+}
+await mkdir(out,{recursive:true})
+let exists=true;try{await lstat(dest)}catch(e){if(e.code!=='ENOENT')throw e;exists=false}
+if(exists){await assertPristineExport(dest);await rm(dest,{recursive:true})}
+await mkdir(dest)
+for(const {path} of manifest){await mkdir(dirname(join(dest,path)),{recursive:true});await copyFile(join(root,path),join(dest,path))}
+await writeFile(join(dest,'SOURCE-MANIFEST.json'),JSON.stringify({format:1,product:'investment-research-agent',history:'independent root intended; no .git exported',files:manifest},null,2)+'\n')
+const archive=join(out,'investment-research-agent-source.zip'),python=await resolvePython()
+await run(python.executable,['-c',`import zipfile,pathlib,sys
+root=pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+ for p in sorted(root.rglob('*')):
+  if p.is_file():
+   i=zipfile.ZipInfo(p.relative_to(root).as_posix(),(1980,1,1,0,0,0));i.compress_type=zipfile.ZIP_DEFLATED;i.external_attr=0o100644<<16;z.writestr(i,p.read_bytes())`,dest,archive])
+const sha256=createHash('sha256').update(await readFile(archive)).digest('hex')
+await writeFile(archive+'.sha256',`${sha256}  investment-research-agent-source.zip\n`)
+await writeFile(join(out,'handoff-report.json'),JSON.stringify({source_root:root,export_root:dest,archive,sha256,files:manifest.length+1,excluded:['historical docs with developer paths','historical runtime scripts','instances and secrets','dependencies and caches','build outputs','artifacts','.git'],files_manifest:manifest},null,2)+'\n')
+console.log(JSON.stringify({archive,sha256,files:manifest.length+1},null,2))

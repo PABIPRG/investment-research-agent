@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私密报告安全漏洞（Security Advisory）
+    url: https://github.com/PABIPRG/investment-research-agent/security/advisories/new
+    about: 涉及认证、配对、越权或凭据安全的漏洞请私密上报，请勿公开贴出利用细节
+  - name: 阅读使用与架构文档
+    url: https://github.com/PABIPRG/investment-research-agent/blob/main/docs/%E9%98%85%E8%AF%BB%E5%85%A5%E5%8F%A3.md
+    about: 查看完整设计基线、安装指引、能力目录与开发说明

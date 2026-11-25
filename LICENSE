@@ -1,0 +1,31 @@
+火火投研伙伴 · 许可证适用说明
+Huohuo Research Companion — License Notice
+
+本仓库中由相关权利人有权按以下组合授权的部分，适用：
+
+1. LICENSES/PolyForm-Noncommercial-1.0.0.md：未经修改的 PolyForm
+   Noncommercial License 1.0.0 标准原文；
+2. LICENSES/Huohuo-Personal-Investment-1.0.0.md：火火个人投资补充许可
+   1.0.0，额外允许个人为本人利益研究、管理属于本人的投资资产和自有资金，
+   即使期望从自己的投资中获利。
+
+补充许可仅增加允许目的，不撤销或限制标准原文已有的许可。其他条款继续适用。
+超出上述许可范围的商业使用，须事先向相应权利人取得单独的书面商业授权。
+中文场景说明及商业授权咨询入口见 LICENSING.md；正式授权以上述条款为准。
+
+第三方代码、依赖、资源及其他单独声明的部分仍适用其原许可证。此组合不改变
+MIT、Apache-2.0 等原许可证已经授予的权利，也不替上游免除原有义务。
+第三方来源与适用范围见 third-party/来源说明.md、同目录许可证、对应源码中的
+版权与变更声明及 provenance.json。第三方数据与服务的使用权须另按其条款取得。
+
+许可方为相应部分的著作权人或有权授权的主体；仓库维护身份本身不等于拥有
+所有贡献或第三方内容的商业授权权利。本声明适用于附带本声明的相应版本，
+不撤销接收方依据既有许可证已取得的权利。
+
+For portions that the relevant rights holders may license under these terms,
+this project uses the unmodified PolyForm Noncommercial License 1.0.0 together
+with the Huohuo Personal Investment Additional Permission 1.0.0. The latter
+adds personal investment as a permitted purpose without limiting the standard
+license's existing permissions. Commercial uses outside those grants require
+a separate written agreement with the relevant rights holders. Third-party
+components remain under their own licenses. See LICENSING.md for guidance.

@@ -1,0 +1,27 @@
+.root {
+  max-width: 640px;
+}
+.root p {
+  line-height: 1.7;
+}
+.link {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.link label {
+  font-size: 14px;
+}
+.link input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+}
+.link > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.root button {
+  min-height: 44px;
+}
