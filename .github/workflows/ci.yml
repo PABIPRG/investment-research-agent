@@ -33,6 +33,8 @@ jobs:
           npm run check
           npm run build
           npm run plugin:pack
+      - name: Controlled installation entry isolation and failure handling
+        run: node --test tests/local-plugin-entry.test.mjs
       - name: Test installation, browser bridges and workers
         run: >
           node --test
@@ -91,7 +93,7 @@ jobs:
       - run: npm run check
       - run: npm run build
       - name: Preparation cancellation, ownership and artifact boundary
-        run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs
+        run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs
       - name: Host model bounds, worker ownership and research history
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: Build the only deliverable

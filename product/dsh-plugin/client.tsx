@@ -5,6 +5,7 @@ import { setProductConnection } from '../ui/transport.js'
 import controls from '../ui/shared/Controls.module.css'
 import styles from './Preparation.module.css'
 import type { State } from './runtime.js'
+import { preparationView } from './preparation-progress.js'
 declare const __HUOHUO_PLUGIN_CSS__: string
 async function status(action?: 'retry' | 'cancel'): Promise<State & { scope?: string }> {
   const response = await fetch('api/huohuo-dsh/connection', { redirect: 'error', cache: 'no-store',
@@ -26,12 +27,14 @@ export const inject = productInject
 export async function apply(ctx: DshUiContext) {
   ctx.effect(() => {
     const style = document.createElement('style'); style.textContent = __HUOHUO_PLUGIN_CSS__
-    document.head.append(style); return () => style.remove()
+    document.documentElement.dataset.huohuoUi = '1.4-r1'
+    document.head.append(style); return () => { style.remove(); delete document.documentElement.dataset.huohuoUi }
   })
   ctx.slots.inject('settings.section', () => ctx.slots.register({ name: 'settings.section', id: 'huohuo-runtime', order: 35, label: '火火运行状态' }, Preparation as any))
   const state = await status().catch(() => ({ status: 'failed', stage: '无法读取运行状态', error: '请检查 DSH 是否运行，然后刷新页面。' } as State & { scope?: string }))
   setProductConnection(state.scope ?? 'preparing')
-  installProductUi(ctx, { agentPreset: 'huohuo-dsh' })
+  // Business views must not query an unprepared sidecar and show misleading errors.
+  if (state.status === 'ready') installProductUi(ctx, { agentPreset: 'huohuo-dsh' })
   const dialog = document.createElement('dialog')
   dialog.className = `${styles.dialog} ${controls.controls}`
   dialog.setAttribute('aria-labelledby', 'huohuo-preparation-title')
@@ -39,10 +42,14 @@ export async function apply(ctx: DshUiContext) {
   const message = document.createElement('p'); message.setAttribute('role', 'status')
   const error = document.createElement('p'); error.setAttribute('role', 'alert')
   const progress = document.createElement('progress'); progress.setAttribute('aria-label', '环境准备进度')
+  const activity = document.createElement('p')
+  const transfer = document.createElement('p'); transfer.className = styles.secondary
+  const elapsed = document.createElement('p'); elapsed.className = styles.secondary
+  const notice = document.createElement('p'); notice.className = styles.secondary
   const actions = document.createElement('div'); actions.className = styles.actions
   const retry = document.createElement('button'); retry.textContent = '重试准备'; retry.dataset.variant = 'primary'
   const cancel = document.createElement('button'); cancel.textContent = '取消准备'
-  actions.append(retry, cancel); dialog.append(title, message, progress, error, actions)
+  actions.append(retry, cancel); dialog.append(title, message, activity, progress, transfer, elapsed, notice, error, actions)
   document.body.append(dialog)
   dialog.addEventListener('cancel', event => event.preventDefault())
   let active = true, pending = false, needsReload = state.status !== 'ready'
@@ -52,10 +59,18 @@ export async function apply(ctx: DshUiContext) {
     needsReload = true
     title.textContent = next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火'
     message.textContent = next.stage
+    const view = preparationView(next.preparation)
+    activity.textContent = view.activity; activity.hidden = !view.activity || next.status !== 'preparing'
+    transfer.textContent = view.transfer ?? ''; transfer.hidden = !view.transfer || next.status !== 'preparing'
+    elapsed.textContent = view.elapsed; elapsed.hidden = !view.elapsed || next.status !== 'preparing'
+    notice.textContent = next.status === 'stopped' ? '已下载缓存和业务数据保留，可以重新准备。' : next.status === 'preparing' ? view.notice : ''
+    notice.hidden = !notice.textContent
     error.textContent = next.error ?? ''; error.hidden = !next.error
     progress.hidden = next.status !== 'preparing'
-    if (next.totalBytes) { progress.max = next.totalBytes; progress.value = next.bytes ?? 0; message.textContent += `（${Math.round((next.bytes ?? 0) / next.totalBytes * 100)}%）` }
-    else progress.removeAttribute('value')
+    const total = next.totalBytes ?? next.preparation?.fileTotalBytes
+    const bytes = next.totalBytes ? next.bytes : next.preparation?.fileBytes
+    if (total) { progress.max = total; progress.value = bytes ?? 0; progress.setAttribute('aria-label', '当前文件下载进度') }
+    else { progress.removeAttribute('value'); progress.setAttribute('aria-label', '准备进行中，暂无总进度') }
     retry.hidden = !next.retryable; retry.disabled = pending
     cancel.hidden = next.status !== 'preparing'; cancel.disabled = pending
     if (!dialog.open) dialog.showModal()

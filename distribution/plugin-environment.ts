@@ -10,6 +10,16 @@ import type { Artifact } from './bootstrap/release.js'
 export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number }
 export type ComponentRelease = { format: 1; version: string; id: string; files: Record<string, string>; migrations: Record<string, string> }
 export type Command = (command: string, args: string[]) => Promise<void>
+// Older system Python may bundle pip without raw progress. Keep installation
+// compatible: those versions still report package/activity updates without bytes.
+export const pipProgressRunner = `import runpy,sys
+try:
+ from pip._internal.cli.cmdoptions import progress_bar
+ raw = 'raw' in progress_bar().choices
+except (ImportError,AttributeError,TypeError):
+ raw = False
+sys.argv = ['pip', *sys.argv[1:], '--progress-bar=' + ('raw' if raw else 'off')]
+runpy.run_module('pip', run_name='__main__')`
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 const readJSON = async (file: string) => JSON.parse(await readFile(file, 'utf8'))
 export async function componentRelease(directory: string): Promise<ComponentRelease> {
@@ -115,8 +125,9 @@ export async function prepareEnvironment(options: {
   await progress({ stage: '准备独立业务环境' })
   await command(python.executable, ['-m', 'venv', environment])
   await progress({ stage: '下载并校验业务依赖' })
-  await command(executable, ['-m', 'pip', '--isolated', 'install', '--disable-pip-version-check', '--no-input', '--require-hashes', '--only-binary=:all:', '--cache-dir', join(root, 'cache/pip'), '-r', join(packageDirectory, 'build-requirements.lock')])
-  await command(executable, ['-m', 'pip', '--isolated', 'install', '--no-build-isolation', '--disable-pip-version-check', '--no-input', '--require-hashes', '--cache-dir', join(root, 'cache/pip'), '-r', join(packageDirectory, 'requirements.lock')])
+  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check', '--no-input', '--require-hashes', '--only-binary=:all:', '--cache-dir', join(root, 'cache/pip'), '-r', join(packageDirectory, 'build-requirements.lock')])
+  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--no-build-isolation', '--disable-pip-version-check', '--no-input', '--require-hashes', '--cache-dir', join(root, 'cache/pip'), '-r', join(packageDirectory, 'requirements.lock')])
+  await progress({ stage: '检查依赖版本与可用性' })
   await command(executable, ['-m', 'pip', '--isolated', 'check'])
   await command(executable, versions)
   await command(executable, probe)

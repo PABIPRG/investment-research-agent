@@ -19,9 +19,10 @@ import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
 import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents } from '../../distribution/plugin-environment.js'
 import { runStrategyPlanner } from '../../distribution/strategy-worker.js'
+import { PreparationTracker, preparationFailure, type PreparationDetail } from './preparation-progress.js'
 
 const packageDirectory = fileURLToPath(new URL('./', import.meta.url))
-export type State = { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; stage: string; error?: string; pid?: number; retryable?: boolean; bytes?: number; totalBytes?: number; version?: string }
+export type State = { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; stage: string; error?: string; pid?: number; retryable?: boolean; bytes?: number; totalBytes?: number; version?: string; preparation?: PreparationDetail }
 const ownRuntime = runtimeOwners<PluginRuntime>()
 async function freePort() {
   const server = netServer()
@@ -46,6 +47,8 @@ export class PluginRuntime {
   private ready: Promise<void>
   private logs: PluginLogs
   private relay?: HostModelBridge
+  private preparation?: PreparationTracker
+  private writes = Promise.resolve()
   constructor(private ctx: Context, readonly root: string) {
     this.logs = new PluginLogs(root)
     this.ready = this.start()
@@ -56,20 +59,23 @@ export class PluginRuntime {
       await this.stopChildren()
       if (this.closing) return
       const message = String(error.message ?? error)
-      this.state = { status: 'failed', stage: this.state.stage,
+      this.state = { status: 'failed', stage: this.state.stage, preparation: this.preparation ? { ...this.preparation.detail } : undefined,
         error: /[\u4e00-\u9fff]/.test(message) && !message.includes(this.root) ? message : '环境准备或业务组件运行失败，请重试；详细原因已保存到私有日志。', retryable: Boolean(this.unlock) }
       if (this.unlock) await this.record().catch(() => {})
     })
   }
   private async record() {
-    await atomicJSON(join(this.root, 'status.json'), this.state)
+    const snapshot = structuredClone(this.state)
+    this.writes = this.writes.catch(() => {}).then(() => atomicJSON(join(this.root, 'status.json'), snapshot))
+    await this.writes
   }
   private async stage(stage: string) {
     this.abort.signal.throwIfAborted()
-    this.state = { status: 'preparing', stage }; await this.record()
+    this.state = { status: 'preparing', stage, preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
   }
   private async command(command: string, args: string[]) {
     this.abort.signal.throwIfAborted()
+    this.preparation?.begin()
     await new Promise<void>((resolve, reject) => {
       const child = this.process = spawn(process.execPath, [join(packageDirectory, 'runtime/plugin-command.mjs'), command, ...args], { cwd: this.root, detached: process.platform !== 'win32',
         env: { PATH: process.env.PATH, HOME: this.root, TMPDIR: process.env.TMPDIR, SystemRoot: process.env.SystemRoot,
@@ -77,13 +83,24 @@ export class PluginRuntime {
         stdio: ['pipe', 'pipe', 'pipe'] })
       const abort = () => { interruptProcessTree(child, 'SIGTERM'); kill = setTimeout(() => interruptProcessTree(child, 'SIGKILL'), 2000) }
       let kill: ReturnType<typeof setTimeout> | undefined
-      const timeout = setTimeout(abort, 10 * 60_000)
+      let timedOut = false
+      const timeout = setTimeout(() => { timedOut = true; abort() }, 10 * 60_000)
+      const publish = () => {
+        if (this.state.status === 'preparing' && this.preparation) {
+          this.state = { ...this.state, preparation: { ...this.preparation.detail } }
+          void this.record().catch(() => {})
+        }
+      }
+      publish()
+      const progressTimer = setInterval(publish, 1000)
       this.abort.signal.addEventListener('abort', abort, { once: true })
-      const cleanup = () => { clearTimeout(timeout); clearTimeout(kill); this.abort.signal.removeEventListener('abort', abort); if (this.process === child) this.process = undefined }
-      child.stdout!.on('data', data => { void this.logs.append('prepare.log', data).catch(() => {}) })
-      child.stderr!.on('data', data => { void this.logs.append('prepare.log', data).catch(() => {}) })
+      const cleanup = () => { clearTimeout(timeout); clearTimeout(kill); clearInterval(progressTimer); this.abort.signal.removeEventListener('abort', abort); if (this.process === child) this.process = undefined }
+      for (const stream of ['stdout', 'stderr'] as const) {
+        child[stream]!.setEncoding('utf8')
+        child[stream]!.on('data', data => { this.preparation?.feed(data, stream); void this.logs.append('prepare.log', data).catch(() => {}) })
+      }
       child.once('error', error => { cleanup(); reject(error) })
-      child.once('close', code => { cleanup(); code === 0 ? resolve() : reject(Error(`环境准备失败（退出码 ${code}），请重试；详细原因已保存到私有日志。`)) })
+      child.once('close', code => { publish(); cleanup(); code === 0 && !timedOut ? resolve() : reject(Error(preparationFailure(this.preparation?.detail, timedOut))) })
     })
   }
   async retry() {
@@ -116,11 +133,12 @@ export class PluginRuntime {
     }
     const release = await componentRelease(packageDirectory)
     await checkComponentCompatibility(this.root, release)
+    this.preparation = new PreparationTracker((await readFile(join(packageDirectory, 'requirements.lock'), 'utf8')) + '\n' + (await readFile(join(packageDirectory, 'build-requirements.lock'), 'utf8')))
     const prepared = await prepareEnvironment({ root: this.root, packageDirectory,
       command: (command, args) => this.command(command, args), signal: this.abort.signal,
       explicitPython: process.env.HUOHUO_PLUGIN_BASE_PYTHON,
       managed: process.env.HUOHUO_PLUGIN_MANAGED_PYTHON === '1',
-      progress: async progress => { this.abort.signal.throwIfAborted(); this.state = { status: 'preparing', ...progress }; await this.record() },
+      progress: async progress => { this.abort.signal.throwIfAborted(); this.preparation!.detail.lastActivityAt = Date.now(); this.state = { status: 'preparing', ...progress, preparation: { ...this.preparation!.detail } }; await this.record() },
     })
     const python = prepared.python
     await this.stage('装配受限后台 Profile')
