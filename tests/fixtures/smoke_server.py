@@ -3,6 +3,7 @@ import json
 import sys
 import threading
 import time
+import socket
 from pathlib import Path
 
 from huohuo.server import Service
@@ -15,6 +16,18 @@ owner = json.loads((instance.parent / "smoke-owner.json").read_text())
 assert owner["instance"] == str(instance), "not an owned smoke instance"
 config = json.loads((instance / "instance.json").read_text())
 control = instance / "fixture.json"
+
+# worker/discover also refreshes the calendar. Keep this old regression fixture
+# isolated as well as the new plugin acceptance fixture.
+connect = socket.socket.connect
+def local_connect(self, address):
+    if isinstance(address, tuple) and address[0] not in ('127.0.0.1', '::1', 'localhost'):
+        raise RuntimeError('smoke forbids external network')
+    return connect(self, address)
+socket.socket.connect = local_connect
+
+def unavailable_calendar():
+    raise RuntimeError('synthetic unavailable calendar; no external fetch')
 
 
 def fixture(scope):
@@ -35,6 +48,7 @@ def fixture(scope):
 
 
 with Service(config, researcher=fixture) as service:
+    service.calendar.loader = unavailable_calendar
     original = service.repo.save_evidence
     def observe_save(attempt_id, token, document):
         outcome = "unexpected_error"

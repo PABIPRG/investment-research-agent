@@ -100,3 +100,25 @@ for (const strategy of [false, true]) {
     })
   }
 }
+
+for (const strategy of [false, true]) {
+  test(`${strategy ? 'strategy' : 'research'} initialization diagnostics settle once and close without prompting`, async () => {
+    const previous=globalThis.fetch,root=await mkdtemp(join(tmpdir(),'huohuo-init-failure-'))
+    const cfg={...config,database:join(root,'business.db'),dsh_home:root,workspace:root} as Instance
+    let closed=0,prompts=0;const writes: any[]=[]
+    const factory:RuntimeFactory=()=>({start(){},initialize:async()=>{throw {code:'NO_ADAPTER',message:'FAKE_SECRET'}},close:async()=>{closed++},prompt:async()=>{prompts++;return 'unexpected'},subscribeSessionTree:()=>({close(){}})}) as unknown as ReturnType<RuntimeFactory>
+    globalThis.fetch=async(input,options)=>{
+      const body=JSON.parse(options?.body as string)
+      if(String(input).endsWith('/model-admission'))return Response.json({...job,phase:body.phase,policy:'hook-model-gate-v1',mode:'model',reason:'fixture'})
+      writes.push(body);return Response.json({status:'failed'})
+    }
+    try {
+      if(strategy)await runStrategyPlanner(cfg,{...job,job_id:'job',action:'candidate',deadline:Date.now()/1000+30,policy:'strategy-candidate-v1'} as StrategyPlannerJob,new AbortController().signal,factory)
+      else await runAttempt(cfg,job,new AbortController().signal,undefined,factory)
+      assert.equal(writes.length,1);assert.equal(writes[0].status,'failed');assert.match(writes[0].error,/NO_ADAPTER/);assert.ok(!JSON.stringify(writes).includes('FAKE_SECRET'))
+      if(strategy)assert.deepEqual(Object.keys(writes[0]).sort(),['error','status'])
+      else assert.equal(writes[0].failure_code,'model_configuration')
+      assert.equal(prompts,0);assert.equal(closed,1)
+    } finally {globalThis.fetch=previous;await rm(root,{recursive:true,force:true})}
+  })
+}

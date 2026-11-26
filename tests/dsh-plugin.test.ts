@@ -15,7 +15,7 @@ import { createEvidenceView } from '../product/ui/evidence-host.js'
 import { evidenceHref } from '../product/source-evidence.js'
 import { fenceEvidenceLinks } from '../product/dsh-plugin/agent.js'
 import { apply as applyProduct, installChatCapabilities } from '../product/chat/tools.js'
-import { connectionHandler } from '../product/dsh-plugin/index.js'
+import { connectionHandler } from '../product/dsh-plugin/connection.js'
 import { connectedTool } from '../product/chat/connection.js'
 
 const userToken = 'user-token-123456789012345678901234'

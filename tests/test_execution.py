@@ -27,6 +27,48 @@ class ExecutionTests(unittest.TestCase):
     def create(self, key="request-1"):
         return self.repo.create("owner", key, SCOPE, "请解释本次快照及数据限制")
 
+    def test_history_pages_filter_before_limit_and_preserve_tied_order(self):
+        items = [self.create('history-' + str(i)) for i in range(123)]
+        for item in items[:61]:
+            self.repo.command('owner', item['execution_id'], 'cancel', item['execution_id'], 1)
+        expected = sorted((x['execution_id'] for x in items), reverse=True)
+        first = self.repo.recent('owner')
+        self.assertEqual(first['next_cursor'], expected[49])
+        self.now += 1
+        new = self.create('new-during-pagination')
+        second = self.repo.recent('owner', before=first['next_cursor'])
+        third = self.repo.recent('owner', before=second['next_cursor'])
+        self.assertEqual([x['execution_id'] for p in [first, second, third] for x in p['executions']], expected)
+        self.assertFalse(third['has_more'])
+        self.assertIsNone(third['next_cursor'])
+        cancelled = self.repo.recent('owner', status='cancelled')
+        tail = self.repo.recent('owner', status='cancelled', before=cancelled['next_cursor'])
+        self.assertEqual(len(cancelled['executions']) + len(tail['executions']), 61)
+        self.assertTrue(all(x['status']=='cancelled' for p in [cancelled,tail] for x in p['executions']))
+        self.assertEqual(self.repo.recent('owner')['executions'][0]['execution_id'], new['execution_id'])
+        self.assertEqual(self.repo.recent('owner',status='failed')['executions'], [])
+
+    def test_each_status_can_page_nonempty_history(self):
+        expected = {self.create('status-page-' + str(i))['execution_id'] for i in range(53)}
+        for status in ('queued', 'running', 'succeeded', 'failed', 'interrupted', 'cancelled'):
+            with self.subTest(status=status):
+                # Isolated archived fixtures: exercise reads without manufacturing leases/results.
+                with self.repo.connection(True) as db:
+                    db.execute('UPDATE executions SET status=?', (status,))
+                first = self.repo.recent('owner', status=status)
+                second = self.repo.recent('owner', status=status, before=first['next_cursor'])
+                rows = first['executions'] + second['executions']
+                self.assertEqual([len(first['executions']), len(second['executions'])], [50, 3])
+                self.assertEqual({row['execution_id'] for row in rows}, expected)
+                self.assertTrue(all(row['status'] == status for row in rows))
+                self.assertFalse(second['has_more'])
+
+    def test_history_rejects_invalid_filter_and_foreign_cursor(self):
+        from huohuo.contracts import Invalid
+        foreign = self.repo.create('other', 'private', SCOPE, 'private')
+        for args in [{'status':'anything'}, {'before':'../worker'}, {'before':foreign['execution_id']}]:
+            with self.assertRaises(Invalid):self.repo.recent('owner', **args)
+
     def test_create_idempotency_and_changed_payload(self):
         first = self.create()
         self.assertEqual(first, self.create())

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { digest, installationPaths, assertHostCompatible, install, readInstallation, canRefreshPreflight } from '../distribution/bootstrap/install.js'
+import { digest, installationPaths, assertHostCompatible, readInstallation, canRefreshPreflight } from '../distribution/bootstrap/install.js'
 import { createHash } from 'node:crypto'
 import { assetsDirectory } from '../distribution/bootstrap/assets.js'
 import { pathToFileURL } from 'node:url'
@@ -167,164 +167,37 @@ test('平台静态资源包只能解析匹配的固定版本，旧入口仍支�
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('真实私有 npm 包：npx 入口选择、离线诊断、已安装启动、修复与升级目标保护', { timeout: 60_000 }, async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'huohuo-platform-entry-')))
-  const source = catalog()
-  const local = release(process.platform, process.arch)
-  if (!source.releases.some(r => r.platform.os === process.platform && r.platform.arch === process.arch)) source.releases.push(local)
-  const input = join(root, 'input.json'), output = join(root, 'packed'), home = join(root, 'home')
-  const env = { ...process.env, npm_config_cache: join(root, 'npm-cache'), npm_config_offline: 'true', npm_config_audit: 'false' }
-  const entry = (...args: string[]) => execute('npx', ['--yes', '--offline', '--package', join(output, 'pab-iprg-huohuo-1.2.3.tgz'),
-    'huohuo', ...args], { env, timeout: 20_000 })
+// Shared bootstrap catalog/compatibility coverage above remains useful to the plugin.
+// Standalone product packers are intentionally retired; they must never publish another product.
+test('retired standalone packers refuse before creating artifacts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'huohuo-retired-entry-'))
   try {
-    await writeFile(input, JSON.stringify(source))
-    const packed = JSON.parse((await execute(process.execPath, ['scripts/pack-platform-entry.mjs', output, input], { env })).stdout)
-    assert.ok(packed.bytes < 100_000, '入口不得夹带平台大包')
-    assert.equal(packed.private, true)
-    const listing = (await execute('tar', ['-tzf', packed.file])).stdout.trim().split('\n').sort()
-    assert.deepEqual(listing, ['package/README.md', 'package/cli.js', 'package/package.json', 'package/release.json', ...licenseFiles.map(path => `package/${path}`)].sort())
-    await assertPackagedLicenses(packed.file)
-    assert.equal(JSON.parse((await execute('tar', ['-xOzf', packed.file, 'package/package.json'])).stdout).private, true)
-    assert.match((await entry('--version')).stdout, /1.2.3.*本地候选/)
-    assert.equal(JSON.parse((await entry('doctor', '--home', home, '--release', 'missing.json')).stdout).status, 'unknown')
-    await assert.rejects(entry('upgrade', '--home', home, '--release', 'missing.json'), /首次安装请使用 start/)
-    await assert.rejects(access(home), { code: 'ENOENT' })
-    const unsupported = join(root, 'unsupported.json')
-    await writeFile(unsupported, JSON.stringify(release(process.platform === 'darwin' ? 'linux' : 'darwin', 'x64')))
-    await assert.rejects(entry('start', '--home', home, '--release', unsupported), /尚未提供/)
-    await assert.rejects(access(home), { code: 'ENOENT' })
-
-    // A controlled local runtime proves dispatch and version pinning, not product functionality.
-    await mkdir(home)
-    const runtime = installationPaths(home, local).runtime
-    await mkdir(join(runtime, 'lib/distribution'), { recursive: true })
-    await writeFile(join(runtime, 'lib/distribution/managed.js'), 'console.log("CONTROLLED_LOCAL_RUNTIME")')
-    const record = { format: 1, release: local, releaseDigest: digest(local), home, status: 'ready', stage: 'ready', stages: {} }
-    await writeFile(join(home, 'installation.json'), JSON.stringify(record))
-    await writeFile(join(home, 'user-data'), 'retained')
-    await writeFile(input, 'invalid-json')
-    assert.match((await entry('start', '--home', home, '--release', input, '--no-open')).stdout, /CONTROLLED_LOCAL_RUNTIME/)
-    // The bundled catalog is selected for explicit upgrade; the same release is a no-op.
-    assert.match((await entry('upgrade', '--home', home, '--no-open')).stdout, /无需迁移/)
-    await mkdir(join(home, 'state'), { recursive: true })
-    await writeFile(join(home, 'state/upgrade.json'), JSON.stringify({ format: 1, from: digest(local), to: 'b'.repeat(64),
-      backup: join(home, 'backups/fixture'), stage: 'stopping' }))
-    await assert.rejects(entry('upgrade', '--home', home, '--no-open'), /必须先继续原固定目标/)
-    await rm(join(home, 'state/upgrade.json'))
-    // Both an interrupted install and missing-runtime repair ignore the changed entry catalog.
-    local.platform.minimumOsRelease = '999.0.0'
-    for (const status of ['failed', 'ready']) {
-      await rm(join(runtime, 'lib/distribution/managed.js'), { force: true })
-      await writeFile(join(home, 'installation.json'), JSON.stringify({ ...record, status, release: local, releaseDigest: digest(local) }))
-      await assert.rejects(entry('start', '--home', home, '--release', input, '--no-open'), /系统版本.*至少 999\.0\.0/)
+    for (const script of ['build-bootstrap', 'create-bootstrap-release', 'pack-distribution', 'pack-npm-preview', 'pack-platform-entry', 'package-release']) {
+      const output = join(root, script)
+      await assert.rejects(execute(process.execPath, ['scripts/' + script + '.mjs', output]), /独立火火发行入口已停用/)
+      await assert.rejects(access(output), {code: 'ENOENT'})
     }
-    assert.equal(await readFile(join(home, 'user-data'), 'utf8'), 'retained')
-  } finally { await rm(root, { recursive: true, force: true }) }
+    const source = JSON.parse(await readFile('package.json', 'utf8'))
+    assert.equal(source.private, true)
+    assert.equal(source.bin, undefined)
+    assert.equal(source.scripts['pack:release'], 'npm run check && npm run build && npm run plugin:pack')
+  } finally { await rm(root, {recursive: true, force: true}) }
 })
 
-test('平台运行包内嵌正确的依赖锁，保留源码锁且不携带其他平台锁', { timeout: 60_000 }, async () => {
-  const root = await mkdtemp(join(tmpdir(), 'huohuo-platform-runtime-'))
-  const original = await readFile('sidecar/requirements.lock')
+test('the native plugin tarball preserves licenses and bounded component entries', {timeout: 60_000}, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'huohuo-plugin-artifact-'))
   try {
-    for (const [platform, source] of [['darwin-arm64', 'sidecar/requirements.lock'], ['linux-x64', 'sidecar/locks/requirements.linux-x64.lock'], ['win32-x64', 'sidecar/locks/requirements.win32-x64.lock']]) {
-      const output = join(root, platform)
-      await execute(process.execPath, ['scripts/package-release.mjs', output, platform])
-      const report = JSON.parse(await readFile(join(output, 'package-report.json'), 'utf8'))
-      const { stdout: actual } = await execute('tar', ['-xOzf', report.tarball, 'package/sidecar/requirements.lock'])
-      assert.equal(actual, await readFile(source, 'utf8'))
-      assert.equal(report.requirementsLockSha256, createHash('sha256').update(actual).digest('hex'))
-      assert.equal(report.targetPlatform, platform)
-      await assertPackagedLicenses(report.tarball, ['product/ui/assets/companion/vendor/THREE-LICENSE.txt',
-        'sidecar/huohuo/market/provenance.json', 'sidecar/huohuo/industry_chain/provenance.json',
-        'sidecar/huohuo/investment/provenance.json', 'sidecar/huohuo/position_risk/provenance.json',
-        'sidecar/huohuo/personalization/legacy/provenance.json', 'sidecar/huohuo/strategies/legacy/provenance.json'])
-      const ui = JSON.parse((await execute('tar', ['-xOzf', report.tarball, 'package/ui/package.json'])).stdout)
-      assert.equal(ui.license, 'SEE LICENSE IN ../LICENSE')
-      assert.ok(!report.files.some((file: { path: string }) => file.path.startsWith('sidecar/locks/')))
-      if (platform === `${process.platform}-${process.arch}`) {
-        // The older single-platform distribution path must carry the same legal materials.
-        const input = release(process.platform, process.arch)
-        input.version = input.runtime.version = report.version
-        input.runtime.sha256 = report.sha256
-        input.runtime.url = 'https://example.org/runtime.tgz'
-        input.python.url = 'https://example.org/python.tgz'
-        input.pythonDependencies.url = 'https://example.org/wheels.tgz'
-        input.requirementsSha256 = createHash('sha256').update(original).digest('hex')
-        const inputFile = join(root, 'distribution-input.json')
-        await writeFile(inputFile, JSON.stringify(input))
-        const entryOutput = join(root, 'distribution-entry')
-        const { stdout } = await execute(process.execPath, ['scripts/pack-distribution.mjs', inputFile,
-          join(output, 'package-report.json'), entryOutput], { env: { ...process.env, npm_config_offline: 'true' } })
-        await assertPackagedLicenses(join(entryOutput, JSON.parse(stdout).entry))
-      }
-    }
-    await assert.rejects(execute(process.execPath, ['scripts/package-release.mjs', join(root, 'unsupported'), 'linux-arm64']), /尚未提供/)
-    assert.deepEqual(await readFile('sidecar/requirements.lock'), original)
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
-
-test('npm 预览入口依赖固定平台资源包，资源包声明 OS/CPU 且不含安装脚本', { timeout: 60_000 }, async () => {
-  const root = await mkdtemp(join(tmpdir(), 'huohuo-npm-preview-'))
-  try {
-    const assets = join(root, 'assets'); await mkdir(assets)
-    const source = catalog()
-    source.releases.push(release('win32', 'x64'))
-    for (const item of source.releases) {
-      item.python.url = 'https://example.org/fixed-python.tgz'
-      for (const [kind, artifact] of [['runtime', item.runtime], ['wheels', item.pythonDependencies]] as const) {
-        const raw = Buffer.from(`${item.platform.os}-${kind}`)
-        artifact.sha256 = createHash('sha256').update(raw).digest('hex')
-        artifact.url = `https://bundled.invalid/${artifact.sha256}.tgz`
-        artifact.bundled = true; artifact.downloadBytes = raw.length
-        await writeFile(join(assets, artifact.sha256 + '.tgz'), raw)
-      }
-    }
-    const mac = source.releases.find(item => item.platform.os === 'darwin')!
-    const input = join(root, 'input.json')
-    const args = ['scripts/pack-npm-preview.mjs', input, assets, join(root, 'output'), '1.2.3-preview.1']
-    mac.platform.minimumOsRelease = '25.6.0'
-    await writeFile(input, JSON.stringify(source))
-    await assert.rejects(execute(process.execPath, args), /macOS.*24\.0\.0/)
-    mac.platform.minimumOsRelease = '24.0.0'
-    await writeFile(input, JSON.stringify(source))
-    const { stdout } = await execute(process.execPath, args)
-    const report = JSON.parse(stdout)
-    assert.equal(report.packages.length, 4)
-    for (const item of report.packages) {
-      await assertPackagedLicenses(item.file)
-      const manifest = JSON.parse((await execute('tar', ['-xOzf', item.file, 'package/package.json'])).stdout)
-      assert.equal(manifest.scripts, undefined)
-      assert.equal(manifest.publishConfig.tag, 'preview')
-      if (item.name === '@pab-iprg/huohuo') {
-        assert.deepEqual(manifest.optionalDependencies, {
-          '@pab-iprg/huohuo-assets-darwin-arm64': '1.2.3-preview.1',
-          '@pab-iprg/huohuo-assets-linux-x64': '1.2.3-preview.1',
-          '@pab-iprg/huohuo-assets-win32-x64': '1.2.3-preview.1',
-        })
-        assert.equal(manifest.files.includes('assets'), false)
-        const bundled = JSON.parse((await execute('tar', ['-xOzf', item.file, 'package/release.json'])).stdout)
-        const host = { os: 'darwin', arch: 'arm64', osRelease: '24.6.0', node: '24.22.2' }
-        const darwin = selectRelease(bundled, host)
-        assert.doesNotThrow(() => assertHostCompatible(darwin, host))
-        assert.throws(() => assertHostCompatible(darwin, { ...host, osRelease: '23.6.0' }), /至少 24\.0\.0/)
-      } else {
-        assert.equal(manifest.os.length, 1); assert.equal(manifest.cpu.length, 1)
-        assert.ok(item.name.endsWith(`${manifest.os[0]}-${manifest.cpu[0]}`))
-      }
-    }
-    const nextOut = join(root, 'output-next')
-    const { stdout: nextStdout } = await execute(process.execPath, [
-      'scripts/pack-npm-preview.mjs', input, assets, nextOut, '1.2.3-next.1', 'next',
-    ])
-    const nextReport = JSON.parse(nextStdout)
-    assert.equal(nextReport.tag, 'next')
-    const nextEntry = nextReport.packages.find((item: { name: string }) => item.name === '@pab-iprg/huohuo')
-    const nextManifest = JSON.parse((await execute('tar', ['-xOzf', nextEntry.file, 'package/package.json'])).stdout)
-    assert.equal(nextManifest.publishConfig.tag, 'next')
-    assert.equal(nextManifest.publishConfig.access, 'public')
-    await assert.rejects(
-      execute(process.execPath, ['scripts/pack-npm-preview.mjs', input, assets, join(root, 'bad-latest'), '1.2.3', 'latest']),
-      /qualified/,
-    )
-  } finally { await rm(root, { recursive: true, force: true }) }
+    // Empty npm configuration; package locally without registry or existing account access.
+    for (const name of ['user.npmrc', 'global.npmrc']) await writeFile(join(root, name), '')
+    const env = {PATH: process.env.PATH, HOME: root, SystemRoot: process.env.SystemRoot,
+      NPM_CONFIG_USERCONFIG: join(root, 'user.npmrc'), NPM_CONFIG_GLOBALCONFIG: join(root, 'global.npmrc'), npm_config_offline: 'true'}
+    const packed = JSON.parse((await execute(process.execPath, ['scripts/pack-dsh-plugin.mjs', join(root, 'packed')], {env})).stdout)
+    await assertPackagedLicenses(packed.tarball, ['sidecar/huohuo/industry_chain/provenance.json', 'sidecar/huohuo/market/provenance.json', 'sidecar/huohuo/investment/provenance.json',
+      'sidecar/huohuo/position_risk/provenance.json', 'sidecar/huohuo/personalization/legacy/provenance.json', 'sidecar/huohuo/strategies/legacy/provenance.json'])
+    assert.equal(packed.name, '@pab-iprg/huohuo-dsh'); assert.equal(packed.published, false)
+    assert.equal(createHash('sha256').update(await readFile(packed.tarball)).digest('hex'), packed.sha256)
+    assert.ok(packed.files.includes('component-release.json'))
+    assert.deepEqual(packed.files.filter((path: string) => path.startsWith('lib/')).sort(), ['lib/product/strategy-worker.js', 'lib/product/tools/index.js'])
+    assert.ok(!packed.files.some((path: string) => /(?:credentials|instance)\.json$|product\.tgz$/.test(path)))
+  } finally { await rm(root, {recursive: true, force: true}) }
 })

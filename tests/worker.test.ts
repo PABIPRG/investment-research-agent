@@ -35,3 +35,19 @@ test('Windows系统路径可进入DSH运行时，任意凭据仍不透传', () =
     assert.equal(runtimeEnvironment({dsh_home:'/tmp/test'} as Instance).SystemRoot,'C:\\Windows')
   } finally { if(previous===undefined)delete process.env.SystemRoot;else process.env.SystemRoot=previous }
 })
+
+test('模型错误仅使用已知代码和固定公开说明，不泄漏服务商原始文本', () => {
+  const known=resultFromActivity([{type:'turn/end',data:{turn:1,reason:{kind:'error',error:{code:'RATE_LIMIT',message:'private-key'}}}}]) as any
+  assert.equal(known.status,'failed');assert.match(known.error,/RATE_LIMIT/);assert.ok(!known.error.includes('private-key'))
+  const unknown=resultFromActivity([{type:'turn/end',data:{turn:1,reason:{kind:'error',error:{code:'__proto__',message:'private-key'}}}}]) as any
+  assert.equal(unknown.error,'研究活动未完整结束：error')
+})
+
+test('initialization model failures have stable actionable codes without raw text', async () => {
+  const {modelFailureResult}=await import('../distribution/model-failure.js')
+  const failure=modelFailureResult({code:'NO_ADAPTER',message:'FAKE_SECRET_DO_NOT_FORWARD'})!
+  assert.equal(failure.failure_code,'model_configuration');assert.match(failure.error,/设置 → 模型/)
+  assert.ok(!failure.error.includes('FAKE_SECRET'));assert.equal(modelFailureResult(Error('NO_ADAPTER')),undefined)
+  assert.equal(modelFailureResult({code:'__proto__'}),undefined)
+  assert.equal(modelFailureResult({code:'RATE_LIMIT'})!.failure_code,'model_call_failed')
+})

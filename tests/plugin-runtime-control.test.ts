@@ -1,0 +1,35 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {PluginRuntime} from '../product/dsh-plugin/runtime.js'
+function fixture() {
+  // Exercise the real state transitions without preparing Python or starting any child.
+  const runtime=Object.create(PluginRuntime.prototype) as any
+  let settle!:()=>void, starts=0
+  runtime.root=join(tmpdir(),'huohuo-control-uncreated-'+randomUUID());runtime.state={status:'failed'};runtime.abort=new AbortController()
+  runtime.ready=new Promise<void>(resolve=>{settle=resolve})
+  runtime.logs={drain:async()=>{}};runtime.unlock=async()=>{};runtime.record=async()=>{};runtime.stopChildren=async()=>{}
+  runtime.start=()=>{starts++;return Promise.resolve()}
+  return {runtime,settle,starts:()=>starts}
+}
+test('cancel immediately after retry cancels the replacement generation before it starts',async()=>{
+  const f=fixture(),retry=f.runtime.retry(),cancel=f.runtime.cancelPreparation()
+  f.settle();await Promise.all([retry,cancel])
+  assert.equal(f.runtime.abort.signal.aborted,true)
+  assert.equal(f.starts(),0)
+  assert.equal(f.runtime.state.status,'stopped')
+})
+test('close immediately after retry prevents replacement startup and releases ownership',async()=>{
+  const f=fixture(),retry=f.runtime.retry(),close=f.runtime.close()
+  f.settle();await Promise.all([retry,close])
+  assert.equal(f.starts(),0);assert.equal(f.runtime.state.status,'stopped')
+  assert.equal(f.runtime.unlock,undefined)
+})
+test('simultaneous retries start only once',async()=>{
+  const f=fixture(),first=f.runtime.retry()
+  await assert.rejects(f.runtime.retry(),/当前状态/)
+  f.settle();await first;await f.runtime.ready
+  assert.equal(f.starts(),1);assert.equal(f.runtime.abort.signal.aborted,false)
+})

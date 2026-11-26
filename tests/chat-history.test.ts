@@ -18,3 +18,13 @@ test('等待会话与归档两个基线，避免归档记录短暂进入列表',
   assert.deepEqual(historyRows({ ...catalog, phase: 'pending' }, [], undefined, true), [])
   assert.deepEqual(historyRows(catalog, [row.id], undefined, true), [])
 })
+
+
+test('插件历史使用当前装配预设，继续隔离后台、归档与其他预设', () => {
+  const make = (id: string, extra = {}): ChatSummary => ({ id, blank: false, running: false, updatedAt: 1, projectionValues: { agentPreset: 'huohuo-dsh' }, ...extra })
+  const rows = [make('plugin'), make('sub', { origin: 'subagent' }), make('archived'), make('legacy', { projectionValues: { agentPreset: 'huohuo' } }), make('worker', { projectionValues: { agentPreset: 'huohuo-worker' } })]
+  const list = { ids: rows.map(x => x.id), byId: Object.fromEntries(rows.map(x => [x.id, x])), phase: 'ready' as const }
+  assert.deepEqual(historyRows(list, ['archived'], undefined, true, 'huohuo-dsh').map(x => x.id), ['plugin'])
+  assert.deepEqual(historyRows(list, [], undefined, true).map(x => x.id), ['legacy'])
+  assert.deepEqual(historyRows(list, [], undefined, false, 'huohuo-dsh'), [])
+})

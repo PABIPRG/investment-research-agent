@@ -110,3 +110,24 @@ class InvestmentTest(unittest.TestCase):
         self.save('trade',{'request_id':'later-buy','ticker':'600519','side':'buy','quantity':10,'price':10,'traded_at':'2025-03-01T10:00:00Z','affects_holdings':True})
         p=self.inv.preview('owner',{'command':'revision','payload':{'revision_id':'revision-early','trade_request_id':'later-buy','operation':'amend','traded_at':'2025-01-01T10:00:00Z','affects_holdings':True}})
         self.assertIn('trades_before_opening_snapshot',[x['code'] for x in p['impact']['gaps']])
+
+    def test_revision_does_not_treat_unknown_snapshot_cost_as_empty_position(self):
+        from huohuo.contracts import Invalid
+        self.save('holding',{'ticker':'600519','name':'贵州茅台','quantity':1200,'cost_price':None,'effective_at':'2025-02-01T10:00:00Z','reason':'较晚时点成本未知'})
+        self.save('holding',{'ticker':'600519','name':'贵州茅台','quantity':1000,'cost_price':12,'effective_at':'2025-01-01T10:00:00Z','reason':'补录较早时点成本'})
+        self.trade('replay-buy',100)
+        before=self.inv.read('owner')
+        with self.assertRaisesRegex(Invalid,'历史持仓快照成本未知'):
+            self.inv.preview('owner',{'command':'revision','payload':{'revision_id':'replay-void','trade_request_id':'replay-buy','operation':'void','affects_holdings':True}})
+        self.assertEqual(self.inv.read('owner'),before)
+        self.save('revision',{'revision_id':'record-void','trade_request_id':'replay-buy','operation':'void','affects_holdings':False})
+        self.assertEqual(self.inv.read('owner')['holdings'],before['holdings'])
+
+    def test_void_with_known_snapshot_restores_original_position(self):
+        self.save('holding',{'ticker':'600519','name':'贵州茅台','quantity':900,'cost_price':None,'effective_at':'2024-01-01T10:00:00Z','reason':'已被后续已知快照替代'})
+        self.save('holding',{'ticker':'600519','name':'贵州茅台','quantity':1000,'cost_price':12,'effective_at':'2025-01-01T10:00:00Z','reason':'期初已知成本'})
+        self.trade('known-buy',100)
+        self.save('revision',{'revision_id':'known-void','trade_request_id':'known-buy','operation':'void','affects_holdings':True})
+        position=self.inv.read('owner')['holdings'][0]
+        self.assertEqual(position['quantity'],1000)
+        self.assertEqual(position['cost_price'],12)

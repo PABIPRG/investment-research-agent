@@ -56,7 +56,8 @@ jobs:
         run: >
           python -m unittest
           test_api test_account_valuation test_market_data test_execution
-          test_unified_worker_api test_strategy_upgrade
+          test_unified_worker_api test_strategy_upgrade test_installer_migrations
+          test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools
       - name: Test mandate recovery and partial research briefs
         env:
@@ -67,3 +68,28 @@ jobs:
         run: |
           node --test lib/tests/failure-chat.test.js lib/tests/mandate-detail.test.js lib/tests/brief-news-links.test.js
           python -m unittest test_failure_handling test_prebrief_coverage test_brief_sections test_brief_technical test_brief_nested_sources test_market_brief_basis test_market_extensions test_research_reminder_conclusion
+
+  plugin-contracts:
+    name: Plugin contracts (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.15.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build
+      - name: Preparation cancellation, ownership and artifact boundary
+        run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs
+      - name: Host model bounds, worker ownership and research history
+        run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
+      - name: Build the only deliverable
+        run: npm run plugin:pack
