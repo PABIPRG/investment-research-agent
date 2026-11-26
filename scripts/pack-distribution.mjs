@@ -1,3 +1,4 @@
+import './retired-distribution.mjs' // Historical implementation retained below for reference.
 import { licenseFiles, licenseMetadata } from './license-files.mjs'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'

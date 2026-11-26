@@ -1,3 +1,4 @@
+import './retired-distribution.mjs' // Historical implementation retained below for reference.
 import { assertRuntimeVersion, darwinArm64MinimumOsRelease } from '../runtime/compatibility.mjs'
 // Generate a private acceptance catalog from exact artifacts and an explicit policy file.
 import { readFile, writeFile, stat, mkdir, copyFile, readdir } from 'node:fs/promises'

@@ -1,3 +1,4 @@
+import './retired-distribution.mjs' // Historical implementation retained below for reference.
 import './check-runtime-compatibility.mjs'
 import { copyLicenseFiles } from './license-files.mjs'
 import { build } from 'esbuild'
