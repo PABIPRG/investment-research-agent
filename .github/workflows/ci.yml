@@ -84,6 +84,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.15.0'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
       - run: npm run build
