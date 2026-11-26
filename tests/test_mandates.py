@@ -203,4 +203,4 @@ class MandateIntegrationTests(unittest.TestCase):
         with sqlite3.connect(self.repo.path) as db:
             db.execute("DELETE FROM schema_migrations WHERE version='005_execution_handoff'")
         self.core=Mandates(self.repo,'test-instance')
-        self.assertTrue(self.repo.path.with_suffix('.sqlite.before-v14').exists())
+        self.assertTrue(list(self.repo.path.parent.glob(self.repo.path.name + '.before-v14-*')))

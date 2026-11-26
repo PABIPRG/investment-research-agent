@@ -14,6 +14,7 @@ export interface StrategyPlannerJob {
   policy: 'strategy-candidate-v1'; event: Record<string, unknown>; priors: unknown
   allowed_rules: string[]; max_candidates: number
 }
+import { modelFailureResult } from './model-failure.js'
 import { strategyPlannerInstructions } from '../product/strategy-worker.js'
 
 export async function runStrategyPlanner(config: Instance, job: StrategyPlannerJob, signal: AbortSignal,
@@ -82,11 +83,13 @@ export async function runStrategyPlanner(config: Instance, job: StrategyPlannerJ
       if (event.method === 'session.status' && event.params.status === 'idle') break
     }
     if (signal.aborted || stopped.signal.aborted) throw Error('策略任务已停止')
-    await request(config, path + '/strategy-result', resultFromActivity(events), 'worker', job.lease_token)
+    const { failure_code: _classification, ...result } = resultFromActivity(events) as Record<string, unknown>
+    await request(config, path + '/strategy-result', result, 'worker', job.lease_token)
     return 'completed'
-  } catch {
+  } catch (error) {
     if (!submitted && !signal.aborted && !stopped.signal.aborted) {
-      await request(config, path + '/strategy-result', { status: 'failed', error: '策略 DSH 初始化或隔离校验失败，未生成候选' }, 'worker', job.lease_token).catch(() => {})
+      const failure = modelFailureResult(error)
+      await request(config, path + '/strategy-result', { status: 'failed', error: failure?.error ?? '策略 DSH 初始化或隔离校验失败，未生成候选' }, 'worker', job.lease_token).catch(() => {})
     }
     return 'uncertain'
   } finally {
@@ -115,13 +118,14 @@ export async function runStrategyCalculation(config: Instance, job: StrategyPlan
 }
 
 /** 两种资源消费者共享核心队列与恢复；不再调用独立策略调度器。 */
-export async function strategyLoop(config: Instance, workerId: string, signal: AbortSignal): Promise<void> {
+export async function strategyLoop(config: Instance, workerId: string, signal: AbortSignal,
+  runPlanner: typeof runStrategyPlanner = runStrategyPlanner): Promise<void> {
   while (!signal.aborted) {
     try {
       await request(config,'/worker/recover',{},'worker',undefined,signal)
       const job = await request(config, '/worker/claim', { worker_id: workerId, lane:'strategy', admission_policy: admissionPolicy }, 'worker', undefined, signal)
       if (job && !signal.aborted) {
-        if (job.action === 'candidate') await runStrategyPlanner(config, job, signal)
+        if (job.action === 'candidate') await runPlanner(config, job, signal)
         else await runStrategyCalculation(config, job, signal)
       }
     } catch { /* 提交未知不重放，由统一 attempt 租约回收。 */ }

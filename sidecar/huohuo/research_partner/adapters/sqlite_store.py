@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import os
 import json
 import secrets
 import sqlite3
@@ -224,14 +226,36 @@ class SqliteBusinessStore:
             if applied and available - applied:
                 pending = available-applied
                 suffix = '.before-unified-strategy' if '017_unified_strategy_work' in pending else '.before-legacy-transfer' if '016_legacy_transfer' in pending else '.before-source-heads' if '015_source_heads' in pending else '.before-strategy-subjects' if '011_strategy_run_subjects' in pending and '010_strategies' not in pending else '.before-strategies' if '010_strategies' in pending else '.before-notification-channels' if '009_notification_channels' in pending and not {'008_followup_notifications','008_investment'} & pending else '.before-v14-integration' if {'008_followup_notifications','008_investment'} <= pending else '.before-followup' if '008_followup_notifications' in pending else '.before-investment' if '008_investment' in pending else '.before-research-tools' if '007_research_tool_calls' in pending else '.before-entity-confirmation' if '006_entity_confirmation' in pending else '.before-notification-tests' if '020_notification_tests' in pending else '.before-notification-priority' if '021_notification_priority' in pending else '.before-research-priority' if '022_research_job_priority' in pending else '.before-v14'
+                if suffix == '.before-v14':
+                    # Different future migration sets must never reuse an older backup.
+                    identity = '\n'.join(
+                        name + ':' + hashlib.sha256((_MIGRATIONS_DIR / (name + '.sql')).read_bytes()).hexdigest()
+                        for name in sorted(pending)
+                    )
+                    suffix += '-' + hashlib.sha256(identity.encode()).hexdigest()[:16]
                 backup = self.path.with_suffix(self.path.suffix + suffix)
-                if not backup.exists():
-                    target = sqlite3.connect(backup)
+                # A retry may follow a committed earlier migration in the same batch.
+                # Preserve the original pre-upgrade snapshot, including legacy names.
+                # Never trust or overwrite an existing file just because its name matches.
+                if backup.exists() or backup.is_symlink():
+                    backup = backup.with_name(backup.name + '-' + secrets.token_hex(8))
+                staging = backup.with_name(backup.name + '.prepare-' + secrets.token_hex(8))
+                # A previous failed/aborted backup is not evidence of a usable snapshot.
+                # Recreate from the current pre-migration DB; publish only after validation.
+                try:
+                    staging.touch(mode=0o600, exist_ok=False)
+                    target = sqlite3.connect(staging)
                     try:
                         connection.backup(target)
+                        if target.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+                            raise StorageUnavailable('升级前备份校验失败')
                     finally:
                         target.close()
-                backup.chmod(0o600)
+                    with staging.open('rb') as saved:
+                        os.fsync(saved.fileno())
+                    staging.replace(backup)
+                finally:
+                    staging.unlink(missing_ok=True)
             for path in sorted(_MIGRATIONS_DIR.glob("*.sql")):
                 version = path.stem
                 if version in applied:

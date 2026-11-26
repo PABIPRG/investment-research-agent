@@ -1,3 +1,4 @@
+import './retired-distribution.mjs' // Historical implementation retained below for reference.
 import { licenseFiles, licenseMetadata } from './license-files.mjs'
 // Aggregate previously built platform releases. This script only creates private candidates.
 import { execFile } from 'node:child_process'

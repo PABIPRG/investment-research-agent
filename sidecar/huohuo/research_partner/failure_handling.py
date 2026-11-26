@@ -10,6 +10,8 @@ from .baseline_policy import requires_comparison_baseline
 from .events import mandate_event
 
 REASONS = {
+    'model_configuration': '本次研究的模型配置不可用',
+    'model_call_failed': '本次模型调用未完成',
     'source_unavailable': '本次资料来源不可用',
     'source_stale_or_unknown': '所需资料缺失、过期或口径无法核验',
     'execution_interrupted': '本次执行中断，尚无完整结果',
@@ -95,6 +97,11 @@ def project(core, mid):
                  '可让火火核对原因，并按当前资料补做一次；不能冒充原时点资料。' if scheduled else
                  '系统将按现有有效 Hook 继续检查；你也可以让火火解释本次失败。' if automatic else
                  '可让火火读取记录，核对当前跟进安排和可用处理方式。')
+    if code in {'model_configuration', 'model_call_failed'}:
+        responsibility = 'user'
+        next_step = ('请查看这次执行的完整说明；通过账号菜单 → 设置 → 模型检查配置。处理后由你确认是否重新执行，本次不会自动重试。'
+                     if code == 'model_configuration' else
+                     '请查看这次执行的完整说明，核对网络、服务额度或限流状态，再确认是否重新执行；原失败记录保留。')
     first_id = recovery_id(mid, row['id'], m.current_revision, generation[0])
     slot, requested = _recovery_slot(db, first_id, core.repo.clock())
     if not requested and slot != first_id:

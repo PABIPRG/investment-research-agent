@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
 import { ConnectionManager, connectionScope } from '../product/dsh-plugin/connection.js'
-import { connectionHandler } from '../product/dsh-plugin/index.js'
+import { connectionHandler } from '../product/dsh-plugin/connection.js'
 import { createInvestmentTools } from '../product/chat/investment-tools.js'
 import { createEvidenceView } from '../product/ui/evidence-host.js'
 

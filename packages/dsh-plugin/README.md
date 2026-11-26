@@ -1,37 +1,34 @@
-# 火火 DSH 插件
+# 火火 DSH 插件预览版
 
-用自己的 DSH 查看 A 股持仓、自选股和研究委托。
+在 DSH 中使用火火投研工作空间。插件准备私有 Python 业务环境并保存研究、持仓、自选与委托数据。本包为单插件预览实现；研究、来源发现、策略计划和通知循环已通过受控联通验证，真实模型及完整产品验收仍待后续完成。是否已发布以 npm 注册表为准。
 
-**DSH 是你和火火对话的入口，火火实例负责保存持仓、执行研究委托。** 你可以直接打开火火自带的网页，也可以用自己的 DSH。使用自己的 DSH 时，它会通过火火插件访问实例，把你的委托交给火火，再把结果展示给你。
+## 安装候选
 
-![DSH 通过火火插件访问实例，实例执行委托并把结果返回给 DSH](https://raw.githubusercontent.com/PABIPRG/investment-research-agent/main/docs/architecture/dsh-instance.svg)
-
-## 火火应该装在哪台设备上？
-
-- **本机常驻**适合平时就开着的电脑。DSH 和火火实例都在这台电脑上。关掉 DSH，火火仍能工作。电脑休眠或关机期间，委托无法按时执行。
-- **服务器常驻**适合经常合盖或带走笔记本的人。把火火实例装在局域网里一台常开的小主机上。即使笔记本关机，小主机仍会处理委托。回到局域网后，打开 DSH 就能看结果。
-
-## 安装
-
-准备 Node.js 24.x（至少 24.8.0）或 26.x。先安装 DSH，再安装火火插件。已有 DSH 可跳过第一行。[DSH 官方 npm 说明](https://www.npmjs.com/package/@deepseek-ai/dsh)
+宿主锁定 `@deepseek-ai/dsh@0.2.1-rc.2`，Node 24.8+（24.x 或 26.x）。先安装 DSH，再用原生包管理安装经核验的候选 tarball：
 
 ```sh
-npm install -g @deepseek-ai/dsh
-dsh plugin --profile web add @pab-iprg/huohuo-dsh
+dsh plugin --profile web add /absolute/path/to/huohuo-dsh-candidate.tgz
 dsh web
 ```
 
-## 连接火火
+首次进入必须打开当前进程打印的完整带 token 地址。准备期间页面显示阶段及下载进度；失败后可重试，取消后保留数据。安装会下载已固定并校验摘要的 Python（当系统无兼容解释器）与业务依赖；无需另装独立火火产品。本轮实机验收平台以仓库阶段验证记录为准。
 
-打开 DSH 终端给出的完整网址，进入 **设置 → 火火连接**。
+本机与服务器都运行同一套 DSH + 本插件。服务器场景通过浏览器访问服务器 DSH，由部署方配置网络访问；不在本机插件中配对另一火火服务。关闭浏览器后任务继续，停止 DSH 则收束业务组件。
 
-- **火火在本机**：在本机运行 `npx --yes --prefer-online @pab-iprg/huohuo@next local`，填写它显示的本机实例目录。
-- **火火在服务器**：在局域网服务器运行 `npx --yes --prefer-online @pab-iprg/huohuo@next server`，在设置页选择「服务器」，粘贴配对链接，点击「连接火火」。链接限用一次，10 分钟有效；过期后重新运行服务器启动命令即可获取。
+## 数据、更新与回退
 
-连接成功后会重新加载完整火火界面，可直接使用对话、委托、持仓与自选、提醒设置和成果下载。以后按需打开 DSH 即可。运行火火的设备重启后，服务会自动恢复。
+业务数据位于对应 DSH Profile 的 `huohuo-data`，与插件安装目录分开。DSH 原生卸载插件保留该目录；同一 Profile 重装后复用。不要直接编辑运行锁、环境完成标记或业务数据库。
 
-## 安装遇到问题？
+本版本不会自动发现、接管或迁移旧独立产品的 `~/.huohuo`。旧用户直接安装本插件会进入该 Profile 的新业务目录；不要通过替换数据库、复制旧 `instance.json` 或符号链接自行接管。已有用户数据迁移尚未提供。
 
-当前验证的 DSH 版本是 `0.2.1-rc.2`。若新版 DSH 出现兼容问题，可运行 `npm install -g @deepseek-ai/dsh@0.2.1-rc.2` 后重试。如果安装插件时提示找不到 `pnpm`，请先运行 `npm install -g pnpm`。
+更新或回退均由 DSH 原生插件管理重新安装明确的包。新环境准备失败时保留旧环境和数据库；重新安装兼容旧包可恢复。数据库含目标包不认识或摘要变更的迁移时会拒绝启动，不自动恢复旧数据库覆盖新数据。保留上一份安装包以便回退。
 
-[火火本体](https://www.npmjs.com/package/@pab-iprg/huohuo) · [使用许可](https://github.com/PABIPRG/investment-research-agent/blob/main/LICENSING.md)
+模型凭据在 DSH「设置 → 模型」中管理。插件后台模型桥仅受控验证，真实模型及完整后台产品验收尚未完成。
+
+插件包不包含受控模型与合成资料。仓库的双入口验收脚本另行加载这些测试组件，只用于安装与运行回归，不能替代正常模型使用。Linux/Windows 原生安装、真实通知以及天/周级稳定性仍未完成验收；跨平台 CI 契约测试不等同于这些验收。
+
+四类运行诊断日志各保留当前文件及三份轮转，每份最多 2 MiB，合计最多 32 MiB；过大的诊断条目或写入过载会记录省略计数。成功启动后，仅回收超过 30 天且能够确认归属的旧 Python 环境，保留当前和上一可回退环境。无法确认、损坏或未完成的环境会保留。业务数据库、研究证据、运行回执、SDK 会话、成果及备份长期保留，不自动删除；下载缓存也暂不自动清理，因此整个实例仍会随业务量增长。
+
+本项目维持现有非商业许可及个人投资补充许可，以“源码可用插件”参与生态；不宣称采用 OSI 开源许可证。具体使用权限以许可文件为准。
+
+[架构与阶段验收](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/单插件架构与阶段验收.md) · [使用许可](https://github.com/PABIPRG/investment-research-agent/blob/main/LICENSING.md)

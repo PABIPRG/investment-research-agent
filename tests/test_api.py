@@ -41,6 +41,19 @@ class ApiTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_execution_history_query_is_bounded_and_owner_only(self):
+        for i in range(53):
+            item=self.service.repo.create('owner','page-'+str(i),SCOPE,'history')
+            self.service.repo.command('owner',item['execution_id'],'cancel',item['execution_id'],1)
+        status,first=self.call('/executions?status=cancelled')
+        self.assertEqual(status,200)
+        self.assertEqual(len(first['executions']),50)
+        status,last=self.call('/executions?status=cancelled&before='+first['next_cursor'])
+        self.assertEqual((status,len(last['executions']),last['has_more']),(200,3,False))
+        self.assertEqual(self.call('/executions?status=cancelled',token='worker-secret')[0],403)
+        for path in ['/executions?status=bad','/executions?status=failed&status=cancelled','/executions?before=bad','/executions?url=http://evil','/executions?status=','/health?status=failed']:
+            self.assertEqual(self.call(path)[0],400,path)
+
     def test_account_is_owner_authenticated_read_and_empty_values_are_zero(self):
         from unittest.mock import Mock
         self.service.market.query=Mock(side_effect=AssertionError('empty account must not query market'))

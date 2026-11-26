@@ -1,3 +1,4 @@
+import { executionListQuery, researchStatuses } from '../research-query.js'
 import { connectedTool, type ResolveChatConnection } from './connection.js'
 import { citationLinks } from '../source-evidence.js'
 import { optionalProductOrigin } from './public-url.js'
@@ -49,7 +50,7 @@ export function createChatTools(address: string, token: string, ask?: StrategyQu
   const specs: [string, string, Record<string, unknown>][] = [
     [chatToolNames[0], '按用户明确要求提交一项沪深 A 股单次报价研究。仅返回已接受回执；不是完成。需明确六位证券代码。',
       { code: { type: 'string', pattern: '^[0-9]{6}$' }, question: { type: 'string', minLength: 1, maxLength: 4000 } }],
-    [chatToolNames[1], '查询当前实例最近 50 项任务，重开会话后也可找回；不代表全部历史。', {}],
+    [chatToolNames[1], '分页查询研究记录，每页最多 50 条。status 筛选全部历史；has_more 为 true 时以 next_cursor 作为 before 继续，不得把当前页当作全部历史。', { status: { type: 'string', enum: [...researchStatuses] }, before: { type: 'string', description: '上一页返回的 next_cursor；切换状态时省略' } }],
     [chatToolNames[2], '查询任务的真实状态、revision 和结果；不可从对话推断完成。', { execution_id: idSchema }],
     [chatToolNames[3], '查询任务事件，区分排队、领取、DSH 收件和结果入库。', { execution_id: idSchema }],
     [chatToolNames[4], '查询留存证据及时间、来源和 attempt；当前结果引用的 evidence_ids 才属于当前结果。', { execution_id: idSchema }],
@@ -59,13 +60,13 @@ export function createChatTools(address: string, token: string, ask?: StrategyQu
       { execution_id: idSchema, expected_revision: revisionSchema }],
   ]
   return [...specs.map<ToolDefinition>(([name, description, properties]) => ({
-    name, description, parameters: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
+    name, description, parameters: { type: 'object', properties, required: name === 'list_research' ? [] : Object.keys(properties), additionalProperties: false },
     output: { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
       ...(name === 'research_evidence' && { presentationMeta: (_args, value) => (value as { citations?: [] }).citations ?? [] }),
     },
     timeoutMs: 20_000,
     async execute(input, exec) {
-      const args = exact(input, Object.keys(properties))
+      const args = name === 'list_research' ? (executionListQuery(input), input as Record<string, any>) : exact(input, Object.keys(properties))
       const session = exec.agent?.session.id
       if (!session || !exec.callId) throw new Error('缺少可信会话与工具调用身份')
       const requestKey = 'chat:' + createHash('sha256').update(JSON.stringify([session, exec.callId, name])).digest('hex')
@@ -77,7 +78,9 @@ export function createChatTools(address: string, token: string, ask?: StrategyQu
         if (!exchange) throw new Error('当前只支持沪深 A 股代码，不支持指数或其他市场')
         if (typeof args.question !== 'string' || !args.question.trim() || args.question.length > 4000) throw new Error('问题须为 1–4000 字的文本')
         body = { request_key: requestKey, scope: { entity_id: `SEC:CN:A:${args.code}`, exchange, operation: 'quote_snapshot' }, question: args.question }
-      } else if (name !== 'list_research') {
+      } else if (name === 'list_research') {
+        path += executionListQuery(args)
+      } else {
         if (typeof args.execution_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(args.execution_id)) throw new Error('任务 ID 无效，请先查询任务列表')
         path += '/' + args.execution_id
         if (name === 'research_events') path += '/events'

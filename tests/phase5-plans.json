@@ -1,0 +1,387 @@
+{
+  "持仓": [
+    {
+      "name": "preview_investment_change",
+      "args": {
+        "command": "holding",
+        "payload": {
+          "ticker": "600519",
+          "name": "贵州茅台",
+          "quantity": 1000,
+          "cost_price": null,
+          "effective_at": "2026-11-25T10:00:00+08:00",
+          "reason": "阶段五合成持仓"
+        }
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "取消": [
+    {
+      "name": "preview_investment_change",
+      "args": {
+        "command": "holding",
+        "payload": {
+          "ticker": "600519",
+          "name": "贵州茅台",
+          "quantity": 9999,
+          "cost_price": 12,
+          "effective_at": "2026-11-25T10:00:00+08:00",
+          "reason": "阶段五取消测试"
+        }
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "自选": [
+    {
+      "name": "preview_investment_change",
+      "args": {
+        "command": "watchlist",
+        "payload": {
+          "ticker": "600519",
+          "name": "贵州茅台",
+          "remove": false,
+          "reason": "阶段五合成自选"
+        }
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "成交": [
+    {
+      "name": "preview_investment_change",
+      "args": {
+        "command": "trade",
+        "payload": {
+          "ticker": "600519",
+          "name": "贵州茅台",
+          "side": "buy",
+          "quantity": 100,
+          "price": 12,
+          "fees": 1,
+          "traded_at": "2026-11-25T10:30:00+08:00",
+          "affects_holdings": false
+        }
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "回查": [
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    },
+    {
+      "name": "manage_industry_chain",
+      "args": {
+        "action": "status"
+      }
+    },
+    {
+      "name": "read_legacy_imports",
+      "args": {
+        "operation": "uploads"
+      }
+    }
+  ],
+  "资料": [
+    {
+      "name": "manage_industry_chain",
+      "args": {
+        "action": "bootstrap"
+      }
+    },
+    {
+      "name": "manage_industry_chain",
+      "args": {
+        "action": "status"
+      }
+    }
+  ],
+  "低吸": [
+    {
+      "name": "resolve_research_scope",
+      "args": {
+        "query": "600519股票价格低吸提醒",
+        "mention_texts": [
+          "600519"
+        ]
+      }
+    },
+    {
+      "name": "confirm_research_entities",
+      "args": {
+        "snapshot_id": "$0.data.snapshot_id",
+        "version": "$0.data.version"
+      }
+    },
+    {
+      "name": "create_t_trade_reminder",
+      "args": {
+        "confirmation_id": "$1.confirmations.0.confirmation_id",
+        "ticker": "600519",
+        "buy_below": 1,
+        "surge_percent": 3,
+        "quantity": 100
+      }
+    },
+    {
+      "name": "get_mandate",
+      "args": {
+        "mandate_id": "$2.data.mandate.mandate_id"
+      }
+    }
+  ],
+  "导入": [
+    {
+      "name": "read_legacy_imports",
+      "args": {
+        "operation": "uploads"
+      }
+    },
+    {
+      "name": "import_legacy_data",
+      "args": {
+        "upload_id": "$0.items.0.upload_id",
+        "selected": [
+          "holdings",
+          "watchlist",
+          "strategies",
+          "research",
+          "mandates"
+        ]
+      }
+    }
+  ],
+  "产业查询": [
+    {
+      "name": "resolve_research_scope",
+      "args": {
+        "query": "600001",
+        "mention_texts": [
+          "600001"
+        ]
+      }
+    },
+    {
+      "name": "confirm_research_entities",
+      "args": {
+        "snapshot_id": "$0.data.snapshot_id",
+        "version": "$0.data.version"
+      }
+    },
+    {
+      "name": "industry_chain_lookup",
+      "args": {
+        "confirmation_id": "$1.confirmations.0.confirmation_id"
+      }
+    }
+  ],
+  "风险问卷": [
+    {
+      "name": "assess_risk_preference",
+      "args": {
+        "tier": "quick"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "风险调整": [
+    {
+      "name": "preview_risk_adjustment",
+      "args": {
+        "risk_tolerance": 0.8,
+        "horizon_years": 5
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "止盈止损": [
+    {
+      "name": "preview_position_risk_change",
+      "args": {
+        "operation": "global",
+        "config": {
+          "take_profit": {
+            "enabled": true,
+            "mode": "percent",
+            "value": 0.2
+          },
+          "stop_loss": {
+            "enabled": true,
+            "mode": "percent",
+            "value": 0.1
+          },
+          "effective_at": null,
+          "expires_at": null,
+          "monitoring_disabled": false
+        }
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ],
+  "启用学习": [
+    {
+      "name": "preview_personalization_change",
+      "args": {
+        "action": "learning",
+        "enabled": true
+      }
+    },
+    {
+      "name": "commit_personalization_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_personalized_research",
+      "args": {}
+    }
+  ],
+  "清除学习": [
+    {
+      "name": "preview_personalization_change",
+      "args": {
+        "action": "clear"
+      }
+    },
+    {
+      "name": "commit_personalization_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_personalized_research",
+      "args": {}
+    }
+  ],
+  "暂停学习": [
+    {
+      "name": "preview_personalization_change",
+      "args": {
+        "action": "learning",
+        "enabled": false
+      }
+    },
+    {
+      "name": "commit_personalization_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_personalized_research",
+      "args": {}
+    }
+  ],
+  "资讯反馈": [
+    {
+      "name": "read_personalized_research",
+      "args": {}
+    },
+    {
+      "name": "preview_personalization_change",
+      "args": {
+        "action": "feedback",
+        "card_id": "$0.data.cards.cards.0.card_id",
+        "sentiment": "useful"
+      }
+    },
+    {
+      "name": "commit_personalization_change",
+      "args": {
+        "preview_id": "$1.data.preview_id"
+      }
+    },
+    {
+      "name": "read_personalized_research",
+      "args": {}
+    }
+  ],
+  "成本冻结": [
+    {
+      "name": "preview_investment_change",
+      "args": {
+        "command": "holding",
+        "payload": {
+          "ticker": "600519",
+          "name": "合成持仓",
+          "quantity": 100,
+          "cost_price": 13,
+          "effective_at": "2026-11-26T02:00:00Z",
+          "reason": "阶段六成本冻结验证"
+        }
+      }
+    },
+    {
+      "name": "commit_investment_change",
+      "args": {
+        "preview_id": "$0.data.preview_id"
+      }
+    },
+    {
+      "name": "read_investment_facts",
+      "args": {}
+    }
+  ]
+}

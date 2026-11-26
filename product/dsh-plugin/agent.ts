@@ -2,7 +2,10 @@ import type { Context } from '@deepseek-ai/cordis'
 import '@deepseek-ai/dsh-credentials'
 import '@deepseek-ai/dsh-settings'
 import { fileURLToPath } from 'node:url'
-import { ConnectionManager, connectionScope, type Binding } from './connection.js'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import '@deepseek-ai/dsh-app-boot'
+import type { Binding } from './connection.js'
 import { installChatCapabilities } from '../chat/tools.js'
 import { installChatGuard } from '../chat/guard.js'
 import { allowedChatToolNames } from '../chat/tools.js'
@@ -14,11 +17,10 @@ export const inject = [
   'systemPrompt',
   'sessionProjections',
   'credentials',
-  'settings',
+  'settings', 'profileContext',
 ]
 export async function apply(ctx: Context) {
-  const connection = new ConnectionManager(ctx.credentials, ctx.settings.documentPath)
-  ctx.effect(() => () => connection.dispose())
+  const root = join(ctx.profileContext.dir, 'huohuo-data')
   installChatGuard(
     ctx,
     allowedChatToolNames,
@@ -27,7 +29,12 @@ export async function apply(ctx: Context) {
   await installChatCapabilities(
     ctx,
     async () => {
-      const value = await connection.resolve()
+      const owner = JSON.parse(await readFile(join(root, 'runtime-owner.lock'), 'utf8'))
+      if (owner.pid !== process.pid) throw Error('当前 DSH 不是此火火业务目录的运行所有者')
+      const state = JSON.parse(await readFile(join(root, 'status.json'), 'utf8'))
+      if (state.status !== 'ready') throw Error('火火业务组件尚未就绪')
+      const config = JSON.parse(await readFile(join(root, 'instance.json'), 'utf8'))
+      const value = { api: `http://127.0.0.1:${config.port}`, token: config.user_token, principal: config.principal, instanceDirectory: root }
       const web = ctx.get('webApp' as any) as { getAdvertisedUrl(): string } | undefined
       return value ? { ...value, webOrigin: web?.getAdvertisedUrl() } : undefined
     },
@@ -35,18 +42,7 @@ export async function apply(ctx: Context) {
     {
       present: (result, value) => {
         const target = value as Binding
-        if (
-          target.serverEndpoint &&
-          result &&
-          typeof result === 'object' &&
-          'navigation_required' in result &&
-          result.navigation_required === true
-        )
-          return {
-            ...result,
-            guidance: '已连接服务器火火，可以在当前 DSH 对话中查询持仓、研究和委托。',
-          }
-        return fenceEvidenceLinks(result, connectionScope(target))
+        return fenceEvidenceLinks(result, target.principal)
       },
     },
   )

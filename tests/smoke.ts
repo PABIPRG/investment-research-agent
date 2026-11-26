@@ -119,6 +119,8 @@ if (mode === '--worker') {
     if (!owned || !children.has(owned)) return
     const child = owned.child
     const signal = (value: NodeJS.Signals) => {
+      // An exited leader no longer owns a process group we can safely signal.
+      if (child.exitCode !== null || child.signalCode !== null) return
       try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, value); else child.kill(value) }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
     }
@@ -128,7 +130,6 @@ if (mode === '--worker') {
       await owned.finished
       clearTimeout(timeout)
     }
-    if (process.platform !== 'win32') signal('SIGKILL')
     children.delete(owned)
   }
 

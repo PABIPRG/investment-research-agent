@@ -1,3 +1,4 @@
+import './retired-distribution.mjs' // Historical implementation retained below for reference.
 import { licenseFiles, licenseMetadata, copyLicenseFiles } from './license-files.mjs'
 // Build an explicit experimental npm entry plus OS/CPU-filtered static asset packages.
 import { readFile, writeFile, mkdir, copyFile, mkdtemp, rm } from 'node:fs/promises'

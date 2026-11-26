@@ -40,7 +40,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 分类 | 名称 | 用途与边界 |
 |---|---|---|
 | 结构化研究审查（2） | `review_research_decision`、`read_research_reviews` | 九视角研究与多空/风险审查方法接入 DSH；程序绑定当前已确认画像、事实版本、同会话主体证据并校准原建议。保留原始与有效建议和未知，不自动跟踪或交易 |
-| 单次研究任务（7） | `submit_quote_research`、`list_research`、`get_research`、`research_events`、`research_evidence`、`cancel_research`、`retry_research` | 提交、读取最近任务/详情/事件/证据、显式取消或重试；queued 不等于完成 |
+| 单次研究任务（7） | `submit_quote_research`、`list_research`、`get_research`、`research_events`、`research_evidence`、`cancel_research`、`retry_research` | 提交、分页及按状态读取历史任务/详情/事件/证据、显式取消或重试；queued 不等于完成 |
 | 实体与委托（7） | `resolve_research_scope`、`search_securities`、`confirm_research_entities`、`create_mandate`、`list_mandates`、`get_mandate`、`manage_mandate` | 解析、候选搜索、保存真实选择、委托生命周期；确认对象不自动授予持续研究或通知许可 |
 | 低吸与做T（2） | `create_t_trade_reminder`、`manage_t_trade_reminder` | 低吸到价后按用户设定涨幅建立一次做T观察，只发应用内提醒，不交易、不改持仓；观察至下一交易日收盘，来源委托失效或窗口结束自动结束；A股 T+1 与无底仓限制在确认和回执中说明；读取状态复用 `get_mandate` 的 t_trade |
 | 投资事实/集合（5） | `read_investment_facts`、`preview_investment_change`、`commit_investment_change`、`read_investment_collection`、`bind_mandate_investment_collection` | 同一台账的查询、预览、真实确认保存与集合关联；read_investment_facts(include_account=true)与首页共用账户行情投影，含来源时间/空值/缺口；版本冲突及提交未知不当成功 |
@@ -165,7 +165,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 | 用户动作 / 页面入口 | 现有接口与状态所有者 | 聊天现状 / 缺口 | 当前接入方式 | 确认、影响及验收重点 |
 |---|---|---|---|---|
-| 查询、刷新、筛选单次研究，查看结果/事件/证据/来源 | `client.tsx`；`/executions`；执行与证据领域 | 已有 list/get/events/evidence 工具 | 复用；由研究 Skill 编排，筛选作用于真实读取结果 | 最近 50 条边界；不声称筛选覆盖全部历史；来源链接只作资料 |
+| 查询、刷新、筛选单次研究，查看结果/事件/证据/来源 | `client.tsx`；`/executions`；执行与证据领域 | 已有 list/get/events/evidence 工具 | 复用；由研究 Skill 编排，状态筛选在完整台账中执行后分页 | 每页最多 50 条，before/next_cursor 翻阅；切换状态回首屏；来源链接只作资料 |
 | 提交、取消、重试单次研究 | 执行服务；页面主要查询，聊天发起命令 | 已有 submit/cancel/retry 工具 | 复用 | 取消与重试显式意图、当前 revision、连接中断先对账 |
 | 解析和确认对象、创建委托 | 实体确认服务、`/mandates` | 已接入 | 复用研究与委托 Skill | 真实用户确认回执；多对象逐项保留；不默选第一项 |
 | 查询/刷新/筛选委托，展开范围、基准、决定、来源版本和证据 | `Mandates.tsx`；`/mandates`、`/mandates/{id}` | 已有 list/get | 复用 | 失败与空数据不同；内容版本不是发布时间；返回资料可解释 |

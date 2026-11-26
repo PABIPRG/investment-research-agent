@@ -67,11 +67,11 @@ test('通知脱敏、取消不写、版本冲突不覆盖、额外秘密字段�
  try{
   let writes=0;globalThis.fetch=async(_url,init)=>{if(init?.method==='POST')writes++;return Response.json(config)}
   const tools=createNotificationTools('http://127.0.0.1:18930','test',async()=>({answers:[]}))
-  const read=await tools[0].execute({},exec);assert.ok(!JSON.stringify(read).includes('secret-never-return'))
+  const read=await tools.find(t=>t.name==='read_notification_settings')!.execute({},exec);assert.ok(!JSON.stringify(read).includes('secret-never-return'))
   const args={expected_revision:2,enabled:true,channels:['app'],timezone:'Asia/Shanghai',quiet_hours:{start:'22:00',end:'08:00'}}
-  assert.equal((await tools[2].execute(args,exec) as any).saved,false)
-  assert.equal((await tools[2].execute({...args,expected_revision:1},exec) as any).ok,false)
-  await assert.rejects(tools[2].execute({...args,external:{wecom:{key:'unsafe'}}},exec),/未允许字段/)
+  assert.equal((await tools.find(t=>t.name==='update_notification_preferences')!.execute(args,exec) as any).saved,false)
+  assert.equal((await tools.find(t=>t.name==='update_notification_preferences')!.execute({...args,expected_revision:1},exec) as any).ok,false)
+  await assert.rejects(tools.find(t=>t.name==='update_notification_preferences')!.execute({...args,external:{wecom:{key:'unsafe'}}},exec),/未允许字段/)
   assert.equal(writes,0)
  }finally{globalThis.fetch=original}
 })
@@ -81,12 +81,12 @@ test('通知确认提交保留 revision，渠道清除只提交指定渠道',asy
   let body:any;globalThis.fetch=async(_u,init)=>{if(init?.body)body=JSON.parse(String(init.body));return Response.json(config)}
   const tools=createNotificationTools('http://127.0.0.1:18930','test',async()=>selected)
   const args={expected_revision:2,enabled:true,channels:['app'],timezone:'Asia/Shanghai',quiet_hours:null}
-  assert.equal((await tools[2].execute(args,exec) as any).ok,true);assert.deepEqual(body,args)
-  await tools[3].execute({channel:'wecom',expected_revision:2},exec)
+  assert.equal((await tools.find(t=>t.name==='update_notification_preferences')!.execute(args,exec) as any).ok,true);assert.deepEqual(body,args)
+  await tools.find(t=>t.name==='clear_notification_channel')!.execute({channel:'wecom',expected_revision:2},exec)
   assert.deepEqual((body as any).external,{wecom:{clear:true}});assert.deepEqual(body.channels,['app'])
  }finally{globalThis.fetch=original}
 })
-test('集合关联从真实范围确认，校验版本；委托提醒渠道字段穿透原服务',async()=>{
+test('集合关联校验版本；委托时间穿透原服务，渠道由全局配置统一管理',async()=>{
  const original=globalThis.fetch
  try{
   const mid='MND_'+'a'.repeat(32);let body:any
@@ -97,8 +97,9 @@ test('集合关联从真实范围确认，校验版本；委托提醒渠道字�
   assert.equal((await tools[4].execute(args,exec) as any).ok,true);assert.equal(body.mode,'fixed');assert.match(body.request_key,/^chat:/)
   body=undefined;assert.equal((await tools[4].execute({...args,expected_fact_version:1},exec) as any).ok,false);assert.equal(body,undefined)
   const manage=createMandateTools('http://127.0.0.1:18930','test',async()=>selected).find(t=>t.name==='manage_mandate')!
-  await manage.execute({mandate_id:mid,action:'revise',expected_revision:3,expected_generation:4,definition:{goal:'合成',scope:{entity_id:'SEC:CN:A:600519',exchange:'SSE',operation:'quote_snapshot'},contact_note:'每天提醒',reminder_time:'09:00',contact_channels:['app']}},exec)
-  assert.equal((body as any).reminder_time,'09:00');assert.deepEqual((body as any).contact_channels,['app'])
+  await manage.execute({mandate_id:mid,action:'revise',expected_revision:3,expected_generation:4,definition:{goal:'合成',scope:{entity_id:'SEC:CN:A:600519',exchange:'SSE',operation:'quote_snapshot'},contact_note:'每天提醒',reminder_time:'09:00'}},exec)
+  assert.equal((body as any).reminder_time,'09:00');assert.equal((body as any).contact_channels,undefined)
+  await assert.rejects(manage.execute({mandate_id:mid,action:'revise',expected_revision:3,expected_generation:4,definition:{contact_channels:['app']}},exec),/未允许字段/)
  }finally{globalThis.fetch=original}
 })
 test('导航仅接受已知视图和合法委托标识，拒绝重复或任意参数',()=>{
