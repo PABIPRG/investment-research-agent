@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import secrets
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qsl
 
 from .contracts import Invalid, canonical
 from .execution import Conflict, Missing, Repository
@@ -131,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Host") != host or self.headers.get("Origin"):
                 raise PermissionError("untrusted request origin")
             parsed = urlsplit(self.path)
-            if parsed.query or parsed.scheme or parsed.netloc:
+            if parsed.scheme or parsed.netloc or (parsed.query and not (parsed.path == "/executions" and self.command == "GET")):
                 raise Invalid("invalid request path")
             parts = parsed.path.strip("/").split("/")
             config, repo = self.server.config, self.server.repo
@@ -290,7 +291,13 @@ class Handler(BaseHTTPRequestHandler):
                 principal = config["principal"]
                 if self.command == "GET":
                     if parts == ["executions"]:
-                        return self.reply(200, repo.recent(principal))
+                        try:
+                            pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                        except ValueError:
+                            raise Invalid('invalid research query') from None
+                        if any(k not in ('status','before') for k,v in pairs) or len(dict(pairs)) != len(pairs):
+                            raise Invalid('invalid research query')
+                        return self.reply(200, repo.recent(principal, **dict(pairs)))
                     if parts == ["health"]:
                         return self.reply(200, {"status": "ok", "version": "1.0.0", "schema": 1})
                     if len(parts) == 2:
@@ -437,7 +444,8 @@ def _parent_pipe_closed(kernel32, wintypes, handle):
 def parent_lifetime(shutdown):
     if sys.platform != 'win32':
         try:
-            sys.stdin.buffer.read()
+            while os.read(sys.stdin.fileno(), 4096):
+                pass
         except OSError:
             pass
         shutdown()
@@ -456,15 +464,23 @@ def parent_lifetime(shutdown):
     shutdown()
 
 
+def guard_parent_lifetime():
+    """Watch before initialization/migration; EOF must also end a half-started service."""
+    on_exit = [lambda: os._exit(0)]
+    threading.Thread(target=parent_lifetime, args=(lambda: on_exit[0](),), daemon=True).start()
+    return lambda shutdown: on_exit.__setitem__(0, shutdown)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--parent-pipe", action="store_true")
     args = parser.parse_args()
+    bind_shutdown = guard_parent_lifetime() if args.parent_pipe else None
     config = json.loads(Path(args.config).read_text())
     with Service(config) as service:
-        if args.parent_pipe:
-            threading.Thread(target=parent_lifetime, args=(service.shutdown,), daemon=True).start()
+        if bind_shutdown:
+            bind_shutdown(service.shutdown)
         print(canonical({"event": "listening", "port": service.server_port}), flush=True)
         service.serve_forever(poll_interval=0.2)
 

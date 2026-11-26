@@ -5,10 +5,11 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { type Instance, InstanceApiError, profileName, request } from './instance.js'
 import { activityObservation, type RuntimeObserver } from './observation.js'
-import { strategyLoop } from './strategy-worker.js'
+import { strategyLoop, type runStrategyPlanner } from './strategy-worker.js'
 import { boundedManifest } from '../product/tools/bounded-operations.js'
 import { admissionPolicy, modelAdmission, rejectModel } from './model-admission.js'
 import { runPositionAttempt } from './position-worker.js'
+import { relayErrors, modelFailureResult } from './model-failure.js'
 import {notificationLoop} from './notification-worker.js'
 
 export type RuntimeFactory = (options: ConstructorParameters<typeof HarnessClient>[0]) => HarnessClient
@@ -29,6 +30,10 @@ export function resultFromActivity(events: any[]): unknown {
   const assistant = events.findLast(event => event.type === 'assistant/message')
   if (!end || end.data?.reason?.kind !== 'completed' || !assistant || assistant.data?.interrupted === true
       || assistant.data?.turn !== end.data?.turn) {
+    const failure = end?.data?.reason?.error
+    if (typeof failure?.code === 'string' && Object.hasOwn(relayErrors, failure.code)) {
+      return modelFailureResult(failure)
+    }
     return { status: 'failed', error: '研究活动未完整结束：' + (end?.data?.reason?.kind ?? 'missing_terminal_event') }
   }
   const response = assistant.data.message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
@@ -173,10 +178,10 @@ export async function runAttempt(config: Instance, job: any, signal: AbortSignal
     const committed = await finishAttempt(config, job, result, () => !signal.aborted && !stopped.signal.aborted)
     emit('execution.committed', { status: committed.status })
     return 'completed'
-  } catch {
+  } catch (error) {
     emit('runtime.unsettled', { enqueued, submitting })
     if (!enqueued && !submitting && !signal.aborted && !stopped.signal.aborted) {
-      await request(config, path + '/finish', { status: 'failed', error: '研究运行时初始化或必要装配检查失败' }, 'worker', job.lease_token).catch(() => {})
+      await request(config, path + '/finish', modelFailureResult(error) ?? { status: 'failed', error: '研究运行时初始化或必要装配检查失败；请核对火火运行状态，再确认重新执行。' }, 'worker', job.lease_token).catch(() => {})
     }
     // 发送后的异常可能已经执行，留待租约过期标记 interrupted；绝不静默重放。
     return 'uncertain'
@@ -191,21 +196,34 @@ export async function runAttempt(config: Instance, job: any, signal: AbortSignal
   }
 }
 
-export async function workerLoop(config: Instance, signal: AbortSignal, observer?: RuntimeObserver): Promise<void> {
+export interface WorkerRunners {
+  research?: typeof runAttempt
+  strategy?: typeof runStrategyPlanner
+}
+
+/** Source IO must not block claims of already admitted work. */
+async function discoveryLoop(config: Instance, signal: AbortSignal) {
+  while (!signal.aborted) {
+    try { await request(config, '/worker/discover', {}, 'worker', undefined, signal) }
+    catch { if (signal.aborted) break }
+    await delay(1000, undefined, { signal }).catch(() => {})
+  }
+}
+
+export async function workerLoop(config: Instance, signal: AbortSignal, observer?: RuntimeObserver, runners: WorkerRunners = {}): Promise<void> {
   const workerId = randomUUID(), stop = new AbortController()
   const stopping = () => stop.abort()
   signal.addEventListener('abort', stopping, { once: true })
   if (signal.aborted) stop.abort()
-  const strategies = strategyLoop(config, workerId + ':strategies', stop.signal)
+  const strategies = strategyLoop(config, workerId + ':strategies', stop.signal, runners.strategy)
   const notifications=notificationLoop(config,stop.signal)
+  const discovery=discoveryLoop(config,stop.signal)
   try {
     while (!stop.signal.aborted) {
       try {
       await request(config, '/worker/recover', {}, 'worker', undefined, stop.signal)
-      try { await request(config, '/worker/discover', {}, 'worker', undefined, stop.signal) }
-      catch { if (stop.signal.aborted) break /* 来源失败不会阻塞已有研究领取。 */ }
       const job = await request(config, '/worker/claim', { worker_id: workerId, admission_policy: admissionPolicy }, 'worker', undefined, stop.signal)
-      if (job) await runAttempt(config, job, stop.signal, observer)
+      if (job) await (runners.research ?? runAttempt)(config, job, stop.signal, observer)
       else await delay(500, undefined, { signal: stop.signal }).catch(() => {})
       } catch {
         if (stop.signal.aborted) break
@@ -214,6 +232,6 @@ export async function workerLoop(config: Instance, signal: AbortSignal, observer
       }
     }
   } finally {
-    stop.abort(); signal.removeEventListener('abort', stopping); await Promise.all([strategies,notifications])
+    stop.abort(); signal.removeEventListener('abort', stopping); await Promise.all([strategies,notifications,discovery])
   }
 }

@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "source": "https://github.com/astral-sh/python-build-standalone/releases/tag/20251014",
+  "platforms": {
+    "darwin-arm64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-aarch64-apple-darwin-install_only.tar.gz",
+      "sha256": "931db8f735e18700d4eab9ee39dbbd0b4c114d7d039dd2707b2d932ded039698",
+      "downloadBytes": 16526691,
+      "expandedBytes": 300000000,
+      "redirectHosts": [
+        "release-assets.githubusercontent.com"
+      ],
+      "executable": "python/bin/python3",
+      "build": "cpython-3.13.9+20251014-aarch64-apple-darwin-install_only.tar.gz"
+    },
+    "darwin-x64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-x86_64-apple-darwin-install_only.tar.gz",
+      "sha256": "9f6bc3c15e2f9e2c9c90db2c8b3ee94598e777789f8aea6e36b69ae55d007d01",
+      "downloadBytes": 16376501,
+      "expandedBytes": 300000000,
+      "redirectHosts": [
+        "release-assets.githubusercontent.com"
+      ],
+      "executable": "python/bin/python3",
+      "build": "cpython-3.13.9+20251014-x86_64-apple-darwin-install_only.tar.gz"
+    },
+    "linux-x64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-x86_64-unknown-linux-gnu-install_only.tar.gz",
+      "sha256": "b4b0204658930337c85c321b49ed2585fe544097a72bc76dcf0b77e49fff8473",
+      "downloadBytes": 119917147,
+      "expandedBytes": 300000000,
+      "redirectHosts": [
+        "release-assets.githubusercontent.com"
+      ],
+      "executable": "python/bin/python3",
+      "build": "cpython-3.13.9+20251014-x86_64-unknown-linux-gnu-install_only.tar.gz"
+    },
+    "linux-arm64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-aarch64-unknown-linux-gnu-install_only.tar.gz",
+      "sha256": "c86606a45fb6540b1b66d9c52c6f5466fba8affb29acb9ab6a0b7f5ad54e588a",
+      "downloadBytes": 90645996,
+      "expandedBytes": 300000000,
+      "redirectHosts": [
+        "release-assets.githubusercontent.com"
+      ],
+      "executable": "python/bin/python3",
+      "build": "cpython-3.13.9+20251014-aarch64-unknown-linux-gnu-install_only.tar.gz"
+    },
+    "win32-x64": {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-x86_64-pc-windows-msvc-install_only.tar.gz",
+      "sha256": "8b0efc2674bb293ce2d423d59765b1ca3a2d80dc0ca6168f6279cb569e72b55e",
+      "downloadBytes": 45781494,
+      "expandedBytes": 300000000,
+      "redirectHosts": [
+        "release-assets.githubusercontent.com"
+      ],
+      "executable": "python/python.exe",
+      "build": "cpython-3.13.9+20251014-x86_64-pc-windows-msvc-install_only.tar.gz"
+    }
+  }
+}

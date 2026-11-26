@@ -1,0 +1,17 @@
+.dialog {
+  color: var(--hh-ink);
+  background: var(--hh-surface);
+  border: 1px solid var(--hh-line);
+  border-radius: 16px;
+  padding: 28px;
+  width: min(480px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  box-sizing: border-box;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+.dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.dialog h2 { margin: 0 0 16px; font-size: 1.3rem; }
+.dialog p { overflow-wrap: anywhere; }
+.dialog progress { width: 100%; accent-color: var(--hh-accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.panel { padding: 24px; }

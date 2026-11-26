@@ -22,6 +22,7 @@ export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
     ),
   )
   const actions = () => ({
+    agentPreset,
     chooseWorkspace: async (path: string) => {
       const workspace = await ctx.workspaces.create({ path })
       ctx.uiWorkspace.startSession(workspace.workspaceId, { agentPreset })

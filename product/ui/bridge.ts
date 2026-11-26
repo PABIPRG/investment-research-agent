@@ -1,3 +1,4 @@
+import { executionListQuery } from '../research-query.js'
 /** Read-only browser bridge. DSH authenticates the owner before invoking it. */
 const routes: Record<string, string | null> = {
   '/api/huohuo/executions': null,
@@ -38,14 +39,17 @@ export function createQueryBridge(
     if (!Object.hasOwn(routes, url.pathname)) return reply(404, { error: 'not_found' })
     const suffix = routes[url.pathname]
     const id = url.searchParams.get('id')
-    if (
-      suffix === null
-        ? url.search !== ''
-        : !id || !uuid.test(id) || [...url.searchParams].length !== 1
-    ) {
+    let query = ''
+    try {
+      if (suffix === null) {
+        if (new Set(url.searchParams.keys()).size !== [...url.searchParams].length)
+          throw Error('duplicate')
+        query = executionListQuery(Object.fromEntries(url.searchParams))
+      } else if (!id || !uuid.test(id) || [...url.searchParams].length !== 1) throw Error('invalid')
+    } catch {
       return reply(400, { error: 'invalid_query' })
     }
-    const path = suffix === null ? '/executions' : `/executions/${id}${suffix}`
+    const path = suffix === null ? '/executions' + query : `/executions/${id}${suffix}`
     // List includes up to 50 complete results, each bounded by the backend at 100KB.
     const maxBytes =
       suffix === null || suffix === '/evidence' || suffix === '/events' ? 8_000_000 : 2_000_000
@@ -60,13 +64,15 @@ export function createQueryBridge(
       })
       if (!response.ok) {
         await response.body?.cancel()
-        return reply(response.status === 404 ? 404 : response.status === 403 ? 403 : 503, {
+        return reply([400, 403, 404].includes(response.status) ? response.status : 503, {
           error:
-            response.status === 404
-              ? 'not_found'
-              : response.status === 403
-                ? 'forbidden'
-                : 'backend_unavailable',
+            response.status === 400
+              ? 'invalid_query'
+              : response.status === 404
+                ? 'not_found'
+                : response.status === 403
+                  ? 'forbidden'
+                  : 'backend_unavailable',
         })
       }
       const reader = response.body?.getReader()

@@ -16,6 +16,7 @@ export function History(props: ChatRuntime & Actions & { close: () => void }) {
     workspaces.archivedSessionIds,
     selected,
     workspaces.phase === 'ready',
+    props.agentPreset,
   )
   useEffect(() => {
     dialog.current?.showModal()

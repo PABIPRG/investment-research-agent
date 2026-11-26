@@ -20,7 +20,8 @@ export type DownloadProgress = (event: {
 class RetryableDownload extends Error {}
 
 /** Only verified complete files survive a transfer attempt. */
-export async function downloadArtifact(artifact: Artifact, path: string, fetcher: typeof fetch = fetch, progress?: DownloadProgress): Promise<void> {
+export async function downloadArtifact(artifact: Artifact, path: string, fetcher: typeof fetch = fetch, progress?: DownloadProgress, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted()
   try { await verifyArtifact(path, artifact); progress?.({ status: 'cached', bytes: artifact.downloadBytes }); return }
   catch (e: any) { if (e.code !== 'ENOENT') throw e }
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })
@@ -30,7 +31,7 @@ export async function downloadArtifact(artifact: Artifact, path: string, fetcher
     const results = await Promise.all(sources.map(async source => {
       const started = performance.now()
       try {
-        const response = await requestSource(artifact, source, fetcher, AbortSignal.timeout(5_000), 'HEAD')
+        const response = await requestSource(artifact, source, fetcher, AbortSignal.any([AbortSignal.timeout(5_000), ...(signal ? [signal] : [])]), 'HEAD')
         await response.body?.cancel()
         return { source, latency: response.ok ? performance.now() - started : Infinity }
       } catch { return { source, latency: Infinity } }
@@ -40,10 +41,11 @@ export async function downloadArtifact(artifact: Artifact, path: string, fetcher
     sources.splice(0, sources.length, ...results.map(result => result.source))
   } else if (!artifact.bundled) sources.push(artifact.url)
   for (const [index, source] of sources.entries()) {
+    signal?.throwIfAborted()
     const host = artifact.bundled ? undefined : new URL(source).hostname
     progress?.({ status: 'start', bytes: 0, host })
     try {
-      await transfer(artifact, path, source, fetcher, bytes => progress?.({ status: 'receiving', bytes, host }))
+      await transfer(artifact, path, source, fetcher, bytes => progress?.({ status: 'receiving', bytes, host }), signal)
       progress?.({ status: 'verified', bytes: artifact.downloadBytes, host })
       return
     } catch (error) {
@@ -72,13 +74,13 @@ async function requestSource(artifact: Artifact, source: string, fetcher: typeof
   throw new Error('下载未返回响应')
 }
 
-async function transfer(artifact: Artifact, path: string, source: string, fetcher: typeof fetch, onBytes: (bytes: number) => void) {
+async function transfer(artifact: Artifact, path: string, source: string, fetcher: typeof fetch, onBytes: (bytes: number) => void, externalSignal?: AbortSignal) {
   const pending = `${path}.${randomUUID()}.partial`
   const handle = await open(pending, 'wx', 0o600)
   const idle = new AbortController()
   let timer: ReturnType<typeof setTimeout>
   const keepAlive = () => { clearTimeout(timer); timer = setTimeout(() => idle.abort(), 45_000); timer.unref() }
-  const signal = AbortSignal.any([idle.signal, AbortSignal.timeout(30 * 60_000)])
+  const signal = AbortSignal.any([idle.signal, AbortSignal.timeout(30 * 60_000), ...(externalSignal ? [externalSignal] : [])])
   // Recovery fetchers own idle timing until their verified local response is ready.
   if (!artifact.bundled) keepAlive()
   try {
@@ -102,6 +104,7 @@ async function transfer(artifact: Artifact, path: string, source: string, fetche
     await verifyArtifact(pending, artifact)
     await rename(pending, path)
   } catch (error) {
+    externalSignal?.throwIfAborted()
     if (!artifact.bundled && signal.aborted) throw new RetryableDownload(idle.signal.aborted ? '连续 45 秒未收到数据' : '超过单次下载时限', { cause: error })
     if (!artifact.bundled && error instanceof TypeError) throw new RetryableDownload('网络连接中断', { cause: error })
     throw error

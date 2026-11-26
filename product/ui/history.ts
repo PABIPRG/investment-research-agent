@@ -22,6 +22,7 @@ export function historyRows(
   archived: readonly string[],
   selected?: string,
   archiveReady = true,
+  agentPreset = 'huohuo',
 ) {
   if (list.phase !== 'ready' || !archiveReady) return []
   const excluded = new Set(archived)
@@ -30,7 +31,7 @@ export function historyRows(
     .filter(
       (row): row is ChatSummary =>
         !!row &&
-        row.projectionValues?.agentPreset === 'huohuo' &&
+        row.projectionValues?.agentPreset === agentPreset &&
         row.origin !== 'subagent' &&
         !excluded.has(row.id) &&
         (!row.blank || row.id === selected),

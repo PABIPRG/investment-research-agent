@@ -117,7 +117,9 @@ export function MobileNavigation({
               // Close the native dialog before the existing settings launcher opens its body portal.
               if (
                 e.currentTarget.contains(e.target as Node) &&
-                (e.target as Element).closest('button[aria-haspopup="dialog"]')
+                (e.target as Element).closest(
+                  'button[aria-haspopup="dialog"], button[aria-haspopup="menu"]',
+                )
               )
                 dismiss()
             }}

@@ -1,4 +1,5 @@
 export type Actions = {
+  agentPreset: string
   chooseWorkspace: (path: string) => Promise<void>
   mountComposer: (root: HTMLElement) => () => void
   start: () => void

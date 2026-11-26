@@ -1,7 +1,7 @@
 {
   "name": "@pab-iprg/huohuo-dsh",
-  "version": "0.1.0-preview.1",
-  "description": "火火 DSH 插件：连接本机或服务器实例，在 DSH Web 使用完整投研界面",
+  "version": "0.1.0-preview.12",
+  "description": "火火 DSH 插件：在同一 DSH 中准备业务组件并使用投研工作空间",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {
@@ -30,7 +30,7 @@
   ],
   "publishConfig": {
     "access": "public",
-    "tag": "next"
+    "tag": "preview"
   },
   "files": [
     "host.js",
@@ -82,6 +82,11 @@
     "@deepseek-ai/dsh-user-questions": "0.2.1-rc.2",
     "@deepseek-ai/dsh-user-approval": "0.2.1-rc.2",
     "@deepseek-ai/dsh-session": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-host-webserver": "0.2.1-rc.2"
+    "@deepseek-ai/dsh-host-webserver": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-agent-default-model": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-app-boot": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-sdk-protocol": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-skill": "0.2.1-rc.2",
+    "@deepseek-ai/dsh": "0.2.1-rc.2"
   }
 }

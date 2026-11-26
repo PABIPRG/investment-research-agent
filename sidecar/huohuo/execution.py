@@ -152,11 +152,31 @@ class Repository:
             self._event(db, execution_id, "execution.created")
             return self._view(self._owned(db, principal, execution_id))
 
-    def recent(self, principal):
+    def recent(self, principal, status=None, before=None):
+        if status is not None and status not in ('queued','running','succeeded','failed','interrupted','cancelled'):
+            raise Invalid('invalid research status')
+        if before is not None:
+            try:
+                if not isinstance(before,str) or str(uuid.UUID(before)) != before.lower():
+                    raise ValueError()
+                before = before.lower()
+            except (ValueError, AttributeError):
+                raise Invalid('invalid research cursor') from None
         with self.connection() as db:
-            rows = db.execute("SELECT * FROM executions WHERE principal=? AND COALESCE(json_extract(scope,'$.kind'),'research')!='strategy' ORDER BY created_at DESC, id DESC LIMIT 51",
-                              (principal,)).fetchall()
-            return {"executions": [self._view(row) for row in rows[:50]], "limit": 50, "has_more": len(rows) > 50}
+            where = "principal=? AND COALESCE(json_extract(scope,'$.kind'),'research')!='strategy'"
+            args = [principal]
+            if status is not None:
+                where += ' AND status=?'
+                args.append(status)
+            if before is not None:
+                anchor = db.execute("SELECT created_at,id FROM executions WHERE principal=? AND id=? AND COALESCE(json_extract(scope,'$.kind'),'research')!='strategy'", (principal,before)).fetchone()
+                if anchor is None:
+                    raise Invalid('invalid research cursor')
+                where += ' AND (created_at < ? OR (created_at = ? AND id < ?))'
+                args.extend([anchor['created_at'],anchor['created_at'],anchor['id']])
+            rows = db.execute('SELECT * FROM executions WHERE '+where+' ORDER BY created_at DESC,id DESC LIMIT 51',args).fetchall()
+            return {'executions':[self._view(row) for row in rows[:50]],'limit':50,'has_more':len(rows)>50,
+                    'next_cursor':rows[49]['id'] if len(rows)>50 else None}
 
     def get(self, principal, execution_id):
         with self.connection() as db:

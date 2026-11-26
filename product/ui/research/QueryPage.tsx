@@ -5,9 +5,10 @@ import type { ReactNode } from 'react'
 import { mandateName, researchQuestion, securityName } from '../business-model.js'
 import business from '../Business.module.css'
 import { DetailPanel } from '../DetailPanel.js'
-import { states, time, type ExecutionList } from '../model.js'
+import { read, states, time, type ExecutionList } from '../model.js'
 import { Detail } from './ResearchDetail.js'
-import { Notice, State, useRead } from './Resource.js'
+import { Notice, State } from './Resource.js'
+import { useSnapshot } from '../shared/useSnapshot.js'
 export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: ReactNode }) {
   const [names, setNames] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -35,13 +36,61 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
       .catch(() => {})
     return () => abort.abort()
   }, [])
-  const [refresh, setRefresh] = useState(0)
-  const list = useRead<ExecutionList>('executions', refresh)
+  const refresh = 0
   const [selected, setSelected] = useState<string>()
   const [filter, setFilter] = useState('all')
+  const [cursors, setCursors] = useState<string[]>([])
+  const before = cursors.at(-1)
+  const query = { ...(filter === 'all' ? {} : { status: filter }), ...(before ? { before } : {}) }
+  const key = JSON.stringify(query)
+  const snapshot = useSnapshot(
+    key,
+    async (signal) => ({
+      key,
+      page: await read<ExecutionList>('executions', signal, undefined, query),
+    }),
+    {
+      pollMs: (value) =>
+        value.page.executions.some((row) => ['queued', 'running'].includes(row.status))
+          ? 3000
+          : 60000,
+    },
+  )
+  const data = snapshot.data?.key === key ? snapshot.data.page : undefined
+  const list = { ...snapshot, data, loading: !data && !snapshot.error }
   const listHeading = useRef<HTMLHeadingElement>(null)
-  const rows =
-    list.data?.executions.filter((row) => filter === 'all' || row.status === filter) ?? []
+  const rows = data?.executions ?? []
+  const focusHeading = () => requestAnimationFrame(() => listHeading.current?.focus())
+  const changeFilter = (value: string) => {
+    setFilter(value)
+    setCursors([])
+    focusHeading()
+  }
+  const pagination = (position: string) => (
+    <nav className={business.tools} aria-label={`研究记录翻页（${position}）`}>
+      <button
+        disabled={!cursors.length || list.loading || list.refreshing}
+        onClick={() => {
+          setCursors((old) => old.slice(0, -1))
+          focusHeading()
+        }}
+      >
+        上一页
+      </button>
+      <span>
+        第 {cursors.length + 1} 页 · 本页 {data ? rows.length : '—'} 条
+      </span>
+      <button
+        disabled={!data?.next_cursor || list.loading || list.refreshing || !!list.error}
+        onClick={() => {
+          if (data?.next_cursor) setCursors((old) => [...old, data.next_cursor!])
+          focusHeading()
+        }}
+      >
+        下一页
+      </button>
+    </nav>
+  )
   const back = () => {
     setSelected(undefined)
     requestAnimationFrame(() => listHeading.current?.focus())
@@ -53,9 +102,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
           <h1 ref={listHeading} tabIndex={-1}>
             我的委托
           </h1>
-          <p className={business.note}>
-            {list.data?.executions.length ?? '—'} 条记录 · 最近读取 {time(list.at)}
-          </p>
+          <p className={business.note}>最近读取 {time(list.at)}</p>
         </div>
         <button disabled={list.loading || list.refreshing} onClick={list.refresh}>
           刷新记录
@@ -66,15 +113,16 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
         完成一次研究后结束，不会持续跟进；查看你在对话中提交过的研究及结果。
       </p>
       <Notice resource={list} />
-      {list.data && (
-        <>
-          <div className={business.tabs} aria-label="按研究状态筛选">
-            {Object.entries({ all: '全部', ...states }).map(([value, label]) => (
-              <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
-                {label}
-              </button>
-            ))}
-          </div>
+      <>
+        <div className={business.tabs} aria-label="按研究状态筛选">
+          {Object.entries({ all: '全部', ...states }).map(([value, label]) => (
+            <button key={value} aria-pressed={filter === value} onClick={() => changeFilter(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {pagination('顶部')}
+        {data && (
           <div className={business.tableWrap}>
             <table className={business.table}>
               <thead>
@@ -92,7 +140,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
                       {filter === 'all' ? (
                         <button onClick={goChat}>去对话中发起研究</button>
                       ) : (
-                        <button onClick={() => setFilter('all')}>查看全部</button>
+                        <button onClick={() => changeFilter('all')}>查看全部</button>
                       )}
                     </td>
                   </tr>
@@ -122,11 +170,9 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
               </tbody>
             </table>
           </div>
-          {list.data?.has_more && (
-            <p className={business.note}>当前仅展示最近 50 条，尚不支持翻阅更早记录。</p>
-          )}
-        </>
-      )}
+        )}
+        {data && rows.length > 0 && pagination('底部')}
+      </>
       {selected && (
         <DetailPanel title="一次性研究详情" close={back}>
           <Detail key={selected} id={selected} refresh={refresh} names={names} />

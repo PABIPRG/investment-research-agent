@@ -1,3 +1,4 @@
+import { executionListQuery, type ResearchListQuery } from '../research-query.js'
 import { productFetch } from './transport.js'
 import { ApiError } from './shared/api.js'
 export type ResearchConclusion = { title: string; body: string; truncated?: boolean }
@@ -27,6 +28,7 @@ export interface ExecutionList {
   executions: Execution[]
   limit: number
   has_more: boolean
+  next_cursor: string | null
 }
 export interface BusinessEvent {
   seq: number
@@ -121,9 +123,10 @@ export async function read<T>(
   kind: 'executions' | 'execution' | 'events' | 'evidence',
   signal: AbortSignal,
   id?: string,
+  query: ResearchListQuery = {},
 ): Promise<T> {
   const response = await productFetch(
-    `api/huohuo/${kind}${id ? `?${new URLSearchParams({ id })}` : ''}`,
+    `api/huohuo/${kind}${kind === 'executions' ? executionListQuery(query) : id ? `?${new URLSearchParams({ id })}` : ''}`,
     {
       method: 'GET',
       credentials: 'same-origin',
@@ -140,15 +143,17 @@ export async function read<T>(
         'oversized',
       )
     throw new ApiError(
-      response.status === 401
-        ? '登录已失效，请重新打开本机应用入口。'
-        : response.status === 403
-          ? '当前连接无权读取研究记录，请检查本机实例。'
-          : response.status === 404
-            ? '这项研究不存在或当前实例无法访问。'
-            : response.status === 502
-              ? '返回的数据暂时无法展示，请重试。'
-              : '后台暂时不可用，请确认火火服务仍在运行，然后重试。',
+      response.status === 400
+        ? '分页位置或筛选条件无效，请切换筛选后重新读取。'
+        : response.status === 401
+          ? '登录已失效，请重新打开本机应用入口。'
+          : response.status === 403
+            ? '当前连接无权读取研究记录，请检查本机实例。'
+            : response.status === 404
+              ? '这项研究不存在或当前实例无法访问。'
+              : response.status === 502
+                ? '返回的数据暂时无法展示，请重试。'
+                : '后台暂时不可用，请确认火火服务仍在运行，然后重试。',
       response.status,
     )
   }
@@ -184,7 +189,11 @@ export async function read<T>(
       ? object(data) &&
         Array.isArray(data.executions) &&
         data.executions.every(execution) &&
-        typeof data.has_more === 'boolean'
+        typeof data.has_more === 'boolean' &&
+        data.limit === 50 &&
+        (data.next_cursor === null ||
+          (typeof data.next_cursor === 'string' && /^[0-9a-f-]{36}$/i.test(data.next_cursor))) &&
+        data.has_more === Boolean(data.next_cursor)
       : kind === 'execution'
         ? execution(data)
         : Array.isArray(data) &&

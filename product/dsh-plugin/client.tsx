@@ -1,225 +1,72 @@
 import { useEffect, useState } from 'react'
 import type { DshUiContext } from '../ui/dsh-face.js'
-import type { ConnectionStatus } from './connection.js'
-import css from './client.module.css'
 import { apply as installProductUi, inject as productInject } from '../ui/client.js'
 import { setProductConnection } from '../ui/transport.js'
+import controls from '../ui/shared/Controls.module.css'
+import styles from './Preparation.module.css'
+import type { State } from './runtime.js'
 declare const __HUOHUO_PLUGIN_CSS__: string
-
-async function request(body?: object) {
-  const response = await fetch('api/huohuo-dsh/connection', {
-    method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-    redirect: 'error',
-  })
-  const result = await response.json()
-  if (!response.ok) throw new Error(result.error || '火火连接暂时无法读取。')
-  return result
+async function status(action?: 'retry' | 'cancel'): Promise<State & { scope?: string }> {
+  const response = await fetch('api/huohuo-dsh/connection', { redirect: 'error', cache: 'no-store',
+    ...(action ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) } : {}) })
+  if (!response.ok) throw Error('操作未完成，请刷新运行状态后重试。')
+  return response.json()
 }
-function ConnectionPage({ start, close }: { start: () => void; close: () => void }) {
-  const [state, setState] = useState<ConnectionStatus>(),
-    [directory, setDirectory] = useState(''),
-    [pairingLink, setPairingLink] = useState(''),
-    [serverMode, setServerMode] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState('')
-  const refresh = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      setState(await request())
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+function Preparation() {
+  const [state, setState] = useState<State>({ status: 'preparing', stage: '正在读取运行状态…' })
   useEffect(() => {
-    void refresh()
+    let active = true
+    const check = () => status().then(value => { if (active) setState(value) }).catch(() => { if (active) setState({ status: 'failed', stage: '无法读取运行状态', error: '请检查 DSH 是否运行，然后刷新页面。' }) })
+    void check(); const timer = setInterval(check, 2000)
+    return () => { active = false; clearInterval(timer) }
   }, [])
-  const command = async (action: string) => {
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = await request(
-        action === 'open'
-          ? { action }
-          : {
-              action,
-              revision: state?.revision,
-              ...(action === 'connect' ? { instanceDirectory: directory } : {}),
-              ...(action === 'pair' ? { pairingLink: pairingLink.trim() } : {}),
-            },
-      )
-      if (action === 'open') setNotice('已请求火火原进程打开认证页面。')
-      else {
-        setState(result)
-        if (action === 'connect') setDirectory('')
-        if (action === 'pair') setPairingLink('')
-        window.location.reload()
-      }
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const label = {
-    connected: '已连接',
-    'not-configured': '尚未连接',
-    unavailable: '火火暂时无法连接',
-    unauthorized: '火火认证失败',
-  }
-  return (
-    <section className={css.page} aria-label="火火连接">
-      <h2>火火连接</h2>
-      <p>连接正在本机或服务器上运行的火火，即可在 DSH 中查看持仓、研究和委托。</p>
-      <div className={css.status} role="status">
-        {state ? label[state.status] : busy ? '正在读取连接…' : '连接状态未读取'}
-      </div>
-      {state?.configured && (
-        <p>
-          当前实例：<span className={css.path}>{state.instanceDirectory ?? state.endpoint}</span>
-        </p>
-      )}
-      {state?.status === 'unauthorized' && (
-        <p>请核对正在运行的实例，然后重新连接。未重新提交任何业务操作。</p>
-      )}
-      {state?.status === 'unavailable' && <p>原连接已保留。启动火火后点击“检查连接”。</p>}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void command(serverMode ? 'pair' : 'connect')
-        }}
-      >
-        <fieldset className={css.modes} disabled={busy}>
-          <legend>火火运行在哪里？</legend>
-          <label>
-            <input
-              type="radio"
-              name="huohuo-mode"
-              checked={!serverMode}
-              onChange={() => {
-                setServerMode(false)
-                setPairingLink('')
-                setError('')
-              }}
-            />{' '}
-            本机
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="huohuo-mode"
-              checked={serverMode}
-              onChange={() => {
-                setServerMode(true)
-                setError('')
-              }}
-            />{' '}
-            服务器
-          </label>
-        </fieldset>
-        {serverMode ? (
-          <>
-            <label htmlFor="huohuo-server-link">服务器配对链接</label>
-            <input
-              id="huohuo-server-link"
-              type="password"
-              value={pairingLink}
-              disabled={busy}
-              onChange={(e) => setPairingLink(e.target.value)}
-              placeholder="粘贴服务器启动时显示的完整链接"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p>首次配对后，DSH 会记住这台服务器。</p>
-          </>
-        ) : (
-          <>
-            <label htmlFor="huohuo-instance-directory">火火安装或实例目录</label>
-            <input
-              id="huohuo-instance-directory"
-              value={directory}
-              onChange={(e) => setDirectory(e.target.value)}
-              disabled={busy}
-              placeholder="填写本机安装目录的绝对路径"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p>
-              使用你自己安装的目录。凭据由程序读取并存入 DSH 凭据库，不会显示在页面或发送给模型。
-            </p>
-          </>
-        )}
-        <div className={css.actions}>
-          <button
-            type="submit"
-            disabled={busy || !state || !(serverMode ? pairingLink.trim() : directory.trim())}
-          >
-            连接火火
-          </button>
-          <button type="button" disabled={busy} onClick={() => void refresh()}>
-            检查连接
-          </button>
-        </div>
-      </form>
-      {state?.configured && (
-        <div className={css.actions}>
-          <button
-            disabled={busy || state.status !== 'connected'}
-            onClick={() => {
-              start()
-              close()
-            }}
-          >
-            与火火对话
-          </button>
-          {state.instanceDirectory && (
-            <button disabled={busy || !state.canOpen} onClick={() => void command('open')}>
-              打开完整火火
-            </button>
-          )}
-          <button disabled={busy} onClick={() => void command('disconnect')}>
-            断开连接
-          </button>
-        </div>
-      )}
-      {state?.instanceDirectory && !state.canOpen && (
-        <p>此实例不提供受管打开入口，请从原启动命令进入完整火火页面。</p>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <p>仅火火 Agent 使用这些业务工具。断开或卸载插件会保留火火中的持仓、委托和历史记录。</p>
-    </section>
-  )
+  return <section className={`${styles.panel} ${controls.controls}`}><h2>火火运行状态</h2><p role="status">{state.stage}</p>{state.version && <p>插件版本 {state.version}</p>}{state.error && <p role="alert">{state.error}</p>}<p>关闭浏览器后，运行中的 DSH 会继续处理任务。停止 DSH 或卸载插件后，业务数据保留。</p></section>
 }
 export const inject = productInject
 export async function apply(ctx: DshUiContext) {
   ctx.effect(() => {
-    const style = document.createElement('style')
-    style.textContent = __HUOHUO_PLUGIN_CSS__
-    document.head.append(style)
-    return () => style.remove()
+    const style = document.createElement('style'); style.textContent = __HUOHUO_PLUGIN_CSS__
+    document.head.append(style); return () => style.remove()
   })
-  ctx.slots.inject('settings.section', () =>
-    ctx.slots.register(
-      {
-        name: 'settings.section',
-        id: 'huohuo-connection',
-        order: 35,
-        label: '火火连接',
-        inject: () => ({
-          start: () => ctx.uiWorkspace.startSession(undefined, { agentPreset: 'huohuo-dsh' }),
-        }),
-      },
-      ConnectionPage as any,
-    ),
-  )
-  const state: ConnectionStatus = await request()
-  setProductConnection(state.scope ?? 'not-connected')
+  ctx.slots.inject('settings.section', () => ctx.slots.register({ name: 'settings.section', id: 'huohuo-runtime', order: 35, label: '火火运行状态' }, Preparation as any))
+  const state = await status().catch(() => ({ status: 'failed', stage: '无法读取运行状态', error: '请检查 DSH 是否运行，然后刷新页面。' } as State & { scope?: string }))
+  setProductConnection(state.scope ?? 'preparing')
   installProductUi(ctx, { agentPreset: 'huohuo-dsh' })
+  const dialog = document.createElement('dialog')
+  dialog.className = `${styles.dialog} ${controls.controls}`
+  dialog.setAttribute('aria-labelledby', 'huohuo-preparation-title')
+  const title = document.createElement('h2'); title.id = 'huohuo-preparation-title'
+  const message = document.createElement('p'); message.setAttribute('role', 'status')
+  const error = document.createElement('p'); error.setAttribute('role', 'alert')
+  const progress = document.createElement('progress'); progress.setAttribute('aria-label', '环境准备进度')
+  const actions = document.createElement('div'); actions.className = styles.actions
+  const retry = document.createElement('button'); retry.textContent = '重试准备'; retry.dataset.variant = 'primary'
+  const cancel = document.createElement('button'); cancel.textContent = '取消准备'
+  actions.append(retry, cancel); dialog.append(title, message, progress, error, actions)
+  document.body.append(dialog)
+  dialog.addEventListener('cancel', event => event.preventDefault())
+  let active = true, pending = false, needsReload = state.status !== 'ready'
+  const render = (next: State) => {
+    if (!active) return
+    if (next.status === 'ready') { dialog.close(); if (needsReload) window.location.reload(); return }
+    needsReload = true
+    title.textContent = next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火'
+    message.textContent = next.stage
+    error.textContent = next.error ?? ''; error.hidden = !next.error
+    progress.hidden = next.status !== 'preparing'
+    if (next.totalBytes) { progress.max = next.totalBytes; progress.value = next.bytes ?? 0; message.textContent += `（${Math.round((next.bytes ?? 0) / next.totalBytes * 100)}%）` }
+    else progress.removeAttribute('value')
+    retry.hidden = !next.retryable; retry.disabled = pending
+    cancel.hidden = next.status !== 'preparing'; cancel.disabled = pending
+    if (!dialog.open) dialog.showModal()
+  }
+  const action = async (name: 'retry' | 'cancel') => {
+    pending = true; retry.disabled = cancel.disabled = true
+    try { render(await status(name)) } catch (failure) { error.hidden = false; error.textContent = String((failure as Error).message) }
+    finally { pending = false; retry.disabled = cancel.disabled = false }
+  }
+  retry.onclick = () => { void action('retry') }; cancel.onclick = () => { void action('cancel') }
+  render(state)
+  const timer = setInterval(() => { if (!pending) void status().then(render).catch(() => { if (active) render({ status: 'failed', stage: '无法读取运行状态', error: '请检查 DSH 是否运行，然后刷新页面。' }) }) }, 1500)
+  ctx.effect(() => () => { active = false; clearInterval(timer); dialog.remove() })
 }

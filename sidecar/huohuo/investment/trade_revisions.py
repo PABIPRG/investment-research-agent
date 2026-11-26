@@ -116,6 +116,9 @@ def _effective_trades(document: dict, ticker: str) -> list[dict]:
 def _snapshot_position(snapshot: dict, ticker: str) -> dict | None:
     for item in snapshot.get("positions") or []:
         if isinstance(item, dict) and item.get("ticker") == ticker:
+            # 未知成本不是空仓；不得在重放中将整笔持仓折算为零。
+            if item.get("cost_price") is None:
+                raise ValueError("历史持仓快照成本未知，无法安全重算；请先核对并校正对应持仓时点，或选择仅修订记录。")
             try:
                 return {
                     "quantity": float(item["quantity"]),
@@ -160,7 +163,15 @@ def _project(document: dict, ticker: str) -> dict[str, Any]:
     opening_at = None
     opening_snapshot_id = None
     opening = {"quantity": 0.0, "cost_price": 0.0}
-    if first_trade_at is not None:
+    if first_trade_at is None:
+        # 最后一笔有效成交被撤销后，直接回到最近的外部事实。
+        # 不重放已被覆盖的旧快照；legacy_seed 也是撤销前的有效期初。
+        external = [(snapshot, at) for snapshot, at in snapshots if not _is_derived_snapshot(snapshot)]
+        if external:
+            snapshot, opening_at = external[-1]
+            opening_snapshot_id = snapshot.get("snapshot_id")
+            opening = _snapshot_position(snapshot, ticker) or opening
+    else:
         earlier = [(snapshot, at) for snapshot, at in snapshots if at <= first_trade_at and not _is_derived_snapshot(snapshot)]
         if earlier:
             snapshot, opening_at = earlier[-1]
