@@ -30,10 +30,6 @@
   color: var(--hh-danger);
   border-color: currentColor;
 }
-.controls button:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 3px;
-}
 .controls
   :where(input:not([type='checkbox']):not([type='radio']):not([type='file']), textarea, select) {
   box-sizing: border-box;
@@ -49,10 +45,6 @@
     1rem/1.5 system-ui,
     sans-serif;
   box-shadow: none;
-}
-.controls :is(input, textarea, select):focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 2px;
 }
 .controls :is(input, textarea)::placeholder {
   color: var(--hh-muted);

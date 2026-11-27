@@ -69,15 +69,15 @@ export function detailProgress(item: MandateView) {
     running: ['正在处理这次委托', '本次结果尚未生成，完成后可查看内容与依据。'],
     succeeded: ['最近一次已完成', '结果已保存，可在研究记录中查看内容与依据。'],
     failed: ['最近一次未完成', '本次执行没有完成，已保存的记录与资料仍保留。'],
-    interrupted: ['最近一次已中断', '本次执行中断，不能当作已经完成；完整记录仍保留。'],
-    cancelled: ['最近一次已撤销', '这次执行已撤销，不代表整个委托已经结束。'],
+    interrupted: ['最近一次已中断', '本次执行已中断，可查看完整记录。'],
+    cancelled: ['最近一次已撤销', '本次执行已撤销。'],
   }
   const [baseTitle, baseDetail] = latest
     ? labels[latest.status] || ['本次执行状态待核对', '请查看研究记录中的正式状态。']
     : [
         '当前约定还没有执行记录',
         previous
-          ? '更早的执行属于历史记录，不代表这版约定的进展。'
+          ? '可在历史记录中查看旧约定的执行。'
           : '有执行记录后，这里会显示最近一次处理情况。',
       ]
   const matches = latest

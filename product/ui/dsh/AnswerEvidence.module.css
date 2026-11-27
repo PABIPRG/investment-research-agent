@@ -37,8 +37,6 @@
   scroll-margin-block: 5rem;
 }
 .sources li:focus {
-  outline: 2px solid var(--hh-accent, #4054ca);
-  outline-offset: 2px;
   background: var(--hh-paper, #f6f9ff);
 }
 .sources li > div {
@@ -89,8 +87,4 @@
   vertical-align: super;
   padding-inline: 0.15rem;
   color: var(--hh-accent, #4054ca);
-}
-:global(a.huohuo-citation:focus-visible) {
-  outline: 2px solid var(--hh-accent, #4054ca);
-  outline-offset: 2px;
 }

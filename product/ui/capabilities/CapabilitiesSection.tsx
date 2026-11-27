@@ -46,7 +46,6 @@ export function CapabilitiesSection({
       <header className={css.header}>
         <div>
           <h2>工具与 Skill</h2>
-          <p>查看本版本火火的能力、用途与接入限制。</p>
         </div>
         <button disabled={loading} onClick={snapshot.refresh}>
           刷新目录
@@ -94,7 +93,7 @@ export function CapabilitiesSection({
       {data && (
         <>
           <p className={css.caption} role="status">
-            显示 {items.length} / {data.items.length} 项 · 已注册不代表资料源始终可用
+            显示 {items.length} / {data.items.length} 项
           </p>
           {items.length ? (
             <div className={css.list}>
@@ -123,11 +122,6 @@ export function CapabilitiesSection({
               {!!data.items.length && <button onClick={reset}>清除筛选</button>}
             </div>
           )}
-          <p className={css.footer}>
-            当前为产品装配目录，不会执行工具或改变权限。
-            <br />
-            聊天和页面共用投资记录；新增、更正及偏好修改均需核对并确认，密钥在安全表单填写。
-          </p>
         </>
       )}
     </section>

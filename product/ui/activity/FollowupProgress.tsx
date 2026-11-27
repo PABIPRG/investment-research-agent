@@ -38,12 +38,10 @@ export function FollowupProgress({
           <h2 id="activity-followup-title">正在跟进</h2>
           <small>{error || !readAt ? '等待更新' : `${rows.length} 项委托`}</small>
         </header>
-        <p className={css.caption}>
-          {error && readAt ? `上次更新于 ${time(readAt)}` : '持续委托与对话的当前进度'}
-        </p>
+
         {loading && !readAt && <p role="status">正在加载跟进进展…</p>}
         {error && readAt > 0 && (
-          <p className={css.warning}>进展暂时没能更新，你可以先看上次的内容。</p>
+          <p className={css.warning}>更新失败，当前显示 {time(readAt)} 的记录。</p>
         )}
         {conversations.map((row) => (
           <ConversationItem key={row.id} row={row} open={openConversation} />
@@ -89,9 +87,6 @@ export function FollowupProgress({
           查看全部委托<span aria-hidden="true">›</span>
         </button>
       </section>
-      <p className={css.note}>
-        “等待下次跟进”表示安排仍保留，不代表研究正在运行。进度来自已保存的任务记录。
-      </p>
     </aside>
   )
 }

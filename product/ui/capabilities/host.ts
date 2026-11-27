@@ -22,10 +22,7 @@ export function installCapabilityCatalog(
           headers,
         })
       } catch {
-        return Response.json(
-          { error: '能力目录读取失败，请重试；不会因此更改工具或权限。' },
-          { status: 503, headers },
-        )
+        return Response.json({ error: '能力目录读取失败，请重试。' }, { status: 503, headers })
       }
     }),
   })

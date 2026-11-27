@@ -22,9 +22,7 @@ export function PersonalizationOptions({
           {data.matches.items.length ? `${data.matches.items.length} 项` : '暂无合格策略'}
         </summary>
         <div>
-          {!data.matches.items.length && (
-            <p className={ui.muted}>已有策略通过验证后，可在这里查看匹配理由。不会自动启用策略。</p>
-          )}
+          {!data.matches.items.length && <p className={ui.muted}>暂无通过验证的匹配策略。</p>}
           {data.matches.items.map((item) => (
             <details key={item.strategy_id} className={ui.record}>
               <summary>
@@ -69,7 +67,6 @@ export function PersonalizationOptions({
               </Select>
             </label>
           </div>
-          <p className={ui.muted}>反映研究兴趣和使用信号，不代表投资收益或风险承受能力。</p>
           <p>
             {data.review.data_note ||
               `有效信号 ${data.review.overview.signal_count} 个，覆盖 ${data.review.overview.active_days} 天；可信度 ${data.review.overview.confidence}`}

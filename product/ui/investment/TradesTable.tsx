@@ -1,5 +1,4 @@
 import business from '../Business.module.css'
-import css from '../Investment.module.css'
 import { money, recordedName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
 import {
@@ -40,9 +39,6 @@ export function TradesTable({
     })
   return (
     <section aria-label="操作记录">
-      <p className={css.note}>
-        实际发生时间与录入时间分别保留；这里只记录已发生的操作，不向券商下单。
-      </p>
       <div className={business.tableWrap}>
         <table className={`${business.table} ${business.stickyActions}`}>
           <thead>

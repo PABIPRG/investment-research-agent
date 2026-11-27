@@ -51,7 +51,6 @@ export function NotificationsPage({
       <header className={`${page.header} ${business.header}`}>
         <div>
           <h1>提醒方式</h1>
-          <p className={business.note}>选择联系渠道，安排不被打扰的时间</p>
         </div>
         <button disabled={loading || snapshot.refreshing} onClick={snapshot.refresh}>
           刷新
@@ -148,9 +147,7 @@ export function NotificationsPage({
               </tbody>
             </table>
           </div>
-          <p className={business.note}>
-            所有提醒统一使用这里启用的渠道，不必逐项设置委托。配置已保存不代表消息已经送达。可手动发送测试提醒；测试会忽略静默时间。
-          </p>
+          <p className={business.note}>测试提醒会忽略静默时间。</p>
         </>
       )}
       {section && config && (
@@ -182,9 +179,7 @@ export function NotificationsPage({
       {config && (
         <details className={css.section}>
           <summary>联系与回访记录 · {rows.length} 条</summary>
-          {config && !error && !rows.length && (
-            <p className={business.note}>尚无投递记录，保持静默的原因可在委托详情查看。</p>
-          )}
+          {config && !error && !rows.length && <p className={business.note}>尚无投递记录。</p>}
           {rows.map((row) => (
             <article key={`${row.decision_id}:${row.channel}`} className={css.evidence}>
               <h3>

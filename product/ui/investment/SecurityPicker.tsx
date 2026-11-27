@@ -122,9 +122,7 @@ export function SecurityPicker({
             {value.code} · {value.market || value.exchange || '已选择'}
           </span>
         </div>
-      ) : (
-        <small>选中匹配结果后再继续；仅查询不会添加持仓或委托。</small>
-      )}
+      ) : null}
       {open && !value && query.trim() && (
         <div className={css.results}>
           {loading && <p role="status">正在搜索…</p>}

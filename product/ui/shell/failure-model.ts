@@ -17,7 +17,7 @@ export function failureCopy(code?: string) {
     }
   return {
     title: '这次没能完成回答',
-    detail: '问题已保留。你可以查看错误详情，排除原因后再发送；不会自动重试。',
+    detail: '查看错误详情后可重新发送。',
     configure: false,
   }
 }

@@ -91,7 +91,6 @@ export function DataSourcesSection() {
       <header className={css.header}>
         <div>
           <h2>资料源</h2>
-          <p>管理当前实例的产业链资料和证券基础清单。</p>
         </div>
         <button disabled={busy || reading} onClick={() => void refresh()}>
           刷新状态
@@ -121,9 +120,7 @@ export function DataSourcesSection() {
                 : '状态尚未读到'}
           </strong>
         </header>
-        <p>
-          下载后可在对话中查询公司上下游、材料、产品和关系网络。新研报整理的增量经你确认后保存。
-        </p>
+        <p>查询公司上下游、材料和产品关系。</p>
         {state && (
           <dl>
             <div>
@@ -148,7 +145,7 @@ export function DataSourcesSection() {
         )}
         <p className={css.note}>
           来源：IDUXGRAPH / iducsite。关系可能含推断，不能替代原始披露。首次下载约 140
-          MB，完整查询约需 1 GB 内存。资料只保存在当前实例，不随产品分发。
+          MB，完整查询约需 1 GB 内存。
         </p>
         <label className={local.check}>
           <input
@@ -224,12 +221,7 @@ export function DataSourcesSection() {
       )}
       <section className={local.source}>
         <h3>行情、技术指标与新闻</h3>
-        <p>
-          公开资料按需读取，无需配置旧系统地址。在对话中明确证券或市场问题即可使用；持续提醒在「我的委托」确认资料范围、条件和时间。
-        </p>
-        <p className={css.note}>
-          查询会保留来源时间、陈旧与缺失状态。资料失败不会被当作行情没有变化。
-        </p>
+        <p>在对话中查询行情、技术指标与新闻。</p>
       </section>
     </section>
   )

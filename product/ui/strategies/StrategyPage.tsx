@@ -54,7 +54,6 @@ export function StrategyPage() {
       <header className={`${page.header} ${css.header} ${local.routeHeader}`}>
         <div>
           <h1>验证与演进</h1>
-          <p className={css.note}>研究策略 · 回测 · 影子验证</p>
         </div>
         <div className={css.tools}>
           {hasStrategies && (
@@ -139,7 +138,7 @@ export function StrategyPage() {
           {!view.strategies.length ? (
             <section className={local.empty} aria-label="建立策略">
               <h2>先建立一项策略</h2>
-              <p>选择证券与规则，保存后可运行历史回测和影子验证。</p>
+
               <button data-variant="primary" onClick={() => setEdit({ action: 'create' })}>
                 建立第一项策略
               </button>
@@ -222,9 +221,7 @@ export function StrategyPage() {
                 ))}
             </section>
           )}
-          <p className={`${css.note} ${local.disclaimer}`}>
-            影子验证使用虚拟资金；模拟收益与实际持仓收益分开。后台只按已确认计划执行，候选保存与预案应用须另行确认。
-          </p>
+
           <RunHistory view={view} open={setSelected} />
           {strategy && (
             <StrategyDetails

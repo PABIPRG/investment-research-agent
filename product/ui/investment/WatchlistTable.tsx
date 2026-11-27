@@ -39,7 +39,7 @@ export function WatchlistTable({
             {!watchlist.length && (
               <tr>
                 <td colSpan={4} className={business.empty}>
-                  {query ? '没有匹配的自选，可清除搜索。' : '暂无自选，加入自选不会创建持续委托。'}
+                  {query ? '没有匹配的自选，可清除搜索。' : '暂无自选。'}
                 </td>
               </tr>
             )}

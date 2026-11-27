@@ -27,7 +27,7 @@ function progress(item: MandateView): { kind: Kind; detail: string; updatedAt?: 
   if (execution?.status === 'queued')
     return {
       kind: 'queued',
-      detail: '研究请求已保存，等待后台领取；排队不代表已经开始。',
+      detail: '正在排队。',
       updatedAt: execution.updated_at,
     }
   if (item.mandate.status === 'pending_requirements')

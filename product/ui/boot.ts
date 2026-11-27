@@ -15,7 +15,8 @@ export function bootInjections(): IndexInjection[] {
 #huohuo-boot [data-boot-detail],#huohuo-boot [data-boot-hint]{color:#69758d;font-size:13px}
 #huohuo-boot [data-boot-hint]{margin:18px 0 0}
 #huohuo-boot button{margin-top:18px;padding:7px 16px;border:1px solid #c6d1ed;border-radius:18px;background:#fff;color:#314d9d;font:inherit;cursor:pointer}
-#huohuo-boot button:focus-visible{outline:2px solid #5871cc;outline-offset:3px}
+#huohuo-boot button:focus{outline:none}
+#huohuo-boot button:focus-visible{background:#edf0f8;text-decoration:underline;text-underline-offset:.2em}
 body:has(#huohuo-boot) [data-dsh-boot]{visibility:hidden}
 @media(max-width:400px){#huohuo-boot h1{font-size:21px}}`,
     },

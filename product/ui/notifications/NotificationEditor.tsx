@@ -151,7 +151,9 @@ export function NotificationEditor({
                     : '尚未开始的提醒将被阻止，在途消息无法撤回。'
                   : draft.external.clear
                     ? '将清除本渠道凭据并停用此渠道。'
-                    : '现有和新委托都会按这里的渠道设置提醒你；仍待处理的事项可补投一次，不会批量补发历史研究，也不会发送测试消息。'}
+                    : draft.channelEnabled
+                      ? '启用后，待处理提醒可补投一次。'
+                      : '停用此渠道。'}
             </p>
           </div>
         )}

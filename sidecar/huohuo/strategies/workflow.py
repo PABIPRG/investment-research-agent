@@ -37,6 +37,8 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 if current['status']!='running':raise Conflict('运行已取消或中断，未写入迟到结果')
                 if authorize:authorize()
                 if docs.version()!=preview['state_version']:raise Conflict('计算期间策略或证据已变化，本次结果未生效；请刷新核对')
+                from .schedule import check_enrollment_preview
+                check_enrollment_preview(service, docs.principal, preview)
                 stamp=datetime.fromtimestamp(service.clock(),timezone.utc).isoformat()
                 if action=='events':
                     from .planner import ingest
@@ -108,6 +110,9 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                 docs.set('strategies',key,value)
                                 db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,key))
                         strategy=docs.get('strategies',sid)
+                if action in ('create', 'accept_suggestion', 'apply', 'retire'):
+                    from .schedule import enroll_defaults
+                    enroll_defaults(service, docs)
                 for i,ev in enumerate(evidence):
                     db.execute('INSERT INTO strategy_run_evidence VALUES(?,?,?,?)',(run+':'+str(i),docs.principal,run,canonical(ev)))
                 if len(docs.all('strategies'))>100:raise Conflict('本次动作将超过 100 项策略上限，整批未应用')

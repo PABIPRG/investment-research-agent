@@ -21,10 +21,6 @@
   width: fit-content;
   color: var(--hh-accent);
 }
-.failure summary:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 3px;
-}
 .failure ol {
   padding-left: 22px;
   margin: 10px 0;

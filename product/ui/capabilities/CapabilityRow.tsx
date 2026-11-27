@@ -44,12 +44,7 @@ export function CapabilityRow({
             </dd>
           </div>
         </dl>
-        {prompt && (
-          <>
-            <p className={css.note}>点击后会打开新对话并准备问题，你可以补充信息后发送。</p>
-            <button onClick={() => start(prompt)}>在新对话中使用 →</button>
-          </>
-        )}
+        {prompt && <button onClick={() => start(prompt)}>在新对话中使用 →</button>}
         {item.action === 'strategy' && <button onClick={strategy}>管理策略与验证记录 →</button>}
         {item.action === 'investment' && <button onClick={investment}>管理投资记录 →</button>}
       </div>

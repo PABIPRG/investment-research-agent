@@ -9,12 +9,12 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 3. 用 manage_strategy 的 create 发起程序生成的原生确认。params 只能包含对应规则字段。证券需 securities:[{code,name}]；明确 name、kind、params、rationale、direction。不以模型文本或自由回答代替确认。
 4. 用户要求回测时先查询 strategy_id/revision，明确 start_date/end_date，使用 backtest。日期为 40–1095 个自然日且不能在未来；固定样本内/外 70/30，不允许反复调参后把样本外当独立检验。
 5. backtest 回执完成后才讨论结果；active 是参与状态，passed/not_passed/insufficient 是验证分类，二者独立。全部行情失败不激活候选，不把失败或样本不足说成策略无效。
-6. shadow 按已完成的最新日线更新虚拟资金验证。首次从本次实际跟踪日开始，不用历史回测曲线冒充此前已经持续跟踪的影子记录。默认只按本次确认运行。用户希望持续验证时，按第 10 条明确后台范围与时间。
+6. shadow 按已完成的最新日线更新虚拟资金验证。首次从本次实际跟踪日开始，不用历史回测曲线冒充此前已经持续跟踪的影子记录。后台默认规则见第 10 条；单次更新仍使用当前版本确认。
 7. 累积至少 5 个有效影子日期后，用 evolve 生成进化预案。全池比较/重组使用 payload:{scope:"pool",state_version:当前查询返回的版本}；仅处理指定策略时使用 strategy_id/revision；GET 预案查询不会生成或自动应用。apply 必须携带当前 strategy_id/revision/preview_token 并等待原生确认；程序核验来源版本、时效，原子执行精确动作。变异产生的新候选需要重新回测。
 8. 这些结果是仅做多、分数股、不含费用/滑点/涨跌停限制的研究模拟，与用户真实持仓、已发生成交和实盘可执行收益分开。优先用证券名称呈现，代码作辅助。
 9. 网络失败、过期、未知提交、停止和重启中断分别说明。先查询运行回执，不自动重试，不从其他实例读取记录，不索取密钥，不调用旧服务地址或交易接口。
 
-10. 后台计划默认关闭。先查询 automation，然后用 manage_strategy action=schedule，payload 包含 revision、enabled、daily_time（北京时间16:00–23:59）、strategy_ids（明确列表）、actions（backtest/shadow/evolve）、retest_days（1–365）、lookback_days（40–1095）、event_candidates、archive_recall。读出的 next_at/updated_at 不放入 payload。先说明范围、日程、数据缺失与候选审批，再请求原生确认。停用时使用同一最新计划字段与 enabled=false；停用取消排队和迟到结果，保留历史。新策略不会自动加入旧计划。
+10. 后台验证默认开启，工作日北京时间 17:00 执行，回测间隔 7 天、样本 365 天，执行 backtest/shadow/evolve。无策略时等待，已确认保存的策略自动加入默认计划。程序返回 default_enrollment 表示默认纳入模式；已有明确关闭或自定义范围保持原设置。先查询 automation，然后用 manage_strategy action=schedule，payload 包含 revision、enabled、daily_time（北京时间16:00–23:59）、strategy_ids（明确列表）、actions（backtest/shadow/evolve）、retest_days（1–365）、lookback_days（40–1095）、event_candidates、archive_recall。读出的 next_at/updated_at/default_enrollment 等投影字段不放入 payload。尚无策略时允许保存空范围等待计划；新闻候选与归档召回需先选择策略。先说明范围、日程、数据缺失与候选审批，再请求原生确认。停用时使用同一最新计划字段与 enabled=false；停用取消排队和迟到结果，保留历史。保存明确范围后按该范围执行，新策略只自动加入默认计划。
 11. suggestions 是后台事件研究/归档召回提出的建议，尚未成为正式策略。展示证券名称、规则、研究理由、来源和限制，用户明确要保存时使用 accept_suggestion + suggestion_id，等待原生确认。保存后仍为 candidate，需要重新回测；不能把建议、召回、保存或模型输出称作通过验证。
 12. background_jobs/planner_jobs 的 pending、running、completed、skipped、failed、interrupted、cancelled 分别解释。后台回测/影子结果落在同一 runs 与来源证据链；模型只在有界 DSH 中提出事件假设，不取得保存或应用权限。归档召回没有当前有效市场环境时等待，不伪造结果。
 

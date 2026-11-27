@@ -130,11 +130,7 @@ export function CommandDialog({
       {preview && (
         <>
           <p>{preview.summary}</p>
-          <p className={css.note}>
-            {edit.action === 'schedule'
-              ? '这次确认更新上述后台约定；新候选和预案应用仍需另行确认，不进行真实交易。'
-              : '这次确认只执行上面的操作，不进行真实交易，也不启用后台自动运行。'}
-          </p>
+
           <div className={css.tools}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
               确认执行

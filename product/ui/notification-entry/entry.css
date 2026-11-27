@@ -87,9 +87,17 @@ form button,
   background: var(--dsw-alias-brand-primary);
   color: var(--dsw-alias-text-on-brand);
 }
-:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 3px;
+:focus {
+  outline: none;
+}
+:is(input, textarea):focus {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, var(--dsw-alias-bg-base));
+}
+:is(button, a, summary):focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
 }
 :disabled {
   cursor: wait;

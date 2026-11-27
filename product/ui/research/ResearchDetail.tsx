@@ -92,7 +92,7 @@ export function Detail({
       )}
       <section className={css.section} aria-labelledby="huohuo-events-title">
         <h3 id="huohuo-events-title">执行进展</h3>
-        <p className={css.note}>按时间记录这次研究的关键进展。</p>
+
         <Notice
           resource={events}
           subject="执行进展"

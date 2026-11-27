@@ -162,7 +162,7 @@ class TTradeTests(unittest.TestCase):
         self.assertIn('做T观察线', message['message_title'])
         self.assertIn('3%', message['message_body'])
         self.assertIn('T+1', message['message_body'])
-        self.assertIn('不会自动下单', message['message_body'])
+        self.assertIn('交易成本和税费', message['message_body'])
         self.assertEqual(t_view['t_trade']['watch']['reference_price'], 95)
 
         # first_entry 只给一次发送资格；后续事件到达也不重复提醒。

@@ -15,6 +15,9 @@ export function ScheduleForm({
   submit: (value: StrategySchedule) => void
 }) {
   const [value, setValue] = useState(initial)
+  const eligible = strategies.filter(
+    (s) => !['retired', 'rejected'].includes(s.status) && s.evolve?.state !== 'retired',
+  )
   const change = (key: keyof StrategySchedule, next: unknown) =>
     setValue((v) => ({ ...v, [key]: next }))
   return (
@@ -34,12 +37,10 @@ export function ScheduleForm({
         />
         启用后台验证
       </label>
-      <p className={css.note}>
-        关闭后停止排队任务，在途结果不会写入；既有记录保留。再次启用按新约定继续。
-      </p>
+      <p className={css.note}>关闭后取消待执行任务，并停止接收在途结果。</p>
       {value.enabled && (
         <>
-          <FieldGroup title="执行范围" hint="只验证你明确选中的策略。">
+          <FieldGroup title="验证范围">
             <fieldset disabled={busy}>
               {strategies.map((s) => (
                 <label className={form.choice} key={s.id}>
@@ -58,7 +59,7 @@ export function ScheduleForm({
                   {s.name} · {s.securities.map((x) => x.name).join('、')}
                 </label>
               ))}
-              {!strategies.length && <p>先保存一项策略，再约定后台范围。</p>}
+              {!eligible.length && <p>保存的策略会自动加入。</p>}
             </fieldset>
           </FieldGroup>
           <FieldGroup title="验证动作">
@@ -147,9 +148,6 @@ export function ScheduleForm({
               />
               市场环境匹配时，建议召回范围内的归档策略
             </label>
-            <p className={css.note}>
-              休市或没有新行情时不会补造影子收益。新候选、归档召回和演进预案均需另行确认，不自动交易或应用。
-            </p>
           </FieldGroup>
         </>
       )}
@@ -158,7 +156,9 @@ export function ScheduleForm({
           data-variant="primary"
           type="submit"
           disabled={
-            busy || (value.enabled && (!value.strategy_ids.length || !value.actions.length))
+            busy ||
+            (value.enabled &&
+              ((!value.strategy_ids.length && eligible.length > 0) || !value.actions.length))
           }
         >
           预览后台约定

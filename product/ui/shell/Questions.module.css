@@ -32,10 +32,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.questions :global([data-question-key] .Mbwy4a_headingBlock:focus-visible) {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: -2px;
-}
 .questions :global([data-question-key] h2) {
   white-space: pre-line;
   overflow-wrap: anywhere;

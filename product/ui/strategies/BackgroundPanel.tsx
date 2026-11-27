@@ -35,25 +35,34 @@ export function BackgroundPanel({
       <div className={local.backgroundHead}>
         <div>
           <h2>
-            后台验证 <span className={local.status}>{plan.enabled ? '已开启' : '未开启'}</span>
+            后台验证{' '}
+            <span className={local.status}>
+              {plan.enabled
+                ? plan.strategy_ids.length
+                  ? '已开启'
+                  : '已开启 · 等待策略'
+                : '已关闭'}
+            </span>
           </h2>
           <p className={css.note}>
-            {plan.enabled
-              ? `${plan.strategy_ids.length} 项策略 · 下次 ${plan.next_at ? instant(plan.next_at) : '等待调度'} · 新候选与应用动作等你确认`
-              : view.strategies.length
-                ? '约定自动验证的范围与时间；保存计划后才会运行。'
-                : '建立策略后，可约定自动验证的范围与时间。'}
+            工作日 {plan.daily_time}（北京时间） · 回测间隔 {plan.retest_days} 天 · 样本{' '}
+            {plan.lookback_days} 天
+          </p>
+          <p className={css.note}>
+            {plan.actions.map((action) => actionLabels[action]).join(' · ')}
+            {plan.default_enrollment
+              ? ' · 保存的策略自动加入'
+              : ` · ${plan.strategy_ids.length} 项策略`}
+            {plan.enabled && plan.next_at ? ` · 下次 ${instant(plan.next_at)}` : ''}
           </p>
         </div>
-        {(plan.enabled || view.strategies.length > 0) && (
-          <button
-            onClick={() =>
-              edit({ action: 'schedule', schedule: policy, strategies: view.strategies })
-            }
-          >
-            {plan.enabled ? '调整或停止后台计划' : '设置后台计划'}
-          </button>
-        )}
+        <button
+          onClick={() =>
+            edit({ action: 'schedule', schedule: policy, strategies: view.strategies })
+          }
+        >
+          后台设置
+        </button>
       </div>
       {pending.length > 0 && (
         <div className={local.proposal}>

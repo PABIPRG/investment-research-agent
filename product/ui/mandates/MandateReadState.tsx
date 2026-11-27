@@ -49,7 +49,7 @@ export function MandateReadEmpty({ goChat }: { goChat: () => void }) {
     <section className={css.empty}>
       <div>
         <h2>还没有持续跟进的委托</h2>
-        <p>和火火聊聊你想持续关注的研究，确认后会在这里保留进展与依据。</p>
+        <p>告诉火火你想持续关注什么。</p>
       </div>
       <button className={css.primary} onClick={goChat}>
         和火火聊聊

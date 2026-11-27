@@ -54,7 +54,7 @@ class NotificationTestTests(unittest.TestCase):
         result=self.send(p);self.assertEqual(result['status'],'unknown');a.send.assert_not_called()
     def test_app_receipt_survives_reopen_and_write_contract_is_strict(self):
         self.configure();p=self.prepare('app');result=self.send(p);self.assertEqual(result['status'],'delivered')
-        self.assertNotIn('已读',result['detail'].replace('不代表用户已读',''))
+        self.assertNotIn('已读',result['detail'])
         with self.assertRaises(Invalid):self.core.notifications.tests.prepare('alice','chat',{'channel':'app','request_key':'bad','expected_revision':1,'destination':'other'})
         from huohuo.mandates import Mandates
         self.core.store.close();self.core=Mandates(self.repo,'test-instance')

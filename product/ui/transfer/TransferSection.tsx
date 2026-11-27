@@ -37,7 +37,6 @@ export function TransferSection({ api: providedApi }: { api?: TransferRequest })
       <header className={css.header}>
         <div>
           <h2>旧数据导入</h2>
-          <p>迁入旧产品记录，先核对，再确认保存。</p>
         </div>
         <button onClick={() => setShowArchive((v) => !v)}>
           {showArchive ? '返回导入' : '旧资料档案'}
@@ -129,7 +128,7 @@ export function TransferSection({ api: providedApi }: { api?: TransferRequest })
                   </button>
                   <span className={css.note}>最多 20 MB</span>
                 </div>
-                <p className={css.note}>上传后可选择要迁入的内容，确认前不会改变现有记录。</p>
+
                 <input
                   ref={fileInput}
                   hidden

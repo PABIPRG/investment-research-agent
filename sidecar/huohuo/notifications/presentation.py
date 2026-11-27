@@ -25,7 +25,7 @@ def t_trade_message(name, value, marker):
     surge = marker.get('surge_percent')
     if type(reference) not in (int, float) or not math.isfinite(reference) or reference <= 0:
         return {'title': f'{text(name, 32)}到了做T观察线',
-                'body': '低吸提醒后的价格已达到你设定的做T观察幅度。只提醒，不交易。'}
+                'body': '低吸提醒后的价格已达到你设定的做T观察幅度。'}
     pct = (value / reference - 1) * 100
     surge = float(surge) if type(surge) in (int, float) and math.isfinite(surge) else 0.0
     status = marker.get('holding_status')
@@ -53,7 +53,7 @@ def t_trade_message(name, value, marker):
         f'达到你设定的 {surge:g}% 做T观察线。\n'
         f'{holding}\n'
         f'{quantity_text}{window_text}\n'
-        '这只是观察提醒，不会自动下单。做T有卖出后接不回、交易成本和税费风险，请自行判断。'
+        '做T可能卖出后无法买回，并产生交易成本和税费。'
     )
     return {'title': f'{text(name, 32)}低吸后拉升，到了做T观察线', 'body': body}
 

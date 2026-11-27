@@ -148,13 +148,6 @@ export function InvestmentFields({
           />
         </label>
       )}
-      <small>
-        {target.kind === 'watchlist'
-          ? '加入自选不会创建委托或开启提醒。'
-          : target.kind === 'holding'
-            ? '这里保存持仓事实，不产生买卖成交。时间使用本机时区。'
-            : '只记录已经发生的成交，不向券商下单。时间使用本机时区。'}
-      </small>
     </>
   )
 }

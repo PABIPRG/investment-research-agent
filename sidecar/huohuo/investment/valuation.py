@@ -90,4 +90,4 @@ def account_view(facts,market,*,now=None):
     return {'fact_version':facts['version'],'observed_at':now.isoformat(),'holdings_status':facts['holdings_status'],
             'holdings_count':len(positions),'watchlist_count':len(facts['watchlist']),
             'market_value':mv,'holding_cost':cost,'daily_pnl':daily,'sources':sources,'missing_codes':missing,
-            'warnings':warnings,'scope_note':'仅统计本地投资记录，不是券商账户余额；未录入不代表券商空仓。'}
+            'warnings':warnings,'scope_note':'按已录入的持仓统计。'}

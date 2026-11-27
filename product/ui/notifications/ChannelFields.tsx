@@ -28,10 +28,8 @@ export function ChannelFields({
           <p className={css.hint}>提醒总开关当前关闭。保存渠道后仍不会发送提醒。</p>
         )}
       </FieldGroup>
-      {section === 'app' ? (
-        <p className={css.hint}>在应用内保留提醒及证据回访，不会发送到外部渠道。</p>
-      ) : (
-        <FieldGroup title="连接配置" hint="凭据仅在此安全表单中填写。">
+      {section !== 'app' && (
+        <FieldGroup title="连接配置">
           <div className={css.grid}>
             {Object.entries(fields[section]).map(([key, label]) => (
               <label key={key}>
@@ -63,9 +61,6 @@ export function ChannelFields({
               </label>
             ))}
           </div>
-          <small>
-            启用后，现有和新委托都按此渠道提醒；仍待处理事项可补投一次，不会批量补发历史研究或发送测试消息。
-          </small>
           {config.external[section]?.configured && (
             <details>
               <summary>清除已保存配置</summary>

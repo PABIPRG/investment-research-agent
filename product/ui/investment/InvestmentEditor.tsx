@@ -151,7 +151,7 @@ export function InvestmentEditor({
             {remove ? (
               <p>
                 移除 <strong>{draft.security?.name}</strong>（{target.watch?.ticker}
-                ）的自选记录？持仓和委托不会改变。
+                ）的自选记录？
               </p>
             ) : (
               <InvestmentFields target={target} draft={draft} change={change} disabled={busy} />

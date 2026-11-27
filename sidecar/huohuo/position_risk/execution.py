@@ -26,4 +26,4 @@ def run(server,attempt,token,loader=None):
     repo.runtime_receipt(attempt,token,{'session_id':'program:position-risk-v1','message_id':'calculation:'+attempt})
     # 数值和单位由 receive_results/bound_metrics 与正式条件程序重新核验。
     return repo.finish(attempt,token,{'status':'succeeded','execution_id':job['execution_id'],'scope':job['scope'],
-        'evidence_ids':[evidence['evidence_id']], 'summary':f"持仓价格条件程序复核；激活成本 {binding['basis_cost']} 元，目标价 {binding['resolved_price']} 元。只按合格报价比较，不产生交易。"})
+        'evidence_ids':[evidence['evidence_id']], 'summary':f"持仓价格条件核对，激活成本 {binding['basis_cost']} 元，目标价 {binding['resolved_price']} 元。"})

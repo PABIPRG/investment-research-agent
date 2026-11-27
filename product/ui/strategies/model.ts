@@ -65,6 +65,7 @@ export type Strategy = {
   symbols: string[]
   rationale?: string
   status: string
+  evolve?: { state?: string }
   verification_status: string
   backtest: any
   updated_at: string
@@ -91,7 +92,11 @@ export type StrategyView = {
   runs: Run[]
   model_note: string
   shadow_series?: any[]
-  automation?: StrategySchedule & { next_at?: number; updated_at?: number }
+  automation?: StrategySchedule & {
+    next_at?: number
+    updated_at?: number
+    default_enrollment?: boolean
+  }
   suggestions?: {
     id: string
     status: string

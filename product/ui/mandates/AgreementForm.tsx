@@ -33,9 +33,7 @@ export function AgreementForm({
         void command('revise')
       }}
     >
-      <p className={css.note}>
-        提醒统一按「提醒方式」中的总开关、渠道和静默时间发送，这里只调整研究与联系条件。
-      </p>
+      <p className={css.note}>通知渠道与静默时间可在「提醒方式」设置。</p>
       <FieldGroup title="研究内容">
         <label>
           研究目标
@@ -91,7 +89,7 @@ export function AgreementForm({
           />
         )}
       </FieldGroup>
-      <p className={css.note}>保存后产生新版本，旧研究资格将撤销。研究对象保持不变。</p>
+      <p className={css.note}>保存后取消旧约定下的任务，按新约定研究。</p>
       {!externalActions && (
         <div className={form.actions}>
           <button className={css.button} data-variant="primary" disabled={busy}>

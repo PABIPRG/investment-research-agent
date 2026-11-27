@@ -87,7 +87,7 @@ export function ArchiveView({ api }: { api: TransferRequest }) {
               </li>
             ))}
           </ul>
-          {data?.total === 0 && <p>还没有旧资料。选择并导入旧数据后会保存在这里。</p>}
+          {data?.total === 0 && <p>暂无已导入的旧资料。</p>}
           {data?.total > 20 && (
             <div className={css.actions}>
               <button

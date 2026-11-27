@@ -8,9 +8,7 @@ export function MandateEvidence({ current, inline }: { current: MandateView; inl
   const [limit, setLimit] = useState(5)
   return (
     <section aria-label="留存资料">
-      {!current.evidence.length && (
-        <p className={css.note}>尚无留存资料；采集失败不会算作研究成功。</p>
-      )}
+      {!current.evidence.length && <p className={css.note}>尚无留存资料。</p>}
       {current.evidence.slice(0, limit).map((row) =>
         inline ? (
           <EvidenceCard key={row.evidence_id} row={row} />

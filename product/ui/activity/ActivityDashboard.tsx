@@ -82,7 +82,6 @@ export function ActivityDashboard(props: ActivityProps) {
         <header className={css.header}>
           <div>
             <h1>动态</h1>
-            <p>先看新变化，再看火火正在跟进的事。</p>
           </div>
           <div className={css.refresh}>
             <small>委托读取于 {time(mandates.at || undefined)}</small>

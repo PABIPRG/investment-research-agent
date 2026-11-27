@@ -21,9 +21,7 @@ export function NotificationTestHistory({
   return (
     <details className={css.section}>
       <summary>测试提醒记录 · {rows?.length ?? '—'} 条</summary>
-      <p className={css.note}>
-        这里只记录手动测试，应用内测试也保存在这里；与正式委托提醒分开。最近最多20条。
-      </p>
+
       <ReadStatus
         loading={snapshot.loading}
         hasData={!!rows}

@@ -50,7 +50,6 @@ export function LoginSection() {
       <header className={css.header}>
         <div>
           <h2>访问与登录</h2>
-          <p>在自己的其他浏览器登录火火。</p>
         </div>
       </header>
       <h3>在其他浏览器登录</h3>
