@@ -20,8 +20,7 @@ export function ResearchHistory({
         : [],
     ),
   )
-  if (!current.executions.length)
-    return <p className={css.note}>尚未开始研究，有结果后可在这里查看内容和依据。</p>
+  if (!current.executions.length) return <p className={css.note}>尚未开始研究。</p>
   const record = (x: Execution, ask: boolean) => {
     const finding = researchFinding(x.result)
     const conclusion = x.research_conclusion

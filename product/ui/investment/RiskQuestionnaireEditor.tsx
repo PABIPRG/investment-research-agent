@@ -2,12 +2,10 @@ import { Select } from '../shared/Select.js'
 import { useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
 import form from '../Form.module.css'
-import business from '../Business.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { ApiError, errorText, request } from '../shared/api.js'
 import type { Facts, RiskProfile } from './types.js'
 import { RiskStatementInput } from './RiskStatementInput.js'
-const notice = '有效画像用于风险预算、研究建议护栏和个性化匹配；不自动交易或更改联系授权。'
 export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }) {
   const [tier, setTier] = useState<'quick' | 'full'>(
     facts.risk_profile?.tier === 'full' ? 'full' : 'quick',
@@ -100,7 +98,6 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
       }}
     >
       <div className={form.form}>
-        <p className={business.note}>{notice} 此问卷为自述偏好，不是券商适当性认证。</p>
         {error && (
           <p role="alert" className={form.error}>
             {error}
@@ -108,7 +105,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
         )}
         {profile ? (
           <>
-            <FieldGroup title="保存前核对" hint="结果由固定题库计分，确认后才保存。">
+            <FieldGroup title="保存前核对">
               <strong>
                 {profile.label} · {profile.score}/{profile.max_score} 分
               </strong>
@@ -177,7 +174,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
                   setStatement(text)
                 }}
               />
-              <FieldGroup title="你的当前情况" hint="每题选择一项；没有默认答案。">
+              <FieldGroup title="你的当前情况">
                 {bank.map((q, i) => (
                   <label key={q.qid}>
                     {i + 1}. {q.title}

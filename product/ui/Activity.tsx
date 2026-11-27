@@ -11,7 +11,6 @@ export function PlannedPage({ kind }: { kind: 'framework' | 'evolution' }) {
       <header className={`${page.header} ${css.header}`}>
         <div>
           <h1>{framework ? '我的框架' : '验证与演进'}</h1>
-          <p className={css.note}>{framework ? '明确偏好、判断与约定' : '候选与生效分开'}</p>
         </div>
       </header>
       <div className={css.tableWrap}>
@@ -29,17 +28,11 @@ export function PlannedPage({ kind }: { kind: 'framework' | 'evolution' }) {
                 {framework
                   ? '框架记录尚未接入，暂不能读取或修改已确认的研究方法。'
                   : '验证记录尚未接入，暂不能查看对照、采用候选或回查修订。'}
-                <small>此处没有可用数据，不代表你没有框架或验证记录。</small>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p className={css.note}>
-        {framework
-          ? '推测兴趣不写入明确偏好；候选调整在验证与演进中单独确认。'
-          : '未经验证与确认的候选不作为已生效规则。'}
-      </p>
     </main>
   )
 }

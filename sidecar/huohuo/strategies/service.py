@@ -22,6 +22,12 @@ class Strategies:
         self.tasks=StrategyTasks(self)
         from ..research_partner.strategy_upgrade import migrate
         migrate(self)
+        from .schedule import enroll_defaults
+        with self.store.transaction():
+            principals = self.store._connect().execute(
+                "SELECT DISTINCT principal FROM strategy_documents WHERE collection='strategies'").fetchall()
+            for row in principals:
+                enroll_defaults(self, Documents(self.store, row['principal']))
     def today(self):
         from zoneinfo import ZoneInfo
         now=datetime.fromtimestamp(self.clock(),ZoneInfo('Asia/Shanghai'))
@@ -79,7 +85,7 @@ class Strategies:
                 suggestion,candidate=prepare(self,docs,payload)
                 origin='归档召回' if suggestion['source_kind']=='archive' else '事件研究'
                 names='、'.join(s['name']+'（'+s['code']+'）' for s in candidate['securities'])
-                summary=f"保存{origin}候选：{candidate['name']}；证券：{names}；规则：{rule_text(candidate['kind'],candidate['params'])}；方向：{candidate['direction']}。仍需回测验证，不进行交易，也不自动加入后台计划。"
+                summary=f"保存{origin}候选：{candidate['name']}；证券：{names}；规则：{rule_text(candidate['kind'],candidate['params'])}；方向：{candidate['direction']}。保存为待回测策略。"
             elif action=='create':
                 sources=[]
                 for evidence_id in payload['source_evidence_ids']:
@@ -89,7 +95,7 @@ class Strategies:
                 payload['source_refs']=sources
                 if docs.get('strategies',payload['id']):raise Conflict('同一规则与证券的策略已存在，请查看现有策略')
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
-                summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选，不进行真实交易。"
+                summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
             elif payload.get('scope')=='pool':
                 if payload['state_version']!=docs.version():raise Conflict('策略池已更新，请刷新后重新预览')
                 if not docs.all('strategies'):raise Invalid('请先建立策略并积累验证记录')
@@ -109,9 +115,14 @@ class Strategies:
                     preview=evolution.current_preview(docs,current['id'])
                     if not preview.get('valid') or preview.get('preview_token')!=payload['preview_token'] or not preview.get('actions'):raise Conflict('没有可应用的有效预案')
                     summary+=' 将应用以下精确动作：'+action_summary(docs,preview['actions'])
+            if action in ('create', 'accept_suggestion'):
+                from .schedule import enrollment_summary
+                summary += enrollment_summary(self, principal)
+            from .schedule import enrollment_version
+            background_version = enrollment_version(self, principal)
             pid='SPV_'+uuid.uuid4().hex
             db.execute('INSERT INTO strategy_previews VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                (pid,principal,session,body['request_key'],fp,action,canonical({'command':payload,'summary':summary}),docs.version(),self.clock()+1800,'pending',None))
+                (pid,principal,session,body['request_key'],fp,action,canonical({'command':payload,'summary':summary,'background_version':background_version}),docs.version(),self.clock()+1800,'pending',None))
             return self.preview_view(db.execute('SELECT * FROM strategy_previews WHERE id=?',(pid,)).fetchone())
     @staticmethod
     def preview_view(row):
@@ -130,6 +141,8 @@ class Strategies:
             if row['result']:return json.loads(row['result'])
             if row['status']!='pending':raise Conflict('本请求已开始或已中断，请查询运行记录，不要重复提交')
             if self.clock()>row['expires_at'] or docs.version()!=row['state_version']:raise Conflict('预览已过期或策略数据已更新，请重新预览确认')
+            from .schedule import check_enrollment_preview
+            check_enrollment_preview(self, principal, row)
             db.execute("UPDATE strategy_previews SET status='running' WHERE id=?",(row['id'],))
             run='SRN_'+uuid.uuid4().hex;payload=json.loads(row['payload'])['command']
             sid=payload['id'] if row['action']=='create' else payload.get('strategy_id','strategy_pool')

@@ -32,7 +32,6 @@ export function FailureRecovery({
           </button>
         )}
       </div>
-      <p className={css.note}>问火火只准备问题，不会自动重试；重新执行需要你确认。</p>
     </section>
   )
 }

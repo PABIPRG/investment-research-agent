@@ -55,9 +55,7 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
   return (
     <section className={`${css.editor} ${css.context} ${controls.controls}`}>
       <h3>研究参考哪些投资记录</h3>
-      <p className={css.note}>
-        可以让研究参考你的持仓或自选。研究对象仍限于这项委托，不会自动研究其他证券。
-      </p>
+
       {current.investment_collection && (
         <p>
           已关联{current.investment_collection.collection === 'holdings' ? '持仓' : '自选'} ·{' '}

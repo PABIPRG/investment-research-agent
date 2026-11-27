@@ -50,6 +50,7 @@ class BackgroundTests(unittest.TestCase):
         return out
     def test_disabled_is_no_work_then_confirmed_plan_runs_and_deduplicates(self):
         self.create()
+        self.plan(enabled=False)
         for _ in range(2): self.assertEqual(self.api.background_tick('alice')['status'], 'idle')
         self.assertEqual(self.calls, [])
         s = self.api.read('alice')['strategies'][0]
@@ -89,7 +90,7 @@ class BackgroundTests(unittest.TestCase):
     def test_plan_revision_and_invalid_autoapply(self):
         s = self.create()
         with self.assertRaises(Invalid): self.plan(enabled=True, strategy_ids=[s['id']], actions=['apply'])
-        p = self.api.prepare('alice', 'chat', {'action': 'schedule', 'payload': DEFAULT, 'request_key': 'stale'})
+        p = self.api.prepare('alice', 'chat', {'action': 'schedule', 'payload': {k: self.api.read('alice')['automation'][k] for k in DEFAULT}, 'request_key': 'stale'})
         self.plan(enabled=False)
         r = self.api.commit('alice', 'chat', {'preview_id': p['preview_id'], 'request_key': 'stale'})
         self.assertEqual(r['run']['status'], 'failed')
@@ -239,5 +240,86 @@ class BackgroundTests(unittest.TestCase):
         result=self.plan(enabled=True,strategy_ids=[first['id']])
         self.assertEqual(result['run']['strategy_id'],'strategy_plan')
         self.assertEqual(result['run']['subjects'],[first['id']])
+
+
+
+    def test_default_plan_waits_then_runs_and_enrolls_new_strategy(self):
+        empty = self.api.read('alice')['automation']
+        self.assertTrue(empty['enabled'])
+        self.assertIsNone(empty['next_at'])
+        self.assertEqual(self.api.background_tick('alice')['status'], 'idle')
+        first = self.create()
+        plan = self.api.read('alice')['automation']
+        self.assertTrue(plan['enabled'])
+        self.assertEqual(plan['strategy_ids'], [first['id']])
+        self.assertIsNotNone(plan['next_at'])
+        second = self.command('create', {**self.candidate, 'params': {'n': 9}})['strategy']
+        self.assertEqual(set(self.api.read('alice')['automation']['strategy_ids']), {first['id'], second['id']})
+        self.now += 3601
+        self.drain()
+        self.assertTrue(self.calls)
+        self.assertTrue(any(r['action'] == 'backtest' and r['status'] == 'completed' for r in self.api.read('alice')['runs']))
+
+    def test_empty_settings_persist_and_disabled_stays_disabled(self):
+        self.plan(enabled=True, daily_time='18:30')
+        self.assertEqual(self.api.read('alice')['automation']['daily_time'], '18:30')
+        self.plan(enabled=False)
+        self.create()
+        restarted = Strategies(self.core.store, history=self.api.history, clock=lambda: self.now)
+        self.assertFalse(restarted.read('alice')['automation']['enabled'])
+        self.now += 86400
+        self.assertEqual(restarted.background_tick('alice')['status'], 'idle')
+        self.assertFalse(self.calls)
+
+    def test_explicit_scope_is_preserved_when_new_strategy_is_saved(self):
+        first = self.create()
+        self.plan(enabled=True, strategy_ids=[first['id']])
+        self.command('create', {**self.candidate, 'params': {'n': 9}})
+        self.assertEqual(self.api.read('alice')['automation']['strategy_ids'], [first['id']])
+
+    def test_default_plan_bootstrap_is_idempotent_for_existing_strategy(self):
+        from huohuo.strategies import schedule
+        with patch.object(schedule, 'enroll_defaults'):
+            strategy = self.create()
+        restarted = Strategies(self.core.store, history=self.api.history, clock=lambda: self.now)
+        plan = restarted.read('alice')['automation']
+        self.assertTrue(plan['enabled'])
+        self.assertEqual(plan['strategy_ids'], [strategy['id']])
+        again = Strategies(self.core.store, history=self.api.history, clock=lambda: self.now)
+        self.assertEqual(again.read('alice')['automation'], plan)
+
+    def test_changed_plan_rejects_old_creation_confirmation(self):
+        preview = self.api.prepare('alice', 'chat', {'action': 'create', 'payload': self.candidate, 'request_key': 'plan-bound'})
+        self.plan(enabled=True, daily_time='18:30')
+        with self.assertRaises(Conflict):
+            self.api.commit('alice', 'chat', {'preview_id': preview['preview_id'], 'request_key': preview['request_key']})
+        self.assertEqual(self.api.read('alice')['strategies'], [])
+
+    def test_legacy_creation_preview_requires_fresh_confirmation(self):
+        import json
+        from huohuo.contracts import canonical
+        preview = self.api.prepare('alice', 'chat', {'action': 'create', 'payload': self.candidate, 'request_key': 'old-preview'})
+        db = self.core.store._connect()
+        row = db.execute('SELECT payload FROM strategy_previews WHERE id=?', (preview['preview_id'],)).fetchone()
+        value = json.loads(row['payload'])
+        value.pop('background_version')
+        db.execute('UPDATE strategy_previews SET payload=? WHERE id=?', (canonical(value), preview['preview_id']))
+        with self.assertRaises(Conflict):
+            self.api.commit('alice', 'chat', {'preview_id': preview['preview_id'], 'request_key': preview['request_key']})
+        self.assertEqual(self.api.read('alice')['strategies'], [])
+
+
+
+    def test_retired_last_strategy_allows_editing_waiting_plan(self):
+        strategy = self.create()
+        self.command('retire', {'strategy_id': strategy['id'], 'revision': strategy['revision']})
+        self.assertEqual(self.api.read('alice')['automation']['strategy_ids'], [])
+        changed = self.plan(enabled=True, daily_time='18:30')
+        self.assertEqual(changed['run']['status'], 'completed')
+        restarted = Strategies(self.core.store, history=self.api.history, clock=lambda: self.now)
+        self.assertEqual(restarted.read('alice')['automation']['daily_time'], '18:30')
+        new = self.command('create', {**self.candidate, 'params': {'n': 11}})['strategy']
+        self.assertEqual(self.api.read('alice')['automation']['strategy_ids'], [new['id']])
+
 
 if __name__ == '__main__': unittest.main()

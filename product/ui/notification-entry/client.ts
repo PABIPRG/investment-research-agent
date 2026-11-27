@@ -65,7 +65,7 @@ async function check() {
       message('暂时无法确认访问状态，请稍后重试。')
     }
   } catch {
-    message('暂时无法连接火火，请检查网络后重试。本次提醒的位置仍保留在地址中。')
+    message('暂时无法连接火火，请检查网络后重试。')
   } finally {
     setBusy(false)
     guidance.hidden = false
@@ -106,7 +106,7 @@ form.addEventListener('submit', async (event) => {
         : '认证暂未完成，请检查网络或入口地址后重试。',
     )
   } catch {
-    message('暂时无法连接火火，请检查网络后重试。本次提醒的位置仍保留在地址中。')
+    message('暂时无法连接火火，请检查网络后重试。')
   } finally {
     setBusy(false)
     if (!form.hidden) input.focus()

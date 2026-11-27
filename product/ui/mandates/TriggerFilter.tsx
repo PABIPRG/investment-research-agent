@@ -26,9 +26,7 @@ export function TriggerFilter({ model }: { model: MandateController }) {
       </label>
       <details className={css.hooks}>
         <summary>什么时候会继续跟进 · {hooks.length} 类</summary>
-        <p className={business.note}>
-          这里展示当前筛选中已约定的跟进条件。暂停或结束后不再继续跟进；是否提醒你，还取决于联系约定。
-        </p>
+
         {hooks.length ? (
           <ul>
             {hooks.map((h) => (

@@ -14,7 +14,6 @@ export function RiskPreference({ facts }: { facts: Facts }) {
     <section aria-label="风险偏好" className={ui.stack}>
       <InvestmentSection
         title="你的风险偏好"
-        hint="用于研究预算与建议校准，不自动交易或修改联系约定。"
         actions={
           <>
             <button
@@ -50,9 +49,7 @@ export function RiskPreference({ facts }: { facts: Facts }) {
             </div>
           </dl>
         ) : (
-          <p className={ui.empty}>
-            填写问卷后，火火会按你确认的偏好解释研究风险。尚未填写时，不会将默认档位当作你的选择。
-          </p>
+          <p className={ui.empty}>尚未填写风险偏好。</p>
         )}
         {!bank && <p role="alert">当前实例未提供问卷，请刷新后重试。</p>}
       </InvestmentSection>

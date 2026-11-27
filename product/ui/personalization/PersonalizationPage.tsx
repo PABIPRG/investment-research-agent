@@ -79,7 +79,6 @@ export function PersonalizationPage({
       <header className={ui.heading}>
         <div>
           <h2>为你关注的资讯</h2>
-          <p>按持仓、自选、策略关联与研究兴趣整理。阅读后可反馈，或带回对话继续核查。</p>
         </div>
         <div className={ui.actions}>
           <button
@@ -107,9 +106,7 @@ export function PersonalizationPage({
           <section aria-label="关注资讯" className={ui.section}>
             {!data.cards.total && (
               <p className={ui.empty}>
-                {hasSecurities
-                  ? '暂时没有已保存的相关资讯，点击“获取相关资讯”后可在这里阅读和反馈。'
-                  : '先在“持仓”或“自选”录入证券，即可获取相关资讯。当前没有资讯不代表市场没有事件。'}
+                {hasSecurities ? '暂无相关资讯。' : '先添加持仓或自选，再获取相关资讯。'}
               </p>
             )}
             {data.cards.cards.map((card) => (

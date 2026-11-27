@@ -288,7 +288,7 @@ class Mandates:
     def complete_reminder(self, db, row):
         from .research_partner.models import ResearchJobResult
         at=datetime.now(timezone.utc)
-        result=ResearchJobResult(result_id='RES_'+uuid.uuid4().hex,job_id=row['job_id'],run_id='reminder:'+row['job_id'],outcome='completed',structured_result={'kind':'explicit_due_reminder'},change_summary='按明确约定到期提醒，不代表有新的研究结论',received_at=at)
+        result=ResearchJobResult(result_id='RES_'+uuid.uuid4().hex,job_id=row['job_id'],run_id='reminder:'+row['job_id'],outcome='completed',structured_result={'kind':'explicit_due_reminder'},change_summary='已到约定的提醒时间。',received_at=at)
         db.execute('INSERT INTO research_job_results VALUES(?,?,?,?,?,?,?,?,?,?,?)',(result.result_id,result.job_id,result.run_id,result.outcome,canonical(result.structured_result),None,'[]',result.change_summary,'{}',0,at.isoformat()))
         db.execute("UPDATE research_jobs SET status='completed',updated_at=? WHERE job_id=?",(at.isoformat(),row['job_id']))
         decision=ContactDecisionService(self.store).evaluate(self.store.get_job(row['job_id']),result)

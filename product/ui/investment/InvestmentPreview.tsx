@@ -66,11 +66,7 @@ export function InvestmentPreview({
       )}
       {draft.reason && <p>记录原因：{draft.reason}</p>}
       {['watchlist', 'remove'].includes(target.kind) ? (
-        <p>
-          {target.kind === 'remove'
-            ? '从自选中移除；持仓和已有委托保留。'
-            : '加入自选；不会创建研究委托或开启通知。'}
-        </p>
+        <p>{target.kind === 'remove' ? '从自选中移除。' : '加入自选。'}</p>
       ) : (
         <dl className={css.summary}>
           <dt>持仓数量</dt>
@@ -86,10 +82,7 @@ export function InvestmentPreview({
           </dd>
         </dl>
       )}
-      <small>
-        按当前投资记录核对，确认保存后生效；如期间记录有变动，需要重新核对。
-        {target.kind === 'holding' ? '校正不计作成交。' : ''}
-      </small>
+
       {!!preview.impact.position_risk_impact?.length && (
         <section aria-label="持仓风险委托影响">
           <strong>已确认风险约定的联动</strong>

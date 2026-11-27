@@ -112,18 +112,8 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
               <strong>
                 {currentLabel ? '当前生效：' + currentLabel : '当前偏好已更新，请重新预览核对'}
               </strong>
-              <p>
-                告诉火火你愿意接受的波动，以及这笔资金预计何时使用。下一步会先核对结果，确认后才保存。
-              </p>
             </div>
-            <FieldGroup
-              title="你愿意接受多大的投资波动？"
-              hint={
-                facts.risk_profile?.manual_adjust
-                  ? '已带入上次确认的选择；请按现在的实际感受调整。'
-                  : '选择最接近自己实际感受的一项。已按当前生效偏好带入，可重新选择。'
-              }
-            >
+            <FieldGroup title="你愿意接受多大的投资波动？">
               <fieldset className={css.choices} disabled={busy}>
                 <legend className={css.note}>接受波动的意愿</legend>
                 {toleranceOptions.map((option) => {
@@ -145,10 +135,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
                 })}
               </fieldset>
             </FieldGroup>
-            <FieldGroup
-              title="这笔投资资金预计多久后要用？"
-              hint="填写资金预计可以留在投资中的时间，不是对单只股票持有时间的要求。"
-            >
+            <FieldGroup title="这笔投资资金预计多久后要用？">
               <div className={css.horizon}>
                 <label htmlFor={id + '-years'}>预计投资年数</label>
                 <div className={css.yearField}>
@@ -183,15 +170,10 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
                   ))}
                 </div>
                 <small id={id + '-years-hint'}>
-                  {years && !valid
-                    ? '请填写 1–30 之间的整数年。'
-                    : '支持 1–30 年；选择常用期限后也可以直接修改年数。'}
+                  {years && !valid ? '请填写 1–30 之间的整数年。' : '1–30 年'}
                 </small>
               </div>
             </FieldGroup>
-            <p className={css.note}>
-              调整用于火火的研究提示和建议校准。原问卷及历史记录会保留，持仓与已有委托保持原状。
-            </p>
           </>
         )}
         {!preview && !valid && <p className={css.note}>填写投资年数后，即可预览调整结果。</p>}

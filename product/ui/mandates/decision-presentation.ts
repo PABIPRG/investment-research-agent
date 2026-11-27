@@ -79,12 +79,12 @@ export function decisionPresentation(current: MandateView, d: ContactDecision) {
         : readableReason(d.detail)) ||
       readableReason(linked.result?.judgements?.notable_change?.reason) ||
       (d.reason_code === 'due_reminder'
-        ? '这是按约定时间发出的提醒，不代表出现了新的研究结论。'
+        ? '已到约定的提醒时间。'
         : d.condition_result === 'met'
           ? '记录显示条件已触发，但缺少具体条件明细，暂无法核对触发原因。'
           : d.condition_result === 'unmet'
             ? '记录显示条件未触发，但缺少具体条件明细，暂无法核对当次数值。'
-            : '这次没有得到可核对的条件结论；资料不足或检查失败不能当作条件不满足。')
+            : '资料不足或检查失败，条件结果待核对。')
   let next =
     d.condition_result === 'unmet'
       ? '本次无需回复。'

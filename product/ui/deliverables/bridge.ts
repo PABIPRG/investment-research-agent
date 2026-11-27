@@ -101,7 +101,7 @@ export function createDeliverableDownload(
       }
       return new Response(bytes, { headers })
     } catch {
-      return fail(503, '下载未完成，请重试原成果；不会重新执行研究')
+      return fail(503, '下载未完成，请重试。')
     }
   }
 }

@@ -27,13 +27,10 @@
   border-radius: 8px;
   cursor: pointer;
 }
-.choice[data-selected='true'] {
+.choice[data-selected='true'],
+.choice:has(input:focus-visible) {
   border-color: var(--hh-accent);
   background: var(--hh-soft);
-}
-.choice:focus-within {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 2px;
 }
 .choice span {
   grid-column: 2;

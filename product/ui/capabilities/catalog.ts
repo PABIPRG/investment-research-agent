@@ -63,16 +63,15 @@ const nativeTools = [
   {
     name: 'skill',
     title: '加载 Skill',
-    description: '按需加载产品自带的研究与记录方法。加载方法不会增加工具权限。',
+    description: '加载产品自带的研究与记录方法。',
   },
   {
     name: 'ask_user_question',
     title: '向用户提问',
-    description: '通过原生问题面板澄清信息或让用户选择，回答不等于任意业务授权。',
+    description: '澄清信息或提供选项。',
   },
 ]
-const registeredNote =
-  '本版本已注册并列入火火允许名单。资料源和执行结果以实际调用回执为准；本页不探测外部服务。'
+const registeredNote = '本版本已注册，实际可用性以调用回执为准。'
 
 export async function readCapabilityCatalog(
   address: string,
@@ -107,9 +106,9 @@ export async function readCapabilityCatalog(
         status,
         note:
           status === 'restricted'
-            ? '当前独立实例尚未接通此项授权流程，调用不会执行。这里没有可用的授权开关。'
+            ? '当前实例尚未接通此项授权流程。'
             : status === 'unconnected'
-              ? '当前独立实例未接入该能力所需的服务或可靠来源；不代表已可用。'
+              ? '当前实例尚未接入所需服务或可靠来源。'
               : registeredNote,
         ...([
           'read_strategy_records',

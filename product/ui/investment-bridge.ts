@@ -91,7 +91,7 @@ export function createInvestmentBridge(address: string, token: string) {
       return reply(503, {
         detail: body
           ? '连接中断，保存结果待核对。请刷新；重试会复用原请求标识。'
-          : '事实读取失败，请重试；这不代表空仓。',
+          : '投资记录读取失败，请重试。',
       })
     }
   }

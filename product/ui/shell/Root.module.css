@@ -17,11 +17,6 @@
   opacity: 0.55;
   cursor: default;
 }
-.root button:focus-visible,
-.root a:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 3px;
-}
 .top {
   display: flex;
   align-items: center;
@@ -158,10 +153,6 @@
 }
 .environment p {
   margin: 6px 0 0;
-}
-.environment summary:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 2px;
 }
 @media (max-width: 1200px) {
   .top {

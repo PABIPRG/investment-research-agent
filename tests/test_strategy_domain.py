@@ -52,7 +52,7 @@ class StrategyDomainTests(unittest.TestCase):
             view=self.service.read('alice')
         self.assertEqual(view['strategies'],[])
         self.assertIsNone(view['attribution']['overall'])
-        self.assertFalse(view['pool']['closed_loop_enabled'])
+        self.assertTrue(view['pool']['closed_loop_enabled'])
         self.assertEqual(view['preview']['preview_status'],'none')
         self.assertEqual(self.calls,[])
     def test_confirmation_is_scoped_idempotent_and_versioned(self):

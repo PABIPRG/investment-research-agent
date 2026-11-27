@@ -1,0 +1,39 @@
+/* One focus treatment across the product and the DSH controls it hosts. */
+:global(html[data-huohuo-ui]) {
+  --dsw-focus-ring-width: 0px;
+  --dsw-focus-ring-color: transparent;
+}
+:global(html[data-huohuo-ui] :focus) {
+  outline: none;
+}
+:global(
+  html[data-huohuo-ui]
+    :is(input:not([type='checkbox']):not([type='radio']):not([type='file']), textarea, select):focus
+) {
+  border-color: var(--hh-accent);
+  background-color: color-mix(in srgb, var(--hh-soft) 35%, var(--hh-surface));
+  box-shadow: none;
+}
+:global(
+  html[data-huohuo-ui]
+    :is(
+      button,
+      a,
+      summary,
+      [role='button'],
+      [role='tab'],
+      [role='switch'],
+      [tabindex='0']
+    ):focus-visible
+) {
+  background-image: linear-gradient(
+    color-mix(in srgb, currentColor 10%, transparent),
+    color-mix(in srgb, currentColor 10%, transparent)
+  );
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+:global(html[data-huohuo-ui] label:has(input:is([type='checkbox'], [type='radio']):focus-visible)) {
+  background-color: var(--hh-soft);
+}

@@ -30,11 +30,6 @@
   opacity: 0.5;
   cursor: default;
 }
-.button:focus-visible,
-.textButton:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 3px;
-}
 .rowHeading {
   display: flex;
   align-items: center;
@@ -186,11 +181,6 @@
   align-items: center;
   min-height: 36px;
 }
-.editForm input:focus-visible,
-.editForm textarea:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 2px;
-}
 .editForm fieldset {
   border: 0;
   padding: 0;
@@ -235,10 +225,6 @@
   cursor: pointer;
   color: var(--hh-accent);
   padding: 6px 0;
-}
-.readMore > summary:focus-visible {
-  outline: 2px solid var(--hh-accent);
-  outline-offset: 2px;
 }
 .readBody {
   padding: 16px;

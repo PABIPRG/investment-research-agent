@@ -244,9 +244,7 @@ export function ContactRuleEditor({
           </label>
         </div>
       )}
-      <p className={css.note}>
-        缺少资料时保留“未知”，不触发条件提醒；不自动追加模型重试。定时交付会产生研究调用，到时直接提醒不进行研究。
-      </p>
+      {value.mode === 'scheduled_delivery' && <p className={css.note}>定时交付会调用模型研究。</p>}
     </>
   )
 }

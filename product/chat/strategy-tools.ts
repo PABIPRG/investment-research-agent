@@ -24,7 +24,7 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
   return strategyToolNames.map(name=>({
     name,description:name==='read_strategy_records'
       ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。空记录不代表策略无效。'
-      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化预案或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向；全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认启用/停用；不能自动扩大策略范围。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。仅做多研究模拟，不执行交易。',
+      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化预案或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向；全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。仅做多研究模拟，不执行交易。',
     parameters:name==='read_strategy_records'
       ? {type:'object',properties:{strategy_id:text,request_key:text},required:[],additionalProperties:false}
       : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion']},payload:{type:'object',properties:fields,additionalProperties:false}},required:['action','payload'],additionalProperties:false},

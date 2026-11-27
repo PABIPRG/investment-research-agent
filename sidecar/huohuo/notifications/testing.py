@@ -7,7 +7,7 @@ from .channels import build_adapter
 from .delivery import DeliveryError, DeliverySuppressed
 
 TITLE='火火 · 测试提醒'
-CONTENT='这是一条由你手动确认发送的测试提醒，用于核对已保存的提醒渠道。不包含研究结论，也不代表任何委托已触发。'
+CONTENT='这是一条测试提醒，用于核对通知渠道。'
 
 class NotificationTests:
     def __init__(self,notifications):
@@ -80,7 +80,7 @@ class NotificationTests:
             if self.owner.channel_revision(principal,row['channel'])!=row['channel_revision']:raise Conflict('接收目标已变化，请重新核对')
             self.store._connect().execute("UPDATE notification_tests SET status='in_flight',detail='正在发送测试提醒，请勿重复提交',updated_at=? WHERE test_id=?",(self.clock(),row['test_id']))
         # 事务提交是发送起点。静默时间仅在此显式测试路径忽略；正式通知门禁不变。
-        status,detail='delivered','测试提醒已保存，网页可显示提示；不代表已展示，不代表用户已读'
+        status,detail='delivered','测试提醒已保存到应用内，阅读状态未知'
         if row['channel']!='app':
             try:
                 adapter=self.owner.adapters.get(row['channel']) or build_adapter(row['channel'],config)

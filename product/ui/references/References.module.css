@@ -48,7 +48,6 @@
 .menu.menu button:hover,
 .menu.menu button:focus-visible {
   background: var(--hh-soft);
-  outline: none;
 }
 .menu small {
   color: var(--hh-muted);
@@ -91,7 +90,6 @@
   background: var(--hh-paper);
   color: var(--hh-ink);
   font: inherit;
-  outline-offset: 2px;
 }
 .pickerList {
   max-height: min(280px, 32dvh);

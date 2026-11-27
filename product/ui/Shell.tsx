@@ -1,6 +1,7 @@
 import type { DshUiContext } from './dsh-face.js'
 import { Conversation } from './shell/Conversation.js'
 import './shell/Dsh.module.css'
+import './shared/Focus.module.css'
 import { EnvironmentNotice } from './shell/EnvironmentNotice.js'
 import { TurnFailure, TurnProcess } from './shell/TurnFailure.js'
 import { ProductRoot } from './shell/ProductRoot.js'

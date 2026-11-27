@@ -19,16 +19,17 @@ def binding(service, principal):
 def read(service, principal):
     from ..strategies.schedule import DEFAULT
     row = binding(service, principal)
-    if not row: return {**DEFAULT, 'next_at': None, 'updated_at': None, 'mandate_id': None, 'generation': 0}
+    if not row: return {**DEFAULT, 'next_at': None, 'updated_at': None, 'mandate_id': None, 'generation': 0, 'default_enrollment': True}
     revision = service.store.get_revision(row['mandate_id'], row['current_revision'])
     schedules = service.store.list_schedules(row['mandate_id'], revision=row['current_revision'], active_only=True)
     generation = service.store._connect().execute('SELECT generation FROM mandate_generation WHERE mandate_id=?', (row['mandate_id'],)).fetchone()[0]
     return {**revision.scope['policy'], 'revision': row['current_revision'], 'enabled': row['status'] == 'tracking',
-            'next_at': schedules[0].next_due_at.timestamp() if schedules and row['status'] == 'tracking' else None,
-            'updated_at': datetime.fromisoformat(row['updated_at']).timestamp(), 'mandate_id': row['mandate_id'], 'generation': generation}
+            'next_at': schedules[0].next_due_at.timestamp() if schedules and revision.scope['policy']['strategy_ids'] and row['status'] == 'tracking' else None,
+            'updated_at': datetime.fromisoformat(row['updated_at']).timestamp(), 'mandate_id': row['mandate_id'], 'generation': generation,
+            'default_enrollment': revision.basis.get('default_enrollment') is True}
 
 
-def apply(service, principal, payload, *, legacy=False):
+def apply(service, principal, payload, *, legacy=False, default_enrollment=False):
     core = service.store.mandates
     db = service.store._connect(); current = binding(service, principal)
     if not legacy and payload['revision'] != (current['current_revision'] if current else 0):
@@ -41,7 +42,7 @@ def apply(service, principal, payload, *, legacy=False):
                'schedule':{'cron':f'{minute} {hour} * * 1-5','timezone':'Asia/Shanghai','catchup_seconds':86400,'trading_days_only':False}}
     data = dict(goal='策略后台验证', scope=scope, triggers=[], contact_policy=contact,
                 subjects=[{'entity_id':sid} for sid in policy['strategy_ids']],
-                basis={'kind':KIND, 'confirmed_policy':payload, 'legacy_migration':legacy})
+                basis={'kind':KIND, 'confirmed_policy':payload, 'legacy_migration':legacy, 'default_enrollment':default_enrollment})
     key = f'strategy-plan:{payload["revision"]}:{int(legacy)}'
     ctx = core.context(principal)
     if current:

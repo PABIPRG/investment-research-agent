@@ -171,9 +171,7 @@ export function PortfolioRiskPanel({
         <FieldGroup title="聚合风险预警" hint={data.notice}>
           {data.alerts.degraded && <p>事件来源为已保存快照，未保证实时或全市场完整覆盖。</p>}
           {!data.learning_enabled && <p>{learningOff}</p>}
-          {!data.alerts.items.length && (
-            <p className={ui.empty}>当前没有已保存的风险预警。资料不足不代表风险已达标。</p>
-          )}
+          {!data.alerts.items.length && <p className={ui.empty}>暂无风险预警。</p>}
           {data.alerts.items.map((item) => {
             const sample = !data.profile_is_explicit && budgetSources.has(item.source)
             return (

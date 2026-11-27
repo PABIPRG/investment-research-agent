@@ -25,7 +25,7 @@ class Personalization:
                    'review':local_telemetry.build_preference_review(snap,days=days),
                    'funnel':behavior_profile.behavior_funnel(snap),
                    'source_status':'ready' if snap.events else 'no_saved_events',
-                   'notice':'读取本实例已保存事件；没有卡片不代表市场没有事件。学习仅影响研究兴趣排序，不改变风险偏好、策略启用、委托或交易。'}
+                   'notice':'根据已保存事件及阅读反馈调整资讯排序。'}
         value['profile_is_explicit']=snap.explicit_profile
         if not snap.explicit_profile:
             value['profile']['risk_source']='not_recorded'
@@ -63,7 +63,7 @@ class Personalization:
                 portfolio['note']+=' 风险偏好未填写，预算仅按默认稳健档示例计算，不能当作用户已确认预算。'
             return {'portfolio':portfolio,'alerts':alerts,'version':version,'profile_is_explicit':snap.explicit_profile,
                     'learning_enabled':local_telemetry.local_learning_status(snap)['enabled'],
-                    'notice':'预警列表是当前记录的研究风险读模型，不自动创建连续监控或发送通知；事件可能是历史快照。'}
+                    'notice':'根据已保存的事件快照评估。'}
     def _meta(self,card):
         return {k:v for k,v in {**card.get('feedback_meta',{}),'ticker':next((x['code'] for x in card['tickers']),None),
             'industries':card.get('industries') or [],'bucket':card['bucket'],'direction':card.get('direction'),
@@ -161,7 +161,7 @@ class Personalization:
             # 新闻适配器当前只支持沪深 A 股；其他持仓保留明确缺口。
             exchange='SSE' if code.startswith(('600','601','603','605','688','689')) else 'SZSE' if code.startswith(('000','001','002','003','300','301')) else None
             if exchange:securities.append({'code':code,'name':codes[code].get('display_name') or codes[code].get('name') or code,'exchange':exchange})
-        if not securities:return {'status':'unavailable','count':0,'notice':'尚无可查询的沪深 A 股持仓或自选；不会自动扩大查询范围。'}
+        if not securities:return {'status':'unavailable','count':0,'notice':'请先添加沪深 A 股持仓或自选。'}
         events=source(market,repository,principal)(securities)
         from ..contracts import canonical
         with self.repo.transaction():
@@ -169,4 +169,4 @@ class Personalization:
                 self.store._connect().execute('INSERT OR IGNORE INTO strategy_events VALUES(?,?,?,?,?)',
                     (principal,event['id'],digest(event),canonical(event),event['observed_at']))
         return {'status':'ok','count':len(events),'coverage':len(securities),'requested_codes':len(codes),
-                'notice':'本次读取已记录沪深 A 股的最新相关资讯，最多20只；不创建持续委托或通知。相关性和事件方向需研究核对。'}
+                'notice':'读取已记录沪深 A 股的最新相关资讯，最多 20 只。相关性和事件方向待核对。'}

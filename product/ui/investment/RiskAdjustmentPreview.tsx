@@ -32,10 +32,7 @@ export function RiskAdjustmentPreview({
           </div>
         </dl>
       </FieldGroup>
-      <FieldGroup
-        title="保存后生效的偏好"
-        hint="火火会综合你的选择与投资期限，按现有规则确定档位。"
-      >
+      <FieldGroup title="保存后生效的偏好">
         <div className={css.outcome}>
           <span>当前：{before.risk_profile?.label}</span>
           <strong>调整后：{after.risk_profile?.label}</strong>
@@ -50,10 +47,7 @@ export function RiskAdjustmentPreview({
         )}
       </FieldGroup>
       {after.risk_policy && (
-        <FieldGroup
-          title="研究提示将如何变化"
-          hint="以下是研究使用的参考上限，不是对收益或损失的承诺，也不会自动调整实际仓位。"
-        >
+        <FieldGroup title="研究参考上限">
           <dl className={css.effects}>
             <div>
               <dt>单只股票仓位参考上限</dt>
@@ -72,9 +66,6 @@ export function RiskAdjustmentPreview({
           </dl>
         </FieldGroup>
       )}
-      <p className={css.note}>
-        确认后更新当前偏好，并保留原问卷与调整历史。持仓、已有委托和提醒约定保持原状。
-      </p>
     </>
   )
 }

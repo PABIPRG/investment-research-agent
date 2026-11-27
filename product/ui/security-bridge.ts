@@ -51,7 +51,7 @@ export function createSecurityBridge(address: string, token: string) {
       })
       return reply(r.status, await r.json())
     } catch {
-      return reply(503, { detail: '证券资料暂时无法读取，请重试；这不代表证券不存在。' })
+      return reply(503, { detail: '证券资料暂时无法读取，请重试。' })
     }
   }
 }

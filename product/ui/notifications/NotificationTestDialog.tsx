@@ -119,7 +119,7 @@ export function NotificationTestDialog({
               <h3>{receipt.target_summary}</h3>
               <p>渠道：{channelLabels[receipt.channel]}</p>
               <p>消息标题：火火 · 测试提醒</p>
-              <p>只发送一条固定测试消息，不包含研究结论，不创建或修改委托。</p>
+              <p>发送一条测试消息。</p>
               <p>
                 <strong>本次测试忽略静默时间。</strong>仍需提醒总开关开启、渠道启用且配置保持一致。
               </p>

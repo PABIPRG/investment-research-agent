@@ -32,10 +32,7 @@ export function RiskStatementInput({
     }
   }
   return (
-    <FieldGroup
-      title="用自己的话描述"
-      hint="可选。这里只生成待核对答案；复杂表述可在聊天中让火火帮助梳理。"
-    >
+    <FieldGroup title="用自己的话描述（可选）">
       <label>
         投资期限、可承受亏损和目标
         <textarea value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} />

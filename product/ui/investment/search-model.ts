@@ -13,6 +13,6 @@ export function searchMessage(result: SearchResult): string {
     : result.status === 'stale'
       ? '搜索资料已过期，请重试后再选择。'
       : result.status !== 'ok' || !result.usable_for_confirmation
-        ? '证券资料暂时无法读取，请重试；这不代表证券不存在。'
+        ? '证券资料暂时无法读取，请重试。'
         : ''
 }

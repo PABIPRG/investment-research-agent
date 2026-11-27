@@ -166,9 +166,7 @@ export function RiskPlanEditor({
             <fieldset disabled={busy} className={form.form}>
               {configurable ? (
                 <>
-                  <p>
-                    目标按激活时成本计算；成本变化后保持原线，重新布防才采用新成本。价格比较由程序执行，不额外调用研究模型。
-                  </p>
+                  <p>目标按激活时成本计算；成本变化后保持原线，重新布防才采用新成本。</p>
                   <label className={form.choice}>
                     <input
                       type="checkbox"

@@ -125,9 +125,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
         </button>
       </header>
       {switcher}
-      <p className={business.note}>
-        完成一次研究后结束，不会持续跟进；查看你在对话中提交过的研究及结果。
-      </p>
+
       <Notice resource={list} />
       <>
         <div className={business.tabs} aria-label="按研究状态筛选">

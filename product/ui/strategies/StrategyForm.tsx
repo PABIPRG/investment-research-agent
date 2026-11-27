@@ -92,7 +92,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             placeholder="希望用什么规则验证什么判断？"
           />
         </label>
-        <p className={form.hint}>保存为待验证候选。利空假设也只验证做多反弹，不模拟做空。</p>
+        <p className={form.hint}>仅验证做多策略。</p>
       </FieldGroup>
       <div className={form.actions}>
         <button data-variant="primary" disabled={busy || !security} type="submit">

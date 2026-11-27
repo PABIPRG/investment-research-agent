@@ -59,9 +59,7 @@ export function StrategyDetails({
           </button>
         ))}
       </div>
-      {s.status === 'candidate' && (
-        <p className={css.note}>先运行回测，再开始影子验证。参与验证与样本外达标是两个独立状态。</p>
-      )}
+      {s.status === 'candidate' && <p className={css.note}>先完成回测，再开始影子验证。</p>}
       <h3>样本内与样本外</h3>
       {!s.backtest?.out_of_sample ? (
         <p>尚未完成回测。</p>
@@ -126,7 +124,7 @@ export function StrategyDetails({
         </button>
       )}
       <h3>运行与行情依据</h3>
-      {!runs.length && <p>尚无运行记录。完成计算后可在这里核对范围与来源。</p>}
+      {!runs.length && <p>尚无运行记录。</p>}
       {runs.map((r) => (
         <details key={r.id}>
           <summary>

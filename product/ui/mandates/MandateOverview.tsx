@@ -147,12 +147,6 @@ export function MandateOverview({
           <section className={css.next} aria-label="后续安排">
             <h3>接下来</h3>
             <p>{next}</p>
-            {state === 'tracking' && (
-              <p className={css.note}>这是后续跟进安排，不代表本次研究已完成或提醒已送达。</p>
-            )}
-            {current.execution_mode === 'program_price' && (
-              <p className={css.note}>价格条件由程序核对，不额外调用研究模型。</p>
-            )}
             <details className={css.disclosure}>
               <summary>查看具体跟进条件</summary>
               <TriggerSummary item={current} />

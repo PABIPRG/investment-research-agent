@@ -26,7 +26,8 @@ const styles = `
   .quiet{color:var(--quiet)}
   .original{display:inline-flex;align-items:center;min-height:44px;margin-top:1.25rem;padding:.4rem .9rem;background:var(--action);color:#fff;text-decoration:none}
   a{color:var(--action);text-underline-offset:.18em}
-  a:focus-visible,summary:focus-visible{outline:2px solid var(--action);outline-offset:4px}
+  :focus{outline:none}
+  a:focus-visible,summary:focus-visible{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
   details{border-top:1px solid var(--rule);margin-top:1.5rem;padding-top:.55rem}
   summary{cursor:pointer;color:var(--quiet);padding:.35rem 0;min-height:44px;font-size:.875rem}
   dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.4rem .8rem;font-size:.875rem}
