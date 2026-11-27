@@ -5,7 +5,14 @@ import { request } from '../shared/api.js'
 import { channelLabels } from './model.js'
 import { testStatuses, type NotificationTest } from './test-model.js'
 import css from '../Query.module.css'
-export function NotificationTestHistory({ refresh }: { refresh: number }) {
+import { time } from '../model.js'
+export function NotificationTestHistory({
+  refresh,
+  pageFailed = false,
+}: {
+  refresh: number
+  pageFailed?: boolean
+}) {
   const snapshot = useSnapshot<{ items: NotificationTest[] }>(
     `notification-tests:${refresh}`,
     (signal) => request('notification-tests', undefined, signal),
@@ -23,15 +30,19 @@ export function NotificationTestHistory({ refresh }: { refresh: number }) {
         label="正在加载测试提醒记录…"
         compact
       />
-      <ReadFeedback
-        error={snapshot.error}
-        failure={snapshot.failure}
-        subject="测试提醒记录"
-        hasData={!!rows}
-        at={snapshot.at}
-        retry={snapshot.refresh}
-        retrying={snapshot.loading || snapshot.refreshing}
-      />
+      {pageFailed && snapshot.error && !rows ? (
+        <p className={css.note}>测试记录同样暂时读不到，页面恢复后会一并显示。</p>
+      ) : (
+        <ReadFeedback
+          error={snapshot.error}
+          failure={snapshot.failure}
+          subject="测试提醒记录"
+          hasData={!!rows}
+          at={snapshot.at}
+          retry={snapshot.refresh}
+          retrying={snapshot.loading || snapshot.refreshing}
+        />
+      )}
       {!snapshot.error && rows?.length === 0 && <p>尚未发送过测试提醒。</p>}
       {rows?.map((r) => (
         <article className={css.evidence} key={r.test_id}>
@@ -39,8 +50,7 @@ export function NotificationTestHistory({ refresh }: { refresh: number }) {
             {channelLabels[r.channel]} · {testStatuses[r.status] || '状态待核对'}
           </h3>
           <p>
-            {r.target_summary} ·{' '}
-            {new Date(r.created_at * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+            {r.target_summary} · {time(r.created_at)}
           </p>
           <p>{r.detail}</p>
           <small>手动测试 · 忽略静默时间</small>

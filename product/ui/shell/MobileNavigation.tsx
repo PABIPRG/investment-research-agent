@@ -108,9 +108,11 @@ export function MobileNavigation({
           }}
         />
         <footer className={css.footer}>
-          <button className={css.presence} onClick={toggle} aria-pressed={quiet}>
-            {quiet ? '显示对话火火' : '隐藏对话火火'}
-          </button>
+          {panel === null && (
+            <button className={css.presence} onClick={toggle}>
+              {quiet ? '显示对话火火' : '隐藏对话火火'}
+            </button>
+          )}
           <div
             className={css.settings}
             onClickCapture={(e) => {

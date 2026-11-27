@@ -15,7 +15,7 @@ const api=async path=>{const r=await fetch(`http://127.0.0.1:${runtime.api}${pat
 try{
  await page.goto(runtime.launchUrl)
  const next=page.getByRole('button',{name:'继续',exact:true});await next.waitFor({timeout:30000});await next.click()
- await page.getByRole('button',{name:'委托查询',exact:true}).click();await page.getByText('还没有委托。',{exact:false}).waitFor();pass('通过真实导航看到空委托状态')
+ await page.getByRole('button',{name:'我的委托',exact:true}).click();await page.getByText('还没有委托。',{exact:false}).waitFor();pass('通过真实导航看到空委托状态')
  await page.getByRole('button',{name:'回到对话创建委托'}).click()
  const editor=page.locator('[contenteditable="true"]').first();await editor.fill('回放 U01：确认委托 600519 半年报收入研究，仅在产品内查看，不外发通知。');await editor.press('Enter')
  await page.getByText('贵州茅台 · 股票 · 600519',{exact:true}).waitFor({timeout:30000});await page.getByText('贵州茅台 · 股票 · 600519',{exact:true}).click();await page.getByRole('button',{name:/提交/}).last().click()
@@ -23,9 +23,9 @@ try{
  let data
  for(let i=0;i<120;i++){data=await api('/mandates');if(data.items[0]?.executions.some(e=>e.status==='succeeded'))break;await new Promise(r=>setTimeout(r,500))}
  const saved=data.items[0];assert.ok(saved?.baseline);assert.equal(saved.executions[0].status,'succeeded');assert.ok(saved.evidence.length);assert.equal(saved.notifications.length,0);pass('后台真实 DSH worker 与 API/SQLite 保存合成研究基准和证据，零通知')
- await page.getByRole('button',{name:'委托查询',exact:true}).click();await page.getByRole('button',{name:/合成半年报营业总收入研究/}).first().click()
+ await page.getByRole('button',{name:'我的委托',exact:true}).click();await page.getByRole('button',{name:/合成半年报营业总收入研究/}).first().click()
  await page.getByText('初次研究与基准',{exact:true}).waitFor();await page.screenshot({path:join(out,'uat-1440-light.png'),fullPage:true});report.screenshots.push('uat-1440-light.png')
- await page.reload();await page.getByRole('button',{name:'委托查询',exact:true}).click();await page.getByRole('button',{name:/合成半年报营业总收入研究/}).first().click();await page.getByText('初次研究与基准',{exact:true}).waitFor();pass('刷新后通过导航重新回查同一基准')
+ await page.reload();await page.getByRole('button',{name:'我的委托',exact:true}).click();await page.getByRole('button',{name:/合成半年报营业总收入研究/}).first().click();await page.getByText('初次研究与基准',{exact:true}).waitFor();pass('刷新后通过导航重新回查同一基准')
  assert.equal((await api('/mandates')).items[0].mandate.mandate_id,saved.mandate.mandate_id)
  for(const width of [1024,768,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:join(out,`uat-${width}.png`),fullPage:true});report.screenshots.push(`uat-${width}.png`);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass(`${width}px 无页面横向溢出`)}
  await page.setViewportSize({width:1440,height:1000});await page.emulateMedia({colorScheme:'dark'});await page.screenshot({path:join(out,'uat-1440-dark.png'),fullPage:true});report.screenshots.push('uat-1440-dark.png')

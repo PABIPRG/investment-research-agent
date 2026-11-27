@@ -82,9 +82,11 @@ export function ProductRoot(props: ChatRuntime & Actions) {
         ) : (
           <>
             <Navigation panel={panel} select={props.select} />
-            <button className={css.presence} onClick={toggle}>
-              {quiet ? '显示对话火火' : '隐藏对话火火'}
-            </button>
+            {panel === null && (
+              <button className={css.presence} onClick={toggle}>
+                {quiet ? '显示对话火火' : '隐藏对话火火'}
+              </button>
+            )}
             <div className={css.settings}>
               {props.renderSlot('sidebar.settings', { wide: false })}
             </div>

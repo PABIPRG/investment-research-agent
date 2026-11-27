@@ -1,3 +1,4 @@
+import { time } from '../model.js'
 export type Position = {
   quantity_unit?: '股' | '份'
   ticker: string
@@ -112,8 +113,7 @@ export type EditTarget = {
 export type Security = { code: string; name: string; market?: string; exchange?: string }
 export const fmt = (value: number | null | undefined) =>
   value == null ? '—' : value.toLocaleString('zh-CN', { maximumFractionDigits: 6 })
-export const date = (value: string | null | undefined) =>
-  value ? new Date(value).toLocaleString('zh-CN') : '—'
+export const date = (value: string | null | undefined) => time(value)
 export const localTime = (value?: string) => {
   const d = value ? new Date(value) : new Date()
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)

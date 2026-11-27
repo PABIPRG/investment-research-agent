@@ -11,9 +11,13 @@ export function useReminderLayer(ref: RefObject<HTMLDivElement>, active: boolean
     const isOpen = () => typeof el.hidePopover === 'function' && el.matches(':popover-open')
     const position = () => {
       const modal = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1)
-      const defer = modal?.hasAttribute('data-defer-reminders') ?? false
+      // DSH settings and notices are aria-modal divs, not native dialogs.
+      const hostModal = [
+        ...document.querySelectorAll('[role="dialog"][aria-modal="true"]:not(dialog)'),
+      ].some((node) => !el.contains(node))
+      const defer = hostModal || (modal?.hasAttribute('data-defer-reminders') ?? false)
       const target = defer ? origin.parentNode : (modal ?? origin.parentNode)
-      setBlocked(!!modal)
+      setBlocked(!!modal || hostModal)
       el.hidden = defer
       if (target && el.parentNode !== target) {
         if (isOpen()) el.hidePopover()
@@ -28,7 +32,7 @@ export function useReminderLayer(ref: RefObject<HTMLDivElement>, active: boolean
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['open'],
+      attributeFilter: ['open', 'aria-modal'],
     })
     return () => {
       observer.disconnect()

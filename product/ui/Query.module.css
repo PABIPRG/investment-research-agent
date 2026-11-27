@@ -48,6 +48,20 @@
   padding: 3px 8px;
   background: var(--hh-paper);
   color: var(--hh-ink);
+  white-space: nowrap;
+}
+.status[data-state='queued'],
+.status[data-state='running'] {
+  background: var(--hh-soft);
+  color: var(--hh-accent);
+}
+.status[data-state='failed'],
+.status[data-state='interrupted'] {
+  background: var(--hh-warning-bg);
+  color: var(--hh-danger);
+}
+.status[data-state='cancelled'] {
+  color: var(--hh-muted);
 }
 .detail {
   padding: 0;

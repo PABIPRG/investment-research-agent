@@ -43,11 +43,11 @@ try{
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900}})
   await page.goto(url)
-  await page.getByRole('button',{name:'委托查询',exact:true}).waitFor({timeout:30000})
+  await page.getByRole('button',{name:'我的委托',exact:true}).waitFor({timeout:30000})
   const continueButton=page.getByRole('button',{name:'继续',exact:true})
   if(await continueButton.isVisible())await continueButton.click()
   await page.getByText('预览版说明',{exact:true}).waitFor({state:'hidden',timeout:30000})
-  await page.getByRole('button',{name:'委托查询',exact:true}).click()
+  await page.getByRole('button',{name:'我的委托',exact:true}).click()
   await page.getByText('还没有委托。',{exact:false}).waitFor({timeout:30000})
   await page.getByRole('button',{name:'刷新记录',exact:true}).click()
   await page.getByText('还没有委托。',{exact:false}).waitFor()

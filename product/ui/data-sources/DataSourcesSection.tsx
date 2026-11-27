@@ -147,8 +147,8 @@ export function DataSourcesSection() {
           </dl>
         )}
         <p className={css.note}>
-          来源：IDUXGRAPH / iducsite。关系可能含推断，不能替代原始披露。完整图查询约需 1 GB
-          内存；首次下载约 140 MB，程序上限 256 MiB。资料只保存在本实例，不随产品分发。
+          来源：IDUXGRAPH / iducsite。关系可能含推断，不能替代原始披露。首次下载约 140
+          MB，完整查询约需 1 GB 内存。资料只保存在当前实例，不随产品分发。
         </p>
         <label className={local.check}>
           <input

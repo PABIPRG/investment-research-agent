@@ -2,6 +2,7 @@ import { productFetch } from './transport.js'
 import { useState } from 'react'
 import { time } from './model.js'
 import css from './InvestmentContext.module.css'
+import controls from './shared/Controls.module.css'
 export function InvestmentContext({ current, updated }: { current: any; updated: () => void }) {
   const [collection, setCollection] = useState('holdings'),
     [mode, setMode] = useState('fixed'),
@@ -52,7 +53,7 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
     }
   }
   return (
-    <section className={`${css.editor} ${css.context}`}>
+    <section className={`${css.editor} ${css.context} ${controls.controls}`}>
       <h3>研究参考哪些投资记录</h3>
       <p className={css.note}>
         可以让研究参考你的持仓或自选。研究对象仍限于这项委托，不会自动研究其他证券。
@@ -60,8 +61,7 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
       {current.investment_collection && (
         <p>
           已关联{current.investment_collection.collection === 'holdings' ? '持仓' : '自选'} ·{' '}
-          {current.investment_collection.mode === 'fixed' ? '保留关联时的记录' : '随投资记录更新'} ·
-          关联时记录版本 {current.investment_collection.bound_version}
+          {current.investment_collection.mode === 'fixed' ? '保留关联时的记录' : '随投资记录更新'}
         </p>
       )}
       <div className={css.fields}>
@@ -110,7 +110,7 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
       {preview && (
         <div>
           <p>
-            事实版本 {preview.fact_version} ·{' '}
+            将参考：
             {preview.status === 'not_recorded'
               ? '尚未录入'
               : preview.members.length
@@ -120,12 +120,18 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
           <p>
             确认后，新研究使用此约定；按旧约定启动的研究不能再作为当前结果。已暂停的委托仍保持暂停。
           </p>
-          <button disabled={busy || preview.status === 'not_recorded'} onClick={() => void bind()}>
-            确认关联
-          </button>
-          <button disabled={busy} onClick={() => setPreview(undefined)}>
-            取消
-          </button>
+          <div className={css.actions}>
+            <button
+              data-variant="primary"
+              disabled={busy || preview.status === 'not_recorded'}
+              onClick={() => void bind()}
+            >
+              确认关联
+            </button>
+            <button disabled={busy} onClick={() => setPreview(undefined)}>
+              取消
+            </button>
+          </div>
         </div>
       )}
       {error && <p role="alert">{error}</p>}
@@ -137,7 +143,7 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
               (e: { execution_id: string }) => e.execution_id === x.execution_id,
             )?.created_at,
           )}{' '}
-          · 参考记录版本 {x.version} ·{' '}
+          ·{' '}
           {x.mode === 'fixed'
             ? '保留关联时的记录'
             : x.mode === 'dynamic'

@@ -87,7 +87,7 @@ export function InvestmentPreview({
         </dl>
       )}
       <small>
-        基于事实版本 {preview.fact_version}，确认保存后生效。
+        按当前投资记录核对，确认保存后生效；如期间记录有变动，需要重新核对。
         {target.kind === 'holding' ? '校正不计作成交。' : ''}
       </small>
       {!!preview.impact.position_risk_impact?.length && (

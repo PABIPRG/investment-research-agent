@@ -28,7 +28,7 @@ export function MandatesPage({ goChat, switcher }: { goChat: () => void; switche
               {loading ? (
                 <span className={read.bar} />
               ) : (
-                <span className={business.note}>稍后再试一次</span>
+                <span className={business.note}>委托记录暂时无法读取</span>
               )}
             </div>
           )}

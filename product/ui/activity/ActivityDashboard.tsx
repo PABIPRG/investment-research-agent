@@ -102,15 +102,6 @@ export function ActivityDashboard(props: ActivityProps) {
             </span>
           </div>
         </header>
-        <nav className={css.viewTabs} ref={viewTabs} aria-label="动态视图">
-          <SlidingPill container={viewTabs} selected={view} variant="underline" />
-          <button aria-pressed={view === 'recent'} onClick={() => setView('recent')}>
-            最新变化
-          </button>
-          <button aria-pressed={view === 'history'} onClick={() => setView('history')}>
-            历史记录
-          </button>
-        </nav>
         {(!conversations.connected ||
           conversations.error ||
           (conversations.ready && !conversations.complete)) && (
@@ -121,7 +112,17 @@ export function ActivityDashboard(props: ActivityProps) {
             可刷新动态重新核对。
           </p>
         )}
-        {notifications.error && (
+        {notifications.error && mandates.error ? (
+          <ReadFeedback
+            error={mandates.error}
+            failure={mandates.failure}
+            subject="提醒记录和委托研究结果"
+            hasData={notifications.loaded && !!mandates.at}
+            at={mandates.at}
+            retry={reload}
+            retrying={manualRefreshing || notifications.loading || mandates.loading}
+          />
+        ) : notifications.error ? (
           <ReadFeedback
             error={notifications.error}
             failure={notifications.failure}
@@ -130,8 +131,8 @@ export function ActivityDashboard(props: ActivityProps) {
             retry={() => void refreshActivity(true)}
             retrying={notifications.loading || notifications.refreshing}
           />
-        )}
-        {mandates.error && (
+        ) : null}
+        {mandates.error && !notifications.error && (
           <ReadFeedback
             error={mandates.error}
             failure={mandates.failure}
@@ -147,20 +148,29 @@ export function ActivityDashboard(props: ActivityProps) {
             还有部分委托没能加载出来，下面先显示已加载的记录。
           </p>
         )}
+        <AttentionSection
+          conversations={groups.attention}
+          mandates={mandateAttention(mandates.items)}
+          items={attention.data?.items}
+          certain={!!attention.at && !attention.error && attention.data?.complete === true}
+          stale={!!attention.error}
+          loading={attention.loading}
+          openConversation={props.openConversation}
+          visit={props.visit}
+        />
+        <nav className={css.viewTabs} ref={viewTabs} aria-label="动态视图">
+          <SlidingPill container={viewTabs} selected={view} variant="underline" />
+          <button aria-pressed={view === 'recent'} onClick={() => setView('recent')}>
+            最新变化
+          </button>
+          <button aria-pressed={view === 'history'} onClick={() => setView('history')}>
+            历史记录
+          </button>
+        </nav>
         <ActivityPanels
           view={view}
           recent={
             <>
-              <AttentionSection
-                conversations={groups.attention}
-                mandates={mandateAttention(mandates.items)}
-                items={attention.data?.items}
-                certain={!!attention.at && !attention.error && attention.data?.complete === true}
-                stale={!!attention.error}
-                loading={attention.loading}
-                openConversation={props.openConversation}
-                visit={props.visit}
-              />
               <div className={css.layout}>
                 <section className={css.feed} aria-label="最新变化">
                   <div className={css.feedHead}>

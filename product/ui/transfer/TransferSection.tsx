@@ -146,7 +146,8 @@ export function TransferSection({ api: providedApi }: { api?: TransferRequest })
               <details className={css.limits}>
                 <summary>支持的文件与导入范围</summary>
                 <p>
-                  使用旧产品导出的 JSON 文件，支持 trading-core schema 1–4 和产品数据包 format 1。
+                  使用旧产品导出的 JSON 文件：旧版交易记录导出（第 1–4 版）或火火产品数据包。
+                  选择文件后会先预览可导入的内容。
                 </p>
                 <p>
                   持仓、自选、策略和研究资料可分别选择。策略需重新验证，持续委托迁入后保持暂停。

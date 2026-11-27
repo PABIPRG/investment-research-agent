@@ -27,7 +27,7 @@ export function TradesTable({
   visit?: (mandate: string) => void
 }) {
   const search = (x: { ticker: string; name?: string }) =>
-    `${x.ticker} ${x.name || ''}`.includes(query.trim())
+    `${x.ticker} ${x.name || ''}`.toLowerCase().includes(query.trim().toLowerCase())
   const holdings = facts.holdings.filter(search),
     watchlist = facts.watchlist.filter(search),
     trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
@@ -44,10 +44,10 @@ export function TradesTable({
         实际发生时间与录入时间分别保留；这里只记录已发生的操作，不向券商下单。
       </p>
       <div className={business.tableWrap}>
-        <table className={business.table}>
+        <table className={`${business.table} ${business.stickyActions}`}>
           <thead>
             <tr>
-              {['证券', '操作', '数量 / 价格', '发生 / 录入时间', '影响', '修订', '操作'].map(
+              {['证券', '方向', '数量 / 价格', '发生 / 录入时间', '影响', '修订', '操作'].map(
                 (label) => (
                   <th key={label}>{label}</th>
                 ),

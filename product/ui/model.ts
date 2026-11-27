@@ -78,15 +78,19 @@ export const states: Record<string, string> = {
   cancelled: '已取消',
 }
 export const eventNames: Record<string, string> = {
+  'research.requested': '已从对话提交研究',
   'execution.created': '研究请求已接受',
-  'attempt.claimed': '后台已领取任务',
-  'runtime.accepted': '研究运行时已接收问题',
+  'attempt.claimed': '开始研究',
+  'model.submission_reserved': '已安排模型处理',
+  'runtime.accepted': '火火已开始处理问题',
   'execution.succeeded': '结果已校验并保存',
-  'execution.failed': '本次执行失败',
-  'execution.interrupted': '执行租约到期，已标记中断',
-  'execution.cancel': '用户已取消',
-  'execution.retry': '用户已重试，重新排队',
+  'execution.failed': '本次研究没有完成',
+  'execution.interrupted': '超时未完成，已标记中断',
+  'execution.cancel': '你已取消',
+  'execution.cancelled': '研究已取消',
+  'execution.retry': '你已要求重试，重新排队',
 }
+export const internalEvents = new Set(['model.admission'])
 export function label(table: Record<string, string>, key: string, fallback: string): string {
   return Object.hasOwn(table, key) ? table[key] : fallback
 }
@@ -96,6 +100,7 @@ export function time(value: string | number | null | undefined): string {
   return Number.isNaN(date.getTime())
     ? '—'
     : new Intl.DateTimeFormat('zh-CN', {
+        ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
         month: '2-digit',
         day: '2-digit',
         hour: '2-digit',

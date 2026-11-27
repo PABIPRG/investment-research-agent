@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { researchQuestion, securityName } from '../business-model.js'
 import {
   eventNames,
+  internalEvents,
   label,
   time,
   type BusinessEvent,
@@ -10,6 +11,7 @@ import {
 } from '../model.js'
 import css from '../Query.module.css'
 import { EvidenceView } from './EvidenceView.js'
+import { researchFinding } from '../shared/evidence-display.js'
 import { Notice, State, useRead } from './Resource.js'
 export function Detail({
   id,
@@ -54,17 +56,29 @@ export function Detail({
           </p>
           <section className={css.section} aria-labelledby="huohuo-result-title">
             <h3 id="huohuo-result-title">研究结果</h3>
-            {task.data.result?.summary ? (
-              <p className={css.summary}>{task.data.result.summary}</p>
+            {task.data.research_conclusion ? (
+              <>
+                <p className={css.summary}>{task.data.research_conclusion.title}</p>
+                <p>{task.data.research_conclusion.body}</p>
+              </>
+            ) : task.data.result?.summary || task.data.result?.judgements?.notable_change ? (
+              <>
+                <p className={css.summary}>{researchFinding(task.data.result).title}</p>
+                <p>{researchFinding(task.data.result).detail}</p>
+              </>
             ) : task.data.result?.error ? (
-              <p className={css.error}>{task.data.result.error}</p>
+              <p className={css.error}>
+                本次研究没有完成，已获取的资料保留在下方。需要时可在对话中要求重试。
+              </p>
             ) : (
               <p className={css.note}>
                 {task.data.status === 'cancelled'
                   ? '这项研究已取消，没有可交付结果。'
                   : task.data.status === 'interrupted'
                     ? '执行已中断。可在对话中明确要求重试。'
-                    : '尚无已保存的研究结果。'}
+                    : ['queued', 'running'].includes(task.data.status)
+                      ? '研究进行中，完成后在这里显示结论。'
+                      : '尚无已保存的研究结果。'}
               </p>
             )}
           </section>
@@ -72,12 +86,13 @@ export function Detail({
             <summary>排查信息（可选）</summary>
             <p>研究编号：{task.data.execution_id}</p>
             <p>当前修订：{task.data.revision}</p>
+            {task.data.result?.error && <p>失败原文：{task.data.result.error}</p>}
           </details>
         </>
       )}
       <section className={css.section} aria-labelledby="huohuo-events-title">
         <h3 id="huohuo-events-title">执行进展</h3>
-        <p className={css.note}>这里记录后台已确认的关键进展。</p>
+        <p className={css.note}>按时间记录这次研究的关键进展。</p>
         <Notice
           resource={events}
           subject="执行进展"
@@ -85,12 +100,14 @@ export function Detail({
           empty={events.data?.length === 0 ? '暂无执行事件。' : undefined}
         />
         <ol className={css.timeline}>
-          {events.data?.map((event) => (
-            <li key={event.seq}>
-              <strong>{label(eventNames, event.kind, '其他业务事件')}</strong>
-              <time>{time(event.created_at)}</time>
-            </li>
-          ))}
+          {events.data
+            ?.filter((event) => !internalEvents.has(event.kind))
+            .map((event) => (
+              <li key={event.seq}>
+                <strong>{label(eventNames, event.kind, '其他进展')}</strong>
+                <time>{time(event.created_at)}</time>
+              </li>
+            ))}
         </ol>
       </section>
       <section className={css.section} aria-labelledby="huohuo-evidence-title">

@@ -115,7 +115,7 @@ export function PersonalizationPage({
             {data.cards.cards.map((card) => (
               <article key={card.card_id} className={ui.record}>
                 <small>
-                  {buckets[card.bucket]} · 相关度 {card.relevance_score} · {card.source}
+                  {buckets[card.bucket]} · {card.source}
                 </small>
                 <h3>{card.title}</h3>
                 <p>{card.reasons.join('；')}</p>

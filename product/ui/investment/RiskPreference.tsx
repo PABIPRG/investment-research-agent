@@ -46,7 +46,7 @@ export function RiskPreference({ facts }: { facts: Facts }) {
             </div>
             <div>
               <dt>确认时间</dt>
-              <dd style={{ fontSize: '1rem' }}>{date(profile.recorded_at)}</dd>
+              <dd>{date(profile.recorded_at)}</dd>
             </div>
           </dl>
         ) : (

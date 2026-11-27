@@ -14,7 +14,10 @@
   opacity: 0.5;
   cursor: default;
 }
-.controls button:not(:disabled):not([data-variant='primary']):not([aria-pressed='true']):hover {
+.controls
+  button:not(:disabled):not([data-variant='primary']):not([aria-pressed='true']):not(
+    [aria-selected='true']
+  ):hover {
   background: var(--hh-paper);
 }
 .controls button[data-variant='primary'] {

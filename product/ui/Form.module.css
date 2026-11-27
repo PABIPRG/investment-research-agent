@@ -181,6 +181,24 @@
   color: var(--hh-ink);
   background: var(--hh-paper);
 }
+.question {
+  white-space: pre-wrap;
+}
+.discard {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--hh-warning-line);
+  background: var(--hh-warning-bg);
+}
+.discard p {
+  margin: 0 0 8px;
+  color: var(--hh-warning);
+}
+.discard > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .summary {
   margin: 0;
   display: grid;
