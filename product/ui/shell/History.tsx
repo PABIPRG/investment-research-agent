@@ -2,6 +2,7 @@ import { ReadStatus } from '../shared/ReadStatus.js'
 import { useEffect, useRef } from 'react'
 import type { ChatRuntime } from '../dsh-face.js'
 import { historyRows } from '../history.js'
+import { time } from '../model.js'
 import css from './History.module.css'
 import type { Actions } from './types.js'
 import { beginHistoryTransition, captureCompanionOrigin } from './history-transition.js'
@@ -19,8 +20,15 @@ export function History(props: ChatRuntime & Actions & { close: () => void }) {
     props.agentPreset,
   )
   useEffect(() => {
-    dialog.current?.showModal()
-    return () => dialog.current?.close()
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const node = dialog.current
+    node?.showModal()
+    return () => {
+      node?.close()
+      queueMicrotask(() => {
+        if (trigger?.isConnected) trigger.focus()
+      })
+    }
   }, [])
   return (
     <dialog
@@ -77,7 +85,7 @@ export function History(props: ChatRuntime & Actions & { close: () => void }) {
                   <strong>{row.label}</strong>
                   <small>
                     {row.running ? '进行中 · ' : ''}
-                    {new Date(row.updatedAt).toLocaleString('zh-CN')}
+                    {time(new Date(row.updatedAt).toISOString())}
                   </small>
                 </button>
               </li>

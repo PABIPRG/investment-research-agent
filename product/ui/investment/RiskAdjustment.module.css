@@ -98,7 +98,6 @@
 }
 .notice {
   padding: 12px 14px;
-  border-left: 3px solid var(--hh-accent);
   background: var(--hh-paper);
   font-size: 0.8571rem;
   line-height: 1.5;
