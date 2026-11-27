@@ -102,7 +102,7 @@ test('研究按委托和执行版本归组，不合并不同委托、不同版�
   )
   assert.equal(combined.incomplete, 1)
   assert.equal(combined.latest.outcome, 'succeeded')
-  assert.equal(groups.find((g) => g.latest.executionId === 'c')!.latest.source, '约定版本 v2')
+  assert.equal(groups.find((g) => g.latest.executionId === 'c')!.latest.source, '第 2 版约定')
   assert.equal(groups.find((g) => g.latest.kind === 'reminder')!.rows.length, 1)
 })
 test('筛选后限制展示，隐藏的提醒不应被当成已查看', () => {
@@ -135,7 +135,7 @@ test('没有可信委托版本的记录不合并，不把执行版本或当前�
     }) as any
   const events = dashboardEvents([item({ executions: [make('unknown-a'), make('unknown-b')] })], [])
   assert.equal(groupChanges(events).length, 2)
-  assert.ok(events.every((e) => e.source === '约定版本待核对'))
+  assert.ok(events.every((e) => e.source === '约定待核对'))
 })
 
 test('历史判断未知必须在合并摘要中保留待核实提示', () => {

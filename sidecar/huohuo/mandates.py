@@ -185,7 +185,7 @@ class Mandates:
                     from .notifications.configuration import validate_channels
                     channels=validate_channels(body['contact_channels'])
                     cfg=self.notifications.config(principal)
-                    if any(c!='app' and (c not in cfg['channels'] or not cfg['external'][c]['configured']) for c in channels):raise Invalid('请先在消推配置中保存并启用所选渠道')
+                    if any(c!='app' and (c not in cfg['channels'] or not cfg['external'][c]['configured']) for c in channels):raise Invalid('请先在「提醒方式」中保存并启用所选渠道')
                     policy['channels']=channels
                 self.service.revise(ctx,mid,MandateReviseRequest(goal=body['goal'],scope=sc,triggers=trigger(sc,policy)+[t for t in current['revision'].get('triggers',[]) if t.get('hook_type')=='investment.facts_revised'],contact_policy=policy,subjects=[{'entity_id':sc['entity_id']}],basis={**basis,'contact_note':text(body['contact_note'],'contact note',1000),'entity_confirmation':confirmed},expected_revision=body['expected_revision'],idempotency_key=key))
             elif action=='retry_failed':

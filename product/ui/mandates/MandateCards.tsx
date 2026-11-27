@@ -20,7 +20,7 @@ export function MandateCards({ model }: { model: MandateController }) {
           x.execution_mode === 'program_price'
             ? '价格跟进'
             : x.requires_comparison_baseline === false
-              ? '无需比较基准'
+              ? '无需研究基准'
               : x.baseline
                 ? '已有研究基准'
                 : '待建立基准'

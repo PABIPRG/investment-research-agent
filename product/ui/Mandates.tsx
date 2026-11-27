@@ -12,6 +12,9 @@ import type { ReactNode } from 'react'
 export function MandatesPage({ goChat, switcher }: { goChat: () => void; switcher: ReactNode }) {
   const model = useMandates()
   const { items, loading, busy, error, filter, setFilter } = model
+  const pendingBaseline = items.filter(
+    (x) => !x.baseline && x.requires_comparison_baseline !== false,
+  ).length
   return (
     <main className={`${page.surface} ${business.page} ${cards.page}`}>
       <header className={`${page.header} ${business.header}`}>
@@ -19,9 +22,8 @@ export function MandatesPage({ goChat, switcher }: { goChat: () => void; switche
           <h1>我的委托</h1>
           {model.loaded ? (
             <p className={business.note}>
-              {items.filter((x) => x.mandate.status === 'tracking').length} 项跟踪 ·{' '}
-              {items.filter((x) => !x.baseline && x.requires_comparison_baseline !== false).length}{' '}
-              项待建立比较基准
+              {items.filter((x) => x.mandate.status === 'tracking').length} 项跟踪
+              {pendingBaseline > 0 && ` · ${pendingBaseline} 项待建立研究基准`}
             </p>
           ) : (
             <div className={read.summary} aria-hidden="true">

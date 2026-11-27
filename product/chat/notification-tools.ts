@@ -2,6 +2,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {businessApi,businessTool,confirmBusiness,cancelled,requestKey,versionField,channelsField,type Ask} from './business-tools.js'
 export const notificationToolNames=['read_notification_settings','list_notification_deliveries','update_notification_preferences','clear_notification_channel','prepare_notification_test','send_notification_test','read_notification_tests','read_pending_reminders','respond_pending_reminder']
 const labels:Record<string,string>={app:'应用内',wecom:'企业微信',serverchan:'Server 酱',email:'邮件'}
+const zone=(z:string)=>z==='Asia/Shanghai'?'北京时间':z
 export function publicSettings(config:any){
  return {revision:config.revision,enabled:config.enabled,channels:config.channels,timezone:config.timezone,quiet_hours:config.quiet_hours,external_status:config.external_status,external:Object.fromEntries(Object.entries(config.external||{}).map(([k,v]:[string,any])=>[k,{configured:!!v.configured,secret_saved:v.secret_saved}]))}
 }
@@ -25,9 +26,9 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
   },['expected_revision','enabled','channels','timezone','quiet_hours'],async(a,e)=>{
    const c=await api('/notifications/config',e)
    if(c.revision!==a.expected_revision)throw new Error('配置版本已变化，请刷新核对')
-   if(a.channels.some((ch:string)=>ch!=='app'&&!c.external?.[ch]?.configured))throw new Error('渠道未配置，请先到消推配置的安全表单填写')
+   if(a.channels.some((ch:string)=>ch!=='app'&&!c.external?.[ch]?.configured))throw new Error('渠道未配置，请先到「提醒方式」的安全表单填写')
    const quiet=(q:any)=>q?`${q.start}–${q.end}${q.start===q.end?'（全天静默）':''}`:'不设置静默'
-   if(!await confirmBusiness(ask,e,`保存联系偏好？\n提醒：${c.enabled?'启用':'关闭'} → ${a.enabled?'启用':'关闭'}\n渠道：${c.channels.map((x:string)=>labels[x]).join('、')} → ${a.channels.map((x:string)=>labels[x]).join('、')}\n时区：${c.timezone} → ${a.timezone}\n静默：${quiet(c.quiet_hours)} → ${quiet(a.quiet_hours)}\n现有和新委托统一使用这些渠道；仍待处理事项可补投一次，不批量补发历史研究。关闭会阻止尚未开始的发送，在途请求无法撤回。`))return cancelled
+   if(!await confirmBusiness(ask,e,`保存联系偏好？\n提醒：${c.enabled?'启用':'关闭'} → ${a.enabled?'启用':'关闭'}\n渠道：${c.channels.map((x:string)=>labels[x]).join('、')} → ${a.channels.map((x:string)=>labels[x]).join('、')}${c.timezone===a.timezone?'':`\n时区：${zone(c.timezone)} → ${zone(a.timezone)}`}\n静默：${quiet(c.quiet_hours)} → ${quiet(a.quiet_hours)}\n现有和新委托统一使用这些渠道；仍待处理事项可补投一次，不批量补发历史研究。关闭会阻止尚未开始的发送，在途请求无法撤回。`))return cancelled
    return {ok:true,data:publicSettings(await api('/notifications/config',e,a))}
   },true),
   businessTool('clear_notification_channel','清除指定外部渠道的已保存凭据和目标；原生确认后执行。不可恢复，需在安全表单重新配置；不修改其它渠道。',{

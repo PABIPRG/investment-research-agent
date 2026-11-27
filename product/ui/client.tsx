@@ -126,7 +126,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
         {
           name: 'main',
           key: 'huohuo-notifications',
-          label: '消推配置',
+          label: '提醒方式',
           inject: () => ({
             visit,
           }),

@@ -52,8 +52,8 @@ export function dashboardEvents(
           execution.mandate_revision === item.mandate.current_revision
             ? item.revision.goal
             : Number.isInteger(execution.mandate_revision)
-              ? `约定版本 v${execution.mandate_revision}`
-              : '约定版本待核对',
+              ? `第 ${execution.mandate_revision} 版约定`
+              : '约定待核对',
         title: `${name}：${succeeded ? '研究结果已保存' : execution.status === 'interrupted' ? '本次研究已中断' : '本次研究未完成'}`,
         summary:
           execution.result?.summary ||

@@ -32,8 +32,8 @@ export function investmentQuestion(p:any):string{
     if(a.traded_at||a.effective_at)lines.push(`发生/确认时间：${when(a.traded_at||a.effective_at)}`)
   }
   if(a.reason)lines.push(`原因：${a.reason}`)
-  if(p.impact?.position_risk_impact?.length)lines.push(...p.impact.position_risk_impact,`依据事实版本 ${p.fact_version}。会按已确认的持仓风险约定更新对应委托；不向券商下单。`)
-  else lines.push(`依据事实版本 ${p.fact_version}。保存不会向券商下单，不创建或结束委托；未知成本保留未知。`)
+  if(p.impact?.position_risk_impact?.length)lines.push(...p.impact.position_risk_impact,'会按已确认的持仓风险约定更新对应委托；不向券商下单。')
+  else lines.push('保存不会向券商下单，不创建或结束委托；未知成本保留未知。')
   return lines.join('\n')
 }
 export function createInvestmentTools(address:string,token:string,ask?:Ask):ToolDefinition[]{
@@ -65,7 +65,7 @@ export function createInvestmentTools(address:string,token:string,ask?:Ask):Tool
     const snapshot=await api('/investment/collection',e,{collection:a.collection,version:null})
     if(current.mandate.current_revision!==a.expected_revision||current.generation!==a.expected_generation||snapshot.fact_version!==a.expected_fact_version)throw new Error('委托或事实版本已变化，请重新读取')
     if(snapshot.status==='not_recorded'||current.mandate.status==='ended')throw new Error('尚未录入事实或委托已结束，不能关联')
-    if(!await confirmBusiness(ask,e,`为“${current.revision.goal}”关联${a.collection==='holdings'?'持仓':'自选'}？${a.mode==='fixed'?'固定当前快照':'每次使用最新集合'}，事实版本 ${snapshot.fact_version}。对象：${snapshot.members.map((x:any)=>`${x.name}（${x.entity_id.split(':').at(-1)}）`).join('、')||'已确认空集合'}。将产生新委托版本并撤销旧执行资格，不恢复暂停委托，不自动扩大研究对象。`))return cancelled
+    if(!await confirmBusiness(ask,e,`为“${current.revision.goal}”关联${a.collection==='holdings'?'持仓':'自选'}？${a.mode==='fixed'?'固定使用当前记录':'每次使用最新记录'}。对象：${snapshot.members.map((x:any)=>`${x.name}（${x.entity_id.split(':').at(-1)}）`).join('、')||'已确认空集合'}。保存后按新约定跟进，旧约定下尚未开始的执行不再进行；不恢复暂停委托，不自动扩大研究对象。`))return cancelled
     return {ok:true,data:await api('/investment/bind-collection',e,{...a,request_key:requestKey(e,'bind-collection')})}
    },true)
  ]
