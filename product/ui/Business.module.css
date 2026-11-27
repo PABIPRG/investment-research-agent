@@ -262,4 +262,5 @@
 .table .emptyAction button {
   align-self: center;
   margin-top: 4px;
+  padding-inline: 12px;
 }

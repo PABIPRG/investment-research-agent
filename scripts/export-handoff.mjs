@@ -5,12 +5,12 @@ import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {assertPristineExport} from './export-handoff-guard.mjs'
+import {assertPristineExport,privateSourcePattern} from './export-handoff-guard.mjs'
 import {resolvePython} from '../runtime/python.mjs'
 const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url))
 const out=join(root,'artifacts/handoff'),dest=join(out,'investment-research-agent')
 const roots=['distribution','product','runtime','sidecar','tests','third-party','design/huohuo','.github']
-const files=['LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs',
+const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs',
   'scripts/serve-dsh-plugin-uat.mjs','packages/dsh-plugin/package.json','packages/dsh-plugin/cordis.patch.yml','packages/dsh-plugin/README.md','docs/DSH插件首版设计与验收.md','scripts/check-runtime-compatibility.mjs','.gitignore','.prettierrc.json','scripts/check-capabilities.mjs','scripts/check-ui-source.mjs','AGENTS.md','README.md','package.json','npm-shrinkwrap.json','tsconfig.json',
  'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
  'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
@@ -31,11 +31,11 @@ async function walk(rel){for(const item of await readdir(join(root,rel),{withFil
 }}
 for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
 const manifest=[]
-const sensitivePattern=/\/Users\/[^/\s"'`]+\/|\.codex[\\/]|xiexin|https?:\/\/(?:linear\.app|chatgpt\.com\/space)|08905897-5bb3|01a1679c-bbe8|Date\.parse\(['"]20[0-9]{2}-/i
+const fixedReplayTimePattern=/Date\.parse\(['"]20[0-9]{2}-/i
 for(const path of [...new Set(files)].sort()){
  if(forbidden.test(path))throw Error('禁止路径 '+path)
  const data=await readFile(join(root,path))
- if(/\.(?:md|ts|tsx|mjs|py|json|yml|mmd|svg)$/.test(path)&&path!=='scripts/export-handoff.mjs'&&path!=='scripts/prepare-public-repo.mjs'&&sensitivePattern.test(data.toString()))throw Error('开发者路径或内部敏感记录泄漏 '+path)
+ if(/\.(?:md|ts|tsx|mjs|py|json|yml|mmd|svg)$/.test(path)&&(privateSourcePattern.test(data.toString())||fixedReplayTimePattern.test(data.toString())))throw Error('开发者路径或内部敏感记录泄漏 '+path)
  manifest.push({path,sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length})
 }
 await mkdir(out,{recursive:true})

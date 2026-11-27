@@ -1,21 +1,21 @@
 name: 问题反馈（Bug Report）
-description: 报告安装、常驻连接、DSH 插件、委托研究或界面异常
+description: 报告火火插件安装、首次准备、研究、后台委托或界面异常
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        感谢反馈！提交前请确认**不要粘贴**任何模型 API Key、通知密钥、带 `?token=` 的网页登录链接、服务器配对链接（含 `#code=`）或个人真实持仓明细。
+        提交前请移除模型 API Key、通知密钥、带 `?token=` 的认证链接和个人真实持仓。复现时优先使用合成数据；安全漏洞通过 SECURITY.md 指定的私密渠道报告。
   - type: dropdown
     id: mode
     attributes:
-      label: 运行方式
+      label: 安装来源
       options:
-        - 本机常驻（npx @pab-iprg/huohuo@next local）
-        - 服务器常驻 + DSH 插件（server + @pab-iprg/huohuo-dsh）
-        - 本机实例 + 外部 DSH 插件
-        - 源码本地构建运行
+        - npm 精确版本安装（DSH + huohuo-dsh）
+        - 候选 tgz 安装（DSH 原生插件管理）
+        - 源码构建后安装插件
+        - 历史独立产品（请补充精确版本）
     validations:
       required: true
   - type: input
@@ -23,9 +23,14 @@ body:
     attributes:
       label: 系统与环境版本
       description: 操作系统与架构、Node.js 版本、DSH 版本、包版本号
-      placeholder: "例如：macOS 15 arm64 / Node v24.15.0 / DSH 0.2.1-rc.2 / 1.0.0-preview.x"
+      placeholder: "例如：macOS 15 arm64 / Node v24.15.0 / DSH 0.2.1-rc.2 / huohuo-dsh 0.1.0-preview.13"
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断片段
+      description: 可选。提供相关报错及发生时间，提交前审阅路径、认证材料、会话正文和投资数据。完整实例或数据库应保留在自己设备上。
   - type: textarea
     id: steps
     attributes:

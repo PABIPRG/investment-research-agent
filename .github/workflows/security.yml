@@ -1,0 +1,79 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Source and history secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install verified Gitleaks
+        run: |
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan Git history
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --config .gitleaks.toml --log-opts="--all --full-history -m" --redact=100 --no-banner
+      - name: Scan current source
+        if: success() || failure()
+        run: |
+          "$RUNNER_TEMP/gitleaks" dir . --config .gitleaks.toml --redact=100 --no-banner
+
+  npm:
+    name: npm dependency vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+      - name: Audit the locked dependency graph
+        run: npm audit --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org --audit-level=high
+
+  python:
+    name: Python dependency vulnerabilities (${{ matrix.lock }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lock:
+          - sidecar/requirements.lock
+          - sidecar/locks/requirements.linux-x64.lock
+          - sidecar/locks/requirements.win32-x64.lock
+          - product/dsh-plugin/requirements.lock
+          - product/dsh-plugin/build-requirements.lock
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Install pip-audit
+        run: python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+      - name: Audit the pinned requirements
+        env:
+          AUDIT_LOCK: ${{ matrix.lock }}
+        run: python -m pip_audit --disable-pip --no-deps --strict --progress-spinner off --timeout 30 --requirement "$AUDIT_LOCK"

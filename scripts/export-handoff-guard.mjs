@@ -1,6 +1,10 @@
 import {readFile,readdir,lstat} from 'node:fs/promises'
 import {join,posix} from 'node:path'
 import {createHash} from 'node:crypto'
+
+// 公开导出统一检测本机路径、代理配置目录和内部记录链接。
+export const privateSourcePattern = /\/Users\/[^/\s"'`]+\/|\.codex[\\/]|https?:\/\/(?:linear\.app(?:[/?#]|$)|(?:chatgpt\.com|chat\.openai\.com)\/(?:c|space)(?:[/?#]|$))|codex:\/\/threads(?:[/?#]|$)/i
+
 /** 只覆盖完全未动过的本工具导出。包括构建缓存在内的未知内容一律拒绝。 */
 export async function assertPristineExport(root){
  if((await lstat(root)).isSymbolicLink())throw Error('拒绝覆盖符号链接导出目录')
