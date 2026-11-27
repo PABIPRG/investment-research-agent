@@ -2,6 +2,8 @@ import { ReadFeedback } from './shared/ReadFeedback.js'
 import controls from './shared/Controls.module.css'
 import { ReadStatus } from './shared/ReadStatus.js'
 import page from './shared/Page.module.css'
+import panel from './shared/Panel.module.css'
+import { SlidingPill } from './shared/SlidingPill.js'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import business from './Business.module.css'
 import css from './Investment.module.css'
@@ -150,11 +152,12 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
       )}
       <div
         ref={tabList}
-        className={css.tabNav}
+        className={`${page.views} ${css.tabNav}`}
         role="tablist"
         aria-label="投资记录分类"
         onKeyDown={moveTab}
       >
+        <SlidingPill container={tabList} selected={tab} variant="underline" />
         {Object.entries(tabs).map(([key, label]) => (
           <button
             key={key}
@@ -172,22 +175,24 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
         ))}
       </div>
       <ReadStatus loading={loading} hasData={facts !== undefined} label="正在加载投资记录…" />
-      {facts &&
-        !['history', 'risk', 'personal', 'protection', 'holdings'].includes(tab) &&
-        searchBox}
-      {common && tab === 'holdings' && (
-        <HoldingsTable
-          {...common}
-          mandates={mandates}
-          relationError={relationError}
-          relationLoading={relationLoading}
-          visit={visit}
-          toolbar={searchBox}
-        />
-      )}{' '}
-      {common && tab === 'watchlist' && <WatchlistTable {...common} />}{' '}
-      {common && tab === 'trades' && <TradesTable {...common} />}{' '}
-      {common && tab === 'history' && <RevisionHistory {...common} />}
+      {common && ['holdings', 'watchlist', 'trades', 'history'].includes(tab) && (
+        <div className={panel.panel}>
+          {(tab === 'watchlist' || tab === 'trades') && searchBox}
+          {tab === 'holdings' && (
+            <HoldingsTable
+              {...common}
+              mandates={mandates}
+              relationError={relationError}
+              relationLoading={relationLoading}
+              visit={visit}
+              toolbar={searchBox}
+            />
+          )}
+          {tab === 'watchlist' && <WatchlistTable {...common} />}
+          {tab === 'trades' && <TradesTable {...common} />}
+          {tab === 'history' && <RevisionHistory {...common} />}
+        </div>
+      )}
       {facts && tab === 'risk' && <RiskPreference facts={facts} />}
       {tab === 'personal' && (
         <PersonalizationPage

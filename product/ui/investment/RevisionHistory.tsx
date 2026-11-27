@@ -1,4 +1,5 @@
 import business from '../Business.module.css'
+import panel from '../shared/Panel.module.css'
 import { TradeRevisionValues } from './TradeRevisionValues.js'
 import { money, recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
@@ -35,7 +36,7 @@ export function RevisionHistory({
     edit({ kind, position, trade })
   return (
     <section aria-label="修订历史">
-      <div className={business.tableWrap}>
+      <div className={`${business.tableWrap} ${panel.bleed}`}>
         <table className={business.table}>
           <thead>
             <tr>

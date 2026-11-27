@@ -19,7 +19,7 @@ export function SlidingPill({
     let frame = 0
     const position = () => {
       const current = owner.querySelector<HTMLButtonElement>(
-        'button[aria-current="page"], button[aria-pressed="true"]',
+        'button[aria-current="page"], button[aria-pressed="true"], button[aria-selected="true"]',
       )
       if (!current) {
         indicator.hidden = true

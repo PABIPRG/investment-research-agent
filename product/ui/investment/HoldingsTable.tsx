@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import business from '../Business.module.css'
+import panel from '../shared/Panel.module.css'
 import css from '../Investment.module.css'
 import { holdingCost, money, recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
@@ -47,7 +48,7 @@ export function HoldingsTable({
     edit({ kind, position, trade })
   return (
     <section aria-label="持仓明细">
-      <div className={business.metrics}>
+      <div className={`${business.metrics} ${panel.lead}`}>
         <span>
           持仓成本 <b>{money(facts.holdings.length ? holdingCost(facts) : 0)}</b>
         </span>
@@ -74,7 +75,7 @@ export function HoldingsTable({
         </small>
         {toolbar && <div className={css.inlineTools}>{toolbar}</div>}
       </div>
-      <div className={business.tableWrap}>
+      <div className={`${business.tableWrap} ${panel.bleed}`}>
         <table className={`${business.table} ${business.stickyActions}`}>
           <thead>
             <tr>

@@ -44,14 +44,16 @@
   line-height: 24px;
 }
 /* Page-level view switch: the sliding underline marks the view, no full-width rule. */
-nav.views {
+:is(nav, div).views {
   position: relative;
   display: flex;
   gap: 24px;
   margin: 0 0 16px;
   background: var(--hh-surface);
 }
-nav.views > button {
+:is(nav, div).views > button {
+  flex: none;
+  white-space: nowrap;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -60,7 +62,7 @@ nav.views > button {
   min-height: 40px;
   font-size: 1rem;
 }
-nav.views > button[aria-pressed='true'] {
+:is(nav, div).views > button:is([aria-pressed='true'], [role='tab'][aria-selected='true']) {
   background: transparent;
   color: var(--hh-accent);
   font-weight: 600;

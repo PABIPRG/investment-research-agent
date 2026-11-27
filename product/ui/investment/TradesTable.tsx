@@ -1,4 +1,5 @@
 import business from '../Business.module.css'
+import panel from '../shared/Panel.module.css'
 import { money, recordedName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
 import {
@@ -39,7 +40,7 @@ export function TradesTable({
     })
   return (
     <section aria-label="操作记录">
-      <div className={business.tableWrap}>
+      <div className={`${business.tableWrap} ${panel.bleed}`}>
         <table className={`${business.table} ${business.stickyActions}`}>
           <thead>
             <tr>
