@@ -40,8 +40,12 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 24px;
+}
+/* The question line leads; the field-by-field details that follow stay at body weight. */
+.questions :global([data-question-key] h2::first-line) {
+  font-weight: 600;
 }
 .questions :global([data-question-key] .Mbwy4a_header) {
   padding: 18px 16px 6px 20px;

@@ -5,6 +5,7 @@ import { useCompanionPresentation } from '../shell/companion-presentation.js'
 import { useReminders, respondReminder, reminderPresented, markReminderPresented } from './store.js'
 import { ReminderCard } from './ReminderCard.js'
 import { useActorPosition } from './useActorPosition.js'
+import { useComposerClearance, useQuestionOpen } from './useReminderPlacement.js'
 import css from './Reminder.module.css'
 import { respondAttention, attentionTarget } from './attention.js'
 export function GlobalCompanion({
@@ -69,22 +70,42 @@ export function GlobalCompanion({
     return () => clearTimeout(end)
   }, [returning])
   const blocked = useReminderLayer(layer, !!item || returningNow)
+  const [expanded, setExpanded] = useState<'auto' | 'open' | 'closed'>('auto')
+  const dismissed = useRef(new Set<string>())
+  useEffect(() => {
+    // Only a reminder that arrived after the user folded the stack opens the card again.
+    if (expanded === 'closed' && item && !dismissed.current.has(item.id)) setExpanded('auto')
+  }, [item?.id])
+  useEffect(() => setExpanded((value) => (value === 'open' ? 'auto' : value)), [panel])
+  const question = useQuestionOpen()
+  const collapsed =
+    expanded === 'closed' ||
+    (expanded === 'auto' && (panel === 'huohuo-activity' || (panel === null && question)))
+  // A folded stack is only a badge; the companion goes back to its usual place.
+  const card = !!item && !collapsed
+  useComposerClearance(layer, !!item && panel === null)
   useActorPosition(actor, {
-    reminder: !!item,
-    corner: !!item && (shownPhase !== 'notice' || !chatVisible),
+    reminder: card,
+    corner: card && (shownPhase !== 'notice' || !chatVisible),
     chat: chatVisible,
-    state: `${chat.motion}:${chat.arrival}`,
+    state: `${chat.motion}:${chat.arrival}:${collapsed}`,
     ready,
   })
   const respond = () => {
     if (item) respondReminder(item.id)
+  }
+  const fold = () => {
+    if (!item) return
+    dismissed.current = new Set(reminders.pending.map((r) => r.id))
+    setExpanded('closed')
+    respond()
   }
   const visit = () => {
     if (!item) return
     if (item.kind === 'attention' && item.attention_id) {
       const target = attentionTarget({ ...item, id: item.attention_id, status: 'pending' })
       location.hash = new URL(target, location.href).hash
-      respond()
+      fold()
       return
     }
     if (item.kind === 'mandate' && item.mandate_id) {
@@ -92,7 +113,7 @@ export function GlobalCompanion({
       if (item.decision_id) target.set('decision', item.decision_id)
       location.hash = target.toString()
     } else select('huohuo-notifications')
-    respond()
+    fold()
   }
   return (
     <div
@@ -104,30 +125,41 @@ export function GlobalCompanion({
         ref={actor}
         className={css.actor}
         data-huohuo-global-companion
-        data-moving={returningNow || (!!item && shownPhase === 'moving')}
-        style={{ visibility: item || chatVisible ? undefined : 'hidden' }}
+        data-moving={returningNow || (card && shownPhase === 'moving')}
+        style={{ visibility: card || chatVisible ? undefined : 'hidden' }}
       >
         <Mascot
           motion={
-            item ? (shownPhase === 'knocking' ? 'gentle_knock' : 'awaiting_reply') : chat.motion
+            card ? (shownPhase === 'knocking' ? 'gentle_knock' : 'awaiting_reply') : chat.motion
           }
           arrival={!item && chat.arrival}
-          visible={!!item || chatVisible}
+          visible={card || chatVisible}
           onState={setReady}
         />
       </div>
-      {item && (
+      {item && collapsed && (
+        <button
+          type="button"
+          className={css.badge}
+          data-huohuo-reminder="collapsed"
+          onClick={() => setExpanded('open')}
+          aria-label={`展开火火提醒，共 ${reminders.pending.length} 条`}
+        >
+          {reminders.pending.length} 条提醒
+        </button>
+      )}
+      {item && !collapsed && (
         <ReminderCard
           item={item}
           count={reminders.pending.length}
           blocked={blocked}
-          respond={respond}
+          respond={fold}
           visit={visit}
           snooze={
             item.attention_id
               ? async () => {
                   await respondAttention(item.attention_id!, 'snooze')
-                  respond()
+                  fold()
                 }
               : undefined
           }

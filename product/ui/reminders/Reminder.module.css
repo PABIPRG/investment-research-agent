@@ -37,12 +37,12 @@
 .card {
   position: absolute;
   right: max(20px, env(safe-area-inset-right));
-  bottom: max(20px, env(safe-area-inset-bottom));
+  bottom: var(--hh-reminder-bottom, max(20px, env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: min(380px, calc(100vw - 40px));
-  max-height: min(460px, calc(100dvh - 40px));
+  max-height: min(460px, calc(100dvh - var(--hh-reminder-bottom, 20px) - 160px));
   overflow: hidden;
   box-sizing: border-box;
   padding: 20px;
@@ -144,12 +144,41 @@
 .card small {
   color: var(--hh-muted);
 }
+.badge {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: var(--hh-reminder-bottom, max(20px, env(safe-area-inset-bottom)));
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: 999px;
+  background: var(--hh-surface);
+  color: var(--hh-accent);
+  box-shadow: 0 6px 20px #16234820;
+  font:
+    600 13px/20px system-ui,
+    sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: appear 160ms ease-out;
+}
+.badge:hover {
+  background: var(--hh-soft);
+}
+.badge:focus-visible {
+  outline: 2px solid var(--hh-accent);
+  outline-offset: 3px;
+}
 @media (max-width: 480px) {
   .card {
     right: max(16px, env(safe-area-inset-right));
-    bottom: max(16px, env(safe-area-inset-bottom));
+    bottom: var(--hh-reminder-bottom, max(16px, env(safe-area-inset-bottom)));
     width: calc(100vw - 32px);
-    max-height: calc(100dvh - 32px);
+    max-height: calc(100dvh - var(--hh-reminder-bottom, 16px) - 120px);
+  }
+  .badge {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: var(--hh-reminder-bottom, max(16px, env(safe-area-inset-bottom)));
   }
 }
 @keyframes appear {

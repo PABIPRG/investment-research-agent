@@ -92,11 +92,21 @@ export function HoldingsTable({
             {!holdings.length && (
               <tr>
                 <td colSpan={8} className={business.empty}>
-                  {query
-                    ? '没有匹配的持仓，可清除搜索。'
-                    : facts.holdings_status === 'not_recorded'
-                      ? '持仓尚未录入，不能据此判断空仓。'
-                      : '已记录的持仓为空。'}
+                  {query ? (
+                    '没有匹配的持仓，可清除搜索。'
+                  ) : (
+                    <div className={business.emptyAction}>
+                      <strong>
+                        {facts.holdings_status === 'not_recorded'
+                          ? '还没有记录持仓'
+                          : '已记录的持仓为空'}
+                      </strong>
+                      <span>记录后，火火研究时会结合你的仓位；也可以在对话里直接告诉火火。</span>
+                      <button data-variant="primary" onClick={() => begin('holding')}>
+                        添加持仓
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             )}
@@ -169,7 +179,10 @@ export function HoldingsTable({
           </tbody>
         </table>
       </div>
-      <p className={css.note}>资料校正不记作成交。行情缺失显示“—”，成本金额不等于市值或收益。</p>
+      <details className={css.note}>
+        <summary>数字口径</summary>
+        资料校正不记作成交。行情缺失显示“—”，成本金额不等于市值或收益。
+      </details>
     </section>
   )
 }
