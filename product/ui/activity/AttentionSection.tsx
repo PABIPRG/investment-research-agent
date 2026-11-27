@@ -155,7 +155,11 @@ export function AttentionSection({
           )}
         </div>
         <div className={css.context}>
-          <small className={css.source}>来自「{row.source}」</small>
+          <small className={css.source}>
+            {['原对话', '持续跟进'].includes(row.source)
+              ? `来自${row.source}`
+              : `来自「${row.source}」`}
+          </small>
           <details className={css.details}>
             <summary>
               说明与送达{item?.deliveries?.length ? ` · ${item.deliveries.length} 个渠道` : ''}
