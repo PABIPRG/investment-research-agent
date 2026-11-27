@@ -167,7 +167,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
         {
           name: 'main',
           key: panelId,
-          label: '委托查询',
+          label: '我的委托',
           inject: () => ({
             goChat: () => {
               ctx.layout.selectPanel(null)
@@ -182,7 +182,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
     )
     ctx.slots.inject('sidebar.panellist', () =>
       ctx.slots.register(
-        { name: 'sidebar.panellist', id: panelId, order: -100, label: '委托查询' },
+        { name: 'sidebar.panellist', id: panelId, order: -100, label: '我的委托' },
         QueryIcon,
       ),
     )

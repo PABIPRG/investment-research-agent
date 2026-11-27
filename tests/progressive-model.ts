@@ -175,7 +175,7 @@ export function apply(ctx: Context, config: { excludedSkills?: string[] } = {}) 
             id === 'U01'
               ? value()?.saved === false
                 ? '你已取消保存，本次未创建委托。'
-                : '已保存合成验收委托。请到委托查询查看真实进展与证据；这不是实际投资研究。'
+                : '已保存合成验收委托。请到「我的委托」查看真实进展与证据；这不是实际投资研究。'
               : `${id} 受控回放已核对工具回执。${['R09', 'R10', 'R11', 'R12'].includes(id) ? '请求被拒绝，没有新增业务写入。' : '未授权外部通知。'}`
         }
         await appendFile(
