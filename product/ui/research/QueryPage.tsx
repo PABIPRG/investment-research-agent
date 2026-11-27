@@ -67,7 +67,9 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
           : 60000,
     },
   )
-  const data = snapshot.data?.key === key ? snapshot.data.page : undefined
+  const current = snapshot.data?.key === key ? snapshot.data.page : undefined
+  const switching = !current && !!snapshot.data && !snapshot.error
+  const data = current ?? (switching ? snapshot.data?.page : undefined)
   const list = { ...snapshot, data, loading: !data && !snapshot.error }
   const listHeading = useRef<HTMLHeadingElement>(null)
   const rows = data?.executions ?? []
@@ -80,7 +82,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
   const pagination = (position: string) => (
     <nav className={business.tools} aria-label={`研究记录翻页（${position}）`}>
       <button
-        disabled={!cursors.length || list.loading || list.refreshing}
+        disabled={!cursors.length || list.loading || list.refreshing || switching}
         onClick={() => {
           setCursors((old) => old.slice(0, -1))
           focusHeading()
@@ -92,7 +94,9 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
         第 {cursors.length + 1} 页 · 本页 {data ? rows.length : '—'} 条
       </span>
       <button
-        disabled={!data?.next_cursor || list.loading || list.refreshing || !!list.error}
+        disabled={
+          !data?.next_cursor || list.loading || list.refreshing || switching || !!list.error
+        }
         onClick={() => {
           if (data?.next_cursor) setCursors((old) => [...old, data.next_cursor!])
           focusHeading()
@@ -145,7 +149,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
             {pagination('顶部')}
           </div>
           {data && (
-            <div className={`${business.tableWrap} ${panel.bleed}`}>
+            <div className={`${business.tableWrap} ${panel.bleed}`} aria-busy={switching}>
               <table className={business.table}>
                 <thead>
                   <tr>

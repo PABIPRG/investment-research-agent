@@ -44,6 +44,9 @@
   min-width: 64px;
   color: var(--hh-muted);
 }
+.panel .lead {
+  margin-top: 0;
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -52,8 +55,13 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+/* Previous page stays in place while the next one loads, so the panel does not jump. */
+.panel .bleed[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
 /* A table that runs to the panel edges. */
-.panel > .bleed {
+.panel .bleed {
   max-width: none;
   margin: 0 -20px -18px;
 }
@@ -77,7 +85,7 @@
   .panel {
     padding: 16px;
   }
-  .panel > .bleed {
+  .panel .bleed {
     margin: 0 -16px -16px;
   }
   .bleed :is(th, td):first-child {

@@ -19,7 +19,7 @@
   min-width: 0;
   padding: 14px 16px 10px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--hh-surface);
   display: flex;
   flex-direction: column;

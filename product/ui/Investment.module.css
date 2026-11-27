@@ -52,18 +52,11 @@
   align-self: flex-start;
 }
 .tabNav {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 8px;
   overflow-x: auto;
-  padding-bottom: 12px;
-  margin: 0 0 20px;
-  border-bottom: 1px solid var(--hh-line);
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
-.tabNav > button {
-  flex: none;
-  white-space: nowrap;
+.tabNav > [data-sliding-pill] {
+  bottom: 0;
 }
 .filters {
   display: flex;
