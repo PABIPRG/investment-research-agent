@@ -190,7 +190,7 @@ export function NotificationsPage({
           }}
         />
       )}
-      <section className={panel.panel} aria-labelledby="notify-records">
+      <section className={`${panel.panel} ${panel.stack}`} aria-labelledby="notify-records">
         <div className={panel.head}>
           <h2 id="notify-records">记录</h2>
         </div>

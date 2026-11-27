@@ -44,6 +44,14 @@
   min-width: 64px;
   color: var(--hh-muted);
 }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
 /* A table that runs to the panel edges. */
 .panel > .bleed {
   max-width: none;
@@ -55,12 +63,13 @@
 .bleed :is(th, td):first-child {
   padding-left: 20px;
 }
-.panel > details {
+/* Stacked disclosures inside one panel, divided by a single rule. */
+.stack > details {
   margin: 0;
   padding: 10px 0;
   border-top: 1px solid var(--hh-line);
 }
-.panel > details:first-of-type {
+.stack > details:first-of-type {
   border-top: 0;
   padding-top: 0;
 }

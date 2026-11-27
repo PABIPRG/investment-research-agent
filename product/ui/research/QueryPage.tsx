@@ -1,4 +1,5 @@
 import { productFetch } from '../transport.js'
+import panel from '../shared/Panel.module.css'
 import page from '../shared/Page.module.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -128,63 +129,73 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
 
       <Notice resource={list} />
       <>
-        <div className={business.tabs} aria-label="按研究状态筛选">
-          {Object.entries({ all: '全部', ...states }).map(([value, label]) => (
-            <button key={value} aria-pressed={filter === value} onClick={() => changeFilter(value)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {pagination('顶部')}
-        {data && (
-          <div className={business.tableWrap}>
-            <table className={business.table}>
-              <thead>
-                <tr>
-                  {['对象 / 问题', '状态', '结果 / 限制', '更新时间', '操作'].map((label) => (
-                    <th key={label}>{label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {list.data && !list.error && !rows.length && (
-                  <tr>
-                    <td colSpan={5} className={business.empty}>
-                      {filter === 'all' ? '还没有一次性研究记录。' : '当前筛选条件下没有研究记录。'}
-                      {filter === 'all' ? (
-                        <button onClick={goChat}>去对话中发起研究</button>
-                      ) : (
-                        <button onClick={() => changeFilter('all')}>查看全部</button>
-                      )}
-                    </td>
-                  </tr>
-                )}
-                {rows.map((row) => (
-                  <tr key={row.execution_id}>
-                    <td>
-                      <strong>
-                        {securityName(
-                          row.scope.entity_id,
-                          names[row.scope.entity_id.split(':').at(-1)!],
-                        )}
-                      </strong>
-                      <small>{researchQuestion(row.question)}</small>
-                      <small>{row.scope.entity_id.split(':').at(-1)}</small>
-                    </td>
-                    <td>
-                      <State value={row.status} />
-                    </td>
-                    <td>{resultText(row)}</td>
-                    <td>{time(row.updated_at)}</td>
-                    <td>
-                      <button onClick={() => setSelected(row.execution_id)}>详情</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <section className={panel.panel} aria-label="一次性研究记录">
+          <div className={panel.toolbar}>
+            <div className={page.chips} role="group" aria-label="按研究状态筛选">
+              {Object.entries({ all: '全部', ...states }).map(([value, label]) => (
+                <button
+                  key={value}
+                  aria-pressed={filter === value}
+                  onClick={() => changeFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {pagination('顶部')}
           </div>
-        )}
+          {data && (
+            <div className={`${business.tableWrap} ${panel.bleed}`}>
+              <table className={business.table}>
+                <thead>
+                  <tr>
+                    {['对象 / 问题', '状态', '结果 / 限制', '更新时间', '操作'].map((label) => (
+                      <th key={label}>{label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.data && !list.error && !rows.length && (
+                    <tr>
+                      <td colSpan={5} className={business.empty}>
+                        {filter === 'all'
+                          ? '还没有一次性研究记录。'
+                          : '当前筛选条件下没有研究记录。'}
+                        {filter === 'all' ? (
+                          <button onClick={goChat}>去对话中发起研究</button>
+                        ) : (
+                          <button onClick={() => changeFilter('all')}>查看全部</button>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                  {rows.map((row) => (
+                    <tr key={row.execution_id}>
+                      <td>
+                        <strong>
+                          {securityName(
+                            row.scope.entity_id,
+                            names[row.scope.entity_id.split(':').at(-1)!],
+                          )}
+                        </strong>
+                        <small>{researchQuestion(row.question)}</small>
+                        <small>{row.scope.entity_id.split(':').at(-1)}</small>
+                      </td>
+                      <td>
+                        <State value={row.status} />
+                      </td>
+                      <td>{resultText(row)}</td>
+                      <td>{time(row.updated_at)}</td>
+                      <td>
+                        <button onClick={() => setSelected(row.execution_id)}>详情</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
         {data && rows.length > 0 && pagination('底部')}
       </>
       {selected && (

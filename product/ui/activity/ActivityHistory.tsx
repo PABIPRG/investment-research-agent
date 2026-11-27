@@ -12,6 +12,8 @@ import { ChangeItem } from './ChangeList.js'
 import { ConversationItem } from './ConversationItem.js'
 import { markActivitySeen } from './store.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
+import shared from '../shared/Page.module.css'
+import panel from '../shared/Panel.module.css'
 import css from './History.module.css'
 const filters = {
   all: '全部',
@@ -52,13 +54,13 @@ export function ActivityHistory({
   }
   return (
     <section
-      className={css.root}
+      className={`${panel.panel} ${css.root}`}
       aria-label="历史记录"
       id="activity-history-panel"
       tabIndex={-1}
       ref={heading}
     >
-      <div className={css.filters} role="group" aria-label="筛选历史记录">
+      <div className={`${shared.chips} ${css.filters}`} role="group" aria-label="筛选历史记录">
         {Object.entries(filters).map(([key, label]) => (
           <button
             key={key}
