@@ -18,7 +18,8 @@ class UnifiedWorkerApi(unittest.TestCase):
     def ready(self):
         candidate={'name':'合成统一执行','kind':'momentum','params':{'n':5},'securities':[{'code':'600519','name':'贵州茅台'}],'direction':'利好','rationale':'仅测试'}
         s=self.command('create',candidate,'create')['strategy']
-        self.command('schedule',{**DEFAULT,'enabled':True,'strategy_ids':[s['id']],'event_candidates':True},'schedule')
+        policy=self.call('/strategies')[1]['automation']
+        self.command('schedule',{**{k:policy[k] for k in DEFAULT},'enabled':True,'strategy_ids':[s['id']],'event_candidates':True},'schedule')
         event={'id':'synthetic','source':'synthetic','observed_at':time.time(),'title':'合成事件','summary':'仅验收','securities':candidate['securities'],'evidence_ref':'synthetic-ref'}
         self.assertEqual(self.call('/worker/strategies/events',{'events':[event]},'test-worker')[0],200)
         code,job=self.call('/worker/claim',{'worker_id':'unified','lane':'strategy','admission_policy':'hook-model-gate-v1'},'test-worker');self.assertEqual(code,200,job)
@@ -64,7 +65,8 @@ class UnifiedWorkerApi(unittest.TestCase):
             return {'records':[r for r in bars(count=800) if start<=r['date']<=end],'source':'synthetic:http','adjustment':'qfq'}
         self.server.strategies.history=history
         s=self.command('create',{'name':'HTTP计算合成验收','kind':'momentum','params':{'n':5},'securities':[{'code':'600519','name':'贵州茅台'}],'direction':'利好','rationale':'仅回归'},'calc-create')['strategy']
-        self.command('schedule',{**DEFAULT,'enabled':True,'strategy_ids':[s['id']],'actions':['backtest']},'calc-plan')
+        policy=self.call('/strategies')[1]['automation']
+        self.command('schedule',{**{k:policy[k] for k in DEFAULT},'enabled':True,'strategy_ids':[s['id']],'actions':['backtest']},'calc-plan')
         now[0]+=3601
         code,job=self.call('/worker/claim',{'worker_id':'calculator','lane':'strategy','admission_policy':'hook-model-gate-v1'},'test-worker');self.assertEqual(code,200)
         path='/worker/attempts/'+job['attempt_id']+'/strategy-run'
