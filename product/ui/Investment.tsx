@@ -2,7 +2,7 @@ import { ReadFeedback } from './shared/ReadFeedback.js'
 import controls from './shared/Controls.module.css'
 import { ReadStatus } from './shared/ReadStatus.js'
 import page from './shared/Page.module.css'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import business from './Business.module.css'
 import css from './Investment.module.css'
 import { HoldingsTable } from './investment/HoldingsTable.js'
@@ -27,7 +27,8 @@ const tabs = {
   protection: '持仓风险',
 }
 export function InvestmentPage({ visit }: { visit?: (mandate: string) => void }) {
-  const root = useRef<HTMLElement>(null)
+  const root = useRef<HTMLElement>(null),
+    tabList = useRef<HTMLDivElement>(null)
   const [viewRefresh, setViewRefresh] = useState(0)
   const { facts, loading, refreshing, error, failure, refresh } = useInvestment()
   const [tab, setTab] = useState<keyof typeof tabs>('holdings'),
@@ -65,6 +66,22 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
     setViewRefresh((n) => n + 1)
     setRelationRefresh((n) => n + 1)
   }
+  const select = (key: keyof typeof tabs) => {
+    setTab(key)
+    setQuery('')
+    setNotice('')
+  }
+  const moveTab = (e: KeyboardEvent<HTMLDivElement>) => {
+    const keys = Object.keys(tabs) as (keyof typeof tabs)[]
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = keys[(keys.indexOf(tab) + step + keys.length) % keys.length]
+    select(next)
+    const button = e.currentTarget.children[keys.indexOf(next)] as HTMLElement | undefined
+    button?.focus()
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   const common = facts ? { facts, query, edit: setEdit } : undefined
   const open = () => {
     setNotice('')
@@ -85,7 +102,7 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
                 ? '持仓目标、组合风险与提醒依据'
                 : facts
                   ? facts.updated_at
-                    ? `${date(facts.updated_at)} 更新 · 本地记录 v${facts.version}`
+                    ? `${date(facts.updated_at)} 更新`
                     : '尚无本地投资记录'
                   : loading
                     ? '正在加载投资记录'
@@ -117,15 +134,22 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
           {notice}
         </p>
       )}
-      <div className={css.tabNav} aria-label="投资记录分类">
+      <div
+        ref={tabList}
+        className={css.tabNav}
+        role="tablist"
+        aria-label="投资记录分类"
+        onKeyDown={moveTab}
+      >
         {Object.entries(tabs).map(([key, label]) => (
           <button
             key={key}
-            aria-pressed={key === tab}
-            onClick={() => {
-              setTab(key as keyof typeof tabs)
-              setQuery('')
-              setNotice('')
+            role="tab"
+            aria-selected={key === tab}
+            tabIndex={key === tab ? 0 : -1}
+            onClick={(e) => {
+              select(key as keyof typeof tabs)
+              e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
             }}
           >
             {label}
@@ -168,13 +192,23 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
         />
       )}
       {facts && tab === 'protection' && (
-        <PositionRiskPlans facts={facts} visit={visit} refreshKey={viewRefresh} />
+        <PositionRiskPlans
+          facts={facts}
+          visit={visit}
+          openRisk={() => {
+            select('risk')
+            requestAnimationFrame(() =>
+              tabList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
+            )
+          }}
+          refreshKey={viewRefresh}
+        />
       )}
       {edit && (
         <InvestmentEditor
           target={edit}
           close={() => setEdit(undefined)}
-          saved={(version) => {
+          saved={() => {
             setEdit(undefined)
             const place =
               edit?.kind === 'watchlist' || edit?.kind === 'remove'
@@ -182,7 +216,7 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
                 : edit?.kind === 'trade'
                   ? '操作记录'
                   : '修订历史'
-            setNotice(`已保存为记录 v${version}，可在${place}回查。`)
+            setNotice(`已保存，可在「${place}」回查。`)
           }}
         />
       )}

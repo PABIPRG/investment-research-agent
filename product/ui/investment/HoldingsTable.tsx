@@ -29,7 +29,14 @@ export function HoldingsTable({
   visit?: (mandate: string) => void
 }) {
   const search = (x: { ticker: string; name?: string; display_name?: string | null }) =>
-    `${x.ticker} ${x.display_name || x.name || ''}`.includes(query.trim())
+    `${x.ticker} ${x.display_name || x.name || ''}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase())
+  const tracking = (ticker: string) =>
+    mandates.filter((m) => m.revision.scope.entity_id.endsWith(':' + ticker))
+  const referencing = mandates.filter(
+    (m) => m.investment_collection?.collection === 'holdings' && m.mandate.status !== 'ended',
+  )
   const holdings = facts.holdings.filter(search),
     watchlist = facts.watchlist.filter(search),
     trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
@@ -42,26 +49,29 @@ export function HoldingsTable({
           持仓成本 <b>{money(facts.holdings.length ? holdingCost(facts) : 0)}</b>
         </span>
         <span>
-          持仓浮盈 <b>{facts.holdings.length ? '待补全' : '0.00'}</b>
+          持仓浮盈 <b>{facts.holdings.length ? '—' : money(0)}</b>
         </span>
         <span>
-          已关联委托{' '}
+          单独跟踪{' '}
           <b>
             {relationLoading
               ? '更新中'
               : relationError
                 ? '—'
-                : `${holdings.filter((p) => mandates.some((m) => m.revision.scope.entity_id.endsWith(':' + p.ticker))).length} / ${holdings.length}`}
+                : `${holdings.filter((p) => tracking(p.ticker).length).length} / ${holdings.length}`}
           </b>
         </span>
         <small>
           {facts.holdings.length
             ? '不含现金 · 下表逐仓报价尚未提供，金额按本地记录展示'
             : '按本地投资记录统计 · 不含现金'}
+          {!relationLoading && !relationError && referencing.length > 0
+            ? ` · 整体持仓被 ${referencing.length} 项委托作为研究参考`
+            : ''}
         </small>
       </div>
       <div className={business.tableWrap}>
-        <table className={business.table}>
+        <table className={`${business.table} ${business.stickyActions}`}>
           <thead>
             <tr>
               {[
@@ -123,24 +133,28 @@ export function HoldingsTable({
                   用户记录<small>{date(p.position_time)}</small>
                 </td>
                 <td>
-                  {relationLoading
-                    ? '正在更新关联…'
-                    : relationError
-                      ? '关联暂未读取'
-                      : mandates.filter((m) => m.revision.scope.entity_id.endsWith(':' + p.ticker))
-                            .length
-                        ? mandates
-                            .filter((m) => m.revision.scope.entity_id.endsWith(':' + p.ticker))
-                            .map((m, i) => (
-                              <button
-                                title={m.revision.goal}
-                                key={m.mandate.mandate_id}
-                                onClick={() => visit?.(m.mandate.mandate_id)}
-                              >
-                                查看委托{i ? ` ${i + 1}` : ''}
-                              </button>
-                            ))
-                        : '未设委托'}
+                  {relationLoading ? (
+                    '正在更新关联…'
+                  ) : relationError ? (
+                    '关联暂未读取'
+                  ) : tracking(p.ticker).length ? (
+                    tracking(p.ticker).map((m, i) => (
+                      <button
+                        title={m.revision.goal}
+                        key={m.mandate.mandate_id}
+                        onClick={() => visit?.(m.mandate.mandate_id)}
+                      >
+                        查看委托{i ? ` ${i + 1}` : ''}
+                      </button>
+                    ))
+                  ) : referencing.length ? (
+                    <>
+                      未单独跟踪
+                      <small>整体持仓已作为研究参考</small>
+                    </>
+                  ) : (
+                    '未单独跟踪'
+                  )}
                 </td>
                 <td>
                   <button disabled={false} onClick={() => begin('holding', p)}>

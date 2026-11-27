@@ -18,18 +18,35 @@ export function InvestmentEditor({
   const [draft, setDraft] = useState(() => initialDraft(target)),
     [preview, setPreview] = useState<Preview>(),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
+    [error, setError] = useState(''),
+    [dirty, setDirty] = useState(false),
+    [leaving, setLeaving] = useState(false)
   const requestId = useRef(crypto.randomUUID())
-  const step = useRef<HTMLDivElement>(null)
+  const step = useRef<HTMLDivElement>(null),
+    form = useRef<HTMLFormElement>(null),
+    opened = useRef(false)
   const previewVisible = !!preview
   useEffect(() => {
-    step.current?.focus()
+    if (opened.current) return step.current?.focus()
+    opened.current = true
+    const first = form.current?.querySelector<HTMLElement>(
+      'input:not([disabled]), textarea:not([disabled]), button:not([disabled])',
+    )
+    ;(first || step.current)?.focus()
   }, [previewVisible])
   const change = (patch: Partial<InvestmentDraft>) => {
     setDraft((old) => ({ ...old, ...patch }))
+    setDirty(true)
+    setLeaving(false)
     setPreview(undefined)
     setError('')
   }
+  const requestClose = () => {
+    if (busy) return
+    if (dirty && !leaving) return setLeaving(true)
+    close()
+  }
+  const remove = target.kind === 'remove'
   const showPreview = async () => {
     setBusy(true)
     setError('')
@@ -73,12 +90,20 @@ export function InvestmentEditor({
           remove: '移除自选',
         }[target.kind]
   return (
-    <DetailPanel
-      title={title}
-      close={() => {
-        if (!busy) close()
-      }}
-    >
+    <DetailPanel title={title} close={requestClose}>
+      {leaving && (
+        <div role="alert" className={css.discard}>
+          <p>已填写的内容尚未保存，关闭后会丢失。</p>
+          <div>
+            <button onClick={() => setLeaving(false)} autoFocus>
+              继续填写
+            </button>
+            <button data-variant="danger" onClick={close}>
+              放弃并关闭
+            </button>
+          </div>
+        </div>
+      )}
       <div ref={step} tabIndex={-1} className={css.steps} aria-label="记录步骤">
         {preview ? (
           <>
@@ -101,8 +126,12 @@ export function InvestmentEditor({
         <>
           <InvestmentPreview preview={preview} target={target} draft={draft} />
           <div className={css.actions}>
-            <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
-              {busy ? '正在保存…' : '确认保存'}
+            <button
+              data-variant={remove ? 'danger' : 'primary'}
+              disabled={busy}
+              onClick={() => void commit()}
+            >
+              {busy ? '正在保存…' : remove ? '确认移除' : '确认保存'}
             </button>
             <button disabled={busy} onClick={() => setPreview(undefined)}>
               返回修改
@@ -111,6 +140,7 @@ export function InvestmentEditor({
         </>
       ) : (
         <form
+          ref={form}
           className={css.form}
           onSubmit={(e) => {
             e.preventDefault()
@@ -118,9 +148,9 @@ export function InvestmentEditor({
           }}
         >
           <fieldset disabled={busy}>
-            {target.kind === 'remove' ? (
+            {remove ? (
               <p>
-                移除 <strong>{target.watch?.name}</strong>（{target.watch?.ticker}
+                移除 <strong>{draft.security?.name}</strong>（{target.watch?.ticker}
                 ）的自选记录？持仓和委托不会改变。
               </p>
             ) : (
@@ -131,7 +161,7 @@ export function InvestmentEditor({
             <button data-variant="primary" disabled={busy || !draft.security}>
               {busy ? '正在核对…' : '下一步：核对影响'}
             </button>
-            <button type="button" disabled={busy} onClick={close}>
+            <button type="button" disabled={busy} onClick={requestClose}>
               取消
             </button>
           </div>

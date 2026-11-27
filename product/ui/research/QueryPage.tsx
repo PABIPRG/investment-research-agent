@@ -5,10 +5,21 @@ import type { ReactNode } from 'react'
 import { mandateName, researchQuestion, securityName } from '../business-model.js'
 import business from '../Business.module.css'
 import { DetailPanel } from '../DetailPanel.js'
-import { read, states, time, type ExecutionList } from '../model.js'
+import { read, states, time, type Execution, type ExecutionList } from '../model.js'
 import { Detail } from './ResearchDetail.js'
 import { Notice, State } from './Resource.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
+import { researchFinding } from '../shared/evidence-display.js'
+function resultText(row: Execution): string {
+  if (row.status === 'queued') return '等待开始，完成后显示结论。'
+  if (row.status === 'running') return '研究进行中，完成后显示结论。'
+  if (row.status === 'cancelled') return '已取消，没有可交付结果。'
+  if (row.status === 'interrupted') return '执行中断，可在对话中要求重试。'
+  if (row.research_conclusion?.title) return row.research_conclusion.title
+  if (row.result?.error) return '研究没有完成，可在详情中查看原因。'
+  if (row.result?.judgements?.notable_change) return researchFinding(row.result).title
+  return row.result?.summary || '尚无可阅读的结论'
+}
 export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: ReactNode }) {
   const [names, setNames] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -36,7 +47,6 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
       .catch(() => {})
     return () => abort.abort()
   }, [])
-  const refresh = 0
   const [selected, setSelected] = useState<string>()
   const [filter, setFilter] = useState('all')
   const [cursors, setCursors] = useState<string[]>([])
@@ -102,7 +112,13 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
           <h1 ref={listHeading} tabIndex={-1}>
             我的委托
           </h1>
-          <p className={business.note}>最近读取 {time(list.at)}</p>
+          <p className={business.note}>
+            {list.at
+              ? `最近读取 ${time(list.at)}`
+              : list.error
+                ? '研究记录暂时无法读取'
+                : '正在读取研究记录'}
+          </p>
         </div>
         <button disabled={list.loading || list.refreshing} onClick={list.refresh}>
           刷新记录
@@ -160,7 +176,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
                     <td>
                       <State value={row.status} />
                     </td>
-                    <td>{row.result?.summary || row.result?.error || '尚无已保存结果'}</td>
+                    <td>{resultText(row)}</td>
                     <td>{time(row.updated_at)}</td>
                     <td>
                       <button onClick={() => setSelected(row.execution_id)}>详情</button>
@@ -175,7 +191,7 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
       </>
       {selected && (
         <DetailPanel title="一次性研究详情" close={back}>
-          <Detail key={selected} id={selected} refresh={refresh} names={names} />
+          <Detail key={selected} id={selected} refresh={0} names={names} />
         </DetailPanel>
       )}
     </main>

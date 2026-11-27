@@ -60,7 +60,7 @@ export function PersonalizationConfirm({
       }}
     >
       <div className={form.form}>
-        <p style={{ whiteSpace: 'pre-wrap' }}>{personalizationQuestion(preview)}</p>
+        <p className={form.question}>{personalizationQuestion(preview)}</p>
         {error && <p role="alert">{error}</p>}
         <div className={form.actions}>
           <button data-variant="primary" disabled={busy || conflict} onClick={() => void perform()}>

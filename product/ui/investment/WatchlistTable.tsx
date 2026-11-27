@@ -18,7 +18,7 @@ export function WatchlistTable({
   visit?: (mandate: string) => void
 }) {
   const search = (x: { ticker: string; name?: string }) =>
-    `${x.ticker} ${x.name || ''}`.includes(query.trim())
+    `${x.ticker} ${x.name || ''}`.toLowerCase().includes(query.trim().toLowerCase())
   const holdings = facts.holdings.filter(search),
     watchlist = facts.watchlist.filter(search),
     trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
@@ -27,7 +27,7 @@ export function WatchlistTable({
   return (
     <section aria-label="自选明细">
       <div className={business.tableWrap}>
-        <table className={business.table}>
+        <table className={`${business.table} ${business.stickyActions}`}>
           <thead>
             <tr>
               {['证券', '关注原因', '加入时间', '操作'].map((label) => (

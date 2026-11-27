@@ -142,7 +142,7 @@ export function RiskPlanEditor({
         {error && <p role="alert">{error}</p>}
         {preview ? (
           <>
-            <p style={{ whiteSpace: 'pre-wrap' }}>{positionRiskQuestion(preview)}</p>
+            <p className={form.question}>{positionRiskQuestion(preview)}</p>
             <div className={form.actions}>
               <button data-variant="primary" disabled={busy} onClick={() => void save()}>
                 {unknown ? '核对保存结果' : '确认保存风险计划'}

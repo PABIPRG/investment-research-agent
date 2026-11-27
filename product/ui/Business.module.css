@@ -51,7 +51,8 @@
   min-height: var(--hh-control-height, 36px);
   corner-shape: round;
 }
-.page button[aria-pressed='true'] {
+.page button[aria-pressed='true'],
+.page button[role='tab'][aria-selected='true'] {
   background: var(--hh-soft);
   color: var(--hh-accent);
 }
@@ -200,6 +201,18 @@
   }
   .table {
     min-width: 700px;
+  }
+  .stickyActions :is(th, td:not([colspan])):last-child {
+    position: sticky;
+    right: 0;
+    background: var(--hh-surface);
+    box-shadow: -1px 0 0 var(--hh-line);
+  }
+  .stickyActions th:last-child {
+    background: var(--hh-paper);
+  }
+  .stickyActions td:last-child button {
+    display: block;
   }
   .dialog,
   .dialog[data-compact] {

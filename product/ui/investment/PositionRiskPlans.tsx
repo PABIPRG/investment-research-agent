@@ -14,11 +14,13 @@ import ui from './Sections.module.css'
 export function PositionRiskPlans({
   facts,
   visit,
+  openRisk,
   refreshKey = 0,
 }: {
   facts: Facts
   refreshKey?: number
   visit?: (mid: string) => void
+  openRisk?: () => void
 }) {
   const [edit, setEdit] = useState<RiskEdit>()
   const snapshot = useSnapshot<Facts>(
@@ -149,7 +151,12 @@ export function PositionRiskPlans({
           <p>{view.notice}</p>
         </div>
       </details>
-      <PortfolioRiskPanel version={facts.version} visit={visit} refreshKey={refreshKey} />
+      <PortfolioRiskPanel
+        version={facts.version}
+        visit={visit}
+        openRisk={openRisk}
+        refreshKey={refreshKey}
+      />
       {edit && (
         <RiskPlanEditor
           view={view}

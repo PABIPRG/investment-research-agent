@@ -58,6 +58,11 @@ export type MandateView = {
     reason?: string | null
   }
   mandate: { mandate_id: string; current_revision: number; status: string }
+  investment_collection?: {
+    collection: 'holdings' | 'watchlist'
+    mode: 'fixed' | 'dynamic'
+    bound_version: number
+  } | null
   dependencies?: { hook_type: string; active?: boolean }[]
   schedules?: { enabled?: boolean; next_due_at: string; timezone: string }[]
   generation: number
