@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import business from '../Business.module.css'
 import css from '../Investment.module.css'
 import { holdingCost, money, recordedName, securityName } from '../business-model.js'
@@ -19,6 +20,7 @@ export function HoldingsTable({
   relationError = false,
   relationLoading = false,
   visit,
+  toolbar,
 }: {
   facts: Facts
   query: string
@@ -27,6 +29,7 @@ export function HoldingsTable({
   relationError?: boolean
   relationLoading?: boolean
   visit?: (mandate: string) => void
+  toolbar?: ReactNode
 }) {
   const search = (x: { ticker: string; name?: string; display_name?: string | null }) =>
     `${x.ticker} ${x.display_name || x.name || ''}`
@@ -69,6 +72,7 @@ export function HoldingsTable({
             ? ` · 整体持仓被 ${referencing.length} 项委托作为研究参考`
             : ''}
         </small>
+        {toolbar && <div className={css.inlineTools}>{toolbar}</div>}
       </div>
       <div className={business.tableWrap}>
         <table className={`${business.table} ${business.stickyActions}`}>

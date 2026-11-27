@@ -80,7 +80,17 @@
 .filters input {
   width: 220px;
 }
+.inlineTools {
+  margin-left: auto;
+}
+.inlineTools .filters {
+  margin: 0;
+}
 @media (max-width: 600px) {
+  .inlineTools {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
   .filters label {
     width: 100%;
   }

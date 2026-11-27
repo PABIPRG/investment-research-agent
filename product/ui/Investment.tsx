@@ -87,6 +87,20 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
     setNotice('')
     setEdit({ kind: tab === 'watchlist' ? 'watchlist' : tab === 'trades' ? 'trade' : 'holding' })
   }
+  const searchBox = (
+    <div className={css.filters}>
+      <label>
+        搜索证券
+        <input
+          aria-label="搜索证券"
+          value={query}
+          placeholder="名称或代码"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && <button onClick={() => setQuery('')}>清除</button>}
+      </label>
+    </div>
+  )
   return (
     <main
       ref={root}
@@ -158,20 +172,9 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
         ))}
       </div>
       <ReadStatus loading={loading} hasData={facts !== undefined} label="正在加载投资记录…" />
-      {facts && !['history', 'risk', 'personal', 'protection'].includes(tab) && (
-        <div className={css.filters}>
-          <label>
-            搜索证券
-            <input
-              aria-label="搜索证券"
-              value={query}
-              placeholder="名称或代码"
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query && <button onClick={() => setQuery('')}>清除</button>}
-          </label>
-        </div>
-      )}
+      {facts &&
+        !['history', 'risk', 'personal', 'protection', 'holdings'].includes(tab) &&
+        searchBox}
       {common && tab === 'holdings' && (
         <HoldingsTable
           {...common}
@@ -179,6 +182,7 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
           relationError={relationError}
           relationLoading={relationLoading}
           visit={visit}
+          toolbar={searchBox}
         />
       )}{' '}
       {common && tab === 'watchlist' && <WatchlistTable {...common} />}{' '}

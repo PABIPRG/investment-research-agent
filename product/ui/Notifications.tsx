@@ -4,6 +4,7 @@ import page from './shared/Page.module.css'
 import { ReadStatus } from './shared/ReadStatus.js'
 import { useState } from 'react'
 import business from './Business.module.css'
+import panel from './shared/Panel.module.css'
 import type { EditSection } from './notifications/editor-model.js'
 import { channelLabels, decisionText, deliveryLabels, type Config } from './notifications/model.js'
 import { NotificationTestDialog } from './notifications/NotificationTestDialog.js'
@@ -73,81 +74,95 @@ export function NotificationsPage({
       />
       {config && (
         <>
-          <div className={business.metrics}>
-            <span>
-              提醒 <b>{config.enabled ? '已开启' : '已关闭'}</b>
-            </span>
-            <button disabled={!!error} onClick={() => setSection('general')}>
-              调整总开关
-            </button>
-            <span>
-              静默时间{' '}
-              <b>
-                {config.quiet_hours
-                  ? `${config.quiet_hours.start}–${config.quiet_hours.end}`
-                  : '未设置'}
-              </b>
-            </span>
-            <button disabled={!!error} onClick={() => setSection('schedule')}>
-              调整时间
-            </button>
-          </div>
-          <div className={business.tableWrap}>
-            <table className={business.table}>
-              <thead>
-                <tr>
-                  {['渠道', '状态', '适用范围', '操作'].map((label) => (
-                    <th key={label}>{label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(channelLabels).map(([key, label]) => (
-                  <tr key={key}>
-                    <td>
-                      <strong>{label}</strong>
-                    </td>
-                    <td>
-                      {!config.channels.includes(key)
-                        ? '未启用'
-                        : key === 'app'
-                          ? '已启用'
-                          : config.external[key]?.configured
-                            ? '配置已保存'
-                            : '待补充配置'}
-                      {!config.enabled && config.channels.includes(key) && (
-                        <small>受总开关关闭影响</small>
-                      )}
-                    </td>
-                    <td>{key === 'app' ? '应用内提醒及证据回访' : '按全局配置发送提醒'}</td>
-                    <td>
-                      <button
-                        aria-label={`配置${label}`}
-                        disabled={loading || !!error}
-                        onClick={() => setSection(key as EditSection)}
-                      >
-                        配置
-                      </button>
-                      <button
-                        aria-label={`测试${label}提醒`}
-                        disabled={
-                          loading ||
-                          !!error ||
-                          !config.enabled ||
-                          !config.channels.includes(key) ||
-                          (key !== 'app' && !config.external[key]?.configured)
-                        }
-                        onClick={() => setTestChannel(key)}
-                      >
-                        发送测试提醒
-                      </button>
-                    </td>
+          <section className={panel.panel} aria-labelledby="notify-general">
+            <div className={panel.head}>
+              <h2 id="notify-general">提醒总设置</h2>
+              <p>对所有委托的提醒生效。</p>
+            </div>
+            <div className={panel.row}>
+              <div>
+                <span>提醒</span>
+                <b>{config.enabled ? '已开启' : '已关闭'}</b>
+              </div>
+              <button disabled={!!error} onClick={() => setSection('general')}>
+                调整总开关
+              </button>
+            </div>
+            <div className={panel.row}>
+              <div>
+                <span>静默时间</span>
+                <b>
+                  {config.quiet_hours
+                    ? `${config.quiet_hours.start}–${config.quiet_hours.end}`
+                    : '未设置'}
+                </b>
+              </div>
+              <button disabled={!!error} onClick={() => setSection('schedule')}>
+                调整时间
+              </button>
+            </div>
+          </section>
+          <section className={panel.panel} aria-labelledby="notify-channels">
+            <div className={panel.head}>
+              <h2 id="notify-channels">联系渠道</h2>
+              <p>测试提醒会忽略静默时间。</p>
+            </div>
+            <div className={`${business.tableWrap} ${panel.bleed}`}>
+              <table className={business.table}>
+                <thead>
+                  <tr>
+                    {['渠道', '状态', '适用范围', '操作'].map((label) => (
+                      <th key={label}>{label}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className={business.note}>测试提醒会忽略静默时间。</p>
+                </thead>
+                <tbody>
+                  {Object.entries(channelLabels).map(([key, label]) => (
+                    <tr key={key}>
+                      <td>
+                        <strong>{label}</strong>
+                      </td>
+                      <td>
+                        {!config.channels.includes(key)
+                          ? '未启用'
+                          : key === 'app'
+                            ? '已启用'
+                            : config.external[key]?.configured
+                              ? '配置已保存'
+                              : '待补充配置'}
+                        {!config.enabled && config.channels.includes(key) && (
+                          <small>受总开关关闭影响</small>
+                        )}
+                      </td>
+                      <td>{key === 'app' ? '应用内提醒及证据回访' : '按全局配置发送提醒'}</td>
+                      <td>
+                        <button
+                          aria-label={`配置${label}`}
+                          disabled={loading || !!error}
+                          onClick={() => setSection(key as EditSection)}
+                        >
+                          配置
+                        </button>
+                        <button
+                          aria-label={`测试${label}提醒`}
+                          disabled={
+                            loading ||
+                            !!error ||
+                            !config.enabled ||
+                            !config.channels.includes(key) ||
+                            (key !== 'app' && !config.external[key]?.configured)
+                          }
+                          onClick={() => setTestChannel(key)}
+                        >
+                          发送测试提醒
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
       {section && config && (
@@ -175,22 +190,27 @@ export function NotificationsPage({
           }}
         />
       )}
-      <NotificationTestHistory refresh={revision + testRefresh} pageFailed={!!error} />
-      {config && (
-        <details className={css.section}>
-          <summary>联系与回访记录 · {rows.length} 条</summary>
-          {config && !error && !rows.length && <p className={business.note}>尚无投递记录。</p>}
-          {rows.map((row) => (
-            <article key={`${row.decision_id}:${row.channel}`} className={css.evidence}>
-              <h3>
-                {channelLabels[row.channel]} · {deliveryLabels[row.status] || '状态待核对'}
-              </h3>
-              <p>{row.message_body || decisionText(row.decision_detail, row.reason_code)}</p>
-              <button onClick={() => visit(row.mandate_id, row.decision_id)}>查看这次提醒</button>
-            </article>
-          ))}
-        </details>
-      )}
+      <section className={panel.panel} aria-labelledby="notify-records">
+        <div className={panel.head}>
+          <h2 id="notify-records">记录</h2>
+        </div>
+        <NotificationTestHistory refresh={revision + testRefresh} pageFailed={!!error} />
+        {config && (
+          <details className={css.section}>
+            <summary>联系与回访记录 · {rows.length} 条</summary>
+            {config && !error && !rows.length && <p className={business.note}>尚无投递记录。</p>}
+            {rows.map((row) => (
+              <article key={`${row.decision_id}:${row.channel}`} className={css.evidence}>
+                <h3>
+                  {channelLabels[row.channel]} · {deliveryLabels[row.status] || '状态待核对'}
+                </h3>
+                <p>{row.message_body || decisionText(row.decision_detail, row.reason_code)}</p>
+                <button onClick={() => visit(row.mandate_id, row.decision_id)}>查看这次提醒</button>
+              </article>
+            ))}
+          </details>
+        )}
+      </section>
     </main>
   )
 }
