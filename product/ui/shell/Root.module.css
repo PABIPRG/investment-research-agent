@@ -31,6 +31,27 @@
   border-bottom: 1px solid var(--hh-line);
   min-height: 66px;
   flex-shrink: 0;
+  position: relative;
+}
+.measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+.measure > nav {
+  display: flex;
+  gap: 4px;
+}
+.measureSettings {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
 }
 .brand {
   display: flex;
@@ -64,7 +85,8 @@
   overflow: auto;
   flex: 1;
 }
-.top > nav button {
+.top > nav button,
+.measure > nav button {
   position: relative;
   z-index: 1;
   padding: 8px 12px;
@@ -84,6 +106,17 @@
   color: var(--hh-muted);
   padding: 7px 12px;
   white-space: nowrap;
+}
+.top[data-fit='tight'] .wordmark {
+  display: none;
+}
+.top[data-fit='tight'] > .presence {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
 }
 .presence:hover {
   color: var(--hh-ink);
@@ -135,7 +168,8 @@
     gap: 12px;
     padding: 10px 16px;
   }
-  .top > nav button {
+  .top > nav button,
+  .measure > nav button {
     padding: 8px 10px;
   }
 }

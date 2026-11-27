@@ -7,14 +7,17 @@ import type { Actions } from './types.js'
 import { HeaderMark } from './HeaderMark.js'
 import { Navigation } from './Navigation.js'
 import { MobileNavigation } from './MobileNavigation.js'
-import { useNavigationMenu } from './useNavigationMenu.js'
+import { useHeaderFit, useNavigationMenu } from './useNavigationMenu.js'
 import { useQuiet } from './useQuiet.js'
 
 import { EnvironmentNotice } from './EnvironmentNotice.js'
 import { parseProductLink } from '../navigation.js'
 export function ProductRoot(props: ChatRuntime & Actions) {
   const { quiet, toggle } = useQuiet()
-  const menu = useNavigationMenu()
+  const header = useRef<HTMLElement>(null),
+    brand = useRef<HTMLAnchorElement>(null),
+    measure = useRef<HTMLDivElement>(null)
+  const menu = useNavigationMenu(useHeaderFit(header, brand, measure))
   const panel = props.usePanelInfo((s) => s.activePanelId),
     list = props.useSessions((s) => s),
     workspaces = props.useWorkspaces((s) => s)
@@ -54,8 +57,18 @@ export function ProductRoot(props: ChatRuntime & Actions) {
   return (
     <div className={css.root} data-huohuo-navigation="1.4-r1">
       <GlobalCompanion panel={panel} select={props.select} />
-      <header className={css.top}>
+      <header ref={header} className={css.top} data-fit={menu.fit}>
+        <div ref={measure} className={css.measure} aria-hidden="true">
+          <Navigation panel={panel} select={props.select} variant="measure" />
+          {panel === null && (
+            <span className={css.presence} data-measure-presence>
+              {quiet ? '显示对话火火' : '隐藏对话火火'}
+            </span>
+          )}
+          <span className={css.measureSettings} />
+        </div>
         <a
+          ref={brand}
           className={css.brand}
           href="#"
           aria-label="火火，回到对话"
@@ -83,8 +96,19 @@ export function ProductRoot(props: ChatRuntime & Actions) {
           <>
             <Navigation panel={panel} select={props.select} />
             {panel === null && (
-              <button className={css.presence} onClick={toggle}>
-                {quiet ? '显示对话火火' : '隐藏对话火火'}
+              <button
+                className={css.presence}
+                onClick={toggle}
+                aria-label={quiet ? '显示对话火火' : '隐藏对话火火'}
+                title={menu.fit === 'tight' ? (quiet ? '显示对话火火' : '隐藏对话火火') : undefined}
+              >
+                {menu.fit === 'tight' ? (
+                  <PresenceIcon quiet={quiet} />
+                ) : quiet ? (
+                  '显示对话火火'
+                ) : (
+                  '隐藏对话火火'
+                )}
               </button>
             )}
             <div className={css.settings}>
@@ -95,5 +119,22 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       </header>
       <EnvironmentNotice />
     </div>
+  )
+}
+
+function PresenceIcon({ quiet }: { quiet: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+      <path
+        d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+      {quiet && (
+        <path d="M4 4l16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      )}
+    </svg>
   )
 }

@@ -21,17 +21,24 @@ export function Navigation({
 }: {
   panel: string | null
   select: Actions['select']
-  variant?: 'horizontal' | 'drawer'
+  variant?: 'horizontal' | 'drawer' | 'measure'
   className?: string
 }) {
   const nav = useRef<HTMLElement>(null)
   const activity = useActivity()
+  const measure = variant === 'measure'
   return (
-    <nav ref={nav} className={className} aria-label={variant === 'drawer' ? '页面导航' : '主导航'}>
+    <nav
+      ref={nav}
+      className={className}
+      aria-label={measure ? undefined : variant === 'drawer' ? '页面导航' : '主导航'}
+      aria-hidden={measure || undefined}
+    >
       {variant === 'horizontal' && <SlidingPill container={nav} selected={panel} />}
       {NAV.map(([id, title]) => (
         <button
           key={title}
+          tabIndex={measure ? -1 : undefined}
           aria-current={panel === id ? 'page' : undefined}
           aria-label={
             id === 'huohuo-activity' && activity.count > 0

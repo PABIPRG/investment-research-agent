@@ -12,10 +12,16 @@ export function MandateCards({ model }: { model: MandateController }) {
   )
   if (!error && !rows.length)
     return <p className={css.empty}>没有符合筛选的委托，试试其他状态或跟进方式。</p>
+  const ordered = rows
+    .map((x, index) => ({ x, index, attention: attentionOf(x) }))
+    .sort((a, b) => rank[a.attention] - rank[b.attention] || a.index - b.index)
   return (
     <div className={css.grid} role="list" aria-label="委托卡片">
-      {rows.map((x) => {
+      {ordered.map(({ x, attention }) => {
         const progress = detailProgress(x)
+        const channels = (x.revision.contact_policy?.channels || ['app'])
+          .map((c) => channelLabels[c] || c)
+          .join('、')
         const basis =
           x.execution_mode === 'program_price'
             ? '价格跟进'
@@ -31,7 +37,12 @@ export function MandateCards({ model }: { model: MandateController }) {
               ? '资料待补充'
               : ''
         return (
-          <article className={css.card} role="listitem" key={x.mandate.mandate_id}>
+          <article
+            className={css.card}
+            role="listitem"
+            key={x.mandate.mandate_id}
+            data-attention={attention === 'none' ? undefined : attention}
+          >
             <header className={css.heading}>
               <div>
                 <h2>{mandateName(x)}</h2>
@@ -41,10 +52,10 @@ export function MandateCards({ model }: { model: MandateController }) {
                 {statuses[x.mandate.status] || '状态待核对'}
               </span>
             </header>
-            <p className={css.goal}>原始目标：{x.revision.goal}</p>
+            <p className={css.goal}>{x.revision.goal}</p>
             <dl className={css.facts}>
               <dt>进展</dt>
-              <dd className={css.progress}>
+              <dd className={css.progress} data-tone={attention === 'none' ? undefined : 'warning'}>
                 {x.mandate.status === 'pending_requirements' ? '等待补充研究范围' : progress.title}
               </dd>
               <dt>接下来</dt>
@@ -57,11 +68,7 @@ export function MandateCards({ model }: { model: MandateController }) {
                 <span>
                   {source || basis} · {x.counts?.evidence ?? x.evidence.length} 条依据
                 </span>
-                <span>
-                  {(x.revision.contact_policy?.channels || ['app'])
-                    .map((c) => channelLabels[c] || c)
-                    .join('、')}
-                </span>
+                {channels !== channelLabels.app && <span>{channels}</span>}
               </div>
               <button onClick={() => setSelected(x.mandate.mandate_id)}>详情</button>
             </footer>
@@ -70,4 +77,16 @@ export function MandateCards({ model }: { model: MandateController }) {
       })}
     </div>
   )
+}
+
+type Attention = 'input' | 'failed' | 'source' | 'none'
+const rank: Record<Attention, number> = { input: 0, failed: 1, source: 2, none: 3 }
+function attentionOf(x: MandateController['items'][number]): Attention {
+  if (x.mandate.status === 'pending_requirements') return 'input'
+  if (x.mandate.status !== 'tracking') return 'none'
+  const latest = detailProgress(x).latest
+  if (latest?.status === 'failed' || latest?.status === 'interrupted') return 'failed'
+  if (x.source_check?.status && x.source_check.status !== 'ok') return 'source'
+  if (x.decisions?.[0]?.condition_result === 'unknown') return 'source'
+  return 'none'
 }

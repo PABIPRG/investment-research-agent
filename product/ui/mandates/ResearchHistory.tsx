@@ -22,92 +22,123 @@ export function ResearchHistory({
   )
   if (!current.executions.length)
     return <p className={css.note}>尚未开始研究，有结果后可在这里查看内容和依据。</p>
+  const record = (x: Execution, ask: boolean) => {
+    const finding = researchFinding(x.result)
+    const conclusion = x.research_conclusion
+    const evidence = current.evidence.filter((e) => x.result?.evidence_ids?.includes(e.evidence_id))
+    const references = x.result?.evidence_ids || []
+    const snapshot = snapshots.get(x.execution_id)
+    const pending = ['queued', 'running'].includes(x.status)
+    return (
+      <article
+        className={css.evidence}
+        key={x.execution_id}
+        id={`execution-${x.execution_id}`}
+        tabIndex={-1}
+        aria-label={x.execution_id === returnExecution ? '本次回访的研究记录' : '研究记录'}
+      >
+        <div className={css.rowHeading}>
+          <strong>{pending ? statuses[x.status] : conclusion?.title || finding.title}</strong>
+          <time className={css.note}>{time(x.updated_at)}</time>
+        </div>
+        <p className={conclusion ? detail.researchConclusion : css.preview}>
+          {conclusion?.body ||
+            (pending
+              ? '研究结果尚未生成，完成后再查看结论。'
+              : ['failed', 'interrupted'].includes(x.status)
+                ? '本次没有完成，完整说明与已有资料保留在下方。'
+                : finding.detail)}
+        </p>
+        <p className={css.note}>
+          {statuses[x.status] || '状态待核对'} ·{' '}
+          {x.mandate_revision ? `第 ${x.mandate_revision} 版约定` : '约定版本未记录'}
+          {current.baseline?.execution_id === x.execution_id
+            ? ' · 当前用于后续比较的参照结果'
+            : ''}{' '}
+          · {references.length} 份引用资料
+        </p>
+        {ask && ['failed', 'interrupted'].includes(x.status) && (
+          <AskMandate mandate={current.mandate.mandate_id} execution={x.execution_id} />
+        )}
+        <details className={css.readMore} open={x.execution_id === returnExecution}>
+          <summary>查看这次研究的内容与依据</summary>
+          <div className={css.readBody}>
+            {!conclusion && (
+              <>
+                <h4>保存的研究摘要</h4>
+                <p>{x.result?.summary || x.result?.error || '本次没有保存研究摘要。'}</p>
+              </>
+            )}
+            {snapshot && <HistoricalPrice snapshot={snapshot} />}
+            <h4>本次引用资料</h4>
+            {references.length ? (
+              <>
+                <ul>
+                  {references.map((id, index) => (
+                    <li key={id}>
+                      <a
+                        href={evidenceHref({ execution: x.execution_id }, id)}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        查看本次留存依据 {index + 1}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {evidence.length > 0 && (
+                  <MandateEvidence current={{ ...current, evidence }} inline />
+                )}
+              </>
+            ) : (
+              <p className={css.note}>本次没有关联到可展示的资料。</p>
+            )}
+            <details className={css.meta}>
+              <summary>排查信息（可选）</summary>
+              <p>研究编号：{x.execution_id}</p>
+            </details>
+          </div>
+        </details>
+      </article>
+    )
+  }
   return (
     <section aria-label="每次研究的内容与依据">
-      {current.executions.map((x) => {
-        const finding = researchFinding(x.result)
-        const conclusion = x.research_conclusion
-        const evidence = current.evidence.filter((e) =>
-          x.result?.evidence_ids?.includes(e.evidence_id),
-        )
-        const references = x.result?.evidence_ids || []
-        const snapshot = snapshots.get(x.execution_id)
-        const pending = ['queued', 'running'].includes(x.status)
-        return (
-          <article
-            className={css.evidence}
-            key={x.execution_id}
-            id={`execution-${x.execution_id}`}
-            tabIndex={-1}
-            aria-label={x.execution_id === returnExecution ? '本次回访的研究记录' : '研究记录'}
-          >
-            <div className={css.rowHeading}>
-              <strong>{pending ? statuses[x.status] : conclusion?.title || finding.title}</strong>
-              <time className={css.note}>{time(x.updated_at)}</time>
-            </div>
-            <p className={conclusion ? detail.researchConclusion : css.preview}>
-              {conclusion?.body ||
-                (pending
-                  ? '研究结果尚未生成，完成后再查看结论。'
-                  : ['failed', 'interrupted'].includes(x.status)
-                    ? '本次没有完成，完整说明与已有资料保留在下方。'
-                    : finding.detail)}
-            </p>
-            <p className={css.note}>
-              {statuses[x.status] || '状态待核对'} ·{' '}
-              {x.mandate_revision ? `第 ${x.mandate_revision} 版约定` : '约定版本未记录'}
-              {current.baseline?.execution_id === x.execution_id
-                ? ' · 当前用于后续比较的参照结果'
-                : ''}{' '}
-              · {references.length} 份引用资料
-            </p>
-            {['failed', 'interrupted'].includes(x.status) && (
-              <AskMandate mandate={current.mandate.mandate_id} execution={x.execution_id} />
-            )}
-            <details className={css.readMore} open={x.execution_id === returnExecution}>
-              <summary>查看这次研究的内容与依据</summary>
-              <div className={css.readBody}>
-                {!conclusion && (
-                  <>
-                    <h4>保存的研究摘要</h4>
-                    <p>{x.result?.summary || x.result?.error || '本次没有保存研究摘要。'}</p>
-                  </>
-                )}
-                {snapshot && <HistoricalPrice snapshot={snapshot} />}
-                <h4>本次引用资料</h4>
-                {references.length ? (
-                  <>
-                    <ul>
-                      {references.map((id, index) => (
-                        <li key={id}>
-                          <a
-                            href={evidenceHref({ execution: x.execution_id }, id)}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                          >
-                            查看本次留存依据 {index + 1}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                    {evidence.length > 0 && (
-                      <MandateEvidence current={{ ...current, evidence }} inline />
-                    )}
-                  </>
-                ) : (
-                  <p className={css.note}>本次没有关联到可展示的资料。</p>
-                )}
-                <details className={css.meta}>
-                  <summary>排查信息（可选）</summary>
-                  <p>研究编号：{x.execution_id}</p>
-                </details>
-              </div>
+      {failureRuns(current.executions).map((run) =>
+        run.length === 1 ? (
+          record(run[0], true)
+        ) : (
+          <div key={run[0].execution_id}>
+            {record(run[0], true)}
+            <details
+              className={css.readMore}
+              open={run.slice(1).some((x) => x.execution_id === returnExecution)}
+            >
+              <summary>更早还有 {run.length - 1} 次未完成</summary>
+              {run.slice(1).map((x) => record(x, false))}
             </details>
-          </article>
-        )
-      })}
+          </div>
+        ),
+      )}
     </section>
   )
+}
+
+type Execution = MandateView['executions'][number]
+/** Fold consecutive unfinished runs that share a headline under the same agreement version. */
+function failureRuns(rows: Execution[]) {
+  const runs: Execution[][] = []
+  const reason = (x: Execution) =>
+    ['failed', 'interrupted'].includes(x.status)
+      ? `${x.mandate_revision}:${x.research_conclusion?.title || researchFinding(x.result).title}`
+      : undefined
+  for (const x of rows) {
+    const last = runs.at(-1)
+    const key = reason(x)
+    if (last && key && reason(last[0]) === key) last.push(x)
+    else runs.push([x])
+  }
+  return runs
 }
 
 function HistoricalPrice({ snapshot }: { snapshot: PriceSnapshot }) {

@@ -106,6 +106,12 @@
 .facts .progress {
   font-weight: 500;
 }
+.facts .progress[data-tone='warning'] {
+  color: var(--hh-warning);
+}
+.card[data-attention] {
+  border-color: color-mix(in srgb, var(--hh-warning) 45%, var(--hh-line));
+}
 .footer {
   margin-top: auto;
   border-top: 1px solid var(--hh-line);
