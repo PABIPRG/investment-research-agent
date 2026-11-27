@@ -178,7 +178,7 @@ export function NotificationsPage({
           }}
         />
       )}
-      <NotificationTestHistory refresh={revision + testRefresh} />
+      <NotificationTestHistory refresh={revision + testRefresh} pageFailed={!!error} />
       {config && (
         <details className={css.section}>
           <summary>联系与回访记录 · {rows.length} 条</summary>

@@ -121,7 +121,17 @@ export function ActivityDashboard(props: ActivityProps) {
             可刷新动态重新核对。
           </p>
         )}
-        {notifications.error && (
+        {notifications.error && mandates.error ? (
+          <ReadFeedback
+            error={mandates.error}
+            failure={mandates.failure}
+            subject="提醒记录和委托研究结果"
+            hasData={notifications.loaded && !!mandates.at}
+            at={mandates.at}
+            retry={reload}
+            retrying={manualRefreshing || notifications.loading || mandates.loading}
+          />
+        ) : notifications.error ? (
           <ReadFeedback
             error={notifications.error}
             failure={notifications.failure}
@@ -130,8 +140,8 @@ export function ActivityDashboard(props: ActivityProps) {
             retry={() => void refreshActivity(true)}
             retrying={notifications.loading || notifications.refreshing}
           />
-        )}
-        {mandates.error && (
+        ) : null}
+        {mandates.error && !notifications.error && (
           <ReadFeedback
             error={mandates.error}
             failure={mandates.failure}

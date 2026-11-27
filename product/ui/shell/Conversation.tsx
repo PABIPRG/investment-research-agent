@@ -183,7 +183,7 @@ export function Conversation(props: ChatRuntime & Actions) {
                   .catch(() => setWorkspaceError('文件夹未能打开，请核对目录后重试。'))
               }}
             >
-              <p>选择 DSH 保存对话资料的本机文件夹后即可开始。</p>
+              <p>选择一个用于保存对话资料的本机文件夹，即可开始。</p>
               <label>
                 对话工作区目录
                 <input

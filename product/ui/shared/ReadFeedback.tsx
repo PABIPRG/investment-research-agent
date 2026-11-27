@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { time } from '../model.js'
 import { readFailure, readReport, type ReadFailure } from './read-failure.js'
 import css from './ReadState.module.css'
 export function ReadFeedback({
@@ -21,7 +22,14 @@ export function ReadFeedback({
   retrying?: boolean
 }) {
   const [copy, setCopy] = useState<'copied' | 'manual' | ''>('')
+  const [retriedAt, setRetriedAt] = useState<number>()
+  const wasRetrying = useRef(retrying)
   useEffect(() => setCopy(''), [error, failure])
+  useEffect(() => {
+    if (!error) setRetriedAt(undefined)
+    else if (wasRetrying.current && !retrying) setRetriedAt(Date.now() / 1000)
+    wasRetrying.current = retrying
+  }, [retrying, error])
   const report = useMemo(
     () => readReport(failure || readFailure(error), subject, at),
     [failure, error, subject, at],
@@ -49,7 +57,10 @@ export function ReadFeedback({
       <div className={css.summary}>
         <div role="alert">
           <strong>{title}</strong>
-          <p>{description}</p>
+          <p>
+            {retriedAt ? `最近一次尝试（${time(retriedAt)}）仍未成功。` : ''}
+            {description}
+          </p>
         </div>
         {retry && (
           <button type="button" onClick={retry} disabled={retrying} aria-busy={retrying}>

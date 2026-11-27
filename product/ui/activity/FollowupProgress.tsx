@@ -42,10 +42,8 @@ export function FollowupProgress({
           {error && readAt ? `上次更新于 ${time(readAt)}` : '持续委托与对话的当前进度'}
         </p>
         {loading && !readAt && <p role="status">正在加载跟进进展…</p>}
-        {error && (
-          <p className={css.warning} role="alert">
-            {readAt ? '进展暂时没能更新，你可以先看上次的内容。' : '暂时没能加载进展，请稍后再试。'}
-          </p>
+        {error && readAt > 0 && (
+          <p className={css.warning}>进展暂时没能更新，你可以先看上次的内容。</p>
         )}
         {conversations.map((row) => (
           <ConversationItem key={row.id} row={row} open={openConversation} />
