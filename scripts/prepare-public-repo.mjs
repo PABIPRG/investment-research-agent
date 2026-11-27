@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { assertPristineExport } from './export-handoff-guard.mjs'
+import { assertPristineExport, privateSourcePattern } from './export-handoff-guard.mjs'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -41,18 +41,17 @@ const commitCount = Number(countOut.trim())
 if (commitCount !== 1) throw new Error(`公开仓库必须仅有 1 个根提交，实际为 ${commitCount}`)
 
 const { stdout: headSha } = await run('git', ['rev-parse', 'HEAD'], { cwd: repoDir, env: gitEnv })
-const { stdout: logCheck } = await run('git', ['log', '--format=%H %an <%ae> %s'], { cwd: repoDir, env: gitEnv })
+const { stdout: logCheck } = await run('git', ['log', '--format=%an%x00%ae%x00%cn%x00%ce'], { cwd: repoDir, env: gitEnv })
 const { stdout: trackedOut } = await run('git', ['ls-files'], { cwd: repoDir, env: gitEnv })
 const trackedFiles = trackedOut.trim().split('\n').filter(Boolean)
 
-const leakPattern = /\/Users\/[^/\s"'`]+\/|\.codex[\\/]|xiexin|https?:\/\/(?:linear\.app|chatgpt\.com\/space)|08905897-5bb3|01a1679c-bbe8/i
 for (const file of trackedFiles) {
-  if (file === 'scripts/export-handoff.mjs' || file === 'scripts/prepare-public-repo.mjs') continue
   if (!/\.(?:md|ts|tsx|mjs|py|json|yml|mmd|svg)$/i.test(file)) continue
   const text = await readFile(join(repoDir, file), 'utf8')
-  if (leakPattern.test(text)) throw new Error(`单根公开仓发现未脱敏内容：${file}`)
+  if (privateSourcePattern.test(text)) throw new Error(`单根公开仓发现未脱敏内容：${file}`)
 }
-if (/xiexin|163\.com/i.test(logCheck)) throw new Error('Git 提交者元数据包含个人标识')
+const expectedIdentity = [authorName, authorEmail, authorName, authorEmail].join('\0')
+if (logCheck.trimEnd() !== expectedIdentity) throw new Error('Git 作者或提交者与指定的公开身份不一致')
 
 const report = {
   repository_path: repoDir,

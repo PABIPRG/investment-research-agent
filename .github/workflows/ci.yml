@@ -33,8 +33,8 @@ jobs:
           npm run check
           npm run build
           npm run plugin:pack
-      - name: Controlled installation entry isolation and failure handling
-        run: node --test tests/local-plugin-entry.test.mjs
+      - name: Test installation entry and source export safeguards
+        run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs
       - name: Test installation, browser bridges and workers
         run: >
           node --test

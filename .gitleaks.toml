@@ -1,0 +1,11 @@
+title = "Huohuo source secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Local dependencies, generated bundles and private runtime artifacts"
+paths = [
+  '''^(artifacts|node_modules|lib|ui|\.venv|\.instance|\.cache|logs)/''',
+  '''(^|/)(node_modules|__pycache__)/''',
+]
