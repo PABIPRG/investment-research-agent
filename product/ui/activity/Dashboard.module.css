@@ -52,22 +52,10 @@
   min-width: 0;
 }
 .feed {
-  background: var(--hh-surface);
   min-width: 0;
 }
 .feedHead {
-  padding: 0;
-}
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 0;
-  padding-bottom: 8px;
-}
-.filters button[aria-pressed='true'] {
-  color: var(--hh-accent);
-  background: var(--hh-soft);
+  margin-bottom: 4px;
 }
 .refresh button {
   display: inline-flex;
@@ -79,7 +67,7 @@
   flex: none;
 }
 .empty {
-  padding: 52px 25px;
+  padding: 40px 25px 28px;
   text-align: center;
 }
 .empty > span {
@@ -163,30 +151,10 @@
   .refresh button {
     block-size: 40px;
   }
-  .feedHead {
-    padding: 0;
-  }
 }
 
 .viewTabs {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--hh-surface);
-  display: flex;
-  gap: 24px;
-  margin: 0 0 16px;
-}
-.viewTabs button {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 10px 0;
-  min-height: 44px;
-  font-size: 15px;
-  color: var(--hh-muted);
-}
-.viewTabs button[aria-pressed='true'] {
-  color: var(--hh-accent);
-  font-weight: 600;
 }

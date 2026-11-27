@@ -1,5 +1,5 @@
 import { ReadFeedback } from '../shared/ReadFeedback.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useConversationProgress, type ConversationProgressProps } from './ConversationProgress.js'
 import { useActivityMandates } from './useActivityMandates.js'
 import { markActivitySeen, refreshActivity, useActivity } from './store.js'
@@ -15,9 +15,10 @@ import { FollowupProgress } from './FollowupProgress.js'
 import { ChangeList } from './ChangeList.js'
 import { ActivityHistory } from './ActivityHistory.js'
 import { ActivityPanels } from './ActivityPanels.js'
-import { SlidingPill } from '../shared/SlidingPill.js'
+import { ViewSwitch } from '../shared/ViewSwitch.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import page from '../shared/Page.module.css'
+import panel from '../shared/Panel.module.css'
 import controls from '../shared/Controls.module.css'
 import css from './Dashboard.module.css'
 import { time } from '../model.js'
@@ -57,7 +58,6 @@ export function ActivityDashboard(props: ActivityProps) {
     conversations.ready &&
     conversations.complete &&
     !conversations.error
-  const viewTabs = useRef<HTMLElement>(null)
   const shownRecords =
     view === 'recent' ? shownRecent.flatMap((group) => group.rows.flatMap((r) => r.records)) : []
   useEffect(() => {
@@ -157,23 +157,21 @@ export function ActivityDashboard(props: ActivityProps) {
           openConversation={props.openConversation}
           visit={props.visit}
         />
-        <nav className={css.viewTabs} ref={viewTabs} aria-label="动态视图">
-          <SlidingPill container={viewTabs} selected={view} variant="underline" />
-          <button aria-pressed={view === 'recent'} onClick={() => setView('recent')}>
-            最新变化
-          </button>
-          <button aria-pressed={view === 'history'} onClick={() => setView('history')}>
-            历史记录
-          </button>
-        </nav>
+        <ViewSwitch
+          label="动态视图"
+          value={view}
+          options={{ recent: '最新变化', history: '历史记录' }}
+          onChange={setView}
+          className={css.viewTabs}
+        />
         <ActivityPanels
           view={view}
           recent={
             <>
               <div className={css.layout}>
-                <section className={css.feed} aria-label="最新变化">
+                <section className={`${panel.panel} ${css.feed}`} aria-label="最新变化">
                   <div className={css.feedHead}>
-                    <div className={css.filters} role="group" aria-label="筛选最新变化">
+                    <div className={page.chips} role="group" aria-label="筛选最新变化">
                       {Object.entries(filters).map(([key, label]) => (
                         <button
                           key={key}

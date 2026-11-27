@@ -3,14 +3,7 @@
   scroll-margin-top: 64px;
 }
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0 0 12px;
-}
-.filters button[aria-pressed='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
+  margin-bottom: 4px;
 }
 .entry {
   border-bottom: 1px solid var(--hh-line);

@@ -5,6 +5,7 @@ import { time } from '../model.js'
 import { mandateAttention } from './dashboard-model.js'
 import { followupProgress, progressLabels } from './followup.js'
 import { ConversationItem } from './ConversationItem.js'
+import panel from '../shared/Panel.module.css'
 import css from './Sidebar.module.css'
 export function FollowupProgress({
   items,
@@ -33,7 +34,11 @@ export function FollowupProgress({
   )
   return (
     <aside>
-      <section className={css.panel} aria-labelledby="activity-followup-title" aria-busy={loading}>
+      <section
+        className={`${panel.panel} ${css.panel}`}
+        aria-labelledby="activity-followup-title"
+        aria-busy={loading}
+      >
         <header>
           <h2 id="activity-followup-title">正在跟进</h2>
           <small>{error || !readAt ? '等待更新' : `${rows.length} 项委托`}</small>

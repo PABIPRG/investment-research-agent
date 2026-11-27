@@ -1,8 +1,3 @@
-.panel {
-  padding: 16px;
-  background: var(--hh-paper);
-  border-radius: 12px;
-}
 .panel header {
   display: flex;
   align-items: center;

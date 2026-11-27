@@ -89,7 +89,7 @@ export function MandatesPage({ goChat, switcher }: { goChat: () => void; switche
           ) : (
             <>
               <div className={cards.toolbar}>
-                <div className={cards.filters}>
+                <div className={page.chips} role="group" aria-label="按委托状态筛选">
                   {Object.entries({
                     all: '全部',
                     tracking: '跟进中',
