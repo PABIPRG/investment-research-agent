@@ -20,6 +20,7 @@ import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
+import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 export function StrategyPage() {
   const [commandError, setError] = useState('')
@@ -106,7 +107,7 @@ export function StrategyPage() {
           )}
           {hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
           {view.preview.actions?.length > 0 && (
-            <section className={local.proposal}>
+            <section className={`${panel.panel} ${local.proposal}`}>
               <h2>全池进化预案</h2>
               <p>
                 {view.preview.valid ? '待你确认，尚未应用' : '依据已变化或预案已过期，请重新生成'}
@@ -136,7 +137,7 @@ export function StrategyPage() {
             </section>
           )}
           {!view.strategies.length ? (
-            <section className={local.empty} aria-label="建立策略">
+            <section className={`${panel.panel} ${local.empty}`} aria-label="建立策略">
               <h2>先建立一项策略</h2>
 
               <button data-variant="primary" onClick={() => setEdit({ action: 'create' })}>
@@ -200,7 +201,7 @@ export function StrategyPage() {
           )}
           {!hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
           {view.runs.some((r) => r.status === 'running') && (
-            <section className={local.running}>
+            <section className={`${panel.panel} ${local.running}`}>
               <h2>正在运行</h2>
               {view.runs
                 .filter((r) => r.status === 'running')

@@ -8,6 +8,7 @@ import {
   type StrategySchedule,
 } from './model.js'
 import css from '../Business.module.css'
+import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 export function BackgroundPanel({
   view,
@@ -31,7 +32,7 @@ export function BackgroundPanel({
   }
   const pending = view.suggestions?.filter((s) => s.status === 'pending') ?? []
   return (
-    <section className={local.background} aria-label="策略后台与候选建议">
+    <section className={`${panel.panel} ${local.background}`} aria-label="策略后台与候选建议">
       <div className={local.backgroundHead}>
         <div>
           <h2>

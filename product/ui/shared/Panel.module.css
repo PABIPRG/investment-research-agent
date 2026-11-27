@@ -1,0 +1,77 @@
+/* A titled page block; whitespace between panels replaces stacked full-width rules. */
+.panel {
+  margin: 0 0 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--hh-line);
+  border-radius: 12px;
+  background: var(--hh-surface);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+.head h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.head p {
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+}
+.row + .row {
+  border-top: 1px solid var(--hh-line);
+}
+.row > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.row span {
+  min-width: 64px;
+  color: var(--hh-muted);
+}
+/* A table that runs to the panel edges. */
+.panel > .bleed {
+  max-width: none;
+  margin: 0 -20px -18px;
+}
+.bleed tr:last-child td {
+  border-bottom: 0;
+}
+.bleed :is(th, td):first-child {
+  padding-left: 20px;
+}
+.panel > details {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--hh-line);
+}
+.panel > details:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+@media (max-width: 600px) {
+  .panel {
+    padding: 16px;
+  }
+  .panel > .bleed {
+    margin: 0 -16px -16px;
+  }
+  .bleed :is(th, td):first-child {
+    padding-left: 16px;
+  }
+}

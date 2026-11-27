@@ -1,5 +1,6 @@
 import { actionLabels, runLabels, instant, type StrategyView, type Run } from './model.js'
 import css from '../Business.module.css'
+import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 export function outcome(r: Run) {
   if (r.error) return r.error
@@ -34,7 +35,7 @@ export function outcome(r: Run) {
 export function RunHistory({ view, open }: { view: StrategyView; open: (id: string) => void }) {
   if (!view.runs.length) return null
   return (
-    <details className={local.history}>
+    <details className={`${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
       <div className={css.tableWrap}>
         <table className={css.table}>
