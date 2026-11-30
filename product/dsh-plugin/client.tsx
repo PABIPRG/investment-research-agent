@@ -41,7 +41,11 @@ export async function apply(ctx: DshUiContext) {
   const title = document.createElement('h2'); title.id = 'huohuo-preparation-title'
   const message = document.createElement('p'); message.setAttribute('role', 'status')
   const error = document.createElement('p'); error.setAttribute('role', 'alert')
-  const progress = document.createElement('progress'); progress.setAttribute('aria-label', '环境准备进度')
+  const progress = document.createElement('progress'); progress.setAttribute('aria-label', '当前文件下载进度')
+  const indeterminate = document.createElement('div')
+  indeterminate.className = styles.indeterminate
+  indeterminate.setAttribute('role', 'progressbar')
+  indeterminate.setAttribute('aria-label', '正在准备，暂无总进度')
   const activity = document.createElement('p')
   const transfer = document.createElement('p'); transfer.className = styles.secondary
   const elapsed = document.createElement('p'); elapsed.className = styles.secondary
@@ -49,21 +53,25 @@ export async function apply(ctx: DshUiContext) {
   const actions = document.createElement('div'); actions.className = styles.actions
   const retry = document.createElement('button'); retry.textContent = '重试准备'; retry.dataset.variant = 'primary'
   const cancel = document.createElement('button'); cancel.textContent = '取消准备'
-  actions.append(retry, cancel); dialog.append(title, message, activity, progress, transfer, elapsed, notice, error, actions)
+  actions.append(retry, cancel); dialog.append(title, message, activity, progress, indeterminate, transfer, elapsed, notice, error, actions)
   document.body.append(dialog)
   dialog.addEventListener('cancel', event => event.preventDefault())
   let active = true, pending = false, needsReload = state.status !== 'ready'
   let preparationTimer: number | undefined
+  const setText = (element: HTMLElement, text: string) => {
+    if (element.textContent !== text) element.textContent = text
+    if (element.hidden !== !text) element.hidden = !text
+  }
   const renderPreparation = (next: State) => {
     window.clearTimeout(preparationTimer)
     const now = Date.now()
     const view = preparationView(next.preparation, now)
-    activity.textContent = view.activity; activity.hidden = !view.activity || next.status !== 'preparing'
-    transfer.textContent = view.transfer ?? ''; transfer.hidden = !view.transfer || next.status !== 'preparing'
-    elapsed.textContent = view.elapsed; elapsed.hidden = !view.elapsed || next.status !== 'preparing'
-    notice.textContent = next.status === 'stopped' ? '已下载缓存和业务数据保留，可以重新准备。' : next.status === 'preparing' ? view.notice : ''
-    notice.hidden = !notice.textContent
-    if (next.status === 'preparing' && next.preparation) {
+    const preparing = next.status === 'preparing'
+    setText(activity, preparing ? view.activity : '')
+    setText(transfer, preparing ? view.transfer ?? '' : '')
+    setText(elapsed, preparing ? view.elapsed : '')
+    setText(notice, next.status === 'stopped' ? '已下载缓存和业务数据保留，可以重新准备。' : preparing ? view.notice : '')
+    if (preparing && next.preparation) {
       // Refresh time-based text at the next elapsed-second boundary, even if a status request is still pending.
       const elapsedMs = Math.max(0, now - next.preparation.startedAt)
       preparationTimer = window.setTimeout(() => renderPreparation(next), 1000 - elapsedMs % 1000)
@@ -78,18 +86,23 @@ export async function apply(ctx: DshUiContext) {
       return
     }
     needsReload = true
-    title.textContent = next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火'
+    setText(title, next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火')
     const stage = next.status === 'preparing' && next.dependencyCount !== undefined
       ? `${next.stage} · 本次需准备 ${next.dependencyCount} 个依赖包`
       : next.stage
-    if (message.textContent !== stage) message.textContent = stage
+    setText(message, stage)
     renderPreparation(next)
-    error.textContent = next.error ?? ''; error.hidden = !next.error
-    progress.hidden = next.status !== 'preparing'
+    setText(error, next.error ?? '')
     const total = next.totalBytes ?? next.preparation?.fileTotalBytes
-    const bytes = next.totalBytes ? next.bytes : next.preparation?.fileBytes
-    if (total) { progress.max = total; progress.value = bytes ?? 0; progress.setAttribute('aria-label', '当前文件下载进度') }
-    else { progress.removeAttribute('value'); progress.setAttribute('aria-label', '准备进行中，暂无总进度') }
+    const bytes = (next.totalBytes ? next.bytes : next.preparation?.fileBytes) ?? 0
+    const preparing = next.status === 'preparing'
+    progress.hidden = !preparing || !total
+    const showIndeterminate = preparing && !total
+    if (indeterminate.hidden === showIndeterminate) indeterminate.hidden = !showIndeterminate
+    if (total) {
+      if (progress.max !== total) progress.max = total
+      if (!progress.hasAttribute('value') || progress.value !== bytes) progress.value = bytes
+    }
     retry.hidden = !next.retryable; retry.disabled = pending
     cancel.hidden = next.status !== 'preparing'; cancel.disabled = pending
     if (!dialog.open) dialog.showModal()

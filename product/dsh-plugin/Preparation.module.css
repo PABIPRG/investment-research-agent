@@ -14,6 +14,28 @@
 .dialog h2 { margin: 0 0 16px; font-size: 1.3rem; }
 .dialog p { overflow-wrap: anywhere; }
 .dialog progress { width: 100%; accent-color: var(--hh-accent); }
+.indeterminate {
+  height: 0.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--hh-line);
+}
+.indeterminate::before {
+  content: '';
+  display: block;
+  width: 25%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hh-accent);
+  animation: sweep 1.65s ease-in-out infinite alternate;
+}
+@keyframes sweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate::before { animation: none; transform: translateX(150%); }
+}
 .secondary { color: var(--hh-muted); font-size: 0.9rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .panel { padding: 24px; }

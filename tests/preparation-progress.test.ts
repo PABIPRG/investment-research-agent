@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PreparationTracker, preparationView, preparationFailure } from '../product/dsh-plugin/preparation-progress.js'
+import { PreparationTracker, preparationView, preparationFailure, pipLocalStepStalled, preparationStepTimeoutMs } from '../product/dsh-plugin/preparation-progress.js'
 import { pipProgressRunner } from '../distribution/plugin-environment.js'
 import { spawnSync } from 'node:child_process'
 test('split output produces bounded public package progress without URLs or unknown names', () => {
@@ -20,18 +20,44 @@ test('retry, silence and download resumption are separate states; no invented to
   assert.match(preparationView(t.detail, 3000).activity, /重试/)
   assert.match(preparationView(t.detail, 50000).notice, /仍可能在继续/)
   t.feed('Progress 100 of 200\n', 'stdout', 51000)
-  assert.equal(t.detail.activity, 'downloading'); assert.match(preparationView(t.detail, 52000).elapsed, /刚刚/)
+  assert.equal(t.detail.activity, 'downloading')
+  assert.equal(preparationView(t.detail, 52000).elapsed, '已准备 0 分 51 秒')
+  assert.equal(preparationView(t.detail, 120000).elapsed, '已准备 1 分 59 秒')
   assert.doesNotMatch(preparationView(t.detail).notice, /卡死|失败/)
   t.feed('WARNING: Retrying (Retry(total=2))\n', 'stderr', 53000)
   assert.equal(t.detail.fileTotalBytes, undefined)
 })
 test('pip launcher preserves hash isolation and supports both raw and older progress capabilities', () => {
   for (const choices of [['auto', 'off', 'raw'], ['auto', 'off']]) {
-    const setup = `import sys,types,runpy,json\nm=types.ModuleType('pip._internal.cli.cmdoptions')\nm.progress_bar=lambda: types.SimpleNamespace(choices=${JSON.stringify(choices)})\nsys.modules['pip._internal.cli.cmdoptions']=m\nsys.argv=['runner','--isolated','install','--require-hashes','-r','fixed.lock']\nrunpy.run_module=lambda *a,**k: print(json.dumps(sys.argv))\n`
+    const raw = choices.includes('raw')
+    const setup = `import os,sys,types,runpy,json\nfrom pip._internal.cli import cmdoptions as m\nm.progress_bar=lambda: types.SimpleNamespace(choices=${JSON.stringify(choices)})\n${raw ? 'm.resume_retries=True' : 'm.__dict__.pop("resume_retries", None)'}\nsys.argv=['runner','--isolated','install','--require-hashes','-r','fixed.lock']\nrunpy.run_module=lambda *a,**k: print(json.dumps([sys.argv, os.environ["PIP_CONFIG_FILE"] == os.devnull]))\n`
     const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', setup + pipProgressRunner], { encoding: 'utf8' })
     assert.equal(result.status, 0, result.stderr)
-    assert.deepEqual(JSON.parse(result.stdout), ['pip', '--isolated', 'install', '--require-hashes', '-r', 'fixed.lock', '--progress-bar=' + (choices.includes('raw') ? 'raw' : 'off')])
+    assert.deepEqual(JSON.parse(result.stdout), [
+      ['pip', '--isolated', 'install', '--require-hashes', '-r', 'fixed.lock', '--progress-bar=' + (raw ? 'raw' : 'off'),
+        ...(raw ? ['--resume-retries=0'] : [])], true,
+    ])
   }
+})
+test('streaming or silent downloads have no preparation wall-clock limit; local work still has a watchdog', () => {
+  const tracker = new PreparationTracker('numpy==1', 1)
+  assert.equal(pipLocalStepStalled(tracker.detail, preparationStepTimeoutMs + 2), true)
+  tracker.feed('Collecting numpy==1\n  Downloading numpy.whl\n', 'stdout', 2)
+  assert.equal(pipLocalStepStalled(tracker.detail, preparationStepTimeoutMs + 3), false)
+  tracker.feed('Installing collected packages: numpy\n', 'stdout', preparationStepTimeoutMs + 4)
+  assert.equal(pipLocalStepStalled(tracker.detail, preparationStepTimeoutMs + 5), false)
+  assert.equal(pipLocalStepStalled(tracker.detail, 2 * preparationStepTimeoutMs + 5), true)
+})
+test('traceback read timeouts and unavailable locked packages can trigger fallback', () => {
+  const tracker = new PreparationTracker('numpy==1')
+  tracker.feed('ERROR: Exception:\npip._vendor.urllib3.exceptions.ReadTimeoutError: HTTPSConnectionPool(host=secret): Read timed out.', 'stderr')
+  tracker.finish()
+  assert.equal(tracker.detail.failure, 'network')
+  tracker.begin()
+  tracker.feed('ERROR: Could not find a version that satisfies the requirement numpy==1\nERROR: No matching distribution found for numpy==1\n', 'stderr')
+  assert.equal(tracker.detail.failure, 'missing-distribution')
+  tracker.feed('ERROR: THESE PACKAGES DO NOT MATCH THE HASHES\nERROR: network connection failed\n', 'stderr')
+  assert.equal(tracker.detail.failure, 'integrity')
 })
 test('command boundaries discard partial lines and old errors but retain attempt start', () => {
   const t = new PreparationTracker('numpy==1', 1000)
