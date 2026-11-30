@@ -47,7 +47,7 @@
 :is(nav, div).views {
   position: relative;
   display: flex;
-  gap: 24px;
+  gap: 4px;
   margin: 0 0 16px;
   background: var(--hh-surface);
   border-bottom: 1px solid var(--hh-line);
@@ -56,12 +56,19 @@
   flex: none;
   white-space: nowrap;
   border: 0;
-  border-radius: 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--hh-muted);
-  padding: 8px 0;
+  padding: 8px 12px;
   min-height: 40px;
   font-size: 1rem;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+:is(nav, div).views > button:not([aria-pressed='true']):not([aria-selected='true']):hover {
+  color: var(--hh-ink);
+  background: var(--hh-paper);
 }
 :is(nav, div).views > button:is([aria-pressed='true'], [role='tab'][aria-selected='true']) {
   background: transparent;

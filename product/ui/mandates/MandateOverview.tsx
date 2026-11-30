@@ -50,7 +50,9 @@ export function MandateOverview({
               {detailScope(current)}
             </h3>
           </div>
-          <span className={css.status}>{statuses[state] || '状态待核对'}</span>
+          <span className={css.status} data-state={state}>
+            {statuses[state] || '状态待核对'}
+          </span>
         </div>
         {(current.revision.scope.metric ||
           (current.revision.scope.period &&
