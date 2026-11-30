@@ -7,9 +7,42 @@ import { atomicJSON } from './bootstrap/state.js'
 import { downloadArtifact, extractArchive, verifyArtifact } from './bootstrap/artifact.js'
 import type { Artifact } from './bootstrap/release.js'
 
-export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number }
+export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number; dependencyCount?: number }
 export type ComponentRelease = { format: 1; version: string; id: string; files: Record<string, string>; migrations: Record<string, string> }
-export type Command = (command: string, args: string[]) => Promise<void>
+export type Command = (command: string, args: string[], onStdout?: (chunk: string) => void) => Promise<void>
+// These locks pin the full dependency set. Read the new venv locally before pip fetches anything.
+export const dependencyCountRunner = String.raw`import importlib.metadata as metadata
+import pathlib,re,sys
+from pip._vendor.packaging.requirements import Requirement
+from pip._vendor.packaging.utils import canonicalize_name
+
+pins = {}
+for lock in sys.argv[1:]:
+    text = pathlib.Path(lock).read_text(encoding='utf-8')
+    for line in text.replace('\\' + '\n', ' ').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        requirement = Requirement(re.split(r'\s+--hash=', line, maxsplit=1)[0])
+        specs = list(requirement.specifier)
+        if requirement.url or requirement.extras or len(specs) != 1 or specs[0].operator != '==' or '*' in specs[0].version:
+            raise ValueError('Dependency count requires exact pins')
+        if requirement.marker and not requirement.marker.evaluate():
+            continue
+        name = canonicalize_name(requirement.name)
+        if name in pins and pins[name] != specs[0]:
+            raise ValueError('Dependency count requires consistent pins')
+        pins[name] = specs[0]
+
+count = 0
+for name, spec in pins.items():
+    try:
+        installed = metadata.version(name)
+    except metadata.PackageNotFoundError:
+        count += 1
+    else:
+        count += not spec.contains(installed, prereleases=True)
+print(count, flush=True)`
 // Older system Python may bundle pip without raw progress. Keep installation
 // compatible: those versions still report package/activity updates without bytes.
 export const pipProgressRunner = `import runpy,sys
@@ -97,13 +130,15 @@ export async function prepareEnvironment(options: {
     python = { executable: join(target, artifact.executable), version: artifact.build }
     identity = artifact.sha256
   }
-  const requirements = await readFile(join(packageDirectory, 'requirements.lock'))
+  const requirementsPath = join(packageDirectory, 'requirements.lock')
+  const buildRequirementsPath = join(packageDirectory, 'build-requirements.lock')
+  const requirements = await readFile(requirementsPath)
   if (!requirements.length || !/^[\w.-]+==/m.test(requirements.toString()) || !requirements.includes('--hash=sha256:')) throw Error('业务依赖锁缺失或无摘要，请重新安装插件。')
-  const key = sha(identity + ':' + sha(requirements) + ':' + sha(await readFile(join(packageDirectory, 'build-requirements.lock'))))
+  const key = sha(identity + ':' + sha(requirements) + ':' + sha(await readFile(buildRequirementsPath)))
   const environment = join(root, 'environments', key)
   const executable = join(environment, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   const probe = ['-c', 'import ssl,sqlite3,pydantic,requests,akshare; import huohuo.server']
-  const versions = ['-c', 'import importlib.metadata as m,re,pathlib,sys; pins=re.findall(r"^([\\w.-]+)==([^ \\n]+)",pathlib.Path(sys.argv[1]).read_text(),re.M); assert pins; assert all(m.version(name)==version for name,version in pins), "Dependency versions differ from lock"', join(packageDirectory, 'requirements.lock')]
+  const versions = ['-c', 'import importlib.metadata as m,re,pathlib,sys; pins=re.findall(r"^([\\w.-]+)==([^ \\n]+)",pathlib.Path(sys.argv[1]).read_text(),re.M); assert pins; assert all(m.version(name)==version for name,version in pins), "Dependency versions differ from lock"', requirementsPath]
   let complete = false
   try { complete = (await readJSON(join(environment, 'complete.json'))).key === key } catch {}
   if (complete) {
@@ -124,9 +159,21 @@ export async function prepareEnvironment(options: {
   await mkdir(join(root, 'environments'), { recursive: true, mode: 0o700 })
   await progress({ stage: '准备独立业务环境' })
   await command(python.executable, ['-m', 'venv', environment])
-  await progress({ stage: '下载并校验业务依赖' })
-  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check', '--no-input', '--require-hashes', '--only-binary=:all:', '--cache-dir', join(root, 'cache/pip'), '-r', join(packageDirectory, 'build-requirements.lock')])
-  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--no-build-isolation', '--disable-pip-version-check', '--no-input', '--require-hashes', '--cache-dir', join(root, 'cache/pip'), '-r', join(packageDirectory, 'requirements.lock')])
+  let dependencyCount: number | undefined
+  try {
+    let output = ''
+    await command(executable, ['-c', dependencyCountRunner, buildRequirementsPath, requirementsPath], chunk => {
+      output += chunk.slice(0, 16 - output.length)
+    })
+    const count = output.trim()
+    if (/^\d{1,6}$/.test(count)) dependencyCount = Number(count)
+  } catch {
+    // Counting is advisory. Compatibility failures here must leave pip as the authority.
+  }
+  signal.throwIfAborted()
+  await progress({ stage: dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖', dependencyCount })
+  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check', '--no-input', '--require-hashes', '--only-binary=:all:', '--cache-dir', join(root, 'cache/pip'), '-r', buildRequirementsPath])
+  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--no-build-isolation', '--disable-pip-version-check', '--no-input', '--require-hashes', '--cache-dir', join(root, 'cache/pip'), '-r', requirementsPath])
   await progress({ stage: '检查依赖版本与可用性' })
   await command(executable, ['-m', 'pip', '--isolated', 'check'])
   await command(executable, versions)

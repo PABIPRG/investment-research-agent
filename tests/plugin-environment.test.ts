@@ -4,9 +4,9 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, type ComponentRelease } from '../distribution/plugin-environment.js'
+import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, dependencyCountRunner, type ComponentRelease } from '../distribution/plugin-environment.js'
 import { downloadArtifact } from '../distribution/bootstrap/artifact.js'
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 async function fixture(t: any) {
@@ -42,6 +42,55 @@ test('completed environment is probed and reused without reinstalling', async t 
   assert.equal(f.commands.some(args => args.includes('install')), false)
   assert.ok(f.commands.some(args => args.includes('check')))
   assert.ok(f.commands.some(args => args[0] === '-c'))
+})
+test('preparation publishes the dependency count before the first install', async t => {
+  const f = await fixture(t)
+  const events: unknown[] = []
+  await prepareEnvironment({ ...f.options, progress: async value => { events.push(value) }, command: async (cmd, args, onStdout?: (chunk: string) => void) => {
+    await f.options.command(cmd, args)
+    if (onStdout) { onStdout('2'); onStdout('\n') }
+    if (args.includes('install')) events.push('install')
+  } })
+  assert.deepEqual(events.slice(2, 5), [
+    { stage: '下载并校验业务依赖', dependencyCount: 2 }, 'install', 'install',
+  ])
+})
+test('dependency count excludes matching and inactive pins and combines both locks', async t => {
+  const f = await fixture(t)
+  const site = join(f.root, 'site-packages')
+  await mkdir(site)
+  for (const [name, version] of [['build_ready', '1.0.0'], ['runtime_old', '1.0']]) {
+    const dir = join(site, `${name}-${version}.dist-info`)
+    await mkdir(dir)
+    await writeFile(join(dir, 'METADATA'), `Metadata-Version: 2.1\nName: ${name}\nVersion: ${version}\n`)
+  }
+  const build = join(f.pkg, 'build-requirements.lock')
+  const runtime = join(f.pkg, 'requirements.lock')
+  const hash = `--hash=sha256:${'0'.repeat(64)}`
+  await writeFile(build, `build-ready==1.0 \\\n    ${hash}\nruntime.new==1.0 ${hash}\n`)
+  await writeFile(runtime, `runtime-old==2.0 ${hash}\nruntime_new==1.0 ${hash}\nunused==1.0 ; python_version < '3' ${hash}\n`)
+  const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', dependencyCountRunner, build, runtime], {
+    encoding: 'utf8', env: { ...process.env, PYTHONPATH: site },
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout.trim(), '2')
+})
+test('a failed count does not stop installation, but cancellation during the count does', async t => {
+  const f = await fixture(t)
+  const abort = new AbortController()
+  const events: unknown[] = []
+  await prepareEnvironment({ ...f.options, progress: async value => { events.push(value) }, command: async (cmd, args, onStdout) => {
+    if (onStdout) { onStdout('2\n'); throw Error('count unavailable') }
+    await f.options.command(cmd, args)
+  } })
+  assert.deepEqual(events[2], { stage: '下载并校验业务依赖', dependencyCount: undefined })
+
+  const cancelled = await fixture(t)
+  await assert.rejects(prepareEnvironment({ ...cancelled.options, signal: abort.signal, command: async (cmd, args, onStdout) => {
+    if (onStdout) abort.abort()
+    await cancelled.options.command(cmd, args)
+  } }), { name: 'AbortError' })
+  assert.equal(cancelled.commands.some(args => args.includes('install')), false)
 })
 test('broken completed environment is quarantined before repair', async t => {
   const f = await fixture(t); const first = await prepareEnvironment(f.options)
