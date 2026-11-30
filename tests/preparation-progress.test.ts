@@ -53,7 +53,7 @@ runpy.run_module = simulate
 `
   const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', setup + pipProgressRunner], {encoding: 'utf8'})
   assert.equal(result.status, 0, result.stderr)
-  assert.deepEqual(result.stdout.trim().split('\n').filter(line => line.startsWith('Huohuo transfer ')), [
+  assert.deepEqual(result.stdout.trim().split(/\r?\n/).filter(line => line.startsWith('Huohuo transfer ')), [
     'Huohuo transfer 0 4 network receiving', 'Huohuo transfer 4 4 network complete',
     'Huohuo transfer 0 4 cache receiving', 'Huohuo transfer 4 4 cache complete',
     'Huohuo transfer 0 0 network receiving', 'Huohuo transfer 4 0 network complete',
@@ -63,7 +63,7 @@ test('preparation metrics keep every field and retain real byte counts across qu
   const tracker = new PreparationTracker('numpy==1\nscipy==1', 1000)
   assert.deepEqual(preparationMetrics(undefined, undefined, 1000), ['待统计', '—', '—', '—', '暂无传输'])
   tracker.setDependencyPlan(['numpy', 'scipy'])
-  tracker.feed('Huohuo dependency tracking active\nCollecting numpy==1\nHuohuo transfer 0 8192 network receiving\n', 'stdout', 1000)
+  tracker.feed('Huohuo dependency tracking active\r\nCollecting numpy==1\r\nHuohuo transfer 0 8192 network receiving\r\n', 'stdout', 1000)
   tracker.feed('Huohuo transfer 2048 8192 network receiving\n', 'stdout', 2000)
   assert.deepEqual(preparationMetrics(tracker.detail, 2, 2100), ['0 / 2', 'numpy', '8.0 KB', '2.0 KB（25%）', '2.0 KB/秒'])
   tracker.feed('other output\n', 'stdout', 8000)
