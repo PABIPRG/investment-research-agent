@@ -27,8 +27,8 @@ function dependencyIndexes(override?: string): string[] {
   return [url.href]
 }
 // These locks pin the full dependency set. Read the new venv locally before pip fetches anything.
-export const dependencyCountRunner = String.raw`import importlib.metadata as metadata
-import pathlib,re,sys
+export const dependencyPlanRunner = String.raw`import importlib.metadata as metadata
+import json,pathlib,re,sys
 from pip._vendor.packaging.requirements import Requirement
 from pip._vendor.packaging.utils import canonicalize_name
 
@@ -50,23 +50,70 @@ for lock in sys.argv[1:]:
             raise ValueError('Dependency count requires consistent pins')
         pins[name] = specs[0]
 
-count = 0
+pending = []
 for name, spec in pins.items():
     try:
         installed = metadata.version(name)
     except metadata.PackageNotFoundError:
-        count += 1
-    else:
-        count += not spec.contains(installed, prereleases=True)
-print(count, flush=True)`
+        pending.append(name)
+        continue
+    if not spec.contains(installed, prereleases=True):
+        pending.append(name)
+print(json.dumps(pending), flush=True)`
 // Older system Python may bundle pip without raw progress. Keep installation
 // compatible: those versions still report package/activity updates without bytes.
-export const pipProgressRunner = `import os,runpy,sys
+export const pipProgressRunner = `import os,runpy,sys,time
 os.environ['PIP_CONFIG_FILE'] = os.devnull
 try:
  from pip._internal.cli import cmdoptions
  raw = 'raw' in cmdoptions.progress_bar().choices
 except (ImportError,AttributeError,TypeError):
+ raw = False
+try:
+ from pip._internal.operations.prepare import RequirementPreparer
+ prepare_linked_requirement = RequirementPreparer._prepare_linked_requirement
+except (ImportError,AttributeError):
+ pass
+else:
+ # With --require-hashes pip prepares and verifies the full file before returning.
+ def track_prepared_dependency(self, req, *args, **kwargs):
+  result = prepare_linked_requirement(self, req, *args, **kwargs)
+  if req.name:
+   print('Huohuo dependency prepared ' + req.name, flush=True)
+  return result
+ RequirementPreparer._prepare_linked_requirement = track_prepared_dependency
+ print('Huohuo dependency tracking active', flush=True)
+# Load the preparation module first, as some pip versions have a circular
+# import when the download module loads before the requirement classes.
+try:
+ from pip._internal.network import download as pip_download
+ response_chunks = pip_download.response_chunks
+except (ImportError,AttributeError):
+ pass
+else:
+ def track_transfer(response, *args, **kwargs):
+  try:
+   total = max(0, int(response.headers.get('Content-Length') or 0))
+  except (TypeError,ValueError):
+   total = 0
+  source = 'cache' if getattr(response, 'from_cache', False) else 'network'
+  received = reported = 0
+  last = time.monotonic()
+  print(f'Huohuo transfer 0 {total} {source} receiving', flush=True)
+  try:
+   for chunk in response_chunks(response, *args, **kwargs):
+    received += len(chunk)
+    now = time.monotonic()
+    if now - last >= 0.4:
+     print(f'Huohuo transfer {received} {total} {source} receiving', flush=True)
+     last, reported = now, received
+    yield chunk
+  except Exception:
+   if received != reported:
+    print(f'Huohuo transfer {received} {total} {source} receiving', flush=True)
+   raise
+  print(f'Huohuo transfer {received} {total} {source} complete', flush=True)
+ pip_download.response_chunks = track_transfer
  raw = False
 sys.argv = ['pip', *sys.argv[1:], '--progress-bar=' + ('raw' if raw else 'off')]
 try:
@@ -98,6 +145,7 @@ export async function checkDisk(root: string, required = 1024 * 1024 * 1024) {
 export async function prepareEnvironment(options: {
   root: string; packageDirectory: string; command: Command; signal: AbortSignal
   progress: (progress: PreparationProgress) => Promise<void>; explicitPython?: string; managed?: boolean; pipIndex?: string
+  onDependencyPlan?: (names: string[]) => void
   discover?: typeof resolvePython; fetcher?: typeof fetch; disk?: typeof checkDisk
 }): Promise<{ python: string; environment: string }> {
   const { root, packageDirectory, command, signal, progress } = options
@@ -198,18 +246,23 @@ export async function prepareEnvironment(options: {
   await mkdir(join(root, 'environments'), { recursive: true, mode: 0o700 })
   await progress({ stage: '准备独立业务环境' })
   await command(python.executable, ['-m', 'venv', environment])
-  let dependencyCount: number | undefined
+  let plan: string[] | undefined
   try {
     let output = ''
-    await command(executable, ['-c', dependencyCountRunner, buildRequirementsPath, requirementsPath], chunk => {
-      output += chunk.slice(0, 16 - output.length)
+    const limit = 8192
+    await command(executable, ['-c', dependencyPlanRunner, buildRequirementsPath, requirementsPath], chunk => {
+      if (output.length <= limit) output += chunk.slice(0, limit + 1 - output.length)
     })
-    const count = output.trim()
-    if (/^\d{1,6}$/.test(count)) dependencyCount = Number(count)
+    const names: unknown = output.length <= limit ? JSON.parse(output) : null
+    if (Array.isArray(names) && names.every(name => typeof name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))) {
+      plan = [...new Set<string>(names)]
+    }
   } catch {
     // Counting is advisory. Compatibility failures here must leave pip as the authority.
   }
   signal.throwIfAborted()
+  if (plan) options.onDependencyPlan?.(plan)
+  const dependencyCount = plan?.length
   const indexes = dependencyIndexes(options.pipIndex)
   const stage = dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖'
   await progress({ stage, dependencyCount })
@@ -231,7 +284,7 @@ export async function prepareEnvironment(options: {
       }
     }
   }
-  await progress({ stage: '检查依赖版本与可用性' })
+  await progress({ stage: '检查依赖版本与可用性', dependencyCount })
   await command(executable, ['-m', 'pip', '--isolated', 'check'])
   await command(executable, versions)
   await command(executable, probe)

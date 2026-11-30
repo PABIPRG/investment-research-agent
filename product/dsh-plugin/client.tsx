@@ -5,10 +5,10 @@ import { setProductConnection } from '../ui/transport.js'
 import controls from '../ui/shared/Controls.module.css'
 import styles from './Preparation.module.css'
 import type { State } from './runtime.js'
-import { preparationView } from './preparation-progress.js'
+import { preparationMetrics, preparationView } from './preparation-progress.js'
 declare const __HUOHUO_PLUGIN_CSS__: string
-async function status(action?: 'retry' | 'cancel'): Promise<State & { scope?: string }> {
-  const response = await fetch('api/huohuo-dsh/connection', { redirect: 'error', cache: 'no-store',
+async function status(action?: 'retry' | 'cancel', signal?: AbortSignal): Promise<State & { scope?: string }> {
+  const response = await fetch('api/huohuo-dsh/connection', { redirect: 'error', cache: 'no-store', signal,
     ...(action ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) } : {}) })
   if (!response.ok) throw Error('操作未完成，请刷新运行状态后重试。')
   return response.json()
@@ -45,19 +45,28 @@ export async function apply(ctx: DshUiContext) {
   const indeterminate = document.createElement('div')
   indeterminate.className = styles.indeterminate
   indeterminate.setAttribute('role', 'progressbar')
-  indeterminate.setAttribute('aria-label', '正在准备，暂无总进度')
+  indeterminate.setAttribute('aria-label', '当前准备步骤进行中')
+  const progressTrack = document.createElement('div'); progressTrack.className = styles.progressTrack
+  progressTrack.append(progress, indeterminate)
   const activity = document.createElement('p')
-  const transfer = document.createElement('p'); transfer.className = styles.secondary
+  const metrics = document.createElement('dl'); metrics.className = styles.metrics
+  const metricValues = ['依赖包进度', '当前包', '包大小', '已下载', '下载速度'].map(label => {
+    const term = document.createElement('dt'); term.textContent = label
+    const value = document.createElement('dd')
+    metrics.append(term, value)
+    return value
+  })
   const elapsed = document.createElement('p'); elapsed.className = styles.secondary
   const notice = document.createElement('p'); notice.className = styles.secondary
   const actions = document.createElement('div'); actions.className = styles.actions
   const retry = document.createElement('button'); retry.textContent = '重试准备'; retry.dataset.variant = 'primary'
   const cancel = document.createElement('button'); cancel.textContent = '取消准备'
-  actions.append(retry, cancel); dialog.append(title, message, activity, progress, indeterminate, transfer, elapsed, notice, error, actions)
+  actions.append(retry, cancel); dialog.append(title, message, activity, progressTrack, metrics, elapsed, notice, error, actions)
   document.body.append(dialog)
   dialog.addEventListener('cancel', event => event.preventDefault())
   let active = true, pending = false, needsReload = state.status !== 'ready'
   let preparationTimer: number | undefined
+  let refreshRequest: AbortController | undefined
   const setText = (element: HTMLElement, text: string) => {
     if (element.textContent !== text) element.textContent = text
     if (element.hidden !== !text) element.hidden = !text
@@ -67,8 +76,10 @@ export async function apply(ctx: DshUiContext) {
     const now = Date.now()
     const view = preparationView(next.preparation, now)
     const preparing = next.status === 'preparing'
-    setText(activity, preparing ? view.activity : '')
-    setText(transfer, preparing ? view.transfer ?? '' : '')
+    setText(activity, preparing ? view.activity || '正在初始化' : '')
+    metrics.hidden = !preparing && !(next.status === 'failed' && next.preparation)
+    const values = preparationMetrics(next.preparation, next.dependencyCount, now, next.status === 'failed')
+    metricValues.forEach((element, index) => setText(element, values[index]))
     setText(elapsed, preparing ? view.elapsed : '')
     setText(notice, next.status === 'stopped' ? '已下载缓存和业务数据保留，可以重新准备。' : preparing ? view.notice : '')
     if (preparing && next.preparation) {
@@ -82,15 +93,15 @@ export async function apply(ctx: DshUiContext) {
     if (next.status === 'ready') {
       window.clearTimeout(preparationTimer)
       dialog.close()
-      if (needsReload) window.location.reload()
+      if (needsReload) {
+        needsReload = false
+        window.location.reload()
+      }
       return
     }
     needsReload = true
     setText(title, next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火')
-    const stage = next.status === 'preparing' && next.dependencyCount !== undefined
-      ? `${next.stage} · 本次需准备 ${next.dependencyCount} 个依赖包`
-      : next.stage
-    setText(message, stage)
+    setText(message, next.stage)
     renderPreparation(next)
     setText(error, next.error ?? '')
     const total = next.totalBytes ?? next.preparation?.fileTotalBytes
@@ -108,16 +119,37 @@ export async function apply(ctx: DshUiContext) {
     if (!dialog.open) dialog.showModal()
   }
   const action = async (name: 'retry' | 'cancel') => {
+    refreshRequest?.abort()
+    refreshRequest = undefined
     pending = true; retry.disabled = cancel.disabled = true
     try { render(await status(name)) } catch (failure) { error.hidden = false; error.textContent = String((failure as Error).message) }
     finally { pending = false; retry.disabled = cancel.disabled = false }
   }
+  const refresh = async (replace = false) => {
+    if (!active || pending || (refreshRequest && !replace)) return
+    refreshRequest?.abort()
+    const request = refreshRequest = new AbortController()
+    try {
+      const next = await status(undefined, request.signal)
+      if (refreshRequest === request) render(next)
+    } catch {
+      if (active && !request.signal.aborted) setText(error, '暂时无法读取最新进度，正在重新连接。')
+    } finally {
+      if (refreshRequest === request) refreshRequest = undefined
+    }
+  }
+  const refreshVisible = () => { if (!document.hidden) void refresh(true) }
   retry.onclick = () => { void action('retry') }; cancel.onclick = () => { void action('cancel') }
   render(state)
-  const timer = setInterval(() => { if (!pending) void status().then(render).catch(() => { if (active) render({ status: 'failed', stage: '无法读取运行状态', error: '请检查 DSH 是否运行，然后刷新页面。' }) }) }, 1500)
+  const timer = window.setInterval(() => { if (!document.hidden) void refresh() }, 1500)
+  window.addEventListener('focus', refreshVisible)
+  document.addEventListener('visibilitychange', refreshVisible)
   ctx.effect(() => () => {
     active = false
+    refreshRequest?.abort()
     clearInterval(timer)
+    window.removeEventListener('focus', refreshVisible)
+    document.removeEventListener('visibilitychange', refreshVisible)
     window.clearTimeout(preparationTimer)
     dialog.remove()
   })
