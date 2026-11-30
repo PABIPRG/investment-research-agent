@@ -77,7 +77,6 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-general">
             <div className={panel.head}>
               <h2 id="notify-general">提醒总设置</h2>
-              <p>对所有委托的提醒生效。</p>
             </div>
             <div className={panel.row}>
               <div>
@@ -105,7 +104,6 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-channels">
             <div className={panel.head}>
               <h2 id="notify-channels">联系渠道</h2>
-              <p>测试提醒会忽略静默时间。</p>
             </div>
             <div className={`${business.tableWrap} ${panel.bleed}`}>
               <table className={business.table}>

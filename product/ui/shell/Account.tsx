@@ -15,6 +15,17 @@ export function Account({ select }: Pick<Actions, 'select'>) {
   })
   const amount = (key: 'market_value' | 'daily_pnl' | 'holding_cost') =>
     error || !account ? '—' : accountAmount(account[key], hidden, error)
+  const noteText = !account
+    ? accountNote(account, error)
+    : account.holdings_status === 'not_recorded' ||
+        (account.market_value.status === 'ok' &&
+          account.market_value.value != null &&
+          account.holding_cost.value != null &&
+          account.daily_pnl.status === 'ok' &&
+          account.daily_pnl.value != null)
+      ? ''
+      : accountNote(account, error)
+  const hasSources = !!account?.sources.length
   return (
     <section className={css.account} aria-label="我的账户">
       <div className={css.accountTitle}>
@@ -47,13 +58,12 @@ export function Account({ select }: Pick<Actions, 'select'>) {
         <small title={account?.holding_cost.reason}>持仓成本 / 元</small>
         <b>{amount('holding_cost')}</b>
       </div>
-      {!error && (
+      {!error && (noteText || hasSources) && (
         <small className={css.note} title={account?.scope_note}>
-          {accountNote(account, error)}
-          {!!account?.sources.length && (
+          {noteText}
+          {hasSources && (
             <span>
-              {' '}
-              ·{' '}
+              {noteText ? ' · ' : ''}
               {Array.from(
                 new Set(
                   account.sources.map(

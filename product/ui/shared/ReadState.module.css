@@ -92,7 +92,18 @@
   color: var(--hh-muted);
 }
 .loading {
-  margin: 16px 0 24px;
+  margin: 0 0 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--hh-line);
+  border-radius: 12px;
+  background: var(--hh-surface);
+}
+.loading[data-compact] {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .loading > p {
   display: flex;

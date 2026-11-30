@@ -65,14 +65,21 @@ export function HoldingsTable({
                 : `${holdings.filter((p) => tracking(p.ticker).length).length} / ${holdings.length}`}
           </b>
         </span>
-        <small>
-          {facts.holdings.length
-            ? '不含现金 · 下表逐仓报价尚未提供，金额按本地记录展示'
-            : '按本地投资记录统计 · 不含现金'}
-          {!relationLoading && !relationError && referencing.length > 0
-            ? ` · 整体持仓被 ${referencing.length} 项委托作为研究参考`
-            : ''}
-        </small>
+        {(facts.holdings.length > 0 ||
+          (!relationLoading && !relationError && referencing.length > 0)) && (
+          <small>
+            {facts.holdings.length > 0 && '不含现金 · 下表逐仓报价尚未提供，金额按本地记录展示'}
+            {facts.holdings.length > 0 &&
+            !relationLoading &&
+            !relationError &&
+            referencing.length > 0
+              ? ' · '
+              : ''}
+            {!relationLoading && !relationError && referencing.length > 0
+              ? `整体持仓被 ${referencing.length} 项委托作为研究参考`
+              : ''}
+          </small>
+        )}
         {toolbar && <div className={css.inlineTools}>{toolbar}</div>}
       </div>
       <div className={`${business.tableWrap} ${panel.bleed}`}>

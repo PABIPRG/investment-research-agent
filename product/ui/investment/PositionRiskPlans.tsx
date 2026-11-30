@@ -63,7 +63,6 @@ export function PositionRiskPlans({
       />
       <FieldGroup
         title="持仓止盈止损"
-        hint="按激活时成本设定目标，成本变化后需明确重新布防；触发后仅提醒，不下单。"
         actions={
           <button data-variant="primary" onClick={() => setEdit({ operation: 'global' })}>
             {view.config.global ? '调整全局止盈止损' : '设置全局止盈止损'}
@@ -78,6 +77,12 @@ export function PositionRiskPlans({
         {!view.plans.length && (
           <p>当前没有已记录持仓。可先设置全局约定，在后续明确录入持仓后应用。</p>
         )}
+        <details className={ui.disclosure}>
+          <summary>查看持仓目标规则</summary>
+          <div>
+            <p>{view.notice}</p>
+          </div>
+        </details>
       </FieldGroup>
       {view.plans.map((plan) => (
         <FieldGroup
@@ -145,12 +150,6 @@ export function PositionRiskPlans({
           </div>
         </FieldGroup>
       ))}
-      <details className={ui.disclosure}>
-        <summary>查看持仓目标规则</summary>
-        <div>
-          <p>{view.notice}</p>
-        </div>
-      </details>
       <PortfolioRiskPanel
         version={facts.version}
         visit={visit}

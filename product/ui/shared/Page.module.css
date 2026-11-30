@@ -43,13 +43,14 @@
   font-size: 0.8571rem;
   line-height: 24px;
 }
-/* Page-level view switch: the sliding underline marks the view, no full-width rule. */
+/* Page-level view switch: the sliding underline rides on a hairline rule. */
 :is(nav, div).views {
   position: relative;
   display: flex;
   gap: 24px;
   margin: 0 0 16px;
   background: var(--hh-surface);
+  border-bottom: 1px solid var(--hh-line);
 }
 :is(nav, div).views > button {
   flex: none;
