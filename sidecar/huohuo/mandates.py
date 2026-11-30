@@ -32,6 +32,7 @@ class Mandates:
         self.entities=EntityConfirmation(repo)
         self.sources=Sources(self)
         self.notifications=Notifications(self)
+        self.store.notifications=self.notifications
         self.investment=Investment(self.store)
         self.investment_binding=InvestmentBinding(self,self.investment)
         from .position_risk.service import PositionRisk

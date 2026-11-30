@@ -1,6 +1,6 @@
 export interface Reminder {
   id: string
-  kind: 'test' | 'mandate' | 'attention'
+  kind: 'test' | 'mandate' | 'attention' | 'strategy' | 'evolution'
   title: string
   body: string
   created_at: number
@@ -9,6 +9,9 @@ export interface Reminder {
   attention_id?: string
   execution_id?: string
   session_id?: string
+  strategy_id?: string
+  signal_id?: string
+  preview_token?: string
   persistent?: boolean
 }
 export interface Feed {
@@ -37,7 +40,7 @@ export function ingest(
   for (const row of feed.items) {
     if (
       !row.id ||
-      !['test', 'mandate', 'attention'].includes(row.kind) ||
+      !['test', 'mandate', 'attention', 'strategy', 'evolution'].includes(row.kind) ||
       !Number.isFinite(row.created_at)
     )
       continue

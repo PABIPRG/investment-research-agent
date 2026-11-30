@@ -56,12 +56,12 @@ def prepare(service, docs, payload):
         scope(docs,payload)
     names = '、'.join(docs.get('strategies', sid)['name'] for sid in payload['strategy_ids']) or '以后保存的策略'
     if not payload['enabled']: return '停止策略后台计划；取消未开始的任务，已在途结果不会写入。保留既有验证记录。'
-    features = '、'.join({'backtest': '定期回测', 'shadow': '收盘后影子验证', 'evolve': '生成演进预案'}[a] for a in payload['actions'])
+    features = '、'.join({'backtest': '定期回测', 'shadow': '收盘后影子验证', 'evolve': '生成并执行演进结果'}[a] for a in payload['actions'])
     return (f"启用策略后台计划：{names}；工作日北京时间 {payload['daily_time']}，{features}；"
             f"回测间隔 {payload['retest_days']} 天、样本 {payload['lookback_days']} 天。"
             + ('按上述时间独立读取所选证券新闻，最多 20 只；来源失败单独记录，再由 DSH 生成待确认候选建议。' if payload['event_candidates'] else '')
             + ('允许召回适配当前市场环境的归档建议。' if payload['archive_recall'] else '')
-            + ('候选建议和演进预案需确认后采用。' if payload['event_candidates'] or payload['archive_recall'] or 'evolve' in payload['actions'] else ''))
+            + ('候选建议需确认后采用；开启自动应用的新策略会在程序核验后执行演进结果。' if payload['event_candidates'] or payload['archive_recall'] or 'evolve' in payload['actions'] else ''))
 
 def apply(service, docs, payload):
     prepare(service, docs, payload)

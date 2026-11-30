@@ -12,7 +12,7 @@ from .confirmation import action_summary,rule_text
 from .legacy import evolution,priors
 from .legacy.runtime import runtime
 
-LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证'}
+LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证','signal_policy':'调整策略信号闭环'}
 class Strategies:
     def __init__(self,store,history=None,clock=time.time,event_source=None):
         self.store,self.history,self.clock=store,history or History(),clock
@@ -56,8 +56,11 @@ class Strategies:
             pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],next_scheduled_run_at=automation['next_at'])
             jobs=self.tasks.views(principal)
             planner=self.tasks.views(principal,candidates=True)
+            from .signals import read as read_signals
+            signal_loop=read_signals(self,principal,sid)
             return {'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,
                 'attribution':evolution.attribution(docs,sid),'preview':evolution.current_preview(docs,sid),
+                'strategy_positions':signal_loop['positions'],'strategy_signals':signal_loop['signals'],
                 'runs':[self.run_view(r) for r in rows],
                 'previews':{s['id']:evolution.current_preview(docs,s['id']) for s in records},
                 'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE}
@@ -80,6 +83,14 @@ class Strategies:
             if action=='schedule':
                 from .schedule import prepare
                 summary=prepare(self,docs,payload)
+            elif action=='signal_policy':
+                current=self.owned(docs,payload['strategy_id'])
+                if current['revision']!=payload['revision']:raise Conflict('策略已更新，请刷新后重新预览')
+                summary=(f"{current['name']}；研究虚拟持仓：{'开启' if payload['paper_trade'] else '关闭'}；"
+                         f"买卖信号通知：{'开启' if payload['signal_notifications'] else '关闭'}；"
+                         f"自进化结果通知：{'开启' if payload['evolution_notifications'] else '关闭'}；"
+                         f"自动应用自进化：{'开启' if payload['auto_apply_evolution'] else '关闭'}。"
+                         '只更新策略模拟仓位和提醒，不修改真实持仓，不执行交易。')
             elif action=='accept_suggestion':
                 from .suggestions import prepare
                 suggestion,candidate=prepare(self,docs,payload)
@@ -95,7 +106,14 @@ class Strategies:
                 payload['source_refs']=sources
                 if docs.get('strategies',payload['id']):raise Conflict('同一规则与证券的策略已存在，请查看现有策略')
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
-                summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
+                policy=payload['execution_policy']
+                summary=(f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；"
+                         f"规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
+                         f"研究虚拟持仓：{'开启' if policy['paper_trade'] else '关闭'}；"
+                         f"买卖信号通知：{'开启' if policy['signal_notifications'] else '关闭'}；"
+                         f"自进化结果通知：{'开启' if policy['evolution_notifications'] else '关闭'}；"
+                         f"自动应用自进化：{'开启' if policy['auto_apply_evolution'] else '关闭'}。"
+                         '只更新策略模拟仓位和提醒，不修改真实持仓，不执行交易。')
             elif payload.get('scope')=='pool':
                 if payload['state_version']!=docs.version():raise Conflict('策略池已更新，请刷新后重新预览')
                 if not docs.all('strategies'):raise Invalid('请先建立策略并积累验证记录')

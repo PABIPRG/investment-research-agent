@@ -68,7 +68,7 @@ export function ScheduleForm({
                 [
                   ['backtest', '定期回测'],
                   ['shadow', '更新影子验证'],
-                  ['evolve', '生成演进预案'],
+                  ['evolve', '生成并执行演进结果'],
                 ] as const
               ).map(([key, name]) => (
                 <label className={form.choice} key={key}>

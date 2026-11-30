@@ -27,7 +27,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `huohuo-mandates` | 明确交代持续研究，或管理已有委托 | 创建、查询、修改、暂停、恢复、结束；联系备注不等于任意条件已编译执行 | [持续委托](../product/skills/chat/mandates/SKILL.md) |
 | `huohuo-investment-facts` | 查询或录入持仓、自选、成交和修订 | 读取 → 预览 → 原生确认 → 保存；沪深股票及场内基金，未知成本保留未知 | [投资事实](../product/skills/chat/investment-facts/SKILL.md) |
 | `huohuo-notifications` | 查询或调整联系偏好 | 脱敏读取、非密钥设置、清除渠道；密钥仍在安全表单填写 | [通知偏好](../product/skills/chat/notifications/SKILL.md) |
-| `huohuo-strategies` | 建立候选、回测、影子验证、进化预案与确认应用 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
+| `huohuo-strategies` | 建立候选、回测、影子验证、预授权自进化与人工确认接口 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
 | `huohuo-deliverables` | 用户要求导出或取回 CSV、JSON、Excel 研究成果 | 原始证据直接投影或明确标注模型整理；独立文件、来源说明、认证下载；有界且不执行代码/公式 | [成果交付](../product/skills/chat/deliverables/SKILL.md) |
 | `huohuo-bounded-quote` | 后台已接受的固定研究执行 | 根据可信 Scope 执行报价、公司资料或财务摘要；不能自行扩大范围 | [后台研究](../product/skills/bounded-quote/SKILL.md) |
 
@@ -50,7 +50,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 旧数据迁入（2） | `read_legacy_imports`、`import_legacy_data` | 从设置上传文件后，读取候选/回执/只读档案；生成分类差异并经原生确认后原子导入，不继承旧授权或运行队列 |
 | 市场资料（1） | `query_market` | 行情、扫描、日线技术指标、新闻、盘前/盘后资料包；简报按同次执行截止时间组合技术指标和个股定向新闻，分项保留部分成功、窗口不足与超时；盘前核查前一交易日收盘起的市场快讯、个股新闻和巨潮公告，记录分页与时间精度缺口；新闻为标题线索，影响待核实；盘后可用腾讯报价补缺失的量比或换手率，记录指标各自的来源与时间；东财报价重定向仅在固定目标、路径与参数核验通过后用于盘后收盘参考，延迟报价不进入盘中价格触发；来源异常自动兜底，成功结果不展示限流或切源过程；HTTP 状态与失败分类仅留内部日志；news/brief 可显式 include_slow 扩展全市场来源，逐源报告失败；只读结果留存证据，不自动创建监控 |
 | `manage_industry_chain` | 管理实例产业链资料与研报增量 | 状态只读；下载、刷新、删除与增量需原生确认；增量绑定本会话证据 |
-| 策略业务（2） | `read_strategy_records`、`manage_strategy` | 保存、回测、影子、预案和确认应用；原生确认、版本及幂等由程序验证 |
+| 策略业务（2） | `read_strategy_records`、`manage_strategy` | 保存、回测、影子、预案、策略虚拟持仓与买卖通知；原生确认、版本及幂等由程序验证，不修改真实持仓或执行交易 |
 | 通知（9） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder` | 全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
 | 页面入口（1） | `open_product_view` | 返回对话、委托、投资、提醒、动态、策略的受控链接，可定位所属委托；设置返回原生菜单路径，当前平台没有公开打开 API |
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
@@ -315,3 +315,5 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 ## 后台验证默认安排
 
 后台验证默认开启，工作日北京时间 17:00 运行回测、影子验证和演进预案，回测间隔 7 天，样本 365 天。无策略时等待，后台设置入口始终可用。`read_strategy_records` 与页面读取同一 `automation`，`default_enrollment` 是只读的默认纳入标识。已确认保存的策略在同一事务内加入默认计划；用户保存明确范围或关闭后保留该选择。`manage_strategy` 的 schedule 使用既有参数，空实例可以先保存等待计划；新闻候选及归档召回仍需明确范围。正式计划与任务继续由委托核心持有。
+
+新策略默认开启 `paper_trade`、`signal_notifications`、`evolution_notifications` 与 `auto_apply_evolution`。影子验证产生新的下一交易日开盘模拟成交后，程序幂等写入独立策略虚拟持仓和买卖信号；提醒总开关及当前渠道有效时，应用内与其他已启用渠道各接收一次。后台生成有效单策略演进结果后，程序核验预案版本、时效、当前状态和用户预授权，原子应用 `promote`、`demote`、`retire` 或 `mutate`，再写应用内结果通知；全池预案仍由用户确认。自进化通知固定只走 `app` 通道，不发送任何外部渠道，也不占软消息自适应配额。历史策略缺 `auto_apply_evolution` 时保持关闭。`signal_policy` 可经原生确认调整四项开关。策略、进化与委托提醒共用统一去重、状态、优先级审计、重试、unknown 和回执规则；策略成交固定高优先级并明确绕过硬性自适应，不占软消息学习配额。策略虚拟持仓与演进状态不属于投资事实，不自动修改券商或用户持仓，不执行交易；历史信号不会在升级后补发。

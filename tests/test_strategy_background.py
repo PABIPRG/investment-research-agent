@@ -154,7 +154,7 @@ class BackgroundTests(unittest.TestCase):
         self.assertEqual(r['strategy']['backtest'], {})
         self.assertNotEqual(r['strategy']['id'], s['id'])
 
-    def test_recall_refresh_precedes_evolution_and_keeps_preview_valid(self):
+    def test_recall_refresh_precedes_evolution_and_auto_applies(self):
         s = self.ready(actions=['evolve'], archive_recall=True)
         docs = Documents(self.core.store, 'alice')
         with self.core.store.transaction():
@@ -164,7 +164,10 @@ class BackgroundTests(unittest.TestCase):
         old = self.api.history; old.index = lambda start, end: old('000300', start, end)
         runs = self.drain()
         self.assertEqual([r['run']['action'] for r in runs if 'run' in r], ['recall', 'evolve'])
-        self.assertTrue(self.api.read('alice', s['id'])['preview']['valid'])
+        current = next(item for item in self.api.read('alice')['strategies'] if item['id'] == s['id'])
+        self.assertEqual(current['evolve']['tier'], 2)
+        self.assertEqual(current['execution_policy']['auto_apply_evolution'], True)
+        self.assertEqual(self.api.read('alice', s['id'])['preview']['preview_status'], 'none')
 
     def test_cross_day_pending_work_is_not_relabelled_with_today_results(self):
         self.ready(); self.api.background_tick('alice')

@@ -39,6 +39,9 @@ def fields(body, required):
 
 class Service(ThreadingHTTPServer):
     daemon_threads = True
+    # Windows SO_REUSEADDR permits a second listener on the same port. An
+    # instance API must fail closed instead of appearing to start twice.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, config, researcher=snapshot):
         if config.get("host") != "127.0.0.1":
