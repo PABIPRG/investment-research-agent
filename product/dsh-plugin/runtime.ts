@@ -17,12 +17,12 @@ import { runAttempt, workerLoop, type RuntimeFactory } from '../../distribution/
 import { request, type Instance } from '../../distribution/instance.js'
 import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
-import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents } from '../../distribution/plugin-environment.js'
+import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
 import { runStrategyPlanner } from '../../distribution/strategy-worker.js'
 import { PreparationTracker, preparationFailure, type PreparationDetail } from './preparation-progress.js'
 
 const packageDirectory = fileURLToPath(new URL('./', import.meta.url))
-export type State = { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; stage: string; error?: string; pid?: number; retryable?: boolean; bytes?: number; totalBytes?: number; version?: string; preparation?: PreparationDetail }
+export type State = PreparationProgress & { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; error?: string; pid?: number; retryable?: boolean; version?: string; preparation?: PreparationDetail }
 const ownRuntime = runtimeOwners<PluginRuntime>()
 async function freePort() {
   const server = netServer()
@@ -73,7 +73,7 @@ export class PluginRuntime {
     this.abort.signal.throwIfAborted()
     this.state = { status: 'preparing', stage, preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
   }
-  private async command(command: string, args: string[]) {
+  private async command(command: string, args: string[], onStdout?: Parameters<Command>[2]) {
     this.abort.signal.throwIfAborted()
     this.preparation?.begin()
     await new Promise<void>((resolve, reject) => {
@@ -97,7 +97,11 @@ export class PluginRuntime {
       const cleanup = () => { clearTimeout(timeout); clearTimeout(kill); clearInterval(progressTimer); this.abort.signal.removeEventListener('abort', abort); if (this.process === child) this.process = undefined }
       for (const stream of ['stdout', 'stderr'] as const) {
         child[stream]!.setEncoding('utf8')
-        child[stream]!.on('data', data => { this.preparation?.feed(data, stream); void this.logs.append('prepare.log', data).catch(() => {}) })
+        child[stream]!.on('data', (data: string) => {
+          if (stream === 'stdout') onStdout?.(data)
+          this.preparation?.feed(data, stream)
+          void this.logs.append('prepare.log', data).catch(() => {})
+        })
       }
       child.once('error', error => { cleanup(); reject(error) })
       child.once('close', code => { publish(); cleanup(); code === 0 && !timedOut ? resolve() : reject(Error(preparationFailure(this.preparation?.detail, timedOut))) })
@@ -135,7 +139,7 @@ export class PluginRuntime {
     await checkComponentCompatibility(this.root, release)
     this.preparation = new PreparationTracker((await readFile(join(packageDirectory, 'requirements.lock'), 'utf8')) + '\n' + (await readFile(join(packageDirectory, 'build-requirements.lock'), 'utf8')))
     const prepared = await prepareEnvironment({ root: this.root, packageDirectory,
-      command: (command, args) => this.command(command, args), signal: this.abort.signal,
+      command: (command, args, onStdout) => this.command(command, args, onStdout), signal: this.abort.signal,
       explicitPython: process.env.HUOHUO_PLUGIN_BASE_PYTHON,
       managed: process.env.HUOHUO_PLUGIN_MANAGED_PYTHON === '1',
       progress: async progress => { this.abort.signal.throwIfAborted(); this.preparation!.detail.lastActivityAt = Date.now(); this.state = { status: 'preparing', ...progress, preparation: { ...this.preparation!.detail } }; await this.record() },

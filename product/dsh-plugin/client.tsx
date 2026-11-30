@@ -53,18 +53,37 @@ export async function apply(ctx: DshUiContext) {
   document.body.append(dialog)
   dialog.addEventListener('cancel', event => event.preventDefault())
   let active = true, pending = false, needsReload = state.status !== 'ready'
-  const render = (next: State) => {
-    if (!active) return
-    if (next.status === 'ready') { dialog.close(); if (needsReload) window.location.reload(); return }
-    needsReload = true
-    title.textContent = next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火'
-    message.textContent = next.stage
-    const view = preparationView(next.preparation)
+  let preparationTimer: number | undefined
+  const renderPreparation = (next: State) => {
+    window.clearTimeout(preparationTimer)
+    const now = Date.now()
+    const view = preparationView(next.preparation, now)
     activity.textContent = view.activity; activity.hidden = !view.activity || next.status !== 'preparing'
     transfer.textContent = view.transfer ?? ''; transfer.hidden = !view.transfer || next.status !== 'preparing'
     elapsed.textContent = view.elapsed; elapsed.hidden = !view.elapsed || next.status !== 'preparing'
     notice.textContent = next.status === 'stopped' ? '已下载缓存和业务数据保留，可以重新准备。' : next.status === 'preparing' ? view.notice : ''
     notice.hidden = !notice.textContent
+    if (next.status === 'preparing' && next.preparation) {
+      // Refresh time-based text at the next elapsed-second boundary, even if a status request is still pending.
+      const elapsedMs = Math.max(0, now - next.preparation.startedAt)
+      preparationTimer = window.setTimeout(() => renderPreparation(next), 1000 - elapsedMs % 1000)
+    }
+  }
+  const render = (next: State) => {
+    if (!active) return
+    if (next.status === 'ready') {
+      window.clearTimeout(preparationTimer)
+      dialog.close()
+      if (needsReload) window.location.reload()
+      return
+    }
+    needsReload = true
+    title.textContent = next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火'
+    const stage = next.status === 'preparing' && next.dependencyCount !== undefined
+      ? `${next.stage} · 本次需准备 ${next.dependencyCount} 个依赖包`
+      : next.stage
+    if (message.textContent !== stage) message.textContent = stage
+    renderPreparation(next)
     error.textContent = next.error ?? ''; error.hidden = !next.error
     progress.hidden = next.status !== 'preparing'
     const total = next.totalBytes ?? next.preparation?.fileTotalBytes
@@ -83,5 +102,10 @@ export async function apply(ctx: DshUiContext) {
   retry.onclick = () => { void action('retry') }; cancel.onclick = () => { void action('cancel') }
   render(state)
   const timer = setInterval(() => { if (!pending) void status().then(render).catch(() => { if (active) render({ status: 'failed', stage: '无法读取运行状态', error: '请检查 DSH 是否运行，然后刷新页面。' }) }) }, 1500)
-  ctx.effect(() => () => { active = false; clearInterval(timer); dialog.remove() })
+  ctx.effect(() => () => {
+    active = false
+    clearInterval(timer)
+    window.clearTimeout(preparationTimer)
+    dialog.remove()
+  })
 }
