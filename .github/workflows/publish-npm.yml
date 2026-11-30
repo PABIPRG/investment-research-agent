@@ -1,0 +1,151 @@
+name: 发布 npm 预览版
+run-name: npm 预览版 · ${{ inputs.publish && '发布' || '仅打包' }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '插件版本，格式为 X.Y.Z-preview.N'
+        required: true
+        type: string
+      publish:
+        description: '发布到 npm 的 preview 标签'
+        type: boolean
+        default: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: 构建并校验发布包
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    outputs:
+      filename: ${{ steps.pack.outputs.filename }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: 核对分支和预览版本
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::请从 main 分支运行发布工作流。'
+            exit 1
+          fi
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]*)$ ]]; then
+            echo '::error::插件版本必须使用 X.Y.Z-preview.N 格式。'
+            exit 1
+          fi
+      - name: 检出触发时的源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: 配置 Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: 安装锁定的构建依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 检查并构建插件
+        run: |
+          npm run check
+          npm run build
+      - name: 检查安装和发行包边界
+        run: >
+          node --test
+          lib/tests/plugin-environment.test.js
+          lib/tests/plugin-runtime-control.test.js
+          lib/tests/preparation-progress.test.js
+          tests/plugin-package-boundary.test.mjs
+      - name: 打包并记录源码提交与摘要
+        id: pack
+        run: |
+          node scripts/pack-dsh-plugin.mjs artifacts/npm-release "$RELEASE_VERSION" preview >/dev/null
+          report=artifacts/npm-release/package-report.json
+          jq -e --arg version "$RELEASE_VERSION" \
+            '.name == "@pab-iprg/huohuo-dsh" and .version == $version' "$report" >/dev/null
+          tarball=$(jq -er .tarball "$report")
+          sha256=$(jq -er .sha256 "$report")
+          filename=$(basename -- "$tarball")
+          printf '%s  %s\n' "$sha256" "$tarball" | sha256sum -c -
+
+          mkdir -p "$RUNNER_TEMP/npm-release"
+          cp -- "$tarball" "$RUNNER_TEMP/npm-release/"
+          printf '%s  %s\n' "$sha256" "$filename" > "$RUNNER_TEMP/npm-release/SHA256SUMS"
+          printf 'filename=%s\nsha256=%s\n' "$filename" "$sha256" >> "$GITHUB_OUTPUT"
+          printf '### 预览版构建\n\n- 源码提交 %s\n- 安装包 %s\n- SHA-256 %s\n' \
+            "$GITHUB_SHA" "$filename" "$sha256" >> "$GITHUB_STEP_SUMMARY"
+      - name: 上传安装包和校验文件
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: huohuo-npm-${{ inputs.version }}
+          path: ${{ runner.temp }}/npm-release/
+          if-no-files-found: error
+
+  publish:
+    name: 通过 OIDC 发布到 npm
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: huohuo-npm-preview
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      PACKAGE_FILENAME: ${{ needs.build.outputs.filename }}
+      PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+    steps:
+      - name: 配置 Node.js 和 npm 注册表
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: 下载本次构建的安装包
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: huohuo-npm-${{ inputs.version }}
+          path: ${{ runner.temp }}/npm-release
+          digest-mismatch: error
+      - name: 复核摘要和包身份
+        working-directory: ${{ runner.temp }}/npm-release
+        run: |
+          printf '%s  %s\n' "$PACKAGE_SHA256" "$PACKAGE_FILENAME" | sha256sum -c -
+          tar -xOzf "./$PACKAGE_FILENAME" package/package.json | jq -e --arg version "$RELEASE_VERSION" \
+            '.name == "@pab-iprg/huohuo-dsh" and .version == $version' >/dev/null
+      - name: 发布预览包
+        working-directory: ${{ runner.temp }}/npm-release
+        run: npm publish "./$PACKAGE_FILENAME" --ignore-scripts --access public --tag preview --registry=https://registry.npmjs.org
+      - name: 回读 npm 版本、标签和完整性摘要
+        working-directory: ${{ runner.temp }}/npm-release
+        run: |
+          package=@pab-iprg/huohuo-dsh
+          integrity=$(node -e 'const {readFileSync}=require("node:fs"); const {createHash}=require("node:crypto"); console.log("sha512-"+createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"))' "./$PACKAGE_FILENAME")
+          npm_view=(npm view --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=15000)
+
+          for attempt in 1 2 3 4 5; do
+            if [[ "$("${npm_view[@]}" "$package@$RELEASE_VERSION" dist.integrity)" == "$integrity" ]] &&
+               [[ "$("${npm_view[@]}" "$package@preview" version)" == "$RELEASE_VERSION" ]]; then
+              printf '### npm 发布已验证\n\n- 版本 %s\n- 标签 preview\n- 完整性摘要 %s\n' \
+                "$RELEASE_VERSION" "$integrity" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$attempt" != 5 ]]; then sleep 3; fi
+          done
+          echo '::error::发布命令已完成，但 npm 回读未通过。请先核对该版本和标签，再决定后续操作。'
+          exit 1

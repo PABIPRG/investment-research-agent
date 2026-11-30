@@ -54,6 +54,7 @@ npm run plugin:pack
 包路径和 SHA-256 记录在 `artifacts/dsh-plugin/package-report.json`。安装本次构建的包时，使用报告里的 `.tgz` 路径作为 `dsh plugin --profile web add` 的参数，再启动 DSH Web。
 
 - 本地检查、Python 测试环境与打包流程见[开发指引](docs/开发指引.md)。
+- npm 预览版打包与发布见[GitHub Actions 手动发布说明](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版)。
 - 了解组件分工、聊天入口与能力注册，见[当前架构与装配](docs/当前架构与装配.md)和[Skill 与 Tool 能力目录](docs/Skill与Tool能力目录.md)。
 - 复现安装、后台流程和重启，见使用受控模型与合成资料的[本地组合验证](docs/单插件本地组合验证.md)及[逐步安装与一键验收](docs/单插件双入口亲自验收.md)。
 - 更多设计、发布准备和历史验收记录见[文档阅读入口](docs/阅读入口.md)和[预览版发布准备](docs/单插件preview13发布准备.md)。

@@ -1,4 +1,4 @@
-name: CI
+name: 持续集成
 
 on:
   push:
@@ -11,31 +11,34 @@ permissions:
 
 jobs:
   verify:
-    name: Build and regression tests
+    name: 构建与回归测试
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: 检出源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24.15.0'
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - name: 配置 Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: Install dependencies
+      - name: 安装依赖
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           python -m pip install -r sidecar/locks/requirements.linux-x64.lock
-      - name: Check and build
+      - name: 检查、构建并打包
         run: |
           npm run check
           npm run build
           npm run plugin:pack
-      - name: Test installation entry and source export safeguards
+      - name: 测试安装入口与源码导出保护
         run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs
-      - name: Test installation, browser bridges and workers
+      - name: 测试安装、浏览器桥接与后台任务
         run: >
           node --test
           lib/tests/bootstrap.test.js lib/tests/bootstrap-catalog.test.js
@@ -49,7 +52,7 @@ jobs:
           lib/tests/chat.test.js lib/tests/mandate-reference.test.js
           lib/tests/read-failure.test.js lib/tests/account-model.test.js
           lib/tests/worker.test.js lib/tests/worker-finish.test.js lib/tests/price-worker.test.js
-      - name: Test sidecar APIs and task leases
+      - name: 测试业务侧车接口与任务租约
         env:
           PYTHONPATH: sidecar:tests
           HTTP_PROXY: http://127.0.0.1:1
@@ -61,7 +64,7 @@ jobs:
           test_unified_worker_api test_strategy_upgrade test_installer_migrations
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools
-      - name: Test mandate recovery and partial research briefs
+      - name: 测试委托恢复与部分完成的研究简报
         env:
           PYTHONPATH: sidecar:tests
           HTTP_PROXY: http://127.0.0.1:1
@@ -72,7 +75,7 @@ jobs:
           python -m unittest test_failure_handling test_prebrief_coverage test_brief_sections test_brief_technical test_brief_nested_sources test_market_brief_basis test_market_extensions test_research_reminder_conclusion
 
   plugin-contracts:
-    name: Plugin contracts (${{ matrix.os }})
+    name: 插件契约检查（${{ matrix.os }}）
     strategy:
       fail-fast: false
       matrix:
@@ -80,21 +83,27 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: 检出源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.15.0'
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      - name: 配置 Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run check
-      - run: npm run build
-      - name: Preparation cancellation, ownership and artifact boundary
+      - name: 安装 Node.js 依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 运行源码检查
+        run: npm run check
+      - name: 构建火火插件
+        run: npm run build
+      - name: 测试准备取消、实例归属与发行包边界
         run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs
-      - name: Host model bounds, worker ownership and research history
+      - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
-      - name: Build the only deliverable
+      - name: 打包火火插件
         run: npm run plugin:pack

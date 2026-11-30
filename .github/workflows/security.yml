@@ -1,4 +1,4 @@
-name: Security
+name: 安全检查
 
 on:
   push:
@@ -14,45 +14,48 @@ permissions:
 
 jobs:
   secrets:
-    name: Source and history secrets
+    name: 源码与提交历史凭据扫描
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: 检出源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install verified Gitleaks
+      - name: 校验并安装 Gitleaks
         run: |
           curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             --output "$RUNNER_TEMP/gitleaks.tar.gz"
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-      - name: Scan Git history
+      - name: 扫描 Git 提交历史
         run: |
           "$RUNNER_TEMP/gitleaks" git . --config .gitleaks.toml --log-opts="--all --full-history -m" --redact=100 --no-banner
-      - name: Scan current source
+      - name: 扫描当前源码
         if: success() || failure()
         run: |
           "$RUNNER_TEMP/gitleaks" dir . --config .gitleaks.toml --redact=100 --no-banner
 
   npm:
-    name: npm dependency vulnerabilities
+    name: npm 依赖漏洞检查
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: 检出源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24.15.0'
-      - name: Audit the locked dependency graph
+      - name: 审计锁定的 npm 依赖
         run: npm audit --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org --audit-level=high
 
   python:
-    name: Python dependency vulnerabilities (${{ matrix.lock }})
+    name: Python 依赖漏洞检查（${{ matrix.lock }}）
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -65,15 +68,17 @@ jobs:
           - product/dsh-plugin/requirements.lock
           - product/dsh-plugin/build-requirements.lock
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: 检出源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - name: 配置 Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: Install pip-audit
+      - name: 安装 pip-audit
         run: python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
-      - name: Audit the pinned requirements
+      - name: 审计锁定的 Python 依赖
         env:
           AUDIT_LOCK: ${{ matrix.lock }}
         run: python -m pip_audit --disable-pip --no-deps --strict --progress-spinner off --timeout 30 --requirement "$AUDIT_LOCK"
