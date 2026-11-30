@@ -133,6 +133,14 @@ test('malformed byte counts are not shown as progress and raw errors remain priv
   assert.equal(t.detail.fileBytes, undefined)
   assert.doesNotMatch(preparationFailure(t.detail), /secret|private-path/)
 })
+test('an unpinned transitive dependency reports an incomplete lock', () => {
+  const tracker = new PreparationTracker('akshare==1.17.86')
+  tracker.feed('ERROR: In --require-hashes mode, all requirements must have their versions pinned with ==. These do not:\n', 'stderr')
+  tracker.feed('    py-mini-racer>=0.6.0 from https://private.example.invalid/pkg\n', 'stderr')
+  assert.equal(tracker.detail.failure, 'incomplete-lock')
+  assert.match(preparationFailure(tracker.detail), /依赖锁/)
+  assert.doesNotMatch(preparationFailure(tracker.detail), /private|example/)
+})
 test('recognized installation failures expose only fixed recovery instructions', () => {
   for (const [output, expected] of [
     ['ERROR: No space left on device /private/secret', /磁盘空间不足/],

@@ -115,6 +115,28 @@ test('dependency count excludes matching and inactive pins and combines both loc
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(JSON.parse(result.stdout), ['runtime-new', 'runtime-old'])
 })
+test('plugin dependency lock includes the active akshare runtime on each platform', () => {
+  const lock = join(process.cwd(), 'product/dsh-plugin/requirements.lock')
+  const runner = String.raw`from pathlib import Path
+import sys
+from pip._vendor.packaging.requirements import Requirement
+from pip._vendor.packaging.markers import default_environment
+from pip._vendor.packaging.utils import canonicalize_name
+lines = Path(sys.argv[1]).read_text().replace(chr(92) + chr(10), ' ').splitlines()
+for platform, expected in [('Linux', {'py-mini-racer', 'akracer'}), ('Darwin', {'mini-racer'}), ('Windows', {'mini-racer'})]:
+    environment = default_environment()
+    environment['platform_system'] = platform
+    active = set()
+    for line in lines:
+        if not line.strip():
+            continue
+        req = Requirement(line.split('--hash=', 1)[0].strip())
+        if req.marker is None or req.marker.evaluate(environment):
+            active.add(canonicalize_name(req.name))
+    assert (active & {'mini-racer', 'py-mini-racer', 'akracer'}) == expected, platform`
+  const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', runner, lock], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+})
 test('a failed count does not stop installation, but cancellation during the count does', async t => {
   const f = await fixture(t)
   const abort = new AbortController()
