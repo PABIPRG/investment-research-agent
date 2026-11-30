@@ -6,11 +6,11 @@
 
 ## 快速开始
 
-需要 Node.js 24.x（至少 24.8.0）或 26.x，按下方命令安装 DSH 和火火插件。已有所需的 DSH 和 pnpm，可以跳过第一行。[npm 安装包](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh/v/0.1.0-preview.13)
+需要 Node.js 24.x（至少 24.8.0）或 26.x，按下方命令安装 DSH 和火火插件的当前默认预览版。已有所需的 DSH 和 pnpm，可以跳过第一行。[npm 安装包](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)
 
 ```sh
 npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
-dsh plugin --profile web add @pab-iprg/huohuo-dsh@0.1.0-preview.13
+dsh plugin --profile web add @pab-iprg/huohuo-dsh
 dsh web --host 127.0.0.1
 ```
 
