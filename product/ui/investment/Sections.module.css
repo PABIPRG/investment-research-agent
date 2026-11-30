@@ -31,8 +31,8 @@
 .heading h2,
 .heading h3 {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: 1.1429rem;
+  line-height: 1.45;
   font-weight: 600;
 }
 .heading p,
@@ -166,7 +166,13 @@
 }
 @media (max-width: 600px) {
   .stack {
-    gap: 24px;
+    gap: 12px;
+  }
+  .section {
+    padding: 16px;
+  }
+  .stack > .disclosure {
+    padding: 14px 16px;
   }
   .heading {
     flex-direction: column;

@@ -28,7 +28,9 @@
 }
 .accountTitle button {
   margin-left: auto;
-  font-size: 0.7857rem;
+  padding: 2px 6px;
+  min-height: 28px;
+  font-size: 0.8571rem;
   line-height: 1.5;
 }
 .accountTitle small:empty {
@@ -37,11 +39,11 @@
 .account small {
   display: block;
   color: var(--hh-muted);
-  font-size: 0.7857rem;
+  font-size: 0.8571rem;
   line-height: 1.5;
 }
 .accountTitle small {
-  font-size: 0.7857rem;
+  font-size: 0.8571rem;
   margin-left: auto;
 }
 .accountTitle small:not(:empty) + button {
@@ -66,8 +68,12 @@
   margin-top: -2px;
   text-align: right;
   align-self: center;
-  font-size: 0.7857rem;
+  font-size: 0.8571rem;
   line-height: 1.5;
+}
+.accountLink button {
+  min-height: 28px;
+  padding: 2px 4px;
 }
 @media (max-width: 1024px) {
   .account {
@@ -86,8 +92,9 @@
     flex-shrink: 0;
     padding: 10px 12px;
   }
-  .accountTitle button {
-    min-height: 26px;
+  .accountTitle button,
+  .accountLink button {
+    min-height: 36px;
   }
   .accountMetric b {
     font-size: 1.1429rem;
