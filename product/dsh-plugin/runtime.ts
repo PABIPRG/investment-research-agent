@@ -59,7 +59,7 @@ export class PluginRuntime {
       await this.stopChildren()
       if (this.closing) return
       const message = String(error.message ?? error)
-      this.state = { status: 'failed', stage: this.state.stage, dependencyCount: this.state.dependencyCount,
+      this.state = { status: 'failed', stage: this.state.stage, dependencyCount: this.state.dependencyCount, dependenciesInstalled: this.state.dependenciesInstalled,
         preparation: this.preparation ? { ...this.preparation.detail } : undefined,
         error: /[\u4e00-\u9fff]/.test(message) && !message.includes(this.root) ? message : '环境准备或业务组件运行失败，请重试；详细原因已保存到私有日志。', retryable: Boolean(this.unlock) }
       if (this.unlock) await this.record().catch(() => {})
@@ -72,7 +72,7 @@ export class PluginRuntime {
   }
   private async stage(stage: string) {
     this.abort.signal.throwIfAborted()
-    this.state = { status: 'preparing', stage, dependencyCount: this.state.dependencyCount,
+    this.state = { status: 'preparing', stage, dependencyCount: this.state.dependencyCount, dependenciesInstalled: this.state.dependenciesInstalled,
       preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
   }
   private async command(command: string, args: string[], onStdout?: Parameters<Command>[2], pipInstall?: true) {
@@ -125,7 +125,7 @@ export class PluginRuntime {
         if (code === 0 && !timedOut) return resolve()
         const detail = this.preparation?.detail
         const message = preparationFailure(detail, timedOut)
-        if (pipInstall && !timedOut && (detail?.failure === 'network' || detail?.failure === 'missing-distribution')) {
+        if (pipInstall && !timedOut && (detail?.failure === 'network' || detail?.failure === 'missing-distribution' || detail?.failure === 'incomplete-download')) {
           return reject(new DependencySourceError(detail.failure, message))
         }
         reject(Error(message))

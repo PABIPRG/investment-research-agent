@@ -4,7 +4,7 @@ export type PreparationDetail = {
   startedAt: number; lastActivityAt: number; activity: PreparationActivity
   package?: string; fileBytes?: number; fileTotalBytes?: number; bytesPerSecond?: number; dependenciesPrepared?: number
   fileUpdatedAt?: number; fileComplete?: boolean; fileFromCache?: boolean
-  failure?: 'network' | 'integrity' | 'incomplete-lock' | 'missing-distribution' | 'compatibility' | 'space'
+  failure?: 'incomplete-download' | 'network' | 'integrity' | 'incomplete-lock' | 'missing-distribution' | 'compatibility' | 'space'
 }
 const normalized = (name: string) => name.toLowerCase().replace(/[-_.]+/g, '-')
 export class PreparationTracker {
@@ -95,10 +95,12 @@ export class PreparationTracker {
       this.detail.fileFromCache = /^\s*Using cached /.test(line)
     }
     if (stream === 'stdout') {
-      const transfer = /^Huohuo transfer (\d+) (\d+) (network|cache) (receiving|complete)$/.exec(line)
+      const transfer = /^Huohuo transfer (\d+) (\d+) (network|cache) (receiving|complete|incomplete)$/.exec(line)
       if (transfer) {
         if (transfer[1] === '0' && transfer[4] === 'receiving') this.beginFile()
         this.trackTransfer(Number(transfer[1]), Number(transfer[2]), now, transfer[3] === 'cache', transfer[4] === 'complete')
+        if (transfer[4] === 'incomplete' && Number(transfer[2]) > Number(transfer[1]) &&
+            !['integrity', 'incomplete-lock', 'space'].includes(this.detail.failure ?? '')) this.detail.failure = 'incomplete-download'
       } else {
         const progress = /^Progress (\d+) of (\d+)\s*$/.exec(line)
         if (progress) this.trackTransfer(Number(progress[1]), Number(progress[2]), now, false, progress[1] === progress[2])
@@ -113,7 +115,7 @@ export class PreparationTracker {
       else if (/No space left|disk full/i.test(line)) this.detail.failure = 'space'
       else if (/not a supported wheel|requires a different Python/i.test(line)) this.detail.failure = 'compatibility'
       else if (/No matching distribution|Could not find a version that satisfies/i.test(line)) this.detail.failure ??= 'missing-distribution'
-      else if (/connection|timed? ?out|SSL|certificate|network|resolve|Could not fetch URL/i.test(line)) this.detail.failure = 'network'
+      else if (/connection|timed? ?out|SSL|certificate|network|resolve|Could not fetch URL/i.test(line) && this.detail.failure !== 'incomplete-download') this.detail.failure = 'network'
     }
   }
 }
@@ -125,14 +127,15 @@ export function pipLocalStepStalled(detail: PreparationDetail | undefined, now =
 }
 export function preparationFailure(detail: PreparationDetail | undefined, timeout = false) {
   if (timeout) return '本次准备步骤已超过 10 分钟，已停止。请检查网络后重试；已下载的缓存和业务数据保留。'
-  return ({ network: '依赖下载连接失败。请检查网络后重试；已下载缓存和业务数据保留。', integrity: '下载内容未通过摘要校验，已停止安装。请重试；持续失败时需检查安装包与下载来源。', 'incomplete-lock': '业务依赖锁缺少完整版本或摘要，已停止安装。请更新火火插件后重试。', 'missing-distribution': '下载源没有提供当前 Python 或平台所需的锁定依赖。请保留日志并检查此候选支持的平台。', compatibility: '当前 Python 或平台没有匹配的依赖包。请保留日志并检查此候选支持的平台。', space: '磁盘空间不足，准备已停止。请释放空间后重试，业务数据保留。' } as const)[detail?.failure as NonNullable<PreparationDetail['failure']>] ?? '业务环境准备未完成。请重试；详细原因已保存到本地准备日志，业务数据保留。'
+  return ({ 'incomplete-download': '依赖下载中断，未收到完整文件。自动重试未成功，请重试准备；已下载缓存和业务数据保留。', network: '依赖下载连接失败。请检查网络后重试；已下载缓存和业务数据保留。', integrity: '下载内容未通过摘要校验，已停止安装。请重试；持续失败时需检查安装包与下载来源。', 'incomplete-lock': '业务依赖锁缺少完整版本或摘要，已停止安装。请更新火火插件后重试。', 'missing-distribution': '下载源没有提供当前 Python 或平台所需的锁定依赖。请保留日志并检查此候选支持的平台。', compatibility: '当前 Python 或平台没有匹配的依赖包。请保留日志并检查此候选支持的平台。', space: '磁盘空间不足，准备已停止。请释放空间后重试，业务数据保留。' } as const)[detail?.failure as NonNullable<PreparationDetail['failure']>] ?? '业务环境准备未完成。请重试；详细原因已保存到本地准备日志，业务数据保留。'
 }
-export function preparationView(detail?: PreparationDetail, now = Date.now()) {
-  if (!detail) return { activity: '', elapsed: '', notice: '首次准备需要下载运行组件，完成后进入工作空间。' }
+export function preparationView(detail?: PreparationDetail, now = Date.now(), dependenciesInstalled = false, total?: number) {
+  const complete = dependenciesInstalled ? `依赖已安装完成${total === undefined ? '' : `（${total}/${total}）`}` : ''
+  if (!detail) return { activity: complete, elapsed: '', notice: complete ? '' : '首次准备需要下载运行组件，完成后进入工作空间。' }
   const seconds = Math.max(0, Math.floor((now - detail.startedAt) / 1000)), quiet = Math.max(0, Math.floor((now - detail.lastActivityAt) / 1000))
   const activity = ({ checking: '正在检查环境', resolving: '正在处理依赖', downloading: '正在下载', installing: '正在安装或校验', retrying: '连接不稳定，正在重试' })[detail.activity]
-  return { activity, elapsed: `已准备 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`,
-    notice: quiet >= 45 ? '暂未收到新的安装输出，下载或安装仍可能在继续。可以继续等待，也可取消后重试。' : detail.activity === 'retrying' ? '正在等待下载源响应；请检查网络连接。' : '首次准备需要下载运行组件，完成后进入工作空间。' }
+  return { activity: complete || activity, elapsed: `已准备 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`,
+    notice: complete ? '' : quiet >= 45 ? '暂未收到新的安装输出，下载或安装仍可能在继续。可以继续等待，也可取消后重试。' : detail.activity === 'retrying' ? '正在等待下载源响应；请检查网络连接。' : '首次准备需要下载运行组件，完成后进入工作空间。' }
 }
 
 function formatBytes(bytes: number) {

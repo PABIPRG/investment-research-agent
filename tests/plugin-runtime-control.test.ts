@@ -33,3 +33,15 @@ test('simultaneous retries start only once',async()=>{
   f.settle();await first;await f.runtime.ready
   assert.equal(f.starts(),1);assert.equal(f.runtime.abort.signal.aborted,false)
 })
+
+test('post-install stages retain completion while retry clears it', async () => {
+  const f = fixture()
+  f.runtime.state = { status: 'preparing', stage: '检查依赖版本与可用性', dependenciesInstalled: true, dependencyCount: 43 }
+  await f.runtime.stage('启动业务组件')
+  assert.equal(f.runtime.state.dependenciesInstalled, true)
+  assert.equal(f.runtime.state.dependencyCount, 43)
+  f.runtime.state.status = 'failed'
+  const retry = f.runtime.retry()
+  assert.equal(f.runtime.state.dependenciesInstalled, undefined)
+  f.settle(); await retry
+})

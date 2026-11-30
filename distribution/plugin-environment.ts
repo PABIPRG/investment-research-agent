@@ -7,11 +7,11 @@ import { atomicJSON } from './bootstrap/state.js'
 import { downloadArtifact, extractArchive, verifyArtifact } from './bootstrap/artifact.js'
 import type { Artifact } from './bootstrap/release.js'
 
-export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number; dependencyCount?: number }
+export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number; dependencyCount?: number; dependenciesInstalled?: boolean }
 export type ComponentRelease = { format: 1; version: string; id: string; files: Record<string, string>; migrations: Record<string, string> }
 export type Command = (command: string, args: string[], onStdout?: (chunk: string) => void, pipInstall?: true) => Promise<void>
 export class DependencySourceError extends Error {
-  constructor(readonly reason: 'network' | 'missing-distribution', message: string) { super(message) }
+  constructor(readonly reason: 'network' | 'missing-distribution' | 'incomplete-download', message: string) { super(message) }
 }
 const defaultIndexes = [
   'https://pypi.org/simple',
@@ -27,7 +27,7 @@ function dependencyIndexes(override?: string): string[] {
   return [url.href]
 }
 // These locks pin the full dependency set. Read the new venv locally before pip fetches anything.
-export const dependencyPlanRunner = String.raw`import importlib.metadata as metadata
+const dependencyCheckRunner = String.raw`import importlib.metadata as metadata
 import json,pathlib,re,sys
 from pip._vendor.packaging.requirements import Requirement
 from pip._vendor.packaging.utils import canonicalize_name
@@ -59,7 +59,9 @@ for name, spec in pins.items():
         continue
     if not spec.contains(installed, prereleases=True):
         pending.append(name)
-print(json.dumps(pending), flush=True)`
+`
+export const dependencyPlanRunner = dependencyCheckRunner + '\nprint(json.dumps(pending), flush=True)'
+export const dependencyVerificationRunner = dependencyCheckRunner + '\nassert not pending, "Dependency versions differ from lock: " + ", ".join(pending)'
 // Older system Python may bundle pip without raw progress. Keep installation
 // compatible: those versions still report package/activity updates without bytes.
 export const pipProgressRunner = `import os,runpy,sys,time
@@ -109,9 +111,15 @@ else:
      last, reported = now, received
     yield chunk
   except Exception:
-   if received != reported:
+   if total and received < total:
+    print(f'Huohuo transfer {received} {total} {source} incomplete', flush=True)
+   elif received != reported:
     print(f'Huohuo transfer {received} {total} {source} receiving', flush=True)
    raise
+  if total and received < total:
+   print(f'Huohuo transfer {received} {total} {source} incomplete', flush=True)
+   from pip._internal.exceptions import NetworkConnectionError
+   raise NetworkConnectionError('Incomplete dependency download: connection ended before Content-Length')
   print(f'Huohuo transfer {received} {total} {source} complete', flush=True)
  pip_download.response_chunks = track_transfer
  raw = False
@@ -225,12 +233,12 @@ export async function prepareEnvironment(options: {
   const environment = join(root, 'environments', key)
   const executable = join(environment, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   const probe = ['-c', 'import ssl,sqlite3,pydantic,requests,akshare; import huohuo.server']
-  const versions = ['-c', 'import importlib.metadata as m,re,pathlib,sys; pins=re.findall(r"^([\\w.-]+)==([^ \\n]+)",pathlib.Path(sys.argv[1]).read_text(),re.M); assert pins; assert all(m.version(name)==version for name,version in pins), "Dependency versions differ from lock"', requirementsPath]
+  const versions = ['-c', dependencyVerificationRunner, buildRequirementsPath, requirementsPath]
   let complete = false
   try { complete = (await readJSON(join(environment, 'complete.json'))).key === key } catch {}
   if (complete) {
     // A marker alone is never sufficient evidence that the interpreter still works.
-    await progress({ stage: '校验已有业务环境' })
+    await progress({ stage: '校验已有业务环境', dependenciesInstalled: true })
     try {
       await command(executable, ['-m', 'pip', '--isolated', 'check'])
       await command(executable, versions)
@@ -267,24 +275,30 @@ export async function prepareEnvironment(options: {
   const stage = dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖'
   await progress({ stage, dependencyCount })
   let preferred = 0
+  let bypassCache = false
   for (const [lock, flag] of [[buildRequirementsPath, '--only-binary=:all:'], [requirementsPath, '--no-build-isolation']]) {
-    for (let attempt = 0; attempt < indexes.length; attempt++) {
+    for (let attempt = 0; attempt < Math.max(2, indexes.length); attempt++) {
       signal.throwIfAborted()
       const source = (preferred + attempt) % indexes.length
       try {
         await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check',
           '--no-input', '--require-hashes', '--index-url', indexes[source], '--retries', '0', '--timeout', '20',
-          '--cache-dir', join(root, 'cache/pip'), flag, '-r', lock], undefined, true)
+          ...(bypassCache ? ['--no-cache-dir'] : ['--cache-dir', join(root, 'cache/pip')]), flag, '-r', lock], undefined, true)
         preferred = source
         break
       } catch (error) {
         signal.throwIfAborted()
-        if (!(error instanceof DependencySourceError) || attempt + 1 === indexes.length) throw error
-        await progress({ stage: '正在切换业务依赖下载源', dependencyCount })
+        if (!(error instanceof DependencySourceError)) throw error
+        // A truncated cached response must not poison the next attempt. Keep the
+        // healthy shared cache intact, but bypass it for the remainder of this run.
+        if (error.reason === 'incomplete-download') bypassCache = true
+        const limit = indexes.length === 1 && error.reason !== 'incomplete-download' ? 1 : Math.max(2, indexes.length)
+        if (attempt + 1 >= limit) throw error
+        await progress({ stage: indexes.length === 1 ? '正在重试业务依赖下载' : '正在切换业务依赖下载源', dependencyCount })
       }
     }
   }
-  await progress({ stage: '检查依赖版本与可用性', dependencyCount })
+  await progress({ stage: '检查依赖版本与可用性', dependencyCount, dependenciesInstalled: true })
   await command(executable, ['-m', 'pip', '--isolated', 'check'])
   await command(executable, versions)
   await command(executable, probe)

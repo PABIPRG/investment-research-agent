@@ -154,3 +154,49 @@ test('recognized installation failures expose only fixed recovery instructions',
     assert.doesNotMatch(preparationFailure(tracker.detail), /secret|private|example|token/)
   }
 })
+test('a clean EOF before Content-Length raises a download error and never reports completion', () => {
+  const setup = `import types,runpy
+from pip._internal.operations import prepare
+from pip._internal.network import download
+from pip._internal.exceptions import NetworkConnectionError
+download.response_chunks = lambda response: iter((b'ab', b'cd'))
+def simulate(*args, **kwargs):
+ for cached in [False, True]:
+  response = types.SimpleNamespace(headers={'Content-Length': '10'}, from_cache=cached)
+  try:
+   list(download.response_chunks(response))
+  except NetworkConnectionError:
+   pass
+  else:
+   raise AssertionError('short response was accepted')
+runpy.run_module = simulate
+`
+  const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', setup + pipProgressRunner], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /Huohuo transfer 4 10 network incomplete/)
+  assert.match(result.stdout, /Huohuo transfer 4 10 cache incomplete/)
+  assert.doesNotMatch(result.stdout, / complete/)
+})
+test('truncation triggers source recovery but a genuine integrity failure remains fatal', () => {
+  const tracker = new PreparationTracker('akracer==0.0.14')
+  tracker.feed('Huohuo transfer 3227648 10076442 network incomplete\n', 'stdout')
+  tracker.feed('ERROR: Incomplete dependency download: connection ended before Content-Length\n', 'stderr')
+  assert.equal(tracker.detail.failure, 'incomplete-download')
+  assert.equal(tracker.detail.fileComplete, false)
+  tracker.feed('ERROR: THESE PACKAGES DO NOT MATCH THE HASHES\n', 'stderr')
+  assert.equal(tracker.detail.failure, 'integrity')
+  tracker.feed('Huohuo transfer 3 10 network incomplete\n', 'stdout')
+  assert.equal(tracker.detail.failure, 'integrity')
+})
+
+test('installed dependencies show completion instead of stale download activity and notices', () => {
+  const detail = { startedAt: 1000, lastActivityAt: 1000, activity: 'downloading' as const, dependenciesPrepared: 43, package: 'yarl', bytesPerSecond: 1024 }
+  const view = preparationView(detail, 70000, true, 43)
+  assert.equal(view.activity, '依赖已安装完成（43/43）')
+  assert.equal(view.notice, '')
+  assert.ok(view.elapsed)
+  assert.equal(preparationView(detail, 70000, true).activity, '依赖已安装完成')
+  assert.equal(preparationView(undefined, 70000, true, 0).activity, '依赖已安装完成（0/0）')
+  // A count alone is not installation success: pip can still fail after preparing files.
+  assert.equal(preparationView(detail, 70000).activity, '正在下载')
+})
