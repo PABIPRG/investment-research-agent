@@ -4,7 +4,7 @@ export type PreparationDetail = {
   startedAt: number; lastActivityAt: number; activity: PreparationActivity
   package?: string; fileBytes?: number; fileTotalBytes?: number; bytesPerSecond?: number; dependenciesPrepared?: number
   fileUpdatedAt?: number; fileComplete?: boolean; fileFromCache?: boolean
-  failure?: 'network' | 'integrity' | 'missing-distribution' | 'compatibility' | 'space'
+  failure?: 'network' | 'integrity' | 'incomplete-lock' | 'missing-distribution' | 'compatibility' | 'space'
 }
 const normalized = (name: string) => name.toLowerCase().replace(/[-_.]+/g, '-')
 export class PreparationTracker {
@@ -107,8 +107,9 @@ export class PreparationTracker {
     if (/Retrying \(|WARNING:.*(?:Retry|timed out)/i.test(line)) { this.detail.activity = 'retrying'; this.sample = undefined }
     if (/Installing collected packages|Building wheel|Preparing metadata/.test(line)) this.detail.activity = 'installing'
     if (/ERROR:|Could not fetch URL|^\S*(?:TimeoutError|ConnectionError|SSLError|NetworkConnectionError):/i.test(line)) {
-      if (this.detail.failure === 'integrity' || this.detail.failure === 'space') return
-      if (/HASHES|hash mismatch/i.test(line)) this.detail.failure = 'integrity'
+      if (this.detail.failure === 'integrity' || this.detail.failure === 'incomplete-lock' || this.detail.failure === 'space') return
+      if (/In --require-hashes mode, all requirements must have their versions pinned/i.test(line)) this.detail.failure = 'incomplete-lock'
+      else if (/HASHES|hash mismatch/i.test(line)) this.detail.failure = 'integrity'
       else if (/No space left|disk full/i.test(line)) this.detail.failure = 'space'
       else if (/not a supported wheel|requires a different Python/i.test(line)) this.detail.failure = 'compatibility'
       else if (/No matching distribution|Could not find a version that satisfies/i.test(line)) this.detail.failure ??= 'missing-distribution'
@@ -124,7 +125,7 @@ export function pipLocalStepStalled(detail: PreparationDetail | undefined, now =
 }
 export function preparationFailure(detail: PreparationDetail | undefined, timeout = false) {
   if (timeout) return '本次准备步骤已超过 10 分钟，已停止。请检查网络后重试；已下载的缓存和业务数据保留。'
-  return ({ network: '依赖下载连接失败。请检查网络后重试；已下载缓存和业务数据保留。', integrity: '下载内容未通过摘要校验，已停止安装。请重试；持续失败时需检查安装包与下载来源。', 'missing-distribution': '下载源没有提供当前 Python 或平台所需的锁定依赖。请保留日志并检查此候选支持的平台。', compatibility: '当前 Python 或平台没有匹配的依赖包。请保留日志并检查此候选支持的平台。', space: '磁盘空间不足，准备已停止。请释放空间后重试，业务数据保留。' } as const)[detail?.failure as NonNullable<PreparationDetail['failure']>] ?? '业务环境准备未完成。请重试；详细原因已保存到本地准备日志，业务数据保留。'
+  return ({ network: '依赖下载连接失败。请检查网络后重试；已下载缓存和业务数据保留。', integrity: '下载内容未通过摘要校验，已停止安装。请重试；持续失败时需检查安装包与下载来源。', 'incomplete-lock': '业务依赖锁缺少完整版本或摘要，已停止安装。请更新火火插件后重试。', 'missing-distribution': '下载源没有提供当前 Python 或平台所需的锁定依赖。请保留日志并检查此候选支持的平台。', compatibility: '当前 Python 或平台没有匹配的依赖包。请保留日志并检查此候选支持的平台。', space: '磁盘空间不足，准备已停止。请释放空间后重试，业务数据保留。' } as const)[detail?.failure as NonNullable<PreparationDetail['failure']>] ?? '业务环境准备未完成。请重试；详细原因已保存到本地准备日志，业务数据保留。'
 }
 export function preparationView(detail?: PreparationDetail, now = Date.now()) {
   if (!detail) return { activity: '', elapsed: '', notice: '首次准备需要下载运行组件，完成后进入工作空间。' }
