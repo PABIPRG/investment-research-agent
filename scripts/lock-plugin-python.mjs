@@ -1,24 +1,36 @@
 // Maintenance only: resolve hashes for already pinned requirements, never at plugin startup.
 import { readFile, writeFile } from 'node:fs/promises'
-const lockFiles = [
-  'sidecar/requirements.lock',
-  'sidecar/locks/requirements.linux-x64.lock',
-  'sidecar/locks/requirements.win32-x64.lock',
+const baseFile = 'sidecar/requirements.lock'
+const platformFiles = [
+  ['sidecar/locks/requirements.linux-x64.lock', 'Linux'],
+  ['sidecar/locks/requirements.win32-x64.lock', 'Windows'],
 ]
-const requirements = []
-const pins = new Map()
-for (const file of lockFiles) {
+const readPins = async file => {
+  const pins = new Map()
   for (const requirement of (await readFile(file, 'utf8')).trim().split('\n')) {
     if (!/^[\w.-]+==[\w.+-]+$/.test(requirement)) throw Error(`Unpinned requirement in ${file}: ${requirement}`)
     const name = requirement.slice(0, requirement.indexOf('=='))
+    pins.set(name, requirement)
+  }
+  return pins
+}
+const base = await readPins(baseFile)
+const pins = new Map(base)
+const platformOnly = new Map()
+for (const [file, system] of platformFiles) {
+  for (const [name, requirement] of await readPins(file)) {
     const previous = pins.get(name)
     if (previous && previous !== requirement) throw Error(`Platform lock conflict for ${name}: ${previous} / ${requirement}`)
-    if (!previous) {
-      pins.set(name, requirement)
-      requirements.push(requirement)
+    pins.set(name, requirement)
+    if (!base.has(name)) {
+      const entry = platformOnly.get(name)
+      if (entry && entry.requirement !== requirement) throw Error(`Platform lock conflict for ${name}: ${entry.requirement} / ${requirement}`)
+      platformOnly.set(name, { requirement, systems: [...new Set([...(entry?.systems ?? []), system])] })
     }
   }
 }
+const marker = systems => systems.map(system => `platform_system == "${system}"`).join(' or ')
+const requirements = [...base.values(), ...[...platformOnly.values()].map(({ requirement, systems }) => `${requirement} ; ${marker(systems)}`)]
 const build = ['setuptools==80.9.0', 'wheel==0.45.1', 'packaging==25.0']
 requirements.push(...build)
 const lines = [], buildLines = []

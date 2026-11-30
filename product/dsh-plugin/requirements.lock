@@ -1431,14 +1431,14 @@ yarl==1.25.1 \
     --hash=sha256:f53dcd26694f148f738edc052b5a69234833e739f10f4c3287bdfd8ec0f7b326 \
     --hash=sha256:f61964f235a43738bfac50da46fc4254943a7eea3051aeb0b6fc7c992c29fadc \
     --hash=sha256:fe01645169a2112aa1d4ebc3e4c5f029c5c8f97adfc32e5d37c993b39a994d75
-akracer==0.0.14 \
+akracer==0.0.14 ; platform_system == "Linux" \
     --hash=sha256:629eaccd0e1d18366804b797eb2692ed47bed0028f55b5a5af3cc277d521df04 \
     --hash=sha256:e084c14bf6d9a02d5da375e3af1cba3d46f103aa1cf3a2010593b3e95bf1c29a
-py-mini-racer==0.6.0 \
+py-mini-racer==0.6.0 ; platform_system == "Linux" \
     --hash=sha256:346e73bb89a2024888244d487834be24a121089ceb0641dd0200cb96c4e24b57 \
     --hash=sha256:42896c24968481dd953eeeb11de331f6870917811961c9b26ba09071e07180e2 \
     --hash=sha256:97cab31bbf63ce462ba4cd6e978c572c916d8b15586156c7c5e0b2e42c10baab \
     --hash=sha256:f71e36b643d947ba698c57cd9bd2232c83ca997b0802fc2f7f79582377040c11
-colorama==0.4.6 \
+colorama==0.4.6 ; platform_system == "Windows" \
     --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
