@@ -4,6 +4,8 @@ import panel from '../shared/Panel.module.css'
 import css from '../Investment.module.css'
 import { holdingCost, money, recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
+import { accountAmount } from './account-model.js'
+import { useAccount } from './useAccount.js'
 import {
   quantityUnit,
   date,
@@ -46,42 +48,50 @@ export function HoldingsTable({
     trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
   const begin = (kind: 'holding' | 'trade' | 'revision', position?: Position, trade?: Trade) =>
     edit({ kind, position, trade })
+  const { account, error: accountError } = useAccount()
+  const amount = (key: 'market_value' | 'daily_pnl') =>
+    accountError || !account ? '—' : accountAmount(account[key], false, accountError)
   return (
     <section aria-label="持仓明细">
-      <div className={`${business.metrics} ${panel.lead}`}>
-        <span>
-          持仓成本 <b>{money(facts.holdings.length ? holdingCost(facts) : 0)}</b>
-        </span>
-        <span>
-          持仓浮盈 <b>{facts.holdings.length ? '—' : money(0)}</b>
-        </span>
-        <span>
-          单独跟踪{' '}
-          <b>
-            {relationLoading
-              ? '更新中'
-              : relationError
-                ? '—'
-                : `${holdings.filter((p) => tracking(p.ticker).length).length} / ${holdings.length}`}
-          </b>
-        </span>
-        {(facts.holdings.length > 0 ||
-          (!relationLoading && !relationError && referencing.length > 0)) && (
-          <small>
-            {facts.holdings.length > 0 && '不含现金 · 下表逐仓报价尚未提供，金额按本地记录展示'}
-            {facts.holdings.length > 0 &&
-            !relationLoading &&
-            !relationError &&
-            referencing.length > 0
-              ? ' · '
-              : ''}
-            {!relationLoading && !relationError && referencing.length > 0
-              ? `整体持仓被 ${referencing.length} 项委托作为研究参考`
-              : ''}
-          </small>
-        )}
+      <div className={`${css.kpiBar} ${panel.lead}`}>
+        <dl className={css.kpiStrip}>
+          <div>
+            <dt title={account?.market_value.reason}>持仓市值（元）</dt>
+            <dd>{amount('market_value')}</dd>
+          </div>
+          <div>
+            <dt>持仓成本（元）</dt>
+            <dd>{money(facts.holdings.length ? holdingCost(facts) : 0)}</dd>
+          </div>
+          <div>
+            <dt title={account?.daily_pnl.reason}>今日盈亏（元）</dt>
+            <dd>{amount('daily_pnl')}</dd>
+          </div>
+          <div>
+            <dt>单独跟踪</dt>
+            <dd>
+              {relationLoading
+                ? '更新中'
+                : relationError
+                  ? '—'
+                  : `${holdings.filter((p) => tracking(p.ticker).length).length} / ${holdings.length}`}
+            </dd>
+          </div>
+        </dl>
         {toolbar && <div className={css.inlineTools}>{toolbar}</div>}
       </div>
+      {(facts.holdings.length > 0 ||
+        (!relationLoading && !relationError && referencing.length > 0)) && (
+        <p className={css.kpiNote}>
+          {facts.holdings.length > 0 && '不含现金 · 下表逐仓报价尚未提供，金额按本地记录展示'}
+          {facts.holdings.length > 0 && !relationLoading && !relationError && referencing.length > 0
+            ? ' · '
+            : ''}
+          {!relationLoading && !relationError && referencing.length > 0
+            ? `整体持仓被 ${referencing.length} 项委托作为研究参考`
+            : ''}
+        </p>
+      )}
       <div className={`${business.tableWrap} ${panel.bleed}`}>
         <table className={`${business.table} ${business.stickyActions}`}>
           <thead>

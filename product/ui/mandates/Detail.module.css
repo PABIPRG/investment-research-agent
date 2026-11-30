@@ -28,6 +28,15 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.status[data-state='pending_requirements'] {
+  background: var(--hh-warning-bg);
+  color: var(--hh-warning);
+}
+.status[data-state='paused'],
+.status[data-state='ended'] {
+  background: var(--hh-paper);
+  color: var(--hh-muted);
+}
 .goalPreview {
   margin: 12px 0 8px;
   display: -webkit-box;

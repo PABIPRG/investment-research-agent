@@ -37,7 +37,10 @@ export function BackgroundPanel({
         <div>
           <h2>
             后台验证{' '}
-            <span className={local.status}>
+            <span
+              className={panel.badge}
+              data-tone={!plan.enabled ? 'muted' : plan.strategy_ids.length ? 'active' : 'warn'}
+            >
               {plan.enabled
                 ? plan.strategy_ids.length
                   ? '已开启'
