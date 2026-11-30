@@ -124,8 +124,7 @@
   animation: turn 1.2s linear infinite;
 }
 .empty {
-  padding: 48px 12px 64px;
-  border-top: 1px solid var(--hh-line);
+  padding-block: 48px 64px;
 }
 .empty h2 {
   margin: 0 0 10px;
@@ -160,7 +159,7 @@
 }
 @media (max-width: 600px) {
   .empty {
-    padding: 32px 0;
+    padding-block: 32px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

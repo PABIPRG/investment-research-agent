@@ -1,3 +1,4 @@
+import panel from '../shared/Panel.module.css'
 import css from './MandateReadState.module.css'
 import cards from './Cards.module.css'
 
@@ -46,7 +47,7 @@ export function MandateLoading() {
 
 export function MandateReadEmpty({ goChat }: { goChat: () => void }) {
   return (
-    <section className={css.empty}>
+    <section className={`${panel.panel} ${css.empty}`}>
       <div>
         <h2>还没有持续跟进的委托</h2>
         <p>告诉火火你想持续关注什么。</p>
