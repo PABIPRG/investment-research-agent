@@ -1,0 +1,171 @@
+#!/bin/bash
+# Optional systemd trial deployment wrapper; plugin preparation belongs to huohuo-dsh.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+fail() {
+  printf '错误：%s\n' "$*" >&2
+  exit 1
+}
+
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  printf '用法：update-huohuo [xx|xsj|lcj] [latest|preview|精确版本]\n默认：xx latest\n'
+  exit 0
+fi
+(( $# <= 2 )) || fail '参数过多。用 --help 查看用法。'
+instance=${1:-xx}
+requested=${2:-latest}
+case "$instance" in
+  xx|xsj|lcj) ;;
+  *) fail '实例只能是 xx、xsj 或 lcj。' ;;
+esac
+[[ "$requested" =~ ^(latest|preview|[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?)$ ]] ||
+  fail '目标版本只能是 latest、preview 或精确版本。'
+(( EUID == 0 )) || fail '请通过 sudo 执行。'
+
+prefix=/opt/huohuo-trial
+state_dir=/var/lib/huohuo-"$instance"
+backup_root=/var/backups/huohuo-trial
+ready_timeout=900
+account=huohuo-"$instance"
+unit=huohuo-trial@"$instance".service
+dsh_home="$state_dir/dsh"
+profile="$dsh_home/profiles/web"
+status_file="$profile/huohuo-data/status.json"
+package=@pab-iprg/huohuo-dsh
+
+as_instance() {
+  runuser -u "$account" -- env -i \
+    HOME="$state_dir" DSH_HOME="$dsh_home" \
+    PATH="$prefix/host/node_modules/.bin:$prefix/node/bin:/usr/bin:/bin" \
+    DSH_TELEMETRY_MODE=DISABLED npm_config_registry=https://registry.npmjs.org \
+    /bin/bash -c 'umask 077; cd "$HOME/workspace"; exec "$@"' bash "$@" 9>&-
+}
+
+read_runtime() {
+  as_instance node -p 'const {status, version} = require(process.argv[1]); [status, version].join(" ")' "$status_file"
+}
+
+report_preparation_failure() {
+  # Only bounded, redacted status fields; never dump private logs or access URLs.
+  as_instance node -e '
+    const fs = require("node:fs")
+    const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
+    const safe = value => String(value ?? "未提供")
+      .replace(/https?:\/\/\S+/gi, "[URL]")
+      .replace(/((?:token|password|secret|api[_-]?key)\s*[:=]\s*)\S+/gi, "$1[redacted]")
+      .replace(/[\x00-\x1f\x7f-\x9f]/g, " ").slice(0, 300)
+    for (const [label, value] of [["阶段", data.stage], ["原因", data.error],
+      ["失败类型", data.preparation?.failure], ["当前包", data.preparation?.package]]) {
+      console.error(label + "：" + safe(value))
+    }
+  ' "$status_file" || printf '详细状态暂不可读，请在页面查看准备状态。\n' >&2
+}
+
+status_stamp() {
+  stat -c '%i:%y' -- "$status_file" 2>/dev/null || true
+}
+
+[[ $(systemctl show -p User --value "$unit") == "$account" &&
+   $(systemctl show -p WorkingDirectory --value "$unit") == "$state_dir/workspace" ]] ||
+  fail 'systemd 单元的账号或工作目录与试用部署模板不一致。'
+unit_environment=$(systemctl show -p Environment --value "$unit")
+[[ " $unit_environment " == *" HOME=$state_dir "* && " $unit_environment " == *" DSH_HOME=$dsh_home "* ]] ||
+  fail 'systemd 单元的 HOME 或 DSH_HOME 与试用部署模板不一致。'
+unit_start=$(systemctl show -p ExecStart --value "$unit")
+[[ "$unit_start" == *"path=$prefix/host/node_modules/.bin/dsh "* ]] ||
+  fail 'systemd 单元的 DSH 启动路径与试用部署模板不一致。'
+systemctl is-active --quiet "$unit" || fail "$unit 当前未运行。请先确认实例状态。"
+
+install -d -m 0700 "$backup_root"
+exec 9>"$backup_root/.update.lock"
+flock -n 9 || fail '已有火火升级在运行。请等它完成。'
+
+old_version=$(as_instance node -p 'require(process.argv[1]).version' "$profile/node_modules/$package/package.json")
+old_spec=$(as_instance node -p 'require(process.argv[1]).dependencies?.[process.argv[2]] ?? ""' "$profile/package.json" "$package")
+host_version=$(as_instance dsh --version)
+metadata=$(as_instance npm view "$package@$requested" name version engines --json --fetch-retries=1 --fetch-timeout=20000)
+resolved=$(as_instance node -e '
+  const { createRequire } = require("node:module")
+  const { readFileSync, realpathSync } = require("node:fs")
+  const [npm, packageName, hostVersion, oldVersion, oldSpec] = process.argv.slice(1)
+  const semver = createRequire(realpathSync(npm))("semver")
+  const { name, version, engines } = JSON.parse(readFileSync(0, "utf8"))
+  function fail(message) {
+    console.error(message)
+    process.exit(1)
+  }
+  if (name !== packageName || !semver.valid(version) || !semver.valid(oldVersion)) {
+    fail("无法核对 npm 包身份或版本。")
+  }
+  if (!engines?.dsh || !semver.satisfies(hostVersion, engines.dsh)) {
+    fail("目标包与当前 DSH " + hostVersion + " 不兼容。要求 " + (engines?.dsh ?? "未声明"))
+  }
+  if (!engines?.node || !semver.satisfies(process.version, engines.node)) {
+    fail("目标包与当前 Node.js " + process.version + " 不兼容。")
+  }
+  if (semver.lt(version, oldVersion)) fail("目标版本低于已安装版本。请按回退说明处理。")
+  const registrySpec = oldSpec === "latest" || oldSpec === "preview" || semver.validRange(oldSpec)
+  console.log(version, version === oldVersion && oldSpec && registrySpec ? "reuse" : "install")
+' "$prefix/node/bin/npm" "$package" "$host_version" "$old_version" "$old_spec" <<< "$metadata")
+read -r target action <<< "$resolved"
+printf '实例 %s，当前 %s，目标 %s\n' "$instance" "$old_version" "$target"
+
+if [[ "$action" == reuse && $(read_runtime 2>/dev/null || true) == "ready $target" ]]; then
+  printf '%s 已就绪，跳过重启。\n' "$target"
+  exit 0
+fi
+
+backup_note='本次未修改插件包，也未创建重复备份。'
+if [[ "$action" == install ]]; then
+  backup_dir=$(mktemp -d "$backup_root/$instance-$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")
+  backup="$backup_dir/dsh.tgz"
+  systemctl stop "$unit"
+  if ! tar -C "$state_dir" -czf "$backup" dsh; then
+    if systemctl start "$unit"; then
+      fail '备份失败，已重新启动原服务。'
+    fi
+    fail '备份失败，原服务也未能重新启动。'
+  fi
+  printf '备份 %s\n' "$backup"
+  backup_note="备份保留在 ${backup}。"
+  printf '正在更新插件包到 %s。\n' "$target"
+  if ! as_instance dsh plugin --profile web add "$package@$target" --save-exact --ignore-scripts; then
+    fail "插件包安装失败，$unit 已停止。请核对旧版 $old_version 和备份 $backup 后恢复。"
+  fi
+  installed_version=$(as_instance node -p 'require(process.argv[1]).version' "$profile/node_modules/$package/package.json")
+  [[ "$installed_version" == "$target" ]] || fail "安装后的插件版本与目标不符，$unit 已停止。$backup_note"
+  printf '插件包已更新到 %s。\n' "$target"
+else
+  printf '插件包已是 %s，跳过备份和重复安装；重新启动以重试准备。\n' "$target"
+  systemctl stop "$unit"
+fi
+
+prior_stamp=$(status_stamp)
+systemctl start "$unit" || fail "插件包为 ${target}，但服务启动失败。$backup_note"
+printf '服务已启动，等待业务环境就绪（最多 %s 秒）。\n' "$ready_timeout"
+deadline=$((SECONDS + ready_timeout))
+while (( SECONDS < deadline )); do
+  stamp=$(status_stamp)
+  if [[ -n "$stamp" && "$stamp" != "$prior_stamp" ]]; then
+    runtime=$(read_runtime 2>/dev/null || true)
+    case "$runtime" in
+      "ready $target")
+        if systemctl is-active --quiet "$unit"; then
+          printf '火火 %s 已就绪，插件版本 %s。\n' "$instance" "$target"
+          exit 0
+        fi
+        ;;
+      failed\ *)
+        report_preparation_failure
+        fail "插件包已为 ${target}，但火火准备失败。可在页面重试准备，或再次执行同一更新命令。$backup_note"
+        ;;
+    esac
+  fi
+  if systemctl is-failed --quiet "$unit"; then
+    fail "插件包已为 ${target}，但 systemd 服务启动失败。$backup_note"
+  fi
+  sleep 2
+done
+fail "插件包已为 ${target}，等待火火就绪超时。服务可能仍在准备，请查看页面。$backup_note"

@@ -74,10 +74,10 @@ export async function apply(ctx: DshUiContext) {
   const renderPreparation = (next: State) => {
     window.clearTimeout(preparationTimer)
     const now = Date.now()
-    const view = preparationView(next.preparation, now)
+    const view = preparationView(next.preparation, now, next.dependenciesInstalled, next.dependencyCount)
     const preparing = next.status === 'preparing'
-    setText(activity, preparing ? view.activity || '正在初始化' : '')
-    metrics.hidden = !preparing && !(next.status === 'failed' && next.preparation)
+    setText(activity, preparing || next.dependenciesInstalled ? view.activity || '正在初始化' : '')
+    metrics.hidden = Boolean(next.dependenciesInstalled) || (!preparing && !(next.status === 'failed' && next.preparation))
     const values = preparationMetrics(next.preparation, next.dependencyCount, now, next.status === 'failed')
     metricValues.forEach((element, index) => setText(element, values[index]))
     setText(elapsed, preparing ? view.elapsed : '')
@@ -104,7 +104,7 @@ export async function apply(ctx: DshUiContext) {
     setText(message, next.stage)
     renderPreparation(next)
     setText(error, next.error ?? '')
-    const total = next.totalBytes ?? next.preparation?.fileTotalBytes
+    const total = next.dependenciesInstalled ? undefined : next.totalBytes ?? next.preparation?.fileTotalBytes
     const bytes = (next.totalBytes ? next.bytes : next.preparation?.fileBytes) ?? 0
     const preparing = next.status === 'preparing'
     progress.hidden = !preparing || !total

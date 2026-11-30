@@ -39,7 +39,9 @@ test('failed dependency preparation cannot activate; retry preserves existing bu
 })
 test('completed environment is probed and reused without reinstalling', async t => {
   const f = await fixture(t); await prepareEnvironment(f.options); f.commands.length = 0
-  await prepareEnvironment(f.options)
+  const stages: import('../distribution/plugin-environment.js').PreparationProgress[] = []
+  await prepareEnvironment({ ...f.options, progress: async state => { stages.push(state) } })
+  assert.equal(stages.at(-1)?.dependenciesInstalled, true)
   assert.equal(f.commands.some(args => args.includes('install')), false)
   assert.ok(f.commands.some(args => args.includes('check')))
   assert.ok(f.commands.some(args => args[0] === '-c'))
@@ -92,7 +94,7 @@ test('preparation publishes the dependency count before the first install', asyn
   } })
   assert.deepEqual(events.slice(2), [
     ['numpy', 'requests'], { stage: '下载并校验业务依赖', dependencyCount: 2 }, 'install', 'install',
-    { stage: '检查依赖版本与可用性', dependencyCount: 2 },
+    { stage: '检查依赖版本与可用性', dependencyCount: 2, dependenciesInstalled: true },
   ])
 })
 test('dependency count excludes matching and inactive pins and combines both locks', async t => {
@@ -257,4 +259,74 @@ test('interrupted candidate with a new migration leaves old active; activated ne
   await assert.rejects(checkComponentCompatibility(f.root, old), /不兼容/)
   assert.equal(JSON.parse(await readFile(join(f.root, 'active-release.json'), 'utf8')).release.id, next.id)
   assert.equal(JSON.parse(await readFile(join(f.root, 'previous-release.json'), 'utf8')).release.id, old.id)
+})
+test('truncated downloads bypass cache on fallback without deleting shared cached files', async t => {
+  const f = await fixture(t)
+  const { DependencySourceError } = await import('../distribution/plugin-environment.js')
+  await mkdir(join(f.root, 'cache/pip'), { recursive: true })
+  await writeFile(join(f.root, 'cache/pip/healthy'), 'keep')
+  let first = true
+  await prepareEnvironment({ ...f.options, command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install') && first) { first = false; throw new DependencySourceError('incomplete-download', 'short body') }
+  } })
+  const installs = f.commands.filter(args => args.includes('install'))
+  assert.ok(installs[0].includes('--cache-dir'))
+  assert.ok(installs.slice(1).every(args => args.includes('--no-cache-dir') && args.includes('--require-hashes')))
+  assert.equal(await readFile(join(f.root, 'cache/pip/healthy'), 'utf8'), 'keep')
+})
+test('a truncated explicit source gets one bounded retry on the same source', async t => {
+  const f = await fixture(t)
+  const { DependencySourceError } = await import('../distribution/plugin-environment.js')
+  await assert.rejects(prepareEnvironment({ ...f.options, pipIndex: 'https://packages.example.invalid/simple', command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install')) throw new DependencySourceError('incomplete-download', 'short body')
+  } }), /short body/)
+  const installs = f.commands.filter(args => args.includes('install'))
+  assert.equal(installs.length, 2)
+  assert.ok(installs[1].includes('--no-cache-dir'))
+})
+test('installed version validation ignores inactive markers and checks both locks', async t => {
+  const f = await fixture(t)
+  const { dependencyVerificationRunner } = await import('../distribution/plugin-environment.js')
+  const lock = join(f.pkg, 'requirements.lock'), build = join(f.pkg, 'build-requirements.lock')
+  const hash = '--hash=sha256:' + '0'.repeat(64)
+  await writeFile(lock, `active==1.0 ${hash}\ninactive==1.0 ; python_version < '3' ${hash}\n`)
+  await writeFile(build, `build==2.0 ${hash}\n`)
+  const setup = `import importlib.metadata as m\nm.version = lambda name: {'active': '1.0', 'build': '2.0'}[name]\n`
+  const run = (extra = '') => spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', setup + extra + dependencyVerificationRunner, build, lock], { encoding: 'utf8' })
+  const valid = run()
+  assert.equal(valid.status, 0, valid.stderr)
+  assert.notEqual(run("m.version = lambda name: '0.0'\n").status, 0)
+})
+
+test('a failed retry on an explicit source cannot mark an incomplete environment ready', async t => {
+  const f = await fixture(t)
+  const { DependencySourceError } = await import('../distribution/plugin-environment.js')
+  let attempt = 0
+  await assert.rejects(prepareEnvironment({ ...f.options, pipIndex: 'https://packages.example.invalid/simple', command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install')) throw new DependencySourceError(++attempt === 1 ? 'incomplete-download' : 'network', 'offline')
+  } }), /offline/)
+  assert.equal(attempt, 2)
+  const [slot] = await readdir(join(f.root, 'environments'))
+  await assert.rejects(readFile(join(f.root, 'environments', slot, 'complete.json')), /ENOENT/)
+})
+
+test('dependency completion is published only after both installs succeed and before validation', async t => {
+  const f = await fixture(t)
+  let installed = false, installs = 0
+  await prepareEnvironment({ ...f.options, progress: async state => {
+    if (state.dependenciesInstalled) { assert.equal(installs, 2); installed = true }
+  }, command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install')) installs++
+    if (args.includes('check')) assert.equal(installed, true)
+  } })
+  const states: boolean[] = []
+  await assert.rejects(prepareEnvironment({ ...f.options, root: join(f.root, 'failed'), progress: async state => { states.push(Boolean(state.dependenciesInstalled)) }, command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install')) throw Error('failed installation')
+  } }), /failed installation/)
+  assert.ok(!states.includes(true))
 })
