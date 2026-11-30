@@ -161,14 +161,25 @@
 .badge:hover {
   background: var(--hh-soft);
 }
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .card {
     right: max(16px, env(safe-area-inset-right));
     bottom: var(--hh-reminder-bottom, max(16px, env(safe-area-inset-bottom)));
     width: calc(100vw - 32px);
+    padding: 16px;
     max-height: calc(100dvh - var(--hh-reminder-bottom, 16px) - 120px);
   }
+  .card button {
+    min-height: 40px;
+  }
+  .heading button {
+    flex: 0 0 36px;
+    width: 36px;
+    min-height: 36px;
+    line-height: 36px;
+  }
   .badge {
+    min-height: 40px;
     right: max(16px, env(safe-area-inset-right));
     bottom: var(--hh-reminder-bottom, max(16px, env(safe-area-inset-bottom)));
   }

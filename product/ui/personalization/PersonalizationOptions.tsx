@@ -1,6 +1,7 @@
 import { Select } from '../shared/Select.js'
 import type { Personalized } from './model.js'
 import ui from '../investment/Sections.module.css'
+import panel from '../shared/Panel.module.css'
 export function PersonalizationOptions({
   data,
   busy,
@@ -109,7 +110,12 @@ export function PersonalizationOptions({
         </div>
       </details>
       <details className={ui.disclosure}>
-        <summary>学习与隐私 · {data.learning.enabled ? '已启用' : '已暂停'}</summary>
+        <summary>
+          学习与隐私{' '}
+          <span className={panel.badge} data-tone={data.learning.enabled ? 'active' : 'muted'}>
+            {data.learning.enabled ? '已启用' : '已暂停'}
+          </span>
+        </summary>
         <div>
           <p className={ui.muted}>{data.notice}</p>
           <p>
