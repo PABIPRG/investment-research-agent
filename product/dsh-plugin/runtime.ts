@@ -17,9 +17,9 @@ import { runAttempt, workerLoop, type RuntimeFactory } from '../../distribution/
 import { request, type Instance } from '../../distribution/instance.js'
 import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
-import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
+import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, DependencySourceError, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
 import { runStrategyPlanner } from '../../distribution/strategy-worker.js'
-import { PreparationTracker, preparationFailure, type PreparationDetail } from './preparation-progress.js'
+import { PreparationTracker, preparationFailure, preparationStepTimeoutMs, pipLocalStepStalled, type PreparationDetail } from './preparation-progress.js'
 
 const packageDirectory = fileURLToPath(new URL('./', import.meta.url))
 export type State = PreparationProgress & { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; error?: string; pid?: number; retryable?: boolean; version?: string; preparation?: PreparationDetail }
@@ -73,7 +73,7 @@ export class PluginRuntime {
     this.abort.signal.throwIfAborted()
     this.state = { status: 'preparing', stage, preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
   }
-  private async command(command: string, args: string[], onStdout?: Parameters<Command>[2]) {
+  private async command(command: string, args: string[], onStdout?: Parameters<Command>[2], pipInstall?: true) {
     this.abort.signal.throwIfAborted()
     this.preparation?.begin()
     await new Promise<void>((resolve, reject) => {
@@ -81,18 +81,29 @@ export class PluginRuntime {
         env: { PATH: process.env.PATH, HOME: this.root, TMPDIR: process.env.TMPDIR, SystemRoot: process.env.SystemRoot,
           PYTHONPATH: join(packageDirectory, 'sidecar'), PYTHONDONTWRITEBYTECODE: '1', PYTHONUTF8: '1' },
         stdio: ['pipe', 'pipe', 'pipe'] })
-      const abort = () => { interruptProcessTree(child, 'SIGTERM'); kill = setTimeout(() => interruptProcessTree(child, 'SIGKILL'), 2000) }
+      const abort = () => {
+        if (kill) return
+        interruptProcessTree(child, 'SIGTERM')
+        kill = setTimeout(() => interruptProcessTree(child, 'SIGKILL'), 2000)
+      }
       let kill: ReturnType<typeof setTimeout> | undefined
       let timedOut = false
-      const timeout = setTimeout(() => { timedOut = true; abort() }, 10 * 60_000)
+      const expire = () => { timedOut = true; abort() }
+      const timeout = pipInstall ? undefined : setTimeout(expire, preparationStepTimeoutMs)
       const publish = () => {
         if (this.state.status === 'preparing' && this.preparation) {
-          this.state = { ...this.state, preparation: { ...this.preparation.detail } }
+          const { detail } = this.preparation
+          const stage = this.state.stage === '正在切换业务依赖下载源' && ['downloading', 'installing'].includes(detail.activity)
+            ? '下载并校验业务依赖（备用源）' : this.state.stage
+          this.state = { ...this.state, stage, preparation: { ...detail } }
           void this.record().catch(() => {})
         }
       }
       publish()
-      const progressTimer = setInterval(publish, 1000)
+      const progressTimer = setInterval(() => {
+        if (pipInstall && pipLocalStepStalled(this.preparation?.detail)) expire()
+        publish()
+      }, 1000)
       this.abort.signal.addEventListener('abort', abort, { once: true })
       const cleanup = () => { clearTimeout(timeout); clearTimeout(kill); clearInterval(progressTimer); this.abort.signal.removeEventListener('abort', abort); if (this.process === child) this.process = undefined }
       for (const stream of ['stdout', 'stderr'] as const) {
@@ -104,7 +115,18 @@ export class PluginRuntime {
         })
       }
       child.once('error', error => { cleanup(); reject(error) })
-      child.once('close', code => { publish(); cleanup(); code === 0 && !timedOut ? resolve() : reject(Error(preparationFailure(this.preparation?.detail, timedOut))) })
+      child.once('close', code => {
+        this.preparation?.finish()
+        publish()
+        cleanup()
+        if (code === 0 && !timedOut) return resolve()
+        const detail = this.preparation?.detail
+        const message = preparationFailure(detail, timedOut)
+        if (pipInstall && !timedOut && (detail?.failure === 'network' || detail?.failure === 'missing-distribution')) {
+          return reject(new DependencySourceError(detail.failure, message))
+        }
+        reject(Error(message))
+      })
     })
   }
   async retry() {
@@ -139,10 +161,17 @@ export class PluginRuntime {
     await checkComponentCompatibility(this.root, release)
     this.preparation = new PreparationTracker((await readFile(join(packageDirectory, 'requirements.lock'), 'utf8')) + '\n' + (await readFile(join(packageDirectory, 'build-requirements.lock'), 'utf8')))
     const prepared = await prepareEnvironment({ root: this.root, packageDirectory,
-      command: (command, args, onStdout) => this.command(command, args, onStdout), signal: this.abort.signal,
+      command: (command, args, onStdout, pipInstall) => this.command(command, args, onStdout, pipInstall), signal: this.abort.signal,
       explicitPython: process.env.HUOHUO_PLUGIN_BASE_PYTHON,
       managed: process.env.HUOHUO_PLUGIN_MANAGED_PYTHON === '1',
-      progress: async progress => { this.abort.signal.throwIfAborted(); this.preparation!.detail.lastActivityAt = Date.now(); this.state = { status: 'preparing', ...progress, preparation: { ...this.preparation!.detail } }; await this.record() },
+      pipIndex: process.env.HUOHUO_PLUGIN_PIP_INDEX,
+      progress: async progress => {
+        this.abort.signal.throwIfAborted()
+        if (progress.stage === '正在切换业务依赖下载源') this.preparation!.begin()
+        this.preparation!.detail.lastActivityAt = Date.now()
+        this.state = { status: 'preparing', ...progress, preparation: { ...this.preparation!.detail } }
+        await this.record()
+      },
     })
     const python = prepared.python
     await this.stage('装配受限后台 Profile')

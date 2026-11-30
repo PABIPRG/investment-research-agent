@@ -9,7 +9,23 @@ import type { Artifact } from './bootstrap/release.js'
 
 export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number; dependencyCount?: number }
 export type ComponentRelease = { format: 1; version: string; id: string; files: Record<string, string>; migrations: Record<string, string> }
-export type Command = (command: string, args: string[], onStdout?: (chunk: string) => void) => Promise<void>
+export type Command = (command: string, args: string[], onStdout?: (chunk: string) => void, pipInstall?: true) => Promise<void>
+export class DependencySourceError extends Error {
+  constructor(readonly reason: 'network' | 'missing-distribution', message: string) { super(message) }
+}
+const defaultIndexes = [
+  'https://pypi.org/simple',
+  'https://pypi.tuna.tsinghua.edu.cn/simple',
+  'https://mirrors.ustc.edu.cn/pypi/simple',
+]
+function dependencyIndexes(override?: string): string[] {
+  if (!override) return defaultIndexes
+  const url = URL.parse(override)
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw Error('业务依赖源必须使用不含凭据、查询参数或片段的 HTTPS 地址。')
+  }
+  return [url.href]
+}
 // These locks pin the full dependency set. Read the new venv locally before pip fetches anything.
 export const dependencyCountRunner = String.raw`import importlib.metadata as metadata
 import pathlib,re,sys
@@ -45,13 +61,19 @@ for name, spec in pins.items():
 print(count, flush=True)`
 // Older system Python may bundle pip without raw progress. Keep installation
 // compatible: those versions still report package/activity updates without bytes.
-export const pipProgressRunner = `import runpy,sys
+export const pipProgressRunner = `import os,runpy,sys
+os.environ['PIP_CONFIG_FILE'] = os.devnull
 try:
- from pip._internal.cli.cmdoptions import progress_bar
- raw = 'raw' in progress_bar().choices
+ from pip._internal.cli import cmdoptions
+ raw = 'raw' in cmdoptions.progress_bar().choices
 except (ImportError,AttributeError,TypeError):
  raw = False
 sys.argv = ['pip', *sys.argv[1:], '--progress-bar=' + ('raw' if raw else 'off')]
+try:
+ from pip._internal.cli.cmdoptions import resume_retries
+ sys.argv.append('--resume-retries=0')
+except ImportError:
+ pass
 runpy.run_module('pip', run_name='__main__')`
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 const readJSON = async (file: string) => JSON.parse(await readFile(file, 'utf8'))
@@ -75,7 +97,7 @@ export async function checkDisk(root: string, required = 1024 * 1024 * 1024) {
 /** Called only under the data-directory owner lock. Incomplete slots are never selected. */
 export async function prepareEnvironment(options: {
   root: string; packageDirectory: string; command: Command; signal: AbortSignal
-  progress: (progress: PreparationProgress) => Promise<void>; explicitPython?: string; managed?: boolean
+  progress: (progress: PreparationProgress) => Promise<void>; explicitPython?: string; managed?: boolean; pipIndex?: string
   discover?: typeof resolvePython; fetcher?: typeof fetch; disk?: typeof checkDisk
 }): Promise<{ python: string; environment: string }> {
   const { root, packageDirectory, command, signal, progress } = options
@@ -91,20 +113,37 @@ export async function prepareEnvironment(options: {
   if (python) identity = `${python.executable}:${python.version}`
   else {
     const catalog = await readJSON(join(packageDirectory, 'python-catalog.json'))
-    const artifact = catalog.platforms?.[`${process.platform}-${process.arch}`] as (Artifact & { executable: string; build: string }) | undefined
+    const artifact = catalog.platforms?.[`${process.platform}-${process.arch}`] as (Artifact & { executable: string; build: string; apiAsset?: string }) | undefined
     if (catalog.format !== 1 || !artifact || !/^[a-f0-9]{64}$/.test(artifact.sha256)) throw Error('此平台尚无插件托管 Python，请安装 Python 3.11+ 后重试。')
     if (process.platform === 'linux' && !(process.report.getReport() as any).header?.glibcVersionRuntime) throw Error('托管 Python 需要 glibc；此系统请提供兼容的 Python 3.11+。')
     const archive = join(root, 'cache', artifact.sha256 + '.tgz')
     const target = join(root, 'runtimes', artifact.sha256)
     // Reject poisoned cache, but permit a bounded retry to replace it.
     try { await verifyArtifact(archive, artifact) } catch (error: any) { if (error.code !== 'ENOENT') await rm(archive, { force: true }) }
+    const fetchArtifact = options.fetcher ?? fetch
+    const fetchPython: typeof fetch = async (input, init) => {
+      if (input !== artifact.apiAsset) return fetchArtifact(input, init)
+      const response = await fetchArtifact(input, { ...init, headers: { Accept: 'application/octet-stream' } })
+      // Unauthenticated asset requests can return metadata instead of a download.
+      if (response.ok && /json/i.test(response.headers.get('content-type') ?? '')) {
+        await response.body?.cancel()
+        return new Response(null, { status: 404 })
+      }
+      return response
+    }
+    const download = { ...artifact, mirrors: [...(artifact.mirrors ?? []), ...(artifact.apiAsset ? [artifact.apiAsset] : [])] }
     let updates = Promise.resolve(), last = 0
+    let usingFallback = false
     let progressError: unknown
-    try { await downloadArtifact(artifact, archive, options.fetcher, event => {
+    try { await downloadArtifact(download, archive, fetchPython, event => {
       const now = Date.now()
       if (now - last < 250 && event.status === 'receiving') return
       last = now
-      updates = updates.then(() => progress({ stage: '下载并校验 Python', bytes: event.bytes, totalBytes: artifact.downloadBytes })).catch(error => { progressError ??= error })
+      if (event.status === 'retry') usingFallback = true
+      const stage = usingFallback
+        ? event.status === 'retry' || event.status === 'start' ? '正在切换 Python 下载源' : '下载并校验 Python（备用源）'
+        : '下载并校验 Python'
+      updates = updates.then(() => progress({ stage, bytes: event.bytes, totalBytes: artifact.downloadBytes })).catch(error => { progressError ??= error })
     }, signal) } finally { await updates }
     if (progressError) throw progressError
     signal.throwIfAborted()
@@ -171,9 +210,27 @@ export async function prepareEnvironment(options: {
     // Counting is advisory. Compatibility failures here must leave pip as the authority.
   }
   signal.throwIfAborted()
-  await progress({ stage: dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖', dependencyCount })
-  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check', '--no-input', '--require-hashes', '--only-binary=:all:', '--cache-dir', join(root, 'cache/pip'), '-r', buildRequirementsPath])
-  await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--no-build-isolation', '--disable-pip-version-check', '--no-input', '--require-hashes', '--cache-dir', join(root, 'cache/pip'), '-r', requirementsPath])
+  const indexes = dependencyIndexes(options.pipIndex)
+  const stage = dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖'
+  await progress({ stage, dependencyCount })
+  let preferred = 0
+  for (const [lock, flag] of [[buildRequirementsPath, '--only-binary=:all:'], [requirementsPath, '--no-build-isolation']]) {
+    for (let attempt = 0; attempt < indexes.length; attempt++) {
+      signal.throwIfAborted()
+      const source = (preferred + attempt) % indexes.length
+      try {
+        await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check',
+          '--no-input', '--require-hashes', '--index-url', indexes[source], '--retries', '0', '--timeout', '20',
+          '--cache-dir', join(root, 'cache/pip'), flag, '-r', lock], undefined, true)
+        preferred = source
+        break
+      } catch (error) {
+        signal.throwIfAborted()
+        if (!(error instanceof DependencySourceError) || attempt + 1 === indexes.length) throw error
+        await progress({ stage: '正在切换业务依赖下载源', dependencyCount })
+      }
+    }
+  }
   await progress({ stage: '检查依赖版本与可用性' })
   await command(executable, ['-m', 'pip', '--isolated', 'check'])
   await command(executable, versions)

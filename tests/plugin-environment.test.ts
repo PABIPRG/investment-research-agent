@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, dependencyCountRunner, type ComponentRelease } from '../distribution/plugin-environment.js'
@@ -42,6 +43,44 @@ test('completed environment is probed and reused without reinstalling', async t 
   assert.equal(f.commands.some(args => args.includes('install')), false)
   assert.ok(f.commands.some(args => args.includes('check')))
   assert.ok(f.commands.some(args => args[0] === '-c'))
+})
+test('first preparation falls back for a stalled source and missing pins, then reuses the working index', async t => {
+  const f = await fixture(t)
+  const { DependencySourceError } = await import('../distribution/plugin-environment.js')
+  const events: string[] = []
+  await prepareEnvironment({ ...f.options, progress: async event => { events.push(event.stage) }, command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (!args.includes('install')) return
+    const index = args[args.indexOf('--index-url') + 1]
+    if (index === 'https://pypi.org/simple') throw new DependencySourceError('network', 'read timed out')
+    if (index === 'https://pypi.tuna.tsinghua.edu.cn/simple') throw new DependencySourceError('missing-distribution', 'pin unavailable')
+  } })
+  const installs = f.commands.filter(args => args.includes('install'))
+  assert.deepEqual(installs.map(args => args[args.indexOf('--index-url') + 1]), [
+    'https://pypi.org/simple', 'https://pypi.tuna.tsinghua.edu.cn/simple',
+    'https://mirrors.ustc.edu.cn/pypi/simple', 'https://mirrors.ustc.edu.cn/pypi/simple',
+  ])
+  assert.equal(events.filter(stage => stage === '正在切换业务依赖下载源').length, 2)
+  assert.ok(installs.every(args => args.includes('--require-hashes') && !args.includes('--extra-index-url')))
+})
+test('a source-independent installation failure never triggers mirror fallback', async t => {
+  const f = await fixture(t)
+  await assert.rejects(prepareEnvironment({ ...f.options, command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install')) throw Error('hash mismatch')
+  } }), /hash mismatch/)
+  assert.equal(f.commands.filter(args => args.includes('install')).length, 1)
+})
+test('an explicitly configured private index is the only dependency source used', async t => {
+  const f = await fixture(t)
+  const { DependencySourceError } = await import('../distribution/plugin-environment.js')
+  await assert.rejects(prepareEnvironment({ ...f.options, pipIndex: 'https://packages.example.invalid/simple', command: async (cmd, args) => {
+    await f.options.command(cmd, args)
+    if (args.includes('install')) throw new DependencySourceError('network', 'index unavailable')
+  } }), /index unavailable/)
+  const installs = f.commands.filter(args => args.includes('install'))
+  assert.equal(installs.length, 1)
+  assert.equal(installs[0][installs[0].indexOf('--index-url') + 1], 'https://packages.example.invalid/simple')
 })
 test('preparation publishes the dependency count before the first install', async t => {
   const f = await fixture(t)
@@ -147,6 +186,27 @@ test('download cancellation removes partial files and does not retry another sou
   }) as typeof fetch
   await assert.rejects(downloadArtifact({ url: 'https://example.invalid/fixed', sha256: digest('fixed'), downloadBytes: 100, expandedBytes: 100 }, join(f.root, 'cache/file.tgz'), fetcher, undefined, abort.signal))
   assert.equal(calls, 1); assert.deepEqual(await readdir(join(f.root, 'cache')), [])
+})
+test('managed Python switches to the binary asset endpoint and checks the pinned archive', async t => {
+  if (process.platform === 'linux' && !(process.report.getReport() as any).header?.glibcVersionRuntime) return t.skip('managed Python requires glibc')
+  const f = await fixture(t)
+  const python = gzipSync(Buffer.alloc(1024))
+  const url = 'https://primary.example.invalid/archive'
+  const apiAsset = 'https://fallback.example.invalid/asset'
+  const sha256 = createHash('sha256').update(python).digest('hex')
+  const artifact = { url, apiAsset, sha256, downloadBytes: python.length, expandedBytes: 1024, executable: 'python', build: 'fixture' }
+  await writeFile(join(f.pkg, 'python-catalog.json'), JSON.stringify({ format: 1, platforms: { [`${process.platform}-${process.arch}`]: artifact } }))
+  const downloads: string[] = []
+  const stages: string[] = []
+  await prepareEnvironment({ ...f.options, managed: true, progress: async event => { stages.push(event.stage) }, fetcher: async (input, init) => {
+    if (input === apiAsset) assert.equal(new Headers(init?.headers).get('accept'), 'application/octet-stream')
+    if (init?.method === 'HEAD') return new Response(null, { status: input === url ? 200 : 503 })
+    downloads.push(String(input))
+    return input === url ? new Response(null, { status: 503 }) : new Response(new Uint8Array(python))
+  } })
+  assert.deepEqual(downloads, [url, apiAsset])
+  assert.ok(stages.includes('正在切换 Python 下载源'))
+  assert.deepEqual(await readFile(join(f.root, 'cache', sha256 + '.tgz')), python)
 })
 test('preparation command and descendant exit when parent pipe closes, including a SIGTERM-resistant command', { timeout: 10000 }, async () => {
   const wrapper = spawn(process.execPath, ['runtime/plugin-command.mjs', process.execPath, '-e', 'process.on("SIGTERM",()=>{});console.log(process.pid);setInterval(()=>{},1000)'], { stdio: ['pipe', 'pipe', 'pipe'] })
