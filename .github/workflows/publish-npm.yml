@@ -1,5 +1,5 @@
 name: 发布 npm 预览版
-run-name: npm 预览版 · ${{ inputs.promote_latest && (inputs.publish && '发布并设为默认' || '设为默认') || (inputs.publish && '发布' || '仅打包') }} ${{ inputs.version }}
+run-name: npm 预览版 · ${{ inputs.sync_next && '同步 next' || (inputs.promote_latest && (inputs.publish && '发布并设为默认' || '设为默认') || (inputs.publish && '发布' || '仅打包')) }} ${{ inputs.version }}
 
 on:
   workflow_dispatch:
@@ -16,6 +16,10 @@ on:
         description: '将已发布的 preview 设为 npm 默认安装版本（latest）'
         type: boolean
         default: false
+      sync_next:
+        description: '将 npm 的 next 标签同步到默认安装版本'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -26,7 +30,7 @@ defaults:
 jobs:
   build:
     name: 构建并校验发布包
-    if: ${{ inputs.publish || !inputs.promote_latest }}
+    if: ${{ inputs.publish || (!inputs.promote_latest && !inputs.sync_next) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -156,11 +160,11 @@ jobs:
           exit 1
 
   promote:
-    name: 通过 OIDC 更新 npm 默认安装版本
+    name: 通过 OIDC 更新 npm 安装标签
     needs: publish
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
-          github.ref == 'refs/heads/main' && inputs.promote_latest &&
+          github.ref == 'refs/heads/main' && (inputs.promote_latest || inputs.sync_next) &&
           (needs.publish.result == 'success' || (!inputs.publish && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -171,6 +175,8 @@ jobs:
       id-token: write
     env:
       RELEASE_VERSION: ${{ inputs.version }}
+      PROMOTE_LATEST: ${{ inputs.promote_latest }}
+      SYNC_NEXT: ${{ inputs.sync_next }}
     steps:
       - name: 配置 Node.js 和 npm 注册表
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -180,7 +186,7 @@ jobs:
           package-manager-cache: false
       - name: 安装支持 OIDC 标签管理的 npm
         run: npm install --global npm@11.21.0 --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-      - name: 核对 preview 并更新 latest
+      - name: 核对包并更新所选标签
         run: |
           if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]*)$ ]]; then
             echo '::error::插件版本必须使用 X.Y.Z-preview.N 格式。'
@@ -192,15 +198,28 @@ jobs:
             echo '::error::指定版本必须是当前已公开可安装的 preview。'
             exit 1
           fi
+          if [[ "$SYNC_NEXT" == true && "$PROMOTE_LATEST" != true ]] &&
+             [[ "$("${npm_view[@]}" "$package@latest" version)" != "$RELEASE_VERSION" ]]; then
+            echo '::error::单独同步 next 时，指定版本必须同时是当前的 latest 和 preview。'
+            exit 1
+          fi
           npm pack "$package@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP" --registry=https://registry.npmjs.org --prefer-online >/dev/null
-          npm dist-tag add "$package@$RELEASE_VERSION" latest --registry=https://registry.npmjs.org
+          verified_tags=latest、preview
+          if [[ "$PROMOTE_LATEST" == true ]]; then
+            npm dist-tag add "$package@$RELEASE_VERSION" latest --registry=https://registry.npmjs.org
+          fi
+          if [[ "$SYNC_NEXT" == true ]]; then
+            npm dist-tag add "$package@$RELEASE_VERSION" next --registry=https://registry.npmjs.org
+            verified_tags+=、next
+          fi
           for attempt in {1..15}; do
-            if [[ "$("${npm_view[@]}" "$package" version 2>/dev/null)" == "$RELEASE_VERSION" ]] &&
-               [[ "$("${npm_view[@]}" "$package@preview" version 2>/dev/null)" == "$RELEASE_VERSION" ]]; then
-              printf '### npm 默认安装版本已验证\n\n- 版本 %s\n- 标签 latest、preview\n' "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$("${npm_view[@]}" "$package@latest" version 2>/dev/null)" == "$RELEASE_VERSION" ]] &&
+               [[ "$("${npm_view[@]}" "$package@preview" version 2>/dev/null)" == "$RELEASE_VERSION" ]] &&
+               { [[ "$SYNC_NEXT" != true ]] || [[ "$("${npm_view[@]}" "$package@next" version 2>/dev/null)" == "$RELEASE_VERSION" ]]; }; then
+              printf '### npm 安装标签已验证\n\n- 版本 %s\n- 标签 %s\n' "$RELEASE_VERSION" "$verified_tags" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             if [[ "$attempt" != 15 ]]; then sleep 5; fi
           done
-          echo '::error::更新标签命令已完成，但 npm 回读未通过。请先核对 latest 和 preview。'
+          echo '::error::更新标签命令已完成，但 npm 回读未通过。请先核对本次涉及的标签。'
           exit 1
