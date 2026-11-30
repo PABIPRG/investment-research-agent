@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../shared/api.js'
 import type { Facts } from './types.js'
 import { hydrateDisplayNames } from './display-names.js'
+let cachedFacts: Facts | undefined
 export function useInvestment() {
-  const [facts, setFacts] = useState<Facts>(),
-    [loading, setLoading] = useState(true),
+  const [facts, setFacts] = useState<Facts | undefined>(() => cachedFacts),
+    [loading, setLoading] = useState(() => cachedFacts === undefined),
     [error, setError] = useState(''),
     [failure, setFailure] = useState<ReadFailure>()
-  const hasData = useRef(false)
+  const hasData = useRef(cachedFacts !== undefined)
   const [refreshing, setRefreshing] = useState(false)
   const generation = useRef(0)
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -21,6 +22,7 @@ export function useInvestment() {
         setError('')
         setFailure(undefined)
         hasData.current = true
+        cachedFacts = next
         setFacts(next)
         // Show saved quantities immediately; optional label lookup never blocks the table.
         void hydrateDisplayNames(
@@ -32,7 +34,12 @@ export function useInvestment() {
           async () => {
             if (!active()) return
             const labeled = await request<Facts>('investment', undefined, signal)
-            if (active()) setFacts((old) => (old && old.version > labeled.version ? old : labeled))
+            if (active())
+              setFacts((old) => {
+                const chosen = old && old.version > labeled.version ? old : labeled
+                cachedFacts = chosen
+                return chosen
+              })
           },
         ).catch(() => {})
       }
@@ -42,6 +49,7 @@ export function useInvestment() {
         setFailure(issue)
         setError(issue.title)
         if (issue.kind === 'access') {
+          cachedFacts = undefined
           setFacts(undefined)
           hasData.current = false
         }
