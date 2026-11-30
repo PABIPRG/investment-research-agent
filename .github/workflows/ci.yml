@@ -102,7 +102,7 @@ jobs:
       - name: 构建火火插件
         run: npm run build
       - name: 测试准备取消、实例归属与发行包边界
-        run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs
+        run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
       - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: 打包火火插件

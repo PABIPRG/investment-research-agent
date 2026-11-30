@@ -1,6 +1,24 @@
 // Maintenance only: resolve hashes for already pinned requirements, never at plugin startup.
 import { readFile, writeFile } from 'node:fs/promises'
-const requirements = (await readFile('sidecar/requirements.lock', 'utf8')).trim().split('\n')
+const lockFiles = [
+  'sidecar/requirements.lock',
+  'sidecar/locks/requirements.linux-x64.lock',
+  'sidecar/locks/requirements.win32-x64.lock',
+]
+const requirements = []
+const pins = new Map()
+for (const file of lockFiles) {
+  for (const requirement of (await readFile(file, 'utf8')).trim().split('\n')) {
+    if (!/^[\w.-]+==[\w.+-]+$/.test(requirement)) throw Error(`Unpinned requirement in ${file}: ${requirement}`)
+    const name = requirement.slice(0, requirement.indexOf('=='))
+    const previous = pins.get(name)
+    if (previous && previous !== requirement) throw Error(`Platform lock conflict for ${name}: ${previous} / ${requirement}`)
+    if (!previous) {
+      pins.set(name, requirement)
+      requirements.push(requirement)
+    }
+  }
+}
 const build = ['setuptools==80.9.0', 'wheel==0.45.1', 'packaging==25.0']
 requirements.push(...build)
 const lines = [], buildLines = []
