@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, dependencyCountRunner, type ComponentRelease } from '../distribution/plugin-environment.js'
+import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, dependencyPlanRunner, type ComponentRelease } from '../distribution/plugin-environment.js'
 import { downloadArtifact } from '../distribution/bootstrap/artifact.js'
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 async function fixture(t: any) {
@@ -85,13 +85,14 @@ test('an explicitly configured private index is the only dependency source used'
 test('preparation publishes the dependency count before the first install', async t => {
   const f = await fixture(t)
   const events: unknown[] = []
-  await prepareEnvironment({ ...f.options, progress: async value => { events.push(value) }, command: async (cmd, args, onStdout?: (chunk: string) => void) => {
+  await prepareEnvironment({ ...f.options, progress: async value => { events.push(value) }, onDependencyPlan: names => { events.push(names) }, command: async (cmd, args, onStdout?: (chunk: string) => void) => {
     await f.options.command(cmd, args)
-    if (onStdout) { onStdout('2'); onStdout('\n') }
+    if (onStdout) { onStdout('["numpy",'); onStdout('"requests"]\n') }
     if (args.includes('install')) events.push('install')
   } })
-  assert.deepEqual(events.slice(2, 5), [
-    { stage: '下载并校验业务依赖', dependencyCount: 2 }, 'install', 'install',
+  assert.deepEqual(events.slice(2), [
+    ['numpy', 'requests'], { stage: '下载并校验业务依赖', dependencyCount: 2 }, 'install', 'install',
+    { stage: '检查依赖版本与可用性', dependencyCount: 2 },
   ])
 })
 test('dependency count excludes matching and inactive pins and combines both locks', async t => {
@@ -108,18 +109,18 @@ test('dependency count excludes matching and inactive pins and combines both loc
   const hash = `--hash=sha256:${'0'.repeat(64)}`
   await writeFile(build, `build-ready==1.0 \\\n    ${hash}\nruntime.new==1.0 ${hash}\n`)
   await writeFile(runtime, `runtime-old==2.0 ${hash}\nruntime_new==1.0 ${hash}\nunused==1.0 ; python_version < '3' ${hash}\n`)
-  const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', dependencyCountRunner, build, runtime], {
+  const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', dependencyPlanRunner, build, runtime], {
     encoding: 'utf8', env: { ...process.env, PYTHONPATH: site },
   })
   assert.equal(result.status, 0, result.stderr)
-  assert.equal(result.stdout.trim(), '2')
+  assert.deepEqual(JSON.parse(result.stdout), ['runtime-new', 'runtime-old'])
 })
 test('a failed count does not stop installation, but cancellation during the count does', async t => {
   const f = await fixture(t)
   const abort = new AbortController()
   const events: unknown[] = []
   await prepareEnvironment({ ...f.options, progress: async value => { events.push(value) }, command: async (cmd, args, onStdout) => {
-    if (onStdout) { onStdout('2\n'); throw Error('count unavailable') }
+    if (onStdout) { onStdout('["numpy","requests"]\n'); throw Error('count unavailable') }
     await f.options.command(cmd, args)
   } })
   assert.deepEqual(events[2], { stage: '下载并校验业务依赖', dependencyCount: undefined })
