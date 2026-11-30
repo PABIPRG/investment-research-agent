@@ -1,5 +1,5 @@
 name: 发布 npm 预览版
-run-name: npm 预览版 · ${{ inputs.publish && '发布' || '仅打包' }} ${{ inputs.version }}
+run-name: npm 预览版 · ${{ inputs.promote_latest && (inputs.publish && '发布并设为默认' || '设为默认') || (inputs.publish && '发布' || '仅打包') }} ${{ inputs.version }}
 
 on:
   workflow_dispatch:
@@ -12,6 +12,10 @@ on:
         description: '发布到 npm 的 preview 标签'
         type: boolean
         default: false
+      promote_latest:
+        description: '将已发布的 preview 设为 npm 默认安装版本（latest）'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -22,6 +26,7 @@ defaults:
 jobs:
   build:
     name: 构建并校验发布包
+    if: ${{ inputs.publish || !inputs.promote_latest }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -99,7 +104,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     concurrency:
       group: huohuo-npm-preview
       cancel-in-progress: false
@@ -138,14 +143,64 @@ jobs:
           integrity=$(node -e 'const {readFileSync}=require("node:fs"); const {createHash}=require("node:crypto"); console.log("sha512-"+createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"))' "./$PACKAGE_FILENAME")
           npm_view=(npm view --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=15000)
 
-          for attempt in 1 2 3 4 5; do
-            if [[ "$("${npm_view[@]}" "$package@$RELEASE_VERSION" dist.integrity)" == "$integrity" ]] &&
-               [[ "$("${npm_view[@]}" "$package@preview" version)" == "$RELEASE_VERSION" ]]; then
+          for attempt in {1..30}; do
+            if [[ "$("${npm_view[@]}" "$package@$RELEASE_VERSION" dist.integrity 2>/dev/null)" == "$integrity" ]] &&
+               [[ "$("${npm_view[@]}" "$package@preview" version 2>/dev/null)" == "$RELEASE_VERSION" ]]; then
               printf '### npm 发布已验证\n\n- 版本 %s\n- 标签 preview\n- 完整性摘要 %s\n' \
                 "$RELEASE_VERSION" "$integrity" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            if [[ "$attempt" != 5 ]]; then sleep 3; fi
+            if [[ "$attempt" != 30 ]]; then sleep 10; fi
           done
           echo '::error::发布命令已完成，但 npm 回读未通过。请先核对该版本和标签，再决定后续操作。'
+          exit 1
+
+  promote:
+    name: 通过 OIDC 更新 npm 默认安装版本
+    needs: publish
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' && inputs.promote_latest &&
+          (needs.publish.result == 'success' || (!inputs.publish && needs.publish.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: huohuo-npm-preview
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - name: 配置 Node.js 和 npm 注册表
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: 安装支持 OIDC 标签管理的 npm
+        run: npm install --global npm@11.21.0 --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+      - name: 核对 preview 并更新 latest
+        run: |
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]*)$ ]]; then
+            echo '::error::插件版本必须使用 X.Y.Z-preview.N 格式。'
+            exit 1
+          fi
+          package=@pab-iprg/huohuo-dsh
+          npm_view=(npm view --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=15000)
+          if [[ "$("${npm_view[@]}" "$package@preview" version)" != "$RELEASE_VERSION" ]]; then
+            echo '::error::指定版本必须是当前已公开可安装的 preview。'
+            exit 1
+          fi
+          npm pack "$package@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP" --registry=https://registry.npmjs.org --prefer-online >/dev/null
+          npm dist-tag add "$package@$RELEASE_VERSION" latest --registry=https://registry.npmjs.org
+          for attempt in {1..15}; do
+            if [[ "$("${npm_view[@]}" "$package" version 2>/dev/null)" == "$RELEASE_VERSION" ]] &&
+               [[ "$("${npm_view[@]}" "$package@preview" version 2>/dev/null)" == "$RELEASE_VERSION" ]]; then
+              printf '### npm 默认安装版本已验证\n\n- 版本 %s\n- 标签 latest、preview\n' "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$attempt" != 15 ]]; then sleep 5; fi
+          done
+          echo '::error::更新标签命令已完成，但 npm 回读未通过。请先核对 latest 和 preview。'
           exit 1
