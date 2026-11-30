@@ -8,7 +8,7 @@
 }
 .header {
   justify-content: space-between;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 .note,
 .page small {
@@ -40,14 +40,17 @@
   margin-left: 8px;
   font-variant-numeric: tabular-nums;
 }
-.page button {
+.page button,
+.dialog button {
+  box-sizing: border-box;
   font: inherit;
+  line-height: 1.4;
   cursor: pointer;
   border: 1px solid var(--hh-line);
   background: var(--hh-surface);
   color: var(--hh-ink);
   border-radius: 999px;
-  padding: var(--hh-control-padding-y, 7px) var(--hh-control-padding-x, 14px);
+  padding: 6px 14px;
   min-height: var(--hh-control-height, 36px);
   corner-shape: round;
 }
@@ -146,7 +149,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 22px;
+  padding: 16px 24px;
   background: var(--hh-surface);
   border-bottom: 1px solid var(--hh-line);
 }
@@ -212,6 +215,9 @@
   .dialog[data-compact] {
     width: calc(100vw - 16px);
     max-height: 92dvh;
+  }
+  .dialog > header {
+    padding: 14px 16px;
   }
   .dialogBody {
     padding: 16px;

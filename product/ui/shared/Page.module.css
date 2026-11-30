@@ -95,4 +95,7 @@ div.chips > button[aria-pressed='true'] {
   .surface {
     --hh-control-height: 40px;
   }
+  div.chips > button {
+    min-height: 40px;
+  }
 }

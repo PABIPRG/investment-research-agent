@@ -15,8 +15,8 @@
 }
 .head h2 {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: 1.1429rem;
+  line-height: 1.45;
   font-weight: 600;
 }
 .head p {
@@ -54,6 +54,11 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+.toolbar nav button {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.9286rem;
 }
 /* Previous page stays in place while the next one loads, so the panel does not jump. */
 .panel .bleed[aria-busy='true'] {

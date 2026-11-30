@@ -27,7 +27,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.page table td button {
+.page table td:not([colspan]) button {
   border: 0;
   background: none;
   color: var(--hh-accent);
@@ -36,15 +36,11 @@
   min-height: 32px;
   white-space: nowrap;
 }
-.page table td,
-.page table th {
-  padding: 12px 8px;
-}
 @media (max-width: 600px) {
   .page {
     padding: 16px 12px;
   }
-  .page table td button {
+  .page table td:not([colspan]) button {
     min-height: 40px;
   }
 }
@@ -102,7 +98,7 @@
 }
 .kpiStrip dt {
   color: var(--hh-muted);
-  font-size: 0.7857rem;
+  font-size: 0.8571rem;
   line-height: 1.4;
   margin-bottom: 4px;
 }

@@ -14,7 +14,7 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--hh-muted);
-  font-size: 0.78rem;
+  font-size: 0.8571rem;
   line-height: 1.6;
   margin-bottom: 4px;
 }
@@ -23,7 +23,7 @@
   flex: none;
 }
 .event h3 {
-  font-size: 1.06rem;
+  font-size: 1.0714rem;
   line-height: 1.6;
   font-weight: 600;
   margin: 0;
@@ -36,7 +36,7 @@
 .summary {
   margin: 4px 0 0;
   color: var(--hh-muted);
-  font-size: 0.9rem;
+  font-size: 0.9286rem;
   line-height: 1.75;
   white-space: pre-wrap;
   display: -webkit-box;
@@ -55,7 +55,7 @@
   border-radius: 5px;
   background: var(--hh-paper);
   color: var(--hh-muted);
-  font-size: 0.76rem;
+  font-size: 0.8571rem;
   line-height: 1.6;
 }
 .tags > .warning {
@@ -67,7 +67,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 0.8rem;
+  font-size: 0.8571rem;
   line-height: 1.6;
   color: var(--hh-muted);
 }
@@ -80,7 +80,7 @@
 }
 .event footer > span {
   color: var(--hh-muted);
-  font-size: 0.77rem;
+  font-size: 0.8571rem;
   line-height: 1.6;
   min-width: 0;
 }
@@ -89,7 +89,7 @@
   background: transparent;
   padding: 3px 0;
   color: var(--hh-accent);
-  font-size: 0.85rem;
+  font-size: 0.8571rem;
   line-height: 1.6;
   display: inline-flex;
   align-items: center;
