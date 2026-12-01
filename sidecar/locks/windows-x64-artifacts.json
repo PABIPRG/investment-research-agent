@@ -6,7 +6,7 @@
     "python": "3.13.18",
     "abi": "cp313"
   },
-  "requirementsSha256": "acb5dea55d39bda017e8c63c70fcfcd5dfb74eb987376d4612161257a9fd0900",
+  "requirementsSha256": "46acc2caf4ff8e85b35a82fd5e8b17fb71f89e1dfcff0a06a08a47dd700936bc",
   "python": {
     "name": "cpython-3.13.18+20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.13.18%2B20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
@@ -238,7 +238,7 @@
       "name": "html5lib",
       "version": "1.1",
       "requires_dist": [
-        "six (>=1.9)",
+        "six>=1.9",
         "webencodings",
         "genshi ; extra == 'all'",
         "chardet (>=2.2) ; extra == 'all'",
@@ -507,7 +507,7 @@
     },
     {
       "name": "pypdf",
-      "version": "6.21.3",
+      "version": "6.21.4",
       "requires_dist": [
         "typing_extensions>=4.0; python_version < \"3.11\"",
         "brotli>=1.2.0; extra == \"brotli\"",
@@ -535,12 +535,12 @@
         "arabic-reshaper; extra == \"rtl-text\"",
         "python-bidi; extra == \"rtl-text\""
       ],
-      "metadata_url": "https://pypi.org/pypi/pypdf/6.21.3/json",
+      "metadata_url": "https://pypi.org/pypi/pypdf/6.21.4/json",
       "kind": "upstream-wheel",
-      "filename": "pypdf-6.21.3-py3-none-any.whl",
-      "size": 409554,
-      "url": "https://files.pythonhosted.org/packages/50/e2/84ba4c41a3ceb69de4f4066a784eb34ecbf97e3a315152e17d7ea17ef499/pypdf-6.21.3-py3-none-any.whl",
-      "sha256": "c8ca4d9a360dbd5d4b9bb7a8389e2a9ae6a106bee722b496f918040ba2daa17e",
+      "filename": "pypdf-6.21.4-py3-none-any.whl",
+      "size": 410430,
+      "url": "https://files.pythonhosted.org/packages/3f/4b/77e8ad4ac42c9d93600f40541a50e9feb3a61d2bbee2d76f659346072051/pypdf-6.21.4-py3-none-any.whl",
+      "sha256": "33e4fb41ca352810eb4e9838aa0d82d6888a5f8bf682f43e99cce5faa666255c",
       "requires_python": ">=3.9"
     },
     {
@@ -591,14 +591,14 @@
     },
     {
       "name": "soupsieve",
-      "version": "3.0.4",
+      "version": "4.0.0",
       "requires_dist": [],
-      "metadata_url": "https://pypi.org/pypi/soupsieve/3.0.4/json",
+      "metadata_url": "https://pypi.org/pypi/soupsieve/4.0.0/json",
       "kind": "upstream-wheel",
-      "filename": "soupsieve-3.0.4-py3-none-any.whl",
-      "size": 42458,
-      "url": "https://files.pythonhosted.org/packages/07/66/473f7ca0be0b06e38ee8c85ee2db184e3981bd769fac2e7c19c8a8865211/soupsieve-3.0.4-py3-none-any.whl",
-      "sha256": "8412826614f9c632227067d0985aeb9f584bd15efc852955430e097a9fe7afbf",
+      "filename": "soupsieve-4.0-py3-none-any.whl",
+      "size": 50158,
+      "url": "https://files.pythonhosted.org/packages/4f/18/d24df2f733ee0655c58717d51add4118a70e64692d0e47d403b9aac4cf98/soupsieve-4.0-py3-none-any.whl",
+      "sha256": "5e7494bfce90e06676cfb4c5c2cf22243e98e5cf24646bb1ecdda46d318550a0",
       "requires_python": ">=3.11.5"
     },
     {
@@ -875,7 +875,7 @@
       {
         "package": "beautifulsoup4",
         "requirement": "soupsieve>=1.6.1",
-        "pinned": "3.0.4"
+        "pinned": "4.0.0"
       },
       {
         "package": "beautifulsoup4",
