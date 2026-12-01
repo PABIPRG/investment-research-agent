@@ -50,10 +50,11 @@ def _apply_action(store: JsonStore, a: dict) -> None:
             if a.get('parent') and a.get('parent_b'):
                 meta['parent_a'] = a['parent']
                 meta['parent_b'] = a['parent_b']
-            child_gene = genome.gene_for(a['kind'], a['params'], a['symbols'], a['direction'], meta=meta or None)
+            child_gene = genome.gene_for(a['kind'], a['params'], a['symbols'], a['direction'],
+                                         meta=meta or None, asset_pool=a.get('asset_pool'))
         except Exception:
             child_gene = None
-        rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
+        rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'asset_pool': a.get('asset_pool'), 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
         store.set('strategies', a['sid'], rec)
 
 def _lifecycle_entry(record: dict) -> dict:

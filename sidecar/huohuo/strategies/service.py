@@ -110,7 +110,12 @@ class Strategies:
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
                 policy=payload['execution_policy']
                 summary=(f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；"
-                         f"规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
+                         f"规则 {rule_text(payload['kind'],payload['params'])}。")
+                if isinstance(payload.get('asset_pool'),dict):
+                    pool=payload['asset_pool']
+                    summary+=(f"动态资产池：{len(payload['securities'])} 只候选，最多持有 {pool['top_n']} 只；"
+                              f"每 {pool['rebalance_days']} 个交易日按 {pool['ranking_days']} 日动量排序并等权换股。")
+                summary+=("保存为待验证候选。"
                          f"研究虚拟持仓：{'开启' if policy['paper_trade'] else '关闭'}；"
                          f"买卖信号通知：{'开启' if policy['signal_notifications'] else '关闭'}；"
                          f"自进化结果通知：{'开启' if policy['evolution_notifications'] else '关闭'}；"

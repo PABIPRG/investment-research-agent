@@ -39,6 +39,12 @@ export function StrategyDetails({
         {participation[s.status]} · {verification[s.verification_status]}
       </p>
       {s.rationale && <p>{s.rationale}</p>}
+      {s.asset_pool && (
+        <p className={css.note}>
+          动态资产池 · {s.securities.length} 只候选 · 每 {s.asset_pool.rebalance_days} 个交易日按{' '}
+          {s.asset_pool.ranking_days} 日动量重排 · 等权持有前 {s.asset_pool.top_n} 只
+        </p>
+      )}
       <dl className={css.metrics}>
         <div>
           影子收益 <b>{pct(attr?.return_pct)}</b>

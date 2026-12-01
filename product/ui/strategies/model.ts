@@ -65,6 +65,12 @@ export type Strategy = {
   securities: { code: string; name: string }[]
   symbols: string[]
   rationale?: string
+  asset_pool?: {
+    top_n: number
+    rebalance_days: number
+    ranking_days: number
+    weighting: 'equal'
+  }
   status: string
   evolve?: { state?: string }
   verification_status: string

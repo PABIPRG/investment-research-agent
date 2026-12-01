@@ -15,6 +15,8 @@ test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确�
  assert.equal(manage.parameters.properties.payload.properties.signal_notifications.type,'boolean')
  assert.equal(manage.parameters.properties.payload.properties.evolution_notifications.type,'boolean')
  assert.equal(manage.parameters.properties.payload.properties.auto_apply_evolution.type,'boolean')
+  assert.equal(manage.parameters.properties.payload.properties.asset_pool.properties.top_n.maximum,10)
+  assert.equal(manage.parameters.properties.payload.properties.securities.maxItems,20)
  const conditional=JSON.stringify(manage.parameters.properties.payload.allOf)
  assert.match(conditional,/volume_breakout/)
  assert.match(conditional,/vol_mult/)

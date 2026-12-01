@@ -1,6 +1,6 @@
 {
   "name": "@pab-iprg/huohuo-dsh",
-  "version": "0.1.0-preview.22",
+  "version": "0.1.0-preview.23",
   "description": "火火 DSH 插件：在同一 DSH 中准备业务组件并使用投研工作空间",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",

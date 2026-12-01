@@ -70,7 +70,9 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                         'backtest':{},'source':'user_confirmed_hypothesis','created_at':stamp,'updated_at':stamp,
                         'evolve':{'state':'active','tier':1}}
                     source_type='research:'+payload['source_refs'][0]['tool'] if payload['source_refs'] else 'user_hypothesis'
-                    strategy['gene']=genome.gene_for(strategy['kind'],strategy['params'],strategy['symbols'],strategy['direction'],event_type=source_type)
+                    strategy['gene']=genome.gene_for(strategy['kind'],strategy['params'],strategy['symbols'],
+                                                    strategy['direction'],event_type=source_type,
+                                                    asset_pool=strategy.get('asset_pool'))
                     strategy['source_kind']=source_type
                     ledger.record_candidate(docs,event={'event_type':source_type,'date':stamp[:10]},direction=strategy['direction'],symbol_codes=strategy['symbols'],date=stamp[:10])
                     docs.set('strategies',sid,strategy)
@@ -162,6 +164,8 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                 if parent:
                                     value['source_refs']=parent.get('source_refs',[])
                                     value['source_evidence_ids']=parent.get('source_evidence_ids',[])
+                                    if not value.get('asset_pool') and parent.get('asset_pool'):
+                                        value['asset_pool']=parent['asset_pool']
                                     value['gene']['scope']=parent.get('gene',{}).get('scope',value['gene'].get('scope',{}))
                                     value.setdefault('execution_policy',parent.get('execution_policy',{
                                         'paper_trade':False,
@@ -169,6 +173,10 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                         'evolution_notifications':False,
                                         'auto_apply_evolution':False,
                                     }))
+                                limit=20 if isinstance(value.get('asset_pool'),dict) else 3
+                                value['symbols']=list(value.get('symbols') or [])[:limit]
+                                if value.get('securities'):
+                                    value['securities']=value['securities'][:limit]
                                 docs.set('strategies',key,value)
                                 db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,key))
                         strategy=docs.get('strategies',sid)
