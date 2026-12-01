@@ -6,7 +6,7 @@ import '@deepseek-ai/dsh-credentials'
 import '@deepseek-ai/dsh-settings'
 
 export const name = 'huohuo-dsh'
-export const inject = ['connection', 'credentials', 'settings', 'sessionQuery', 'webServer', 'profileContext', 'llm', 'agentDefaultModel']
+export const inject = ['connection', 'credentials', 'settings', 'sessionQuery', 'webServer', 'profileContext', 'llm', 'agentDefaultModel', 'workspaceRegistry']
 export async function apply(ctx: Context) {
   const { runtime, release } = await acquireRuntime(ctx)
   ctx.effect(() => release)
