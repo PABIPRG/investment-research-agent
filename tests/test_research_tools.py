@@ -68,7 +68,8 @@ class ResearchToolTests(unittest.TestCase):
   self.assertEqual(r['status'],'unavailable');self.assertEqual(self.bridge.evidence('alice','chat',r['evidence_id']),r)
  def test_company_cannot_be_used_as_stock(self):
   cid=self.confirm('CO:CN:A:600519')
-  with self.assertRaises(Invalid):self.bridge.run('alice','chat','c','quote_history',{'confirmation_id':cid})
+  with self.assertRaisesRegex(Invalid,'需要A股股票；当前确认的是上市公司'):
+   self.bridge.run('alice','chat','c','quote_history',{'confirmation_id':cid})
  def test_legacy_service_is_not_probed(self):
   self.assertEqual(self.bridge.run('alice','chat','c','strategy_pool_lookup',{})['status'],'unavailable')
 

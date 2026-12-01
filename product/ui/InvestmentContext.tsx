@@ -116,7 +116,7 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
                 : '当前没有记录'}
           </p>
           <p>
-            确认后，新研究使用此约定；按旧约定启动的研究不能再作为当前结果。已暂停的委托仍保持暂停。
+            确认后，后续新研究将按新范围执行，此前进行中的旧研究不会覆盖当前结果；已暂停的委托仍保持暂停。
           </p>
           <div className={css.actions}>
             <button
@@ -143,10 +143,10 @@ export function InvestmentContext({ current, updated }: { current: any; updated:
           )}{' '}
           ·{' '}
           {x.mode === 'fixed'
-            ? '保留关联时的记录'
+            ? '固定关联时的记录'
             : x.mode === 'dynamic'
-              ? '动态快照'
-              : '执行时快照'}
+              ? '每次取最新记录'
+              : '执行时的记录'}
         </p>
       ))}
     </section>

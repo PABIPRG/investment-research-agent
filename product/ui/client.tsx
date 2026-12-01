@@ -86,6 +86,10 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
       ),
     )
     const visit = (mandate: string, decision: string, execution?: string) => {
+      if (!mandate) {
+        ctx.layout.selectPanel('huohuo-evolution')
+        return
+      }
       sessionStorage.setItem('huohuo-return', JSON.stringify({ mandate, decision, execution }))
       ctx.layout.selectPanel('huohuo-research')
     }

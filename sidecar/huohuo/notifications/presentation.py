@@ -20,6 +20,49 @@ def price_message(name, value, operator, threshold):
             'body': f'价格已到 {value:.2f} 元，提醒价是 {threshold:.2f} 元。'}
 
 
+def strategy_signal_message(signal):
+    """Confirmed paper fill, not a real trade or an order instruction."""
+    side = '买入' if signal.get('side') == 'buy' else '卖出'
+    strategy_name = text(signal.get('strategy_name'), 32)
+    name = text(signal.get('name') or signal.get('symbol'), 32)
+    price = signal.get('price')
+    quantity = signal.get('quantity')
+    after = signal.get('after_quantity')
+    realized = signal.get('realized_pnl')
+    lines = [
+        f'{signal.get("signal_date", "该交易日")} 收盘形成信号，'
+        f'{signal.get("trade_date", "下一交易日")} 开盘按 {float(price):.2f} 元模拟{side} {float(quantity):.2f} 股。',
+        f'策略虚拟持仓：本次后 {float(after):.2f} 股。',
+    ]
+    if signal.get('side') == 'sell' and type(realized) in (int, float):
+        lines.append(f'本次模拟已实现盈亏 {float(realized):+.2f} 元（未计费用、滑点和涨跌停约束）。')
+    lines.append('仅为研究模拟，不修改真实持仓，也未执行交易。')
+    return {'title': f'{strategy_name}：{name}触发{side}信号', 'body': '\n'.join(lines)}
+
+
+def evolution_preview_message(strategy_name, preview, applied=False):
+    actions = preview.get('actions') if isinstance(preview, dict) else None
+    actions = actions if isinstance(actions, list) else []
+    labels = {'promote': '升级', 'demote': '转为观察', 'retire': '停止', 'mutate': '生成新候选'}
+    summary = '、'.join(labels.get(str(item.get('type')), '候选调整') for item in actions if isinstance(item, dict))
+    summary = summary or '待确认的演进调整'
+    if applied:
+        return {
+            'title': f'{text(strategy_name, 32)}：自进化已自动应用',
+            'body': (
+                f'已按用户预先确认的策略自动应用 {len(actions)} 项演进动作：{summary}。\n'
+                '程序已核验预案版本、时效与当前策略状态；本条只保留在应用内，可打开「验证与演进」查看结果和审计记录。'
+            ),
+        }
+    return {
+        'title': f'{text(strategy_name, 32)}：自进化预案待确认',
+        'body': (
+            f'已生成 {len(actions)} 项预案动作：{summary}。\n'
+            '预案尚未应用；本条只保留在应用内，请打开「验证与演进」核对来源、版本和每项动作后再确认。'
+        ),
+    }
+
+
 def t_trade_message(name, value, marker):
     reference = marker.get('reference_price')
     surge = marker.get('surge_percent')

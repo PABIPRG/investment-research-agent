@@ -55,7 +55,8 @@ class StrategyDomainTests(unittest.TestCase):
     def create(self):
         return self.command('create',{'name':'合成动量验证', 'kind':'momentum','params':{'n':5},
             'securities':[{'code':'600519','name':'贵州茅台'}],
-            'rationale':'用于受控测试的合成假设，不代表投资建议', 'direction':'利好'})['strategy']
+            'rationale':'用于受控测试的合成假设，不代表投资建议', 'direction':'利好',
+            'auto_apply_evolution':False})['strategy']
     def test_new_instance_unknown_returns_and_no_network(self):
         with patch('requests.Session.get',side_effect=AssertionError('no HTTP')):
             view=self.service.read('alice')
@@ -115,6 +116,8 @@ class StrategyDomainTests(unittest.TestCase):
                     base|{'kind':'momentum','params':{'n':float('nan')}},
                     base|{'securities':[{'code':'../data','name':'bad'}]}]:
             with self.assertRaises(Invalid):self.prepare('create',bad)
+        with self.assertRaisesRegex(Invalid,'breakout 不支持参数 vol_mult；可用参数：n'):
+            self.prepare('create',{**base,'kind':'breakout','params':{'n':20,'vol_mult':2}})
         s=self.create()
         for start,end in [('2025-02-30','2025-09-30'),('2024-01-01','2028-01-01')]:
             with self.assertRaises(Invalid):self.prepare('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':start,'end_date':end})

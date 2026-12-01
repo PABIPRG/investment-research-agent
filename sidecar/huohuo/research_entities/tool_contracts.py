@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 def _definitions():
     # 只读取注册表中的静态 _tool 调用，不执行处理器或加载运行依赖。
-    tree = ast.parse(Path(__file__).with_name('registry').joinpath('tools.py').read_text())
+    tree = ast.parse(Path(__file__).with_name('registry').joinpath('tools.py').read_text(encoding='utf-8'))
     definitions = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == '_tool':

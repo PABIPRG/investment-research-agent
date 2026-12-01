@@ -1,0 +1,26 @@
+.eyeBtn.eyeBtn,
+.eyeBtn.eyeBtn[aria-pressed='true'] {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hh-radius-sm, 8px);
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.eyeBtn.eyeBtn:hover,
+.eyeBtn.eyeBtn[aria-pressed='true']:hover {
+  background: transparent;
+  color: var(--hh-ink);
+}
+.eyeBtn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}

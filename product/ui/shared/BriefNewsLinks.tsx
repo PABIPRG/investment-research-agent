@@ -51,7 +51,7 @@ export function BriefNewsLinks({ row }: { row: Evidence }) {
   return (
     <section aria-label="本次个股新闻原文">
       <strong>本次新闻原文</strong>
-      <p>当前展示标题级材料，正文和影响待核实。</p>
+      <p>目前仅获取到新闻标题，正文和影响待核实。</p>
       <ul>
         {links.map((entry, index) => (
           <li key={`${entry.href}:${index}`}>

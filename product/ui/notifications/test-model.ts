@@ -13,9 +13,9 @@ export type NotificationTest = {
 export const testStatuses: Record<string, string> = {
   prepared: '待确认发送',
   cancelled: '已取消，未发送',
-  in_flight: '请求在途',
+  in_flight: '发送中',
   delivered: '已保存到应用内',
-  accepted: '渠道已受理',
+  accepted: '已提交渠道',
   failed: '发送失败',
-  unknown: '结果未知，勿自动重发',
+  unknown: '发送结果未知，请勿重复发送',
 }

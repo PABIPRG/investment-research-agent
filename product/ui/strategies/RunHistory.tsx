@@ -38,7 +38,7 @@ export function RunHistory({ view, open }: { view: StrategyView; open: (id: stri
   return (
     <details className={`${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
-      <div className={css.tableWrap}>
+      <div className={`${css.tableWrap} ${panel.bleed}`}>
         <table className={css.table}>
           <thead>
             <tr>

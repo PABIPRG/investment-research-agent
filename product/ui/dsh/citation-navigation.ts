@@ -78,8 +78,12 @@ export function installCitationNavigation(index: HTMLElement, turn: number, runn
     if (!row) return
     event.preventDefault()
     event.stopPropagation()
-    const disclosure = row.closest('details')
-    if (disclosure) disclosure.open = true
+    for (
+      let disclosure = row.closest('details');
+      disclosure;
+      disclosure = disclosure.parentElement?.closest('details') ?? null
+    )
+      disclosure.open = true
     row.focus({ preventScroll: true })
     row.scrollIntoView({
       block: 'center',

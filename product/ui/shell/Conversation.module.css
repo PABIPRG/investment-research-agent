@@ -11,7 +11,7 @@
   box-sizing: border-box;
 }
 .conversation button {
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   corner-shape: round;
   cursor: pointer;
   font: inherit;
@@ -47,6 +47,12 @@
   border: 1px solid var(--hh-line);
   padding: var(--hh-control-padding-y) var(--hh-control-padding-x);
   min-height: var(--hh-control-height);
+}
+.chatHead button[data-variant='primary'] {
+  background: var(--hh-accent);
+  border-color: var(--hh-accent);
+  color: var(--hh-on-accent);
+  font-weight: 600;
 }
 .muted {
   color: var(--hh-muted);
@@ -91,6 +97,7 @@
 }
 .conversation[data-arrival='true'] .chatBody {
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .native {
   --hh-chat-gutter: 0px;

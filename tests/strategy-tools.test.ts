@@ -7,6 +7,21 @@ test('策略确认只接受原生单选；自由回答/跳过/伪造不提交',(
  assert.equal(strategyConfirmed(approved),true)
  for(const a of [null,{}, {answers:[]},{answers:[{id:'strategy-confirm',custom:'确认执行',selected:['确认执行']}]},{answers:[{id:'strategy-confirm',selected:['确认执行','暂不执行']}]},{answers:[{id:'wrong',selected:['确认执行']}]}])assert.equal(strategyConfirmed(a),false)
 })
+test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确开关与操作',()=>{
+ const tools=createStrategyTools('http://127.0.0.1:18840','fixture')
+ const manage=tools.find(x=>x.name==='manage_strategy') as any
+ assert.ok(manage.parameters.properties.action.enum.includes('signal_policy'))
+ assert.equal(manage.parameters.properties.payload.properties.paper_trade.type,'boolean')
+ assert.equal(manage.parameters.properties.payload.properties.signal_notifications.type,'boolean')
+ assert.equal(manage.parameters.properties.payload.properties.evolution_notifications.type,'boolean')
+ assert.equal(manage.parameters.properties.payload.properties.auto_apply_evolution.type,'boolean')
+  assert.equal(manage.parameters.properties.payload.properties.asset_pool.properties.top_n.maximum,10)
+  assert.equal(manage.parameters.properties.payload.properties.securities.maxItems,20)
+ const conditional=JSON.stringify(manage.parameters.properties.payload.allOf)
+ assert.match(conditional,/volume_breakout/)
+ assert.match(conditional,/vol_mult/)
+ assert.match(manage.description,/不修改真实持仓/)
+})
 test('策略工具先预览再等原生回答；取消不commit，可信身份不能覆盖',async()=>{
  const previous=globalThis.fetch;const seen:any[]=[]
  globalThis.fetch=async(url:any,init:any)=>{seen.push({url:String(url),body:JSON.parse(init.body)});return Response.json(String(url).endsWith('/prepare')?{preview_id:'private-preview',request_key:'unused',summary:'受控策略范围'}:{run:{status:'completed'}})}

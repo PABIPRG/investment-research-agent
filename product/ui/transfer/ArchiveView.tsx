@@ -52,7 +52,7 @@ export function ArchiveView({ api }: { api: TransferRequest }) {
           刷新档案
         </button>
       </div>
-      <p className={css.note}>仅供回看，不是当前 DSH 会话或新研究证据。</p>
+      <p className={css.note}>仅供回看，不会恢复为当前对话，也不会作为新研究依据。</p>
       <ReadStatus loading={busy} hasData={!!data || !!detail} label="正在加载旧资料…" compact />
       <ReadFeedback
         error={error}

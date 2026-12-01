@@ -5,7 +5,7 @@
   line-height: 1.4;
   cursor: pointer;
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   corner-shape: round;
   padding: 6px 14px;
   min-height: 36px;
@@ -40,7 +40,7 @@
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--hh-line);
-  border-radius: 0;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-surface);
   color: var(--hh-ink);
   font:
@@ -59,31 +59,123 @@
   opacity: 0.65;
 }
 .controls input:is([type='checkbox'], [type='radio']) {
-  accent-color: var(--hh-accent);
+  -webkit-appearance: none;
+  appearance: none;
   flex: none;
   width: 16px;
   height: 16px;
   margin: 2px 0;
+  border: 1.5px solid color-mix(in srgb, var(--hh-muted) 45%, var(--hh-line));
+  background: var(--hh-surface);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.controls input[type='checkbox'] {
+  border-radius: 4px;
+}
+.controls input[type='radio'] {
+  border-radius: var(--hh-radius-pill, 999px);
+}
+.controls input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
+  border-color: var(--hh-accent);
+}
+.controls input[type='checkbox']:checked {
+  border-color: var(--hh-accent);
+  background: var(--hh-accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.7 9.5 3.5' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 11px 11px no-repeat;
+}
+.controls input[type='radio']:checked {
+  border-color: var(--hh-accent);
+  background: var(--hh-accent);
+  box-shadow: inset 0 0 0 3px var(--hh-surface);
+}
+.controls input:is([type='checkbox'], [type='radio']):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .controls input:not([type='checkbox']):not([type='radio']):not([type='file']) {
   -webkit-appearance: none;
   appearance: none;
 }
+.controls input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.controls input[type='number']::-webkit-inner-spin-button,
+.controls input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 .controls textarea {
   min-height: 88px;
   resize: vertical;
-}
-.controls select {
-  -webkit-appearance: none;
-  appearance: none;
-  padding-right: 36px;
 }
 .select {
   position: relative;
   display: block;
   min-width: 0;
 }
-.select > svg {
+.selectNative {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.select .selectTrigger {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 36px 8px 12px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  corner-shape: auto;
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.select .selectTrigger:hover:not(:disabled) {
+  background: var(--hh-surface);
+  border-color: color-mix(in srgb, var(--hh-accent) 45%, var(--hh-line));
+}
+.select .selectTrigger[aria-expanded='true'],
+.select .selectTrigger:focus-visible {
+  border-color: var(--hh-accent);
+  background: color-mix(in srgb, var(--hh-soft) 35%, var(--hh-surface));
+  text-decoration: none;
+}
+.select .selectTrigger:disabled {
+  color: var(--hh-muted);
+  background: var(--hh-paper);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.select .selectTrigger[data-placeholder='true'] {
+  color: var(--hh-muted);
+}
+.selectLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selectArrow {
   position: absolute;
   right: 12px;
   top: 50%;
@@ -92,6 +184,107 @@
   transform: translateY(-50%);
   pointer-events: none;
   color: var(--hh-muted);
+  transition: transform 0.15s ease;
+}
+.selectTrigger[aria-expanded='true'] .selectArrow {
+  transform: translateY(-50%) rotate(180deg);
+  color: var(--hh-accent);
+}
+.selectMenu {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  border-radius: var(--hh-radius-md, 12px);
+  border: 1px solid var(--hh-line);
+  background: var(--hh-surface);
+  box-shadow: 0 8px 24px #16234818;
+}
+.selectMenu[data-placement='top'] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.select .selectOption {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--hh-radius-sm, 8px);
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-ink);
+  font:
+    0.9286rem/1.4 system-ui,
+    sans-serif;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.select .selectOption:disabled {
+  color: var(--hh-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.select .selectOption[data-active='true']:not(:disabled) {
+  background: var(--hh-paper);
+}
+.select .selectOption[aria-selected='true'] {
+  background: var(--hh-soft);
+  color: var(--hh-accent);
+  font-weight: 500;
+}
+.selectCheck {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--hh-accent);
+}
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  height: 15px;
+  color: var(--hh-muted);
+  pointer-events: none;
+}
+.searchField > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px 8px 34px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  -webkit-appearance: none;
+  appearance: none;
+  box-shadow: none;
+}
+.searchField[data-compact] > input {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  font-size: 0.9286rem;
 }
 @media (max-width: 600px) {
   .controls button {

@@ -199,7 +199,7 @@ class FollowupTests(unittest.TestCase):
     def test_priority_orders_list_without_filtering(self):
         _,q=self.prepare_queue();db=self.core.store._connect()
         with self.core.store.transaction():
-            db.execute("INSERT INTO notification_queue(decision_id,principal,mandate_id,revision,generation,channel,status,eligible_at,expires_at,updated_at,config_revision,priority,priority_version,priority_detail,research_decision_id) SELECT decision_id,principal,mandate_id,revision,generation,'email',status,eligible_at,expires_at,updated_at,config_revision,90,'v1','{}',research_decision_id FROM notification_queue WHERE decision_id=? AND channel='app'",(q['decision_id'],))
+            db.execute("INSERT INTO notification_queue(decision_id,principal,source_kind,source_id,mandate_id,revision,generation,channel,status,eligible_at,expires_at,updated_at,config_revision,priority,priority_version,priority_detail,research_decision_id) SELECT decision_id,principal,'mandate',research_decision_id,mandate_id,revision,generation,'email',status,eligible_at,expires_at,updated_at,config_revision,90,'v1','{}',research_decision_id FROM notification_queue WHERE decision_id=? AND channel='app'",(q['decision_id'],))
             db.execute('UPDATE notification_queue SET priority=10 WHERE decision_id=? AND channel=?',(q['decision_id'],'app'))
         items=self.core.notifications.list('alice')['items']
         self.assertEqual([(i['channel'],i['priority']) for i in items][:2],[('email',90),('app',10)])

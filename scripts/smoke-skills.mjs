@@ -1,8 +1,8 @@
 // 可重复源码装配验收；受控模型，独立数据，不启动旧实例。
 import assert from 'node:assert/strict'
-import {mkdir,readFile,writeFile,symlink,mkdtemp,copyFile,realpath} from 'node:fs/promises'
+import {mkdir,readFile,writeFile,symlink,mkdtemp,copyFile,realpath,lstat,rm} from 'node:fs/promises'
 import {spawn} from 'node:child_process'
-import {join,resolve} from 'node:path'
+import {join,resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
@@ -19,6 +19,8 @@ const investment=process.argv.includes('--security-investment')
 const security=process.argv.includes('--security')||investment||strategy
 if(security&&!process.argv.includes('--serve'))throw Error('证券身份验收需要 --serve')
 const activity=process.argv.includes('--activity'),failures=process.argv.includes('--failures')
+const strategyMode=process.argv.includes('--strategy')
+const strategySignalMode=process.argv.includes('--strategy-signal')
 if(failures&&!process.argv.includes('--serve'))throw Error('失败分支验收需要 --serve')
 const evidence=process.argv.includes('--evidence')
 if(evidence&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
@@ -37,7 +39,7 @@ const reuse=process.env.HUOHUO_SMOKE_REUSE==='1'
 if(reuse&&!migration&&!deliverables&&!investment&&!strategy)throw Error('仅独立迁移/成果合成验收可复用测试实例')
 const saved=reuse?JSON.parse(await readFile(join(out,'runtime.json'),'utf8')):null
 const instance=saved?resolve(saved.instance):await mkdtemp(join(base,'skills-'))
-assert.ok(instance.startsWith(base+'/skills-'),'不能复用非本脚本创建的验收目录')
+assert.ok(resolve(instance).startsWith(base+sep+'skills-'),'不能复用非本脚本创建的验收目录')
 const python=await resolvePython()
 const config=saved?JSON.parse(await readFile(join(instance,'instance.json'),'utf8')):{version:1,host:'127.0.0.1',port,principal:randomUUID(),user_token:randomBytes(32).toString('base64url'),worker_token:randomBytes(32).toString('base64url'),database:join(instance,'business.sqlite'),dsh_home:join(instance,'dsh'),workspace:join(instance,'workspace'),provider:'huohuo-test',model:'demo-fixture',python:python.executable}
 assert.ok(config.port===port&&config.provider==='huohuo-test'&&config.model==='demo-fixture'&&config.database===join(instance,'business.sqlite'),'验收配置不符，拒绝复用')
@@ -45,7 +47,12 @@ await mkdir(config.workspace,{recursive:true});await writeFile(join(instance,'in
 // 故意放外部 Skill：必须既不出现在目录，也不能加载。
 const rogue=join(config.workspace,'.agents/skills/external-skill');await mkdir(rogue,{recursive:true});await writeFile(join(rogue,'SKILL.md'),'---\nname: external-skill\ndescription: forbidden fixture\n---\nMUST NOT LOAD\n')
 const modules=join(root,'node_modules');await mkdir(join(modules,'@huohuo'),{recursive:true})
-async function link(target,path){try{await symlink(target,path,'dir')}catch(e){if(e.code!=='EEXIST'||await realpath(path)!==await realpath(target))throw e}}
+async function link(target,path){try{await symlink(target,path,process.platform==='win32'?'junction':'dir')}catch(e){
+ if(e.code!=='EEXIST')throw e
+ if(await realpath(path)===await realpath(target))return
+ if(!(await lstat(path)).isSymbolicLink())throw e
+ await rm(path,{force:true});await symlink(target,path,process.platform==='win32'?'junction':'dir')
+}}
 await link(root,join(modules,'@huohuo/research-agent'));await link(join(root,'ui'),join(modules,'@huohuo/chat-ui'))
 const workerProfile=join(config.dsh_home,'profiles/huohuo-worker'),chatProfile=join(config.dsh_home,'profiles/huohuo-chat')
 for(const [dir,bundles] of [[workerProfile,['@deepseek-ai/dsh-base','@deepseek-ai/dsh-sdk-app','@huohuo/research-agent']],[chatProfile,['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app',chatBundleName]]]){
@@ -61,7 +68,7 @@ await writeFile(join(workerProfile,'cordis.patch.yml'),disabled+`- insert:\n    
 await writeFile(join(chatProfile,'cordis.patch.yml'),disabled+`- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: controlled-chat-model\n      name: '${join(root,strategy?'lib/tests/security-strategy-model.js':investment?'lib/tests/security-investment-model.js':security?'lib/tests/security-loop-model.js':failures?'lib/tests/failure-model.js':evidence?'lib/tests/evidence-model.js':deliverables?'lib/tests/deliverables-model.js':business?'lib/tests/business-model.js':'lib/tests/progressive-model.js')}'\n${keep?'':`    - id: controlled-audit\n      name: '${join(root,'lib/tests/progressive-runtime-audit.js')}'\n`}`)
 if(migration)await prepareMigrationStrategyProfile(root,config)
 const proof=join(instance,'proof.jsonl'),report=join(instance,'report.json')
-const env={PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report}
+const env={PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report}
 await mkdir(env.TMPDIR,{recursive:true});await mkdir(env.HOME,{recursive:true})
 // workerLoop 在本进程装配 DSH；组合回放同样必须使用隔离 HOME 和无密钥环境。
 if(migration){
@@ -73,14 +80,14 @@ async function stop(p){if(!p||p.exitCode!==null||p.signalCode!==null)return;cons
 async function cleanup(){if(closing)return;closing=true;controller.abort();await worker?.catch(()=>{});await stop(web);await stop(api);await writeFile(join(out,'runtime-stopped.json'),JSON.stringify({stopped_at:new Date().toISOString(),ports:[port,webPort]}));await writeFile(join(out,'runtime.log'),webLog);await writeFile(join(out,'api.log'),apiLog)}
 const interrupted=()=>{void cleanup().then(()=>process.exit(130))};process.on('SIGTERM',interrupted);process.on('SIGINT',interrupted)
 try{
- api=spawn(config.python,[join(root,security?'tests/security-loop-ui-server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json')],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra)}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
+ api=spawn(config.python,[join(root,security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json')],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra)}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
  api.stderr.on('data',d=>apiLog+=d)
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('API startup timed out')),15000);api.stdout.once('data',()=>{clearTimeout(t);res()});api.once('exit',()=>{clearTimeout(t);rej(Error(apiLog))});api.once('error',rej)})
  if(background){
   const {strategyLoop}=await import('../lib/distribution/strategy-worker.js')
   worker=strategyLoop(config,'controlled-security-worker',controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
  }
- if(keep&&!activity&&!evidence&&!failures&&!security)worker=workerLoop(config,controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
+ if(keep&&!activity&&!evidence&&!failures&&!security&&!strategyMode&&!strategySignalMode)worker=workerLoop(config,controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
  let launchUrl
  web=spawn(process.execPath,[join(modules,'@deepseek-ai/dsh/lib/bin.js'),'--profile','huohuo-chat','--host','127.0.0.1','--port',String(webPort),'--no-open'],{cwd:config.workspace,env:{...env,HUOHUO_CHAT_API:`http://127.0.0.1:${port}`,HUOHUO_USER_TOKEN:config.user_token,HUOHUO_CHAT_WEB_ORIGIN:`http://127.0.0.1:${webPort}`},stdio:['ignore','pipe','pipe']})
  for(const stream of [web.stdout,web.stderr])stream.on('data',d=>{const raw=String(d);launchUrl??=raw.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[^\s\u001b]+/)?.[0];webLog+=raw.replace(/\?token=[^\s\u001b]+/g,'?token=[redacted]')})

@@ -126,7 +126,7 @@ class StrategyLifecycle(unittest.TestCase):
     command=fixtures.StrategyDomainTests.command
     def candidate(self, kind='momentum'):
         s=instrument();self.s=s
-        p={'name':'合成ETF策略','kind':kind,'params':{},'direction':'利好','rationale':'合成测试',
+        p={'name':'合成ETF策略','paper_trade':False,'signal_notifications':False,'evolution_notifications':False,'auto_apply_evolution':False,'kind':kind,'params':{},'direction':'利好','rationale':'合成测试',
            'securities':[{'code':'513180','name':'用户名称','security':{k:s[k] for k in ('entity_id','instrument_key','identity_version')}}]}
         self.provider_patch=patch('huohuo.research_entities.security_search.cached_name',return_value=s)
         self.provider_patch.start();self.addCleanup(self.provider_patch.stop)

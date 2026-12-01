@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { MandateCandidate, MandateOption } from './types.js'
 import { loadMandateCandidates } from './candidates.js'
 import css from './References.module.css'
+import { SearchInput } from '../shared/SearchInput.js'
 
 /** Transient search UI only. DSH owns selection CAS, reference tokens and drafts. */
 export function MandatePicker({
@@ -76,10 +77,9 @@ export function MandatePicker({
         </button>
         <strong>引用委托</strong>
       </div>
-      <input
+      <SearchInput
         ref={search}
         className={css.search}
-        type="search"
         role="combobox"
         aria-expanded="true"
         aria-autocomplete="list"

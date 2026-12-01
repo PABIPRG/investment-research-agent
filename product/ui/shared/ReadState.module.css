@@ -45,7 +45,7 @@
   color: var(--hh-accent);
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   padding: 7px 14px;
   min-height: 36px;
   cursor: pointer;
@@ -78,9 +78,10 @@
   white-space: pre-wrap;
   font: inherit;
   color: var(--hh-muted);
-  padding: 10px;
+  padding: 10px 12px;
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   width: 100%;
   max-width: 60em;
   box-sizing: border-box;
@@ -95,8 +96,9 @@
   margin: 0 0 16px;
   padding: 18px 20px;
   border: 1px solid var(--hh-line);
-  border-radius: 12px;
+  border-radius: var(--hh-radius-md, 12px);
   background: var(--hh-surface);
+  animation: skeletonAppear 140ms 80ms both;
 }
 .loading[data-compact] {
   margin: 8px 0 0;
@@ -129,7 +131,7 @@
 .row span {
   height: 9px;
   width: 75%;
-  border-radius: 3px;
+  border-radius: var(--hh-radius-pill, 999px);
   background: color-mix(in srgb, var(--hh-soft) 65%, var(--hh-line));
   animation: breathe 2.4s ease-in-out infinite;
 }
@@ -176,8 +178,26 @@
     align-items: flex-start;
   }
 }
+.valueSkeleton {
+  display: inline-block;
+  height: 1em;
+  vertical-align: -0.14em;
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-soft);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeletonAppear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .row span {
+  .loading,
+  .row span,
+  .valueSkeleton {
     animation: none;
   }
 }

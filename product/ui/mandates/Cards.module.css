@@ -19,7 +19,7 @@
   min-width: 0;
   padding: 14px 16px 10px;
   border: 1px solid var(--hh-line);
-  border-radius: 12px;
+  border-radius: var(--hh-radius-md, 12px);
   background: var(--hh-surface);
   display: flex;
   flex-direction: column;
@@ -51,7 +51,7 @@
 }
 .status {
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   flex: none;
   color: var(--hh-muted);
   background: var(--hh-paper);

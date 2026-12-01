@@ -1,4 +1,5 @@
 import { Select } from '../shared/Select.js'
+import { DatePicker } from '../shared/DatePicker.js'
 import { securityName } from '../business-model.js'
 import { useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
@@ -108,7 +109,7 @@ export function RiskPlanEditor({
         if (r.receipt?.saved) finish()
         else {
           setUnknown(false)
-          setError('尚无保存回执；请核对原预览后确认或取消。')
+          setError('尚未确认保存结果，请核对上方内容后重新确认或取消。')
         }
       } else {
         await request('investment-command', {
@@ -125,7 +126,7 @@ export function RiskPlanEditor({
         setUnknown(false)
       } else if (!unknown) {
         setUnknown(true)
-        setError('保存结果待核对，请先查询原回执。')
+        setError('刚才的保存状态暂不确定，请先点击“核对保存结果”。')
       }
     } finally {
       setBusy(false)
@@ -166,7 +167,9 @@ export function RiskPlanEditor({
             <fieldset disabled={busy} className={form.form}>
               {configurable ? (
                 <>
-                  <p>目标按激活时成本计算；成本变化后保持原线，重新布防才采用新成本。</p>
+                  <p>
+                    目标价按生效时的持仓成本计算；后续成本变动不会自动改线，重新开启后才会采用新成本。
+                  </p>
                   <label className={form.choice}>
                     <input
                       type="checkbox"
@@ -247,18 +250,20 @@ export function RiskPlanEditor({
                   <div className={form.grid}>
                     <label>
                       生效时间（留空为确认后，本机时区）
-                      <input
-                        type="datetime-local"
+                      <DatePicker
+                        withTime
                         value={effective}
-                        onChange={(e) => setEffective(e.target.value)}
+                        placeholder="留空为确认后生效"
+                        onChange={setEffective}
                       />
                     </label>
                     <label>
                       到期时间（可选，本机时区）
-                      <input
-                        type="datetime-local"
+                      <DatePicker
+                        withTime
                         value={expires}
-                        onChange={(e) => setExpires(e.target.value)}
+                        placeholder="不限到期时间"
+                        onChange={setExpires}
                       />
                     </label>
                   </div>
@@ -266,8 +271,8 @@ export function RiskPlanEditor({
               ) : (
                 <p>
                   {edit.operation === 'rearm'
-                    ? `重新布防${edit.kind ? targetNames[edit.kind] : ''}，将按当前成本建立新的激活代次并撤销旧代次资格。`
-                    : '删除这只持仓的独立配置，重新继承全局设置；请在下一步核对实际影响。'}
+                    ? `重新开启${edit.kind ? targetNames[edit.kind] : ''}后，将按当前持仓成本重新计算目标价，旧目标同时失效。`
+                    : '删除这只持仓的独立设置，重新沿用全局配置；请在下一步核对实际影响。'}
                 </p>
               )}
             </fieldset>

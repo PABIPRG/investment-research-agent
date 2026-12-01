@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { DatePicker } from '../shared/DatePicker.js'
 import { request, errorText } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
 import { StrategyForm } from './StrategyForm.js'
+import { SignalPolicyForm } from './SignalPolicyForm.js'
 import { actionLabels, type Edit } from './model.js'
 import css from '../Business.module.css'
 import form from '../Form.module.css'
@@ -38,7 +40,7 @@ export function CommandDialog({
   }
   useEffect(() => {
     if (edit.payload) void prepare(edit.payload)
-    else if (!['create', 'backtest', 'schedule'].includes(edit.action))
+    else if (!['create', 'backtest', 'schedule', 'signal_policy'].includes(edit.action))
       void prepare({
         ...(edit.strategy
           ? { strategy_id: edit.strategy.id, revision: edit.strategy.revision }
@@ -109,8 +111,7 @@ export function CommandDialog({
           </p>
           <label>
             开始日期
-            <input
-              type="date"
+            <DatePicker
               name="start"
               required
               defaultValue={new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)}
@@ -119,8 +120,7 @@ export function CommandDialog({
           </label>
           <label>
             结束日期
-            <input
-              type="date"
+            <DatePicker
               name="end"
               max={yesterday}
               required
@@ -164,6 +164,13 @@ export function CommandDialog({
             </button>
           </div>
         </form>
+      )}
+      {!preview && edit.action === 'signal_policy' && edit.strategy && (
+        <SignalPolicyForm
+          strategy={edit.strategy}
+          busy={busy}
+          submit={(payload) => void prepare(payload)}
+        />
       )}
       {preview && (
         <>

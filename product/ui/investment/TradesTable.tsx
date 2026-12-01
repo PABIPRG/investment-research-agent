@@ -3,6 +3,7 @@ import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import { money, recordedName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
+import { MASK, useHideAmount } from './useHideAmount.js'
 import {
   quantityUnit,
   date,
@@ -27,6 +28,7 @@ export function TradesTable({
   relationError?: boolean
   visit?: (mandate: string) => void
 }) {
+  const [hidden] = useHideAmount()
   const search = (x: { ticker: string; name?: string }) =>
     `${x.ticker} ${x.name || ''}`.toLowerCase().includes(query.trim().toLowerCase())
   const holdings = facts.holdings.filter(search),
@@ -70,10 +72,8 @@ export function TradesTable({
                 </td>
                 <td>{t.voided ? '已撤销' : t.side === 'buy' ? '买入' : '卖出'}</td>
                 <td>
-                  {fmt(t.quantity)} {quantityUnit(t)}
-                  <small>
-                    {money(t.price)} 元 · 费用 {money(t.fees)} 元
-                  </small>
+                  {hidden ? MASK : `${fmt(t.quantity)} ${quantityUnit(t)}`}
+                  <small>{hidden ? MASK : `${money(t.price)} 元 · 费用 ${money(t.fees)} 元`}</small>
                 </td>
                 <td>
                   {date(t.traded_at)}

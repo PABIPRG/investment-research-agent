@@ -7,7 +7,7 @@ from ..contracts import Invalid
 
 @lru_cache(maxsize=1)
 def known_funds():
-    raw=json.loads((Path(__file__).parents[1]/'research_entities/resources/gazetteers.json').read_text())
+    raw=json.loads((Path(__file__).parents[1]/'research_entities/resources/gazetteers.json').read_text(encoding='utf-8'))
     # 与已有研究目录复用身份；资源包含多类实体，按字段而非数组位置选择。
     result={}
     def walk(value):

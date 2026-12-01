@@ -59,7 +59,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
       if (e instanceof ApiError && e.status === 409) setPreview(undefined)
       else {
         setUnknown(true)
-        setError('保存结果待核对，请先核对回执；不要重新填写问卷。')
+        setError('刚才的保存状态暂不确定，请先核对保存结果，不用重新填写问卷。')
       }
     } finally {
       setBusy(false)
@@ -77,7 +77,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
       if (result.receipt?.saved) finish()
       else {
         setUnknown(false)
-        setError('尚无保存回执。请核对预览后明确确认，或取消。')
+        setError('尚未确认保存结果。请核对预览后重新确认，或取消。')
       }
     } catch (e) {
       setError(errorText(e))

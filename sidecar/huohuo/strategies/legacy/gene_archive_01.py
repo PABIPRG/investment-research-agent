@@ -81,13 +81,13 @@ def reactivate_archived(store: JsonStore, regime: str | None, *, limit: int=3, r
         gene = m.get('gene') if isinstance(m.get('gene'), dict) else None
         if gene is None:
             from . import genome
-            gene = genome.gene_for(kind, params, symbols, direction)
+            gene = genome.gene_for(kind, params, symbols, direction, asset_pool=m.get('asset_pool'))
         gen = int(m.get('generation') or 0) + 1
         digest = hashlib.md5(f'{orig_sid}:{regime}:{ts}'.encode('utf-8')).hexdigest()[:10]
         new_sid = f'revive-{digest}'
         if new_sid in existing:
             continue
-        rec = {'id': new_sid, 'name': f'复活·{name[:20]}', 'kind': kind, 'direction': direction, 'symbols': symbols, 'params': params, 'gene': gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'revival', 'revive_reason': str(revive_reason), 'mutated_from': orig_sid, 'generation': gen, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f'存档复活（regime={regime} 切回擅长档，待回测验证）'}, 'created_at': ts}
+        rec = {'id': new_sid, 'name': f'复活·{name[:20]}', 'kind': kind, 'direction': direction, 'symbols': symbols, 'params': params, 'asset_pool': m.get('asset_pool'), 'gene': gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'revival', 'revive_reason': str(revive_reason), 'mutated_from': orig_sid, 'generation': gen, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f'存档复活（regime={regime} 切回擅长档，待回测验证）'}, 'created_at': ts}
         store.set('strategies', new_sid, rec)
         created.append(new_sid)
     return created

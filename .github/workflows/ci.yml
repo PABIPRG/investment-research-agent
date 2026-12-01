@@ -63,7 +63,8 @@ jobs:
           python -m unittest
           test_api test_account_valuation test_market_data test_execution
           test_unified_worker_api test_strategy_upgrade test_installer_migrations
-          test_security_identity_search test_security_investment test_security_strategy test_security_background
+          test_security_identity_search test_security_investment test_security_strategy test_security_background test_security_main_integration
+          test_strategy_signal_loop
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools
       - name: 测试委托恢复与部分完成的研究简报
@@ -74,6 +75,7 @@ jobs:
           NO_PROXY: 127.0.0.1,localhost
         run: |
           node --test lib/tests/failure-chat.test.js lib/tests/mandate-detail.test.js lib/tests/brief-news-links.test.js
+          node --test lib/tests/strategy-tools.test.js lib/tests/activity-dashboard.test.js lib/tests/reminder-model.test.js lib/tests/notification-bridge.test.js
           python -m unittest test_failure_handling test_prebrief_coverage test_brief_sections test_brief_technical test_brief_nested_sources test_market_brief_basis test_market_extensions test_research_reminder_conclusion
 
   plugin-contracts:
@@ -104,7 +106,7 @@ jobs:
       - name: 构建火火插件
         run: npm run build
       - name: 测试准备取消、实例归属与发行包边界
-        run: node --test lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs
+        run: node --test lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
       - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: 打包火火插件

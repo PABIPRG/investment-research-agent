@@ -117,7 +117,7 @@ export function PortfolioRiskPanel({
             {!data.profile_is_explicit && (
               <div className={ui.notice}>
                 <p>
-                  你还没有确认风险偏好。下方预算按默认示例档估算，超预算提示只供参考，不代表你的实际承受范围。
+                  你还没填写风险偏好。下方先按默认稳健标准试算，仅供参考，不代表你的实际承受能力。
                 </p>
                 {openRisk && (
                   <button type="button" onClick={openRisk}>
@@ -128,7 +128,7 @@ export function PortfolioRiskPanel({
             )}
             <dl className={ui.metrics}>
               <div>
-                <dt>{data.profile_is_explicit ? '当前确认画像' : '默认示例画像'}</dt>
+                <dt>{data.profile_is_explicit ? '当前风险画像' : '默认参考画像'}</dt>
                 <dd>{data.portfolio.profile_label}</dd>
               </div>
               <div>
@@ -146,7 +146,7 @@ export function PortfolioRiskPanel({
             </dl>
             {data.portfolio.holdings_status === 'not_recorded' ? (
               <p className={ui.muted}>
-                持仓尚未录入，不能据此判断空仓或风险达标。
+                尚未记录持仓，无法据此判断是否空仓或风险达标。
                 {data.portfolio.summary.data_note ? ` ${data.portfolio.summary.data_note}` : ''}
               </p>
             ) : (
@@ -187,10 +187,10 @@ export function PortfolioRiskPanel({
         )}
       </FieldGroup>
       {data && (
-        <FieldGroup title="聚合风险预警">
-          {data.alerts.degraded && <p>事件来源为已保存快照，未保证实时或全市场完整覆盖。</p>}
+        <FieldGroup title="风险提醒">
+          {data.alerts.degraded && <p>基于已保存的历史记录整理，不保证实时或覆盖全市场。</p>}
           {!data.learning_enabled && <p>{learningOff}</p>}
-          {!data.alerts.items.length && <p className={ui.empty}>暂无风险预警。</p>}
+          {!data.alerts.items.length && <p className={ui.empty}>暂无风险提醒。</p>}
           {data.alerts.items.map((item) => {
             const sample = !data.profile_is_explicit && budgetSources.has(item.source)
             return (
@@ -198,9 +198,9 @@ export function PortfolioRiskPanel({
                 <small>
                   {sources[item.source] || item.source} ·{' '}
                   <span className={ui.severity} data-severity={sample ? 'sample' : item.severity}>
-                    {sample ? '示例估算' : `${item.severity}风险`}
+                    {sample ? '参考试算' : `${item.severity}风险`}
                   </span>{' '}
-                  · {Number.isNaN(new Date(item.ts).getTime()) ? '时间待核对' : date(item.ts)}
+                  · {Number.isNaN(new Date(item.ts).getTime()) ? '时间未知' : date(item.ts)}
                 </small>
                 <h3>{item.title}</h3>
                 {item.source === 'position_plan' ? (

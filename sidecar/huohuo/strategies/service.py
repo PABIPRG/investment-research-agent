@@ -12,7 +12,7 @@ from .confirmation import action_summary,rule_text
 from .legacy import evolution,priors
 from .legacy.runtime import runtime
 
-LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证'}
+LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证','signal_policy':'调整策略信号闭环'}
 class Strategies:
     def __init__(self,store,history=None,clock=time.time,event_source=None):
         self.store,self.history,self.clock=store,history or History(),clock
@@ -53,11 +53,16 @@ class Strategies:
             from . import schedule,suggestions
             automation=schedule.read(self,principal)
             pool=evolution.status(docs,sid,include_history=False)
-            pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],next_scheduled_run_at=automation['next_at'])
+            pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],
+                        next_scheduled_run_at=automation['next_at'],next_scheduled_run_at_local=automation['next_at_local'],
+                        schedule_timezone=automation['timezone'])
             jobs=self.tasks.views(principal)
             planner=self.tasks.views(principal,candidates=True)
+            from .signals import read as read_signals
+            signal_loop=read_signals(self,principal,sid)
             return {'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,
                 'attribution':evolution.attribution(docs,sid),'preview':evolution.current_preview(docs,sid),
+                'strategy_positions':signal_loop['positions'],'strategy_signals':signal_loop['signals'],
                 'runs':[self.run_view(r) for r in rows],
                 'previews':{s['id']:evolution.current_preview(docs,s['id']) for s in records},
                 'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE}
@@ -83,6 +88,14 @@ class Strategies:
             if action=='schedule':
                 from .schedule import prepare
                 summary=prepare(self,docs,payload)
+            elif action=='signal_policy':
+                current=self.owned(docs,payload['strategy_id'])
+                if current['revision']!=payload['revision']:raise Conflict('策略已更新，请刷新后重新预览')
+                summary=(f"{current['name']}；研究虚拟持仓：{'开启' if payload['paper_trade'] else '关闭'}；"
+                         f"买卖信号通知：{'开启' if payload['signal_notifications'] else '关闭'}；"
+                         f"自进化结果通知：{'开启' if payload['evolution_notifications'] else '关闭'}；"
+                         f"自动应用自进化：{'开启' if payload['auto_apply_evolution'] else '关闭'}。"
+                         '只更新策略模拟仓位和提醒，不修改真实持仓，不执行交易。')
             elif action=='accept_suggestion':
                 from .suggestions import prepare
                 suggestion,candidate=prepare(self,docs,payload)
@@ -98,10 +111,23 @@ class Strategies:
                 payload['source_refs']=sources
                 if docs.get('strategies',payload['id']):raise Conflict('同一规则与证券的策略已存在，请查看现有策略')
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
-                summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
-                summary+=f" 定义v2 / {payload['rule_semantics_version']} / {payload['engine_version']} / {payload['cost_model_version']} / {payload['data_contract_version']}；{payload['rule_semantics']}。"
-                summary+=' 对象：'+'、'.join(s['instrument_key']+' / '+s['attributes']['asset_type'] for s in payload['securities'])+'。场内OHLCV；A股qfq、ETF原始价；默认单边5bps佣金、0滑点/卖出税，另比较0/5/10bps及同标的买入持有；不是实际费率。'
-                if any(s['attributes']['asset_type']=='fund' for s in payload['securities']):summary+=' ETF影子使用独立费用轨迹，演进子策略需重新回测；未知环境不冬眠/召回，ETF事件来源未核验时拒绝开启。'
+                policy=payload['execution_policy']
+                summary=(f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；"
+                         f"规则 {rule_text(payload['kind'],payload['params'])}。")
+                if isinstance(payload.get('asset_pool'),dict):
+                    pool=payload['asset_pool']
+                    summary+=(f"动态资产池：{len(payload['securities'])} 只候选，最多持有 {pool['top_n']} 只；"
+                              f"每 {pool['rebalance_days']} 个交易日按 {pool['ranking_days']} 日动量排序并等权换股。")
+                summary+=("保存为待验证候选。"
+                         f"研究虚拟持仓：{'开启' if policy['paper_trade'] else '关闭'}；"
+                         f"买卖信号通知：{'开启' if policy['signal_notifications'] else '关闭'}；"
+                         f"自进化结果通知：{'开启' if policy['evolution_notifications'] else '关闭'}；"
+                         f"自动应用自进化：{'开启' if policy['auto_apply_evolution'] else '关闭'}。"
+                         '只更新策略模拟仓位和提醒，不修改真实持仓，不执行交易。')
+                if payload.get('definition_version')==2:
+                    summary+=f" 定义v2 / {payload['rule_semantics_version']} / {payload['engine_version']} / {payload['cost_model_version']} / {payload['data_contract_version']}；{payload['rule_semantics']}。"
+                    summary+=' 对象：'+'、'.join(s['instrument_key']+' / '+s['attributes']['asset_type'] for s in payload['securities'])+'。场内OHLCV；A股qfq、ETF原始价；默认单边5bps佣金、0滑点/卖出税，另比较0/5/10bps及同标的买入持有；不是实际费率。'
+                    if any(s['attributes']['asset_type']=='fund' for s in payload['securities']):summary+=' ETF影子使用独立费用轨迹，演进子策略需重新回测；未知环境不冬眠/召回，ETF事件来源未核验时拒绝开启。'
             elif payload.get('scope')=='pool':
                 if payload['state_version']!=docs.version():raise Conflict('策略池已更新，请刷新后重新预览')
                 if not docs.all('strategies'):raise Invalid('请先建立策略并积累验证记录')

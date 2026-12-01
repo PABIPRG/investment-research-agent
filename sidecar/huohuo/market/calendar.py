@@ -67,7 +67,7 @@ class TradingCalendar:
         if self.path and self.path.is_file():
             try:
                 if self.path.stat().st_size <= 1_000_000:
-                    self._document = self._validate(json.loads(self.path.read_text()))
+                    self._document = self._validate(json.loads(self.path.read_text(encoding='utf-8')))
             except (OSError, ValueError, KeyError, TypeError, CalendarUnavailable):
                 self._document = None
 

@@ -25,3 +25,6 @@ export function searchMessage(result: SearchResult): string {
           ? '部分来源暂不可用，以下候选来自可用来源。'
           : ''
 }
+export function canRetrySearch(result: SearchResult): boolean {
+  return result.status !== 'empty' && (result.status !== 'ok' || !result.usable_for_confirmation)
+}

@@ -3,15 +3,32 @@ import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 export const strategyToolNames = ['read_strategy_records', 'manage_strategy']
 export type StrategyQuestion = (questions: unknown[], exec: ToolRunContext) => Promise<any>
 const text = { type: 'string', minLength: 1, maxLength: 1000 }
+const ruleParams = {
+  ma_cross:{fast:{type:'number'},slow:{type:'number'}},
+  momentum:{n:{type:'number'}},breakout:{n:{type:'number'}},
+  rsi_reversal:{n:{type:'number'},oversold:{type:'number'},overbought:{type:'number'}},
+  bollinger:{n:{type:'number'},k:{type:'number'}},
+  volume_breakout:{n:{type:'number'},vol_mult:{type:'number'}},
+}
+const assetPool = {
+  type:'object',properties:{
+    top_n:{type:'integer',minimum:1,maximum:10},
+    rebalance_days:{type:'integer',minimum:1,maximum:60},
+    ranking_days:{type:'integer',minimum:2,maximum:120},
+    weighting:{type:'string',enum:['equal']},
+  },required:['top_n','rebalance_days','ranking_days','weighting'],additionalProperties:false,
+}
 const fields = {
   name: text, kind: { type: 'string', enum: ['ma_cross','momentum','rsi_reversal','breakout','bollinger','volume_breakout'] },
   params: { type: 'object', properties: Object.fromEntries(['fast','slow','n','oversold','overbought','k','vol_mult'].map(x=>[x,{type:'number'}])), additionalProperties:false },
-  securities: { type:'array',minItems:1,maxItems:3,items:{type:'object',properties:{code:{type:'string',pattern:'^[0-9]{6}$'},name:text,security:{type:'object',properties:{entity_id:text,instrument_key:text,identity_version:text},required:['entity_id','instrument_key','identity_version'],additionalProperties:false}},required:['code','name'],additionalProperties:false} },
+  securities: { type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{code:{type:'string',pattern:'^[0-9]{6}$'},name:text,security:{type:'object',properties:{entity_id:text,instrument_key:text,identity_version:text},required:['entity_id','instrument_key','identity_version'],additionalProperties:false}},required:['code','name'],additionalProperties:false} },
+  asset_pool:assetPool,
   costs:{type:'object',properties:{commission_bps:{type:'number',minimum:0,maximum:100},slippage_bps:{type:'number',minimum:0,maximum:100},sell_tax_bps:{type:'number',minimum:0,maximum:100}},required:['commission_bps','slippage_bps','sell_tax_bps'],additionalProperties:false},
   source_evidence_ids:{type:'array',maxItems:5,items:text},rationale:text,direction:{type:'string',enum:['利好','利空','其他']},strategy_id:text,
   scope:{type:'string',enum:['pool']},state_version:text,revision:{type:'integer',minimum:0},start_date:text,end_date:text,preview_token:text,
+  paper_trade:{type:'boolean'},signal_notifications:{type:'boolean'},evolution_notifications:{type:'boolean'},auto_apply_evolution:{type:'boolean'},
   suggestion_id:text,enabled:{type:'boolean'},daily_time:{type:'string',pattern:'^(1[6-9]|2[0-3]):[0-5][0-9]$'},
-  strategy_ids:{type:'array',maxItems:100,items:text},actions:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:['backtest','shadow','evolve']}},
+  strategy_ids:{type:'array',maxItems:100,items:text},actions:{type:'array',minItems:1,maxItems:20,items:{type:'string',enum:['backtest','shadow','evolve']}},
   retest_days:{type:'integer',minimum:1,maximum:365},lookback_days:{type:'integer',minimum:40,maximum:1095},event_candidates:{type:'boolean'},archive_recall:{type:'boolean'},
 }
 /** Chat carries reviewable facts; day-level paths remain in the authoritative UI/API result. */
@@ -49,6 +66,13 @@ export function boundedStrategyChatView(value:any):any {
     guidance:'当前记录较多，先用strategy_id限定查询，再核对完整聚合与来源；完整明细在策略详情。'}
   return result
 }
+const strategyPayload = {
+  type:'object',properties:fields,additionalProperties:false,
+  allOf:Object.entries(ruleParams).map(([kind,properties])=>({
+    if:{properties:{kind:{const:kind}},required:['kind']},
+    then:{properties:{params:{type:'object',properties,additionalProperties:false}}},
+  })),
+}
 export function strategyConfirmed(answer:any):boolean {
   return Array.isArray(answer?.answers) && answer.answers.length===1 && answer.answers[0].id==='strategy-confirm'
     && !answer.answers[0].custom && Array.isArray(answer.answers[0].selected)
@@ -60,10 +84,10 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
   return strategyToolNames.map(name=>({
     name,description:name==='read_strategy_records'
       ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。空记录不代表策略无效。'
-      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化预案或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码及搜索返回的security(entity_id/instrument_key/identity_version)、假设、方向；本轮支持沪深A股/股票型ETF，指数不能持仓。ETF支持同版本回测/独立费用影子及演进候选；量单位未知拒绝放量，环境未知不召回，ETF事件来源未核验时明确拒绝。v2首次默认单边佣金5bps/滑点0/卖出税0；后续手动省略costs及后台重测继承已保存费用，改费须重新预览确认，backtest可显式给costs，含gross/net/同标的买入持有及0/5/10bps，不是实际费率；全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。仅做多研究模拟，不执行交易。',
+      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。 固定篮子另支持完整security身份的股票型ETF及v2费用；动态资产池保持A股legacy无费用口径，不接受ETF。固定v2首次默认5/0/0bps，手动省略costs及后台重测继承已保存费用；显式改费须预览确认，gross/net/同标的持有分列。历史前缀修订拒绝重写；ETF环境未知不召回、ETF事件来源未核验时拒绝。',
     parameters:name==='read_strategy_records'
       ? {type:'object',properties:{strategy_id:text,request_key:text},required:[],additionalProperties:false}
-      : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion']},payload:{type:'object',properties:fields,additionalProperties:false}},required:['action','payload'],additionalProperties:false},
+      : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion','signal_policy']},payload:strategyPayload},required:['action','payload'],additionalProperties:false},
     output:{schema:{type:'object',additionalProperties:true},render:(_a:any,v:any)=>[{type:'text',text:JSON.stringify(v)}]},
     timeoutMs:2147483000,
     async execute(input:any,exec:ToolRunContext){
