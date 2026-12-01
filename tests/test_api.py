@@ -27,6 +27,7 @@ class ApiTests(unittest.TestCase):
         self.service.shutdown()
         self.service.server_close()
         self.thread.join()
+        self.service.mandates.store.close()
         self.temp.cleanup()
 
     def call(self, path, body=None, token="user-secret", headers=None):

@@ -124,7 +124,7 @@ class StrategyTasks:
         run = receipt.get('run',{})
         failed = receipt.get('status')=='failed' or run.get('status')=='failed'
         result = {'status':'failed','error':receipt.get('error') or run.get('error') or '策略任务失败'} if failed else {
-            'status':'succeeded','execution_id':row['id'],'scope':scope,'summary':receipt.get('note') or '策略研究任务已保存；正式采纳仍遵守用户确认',
+            'status':'succeeded','execution_id':row['id'],'scope':scope,'summary':receipt.get('note') or '策略研究任务已保存；候选采纳遵守用户确认，预授权的自进化结果可由程序自动应用',
             'evidence_ids':[self.repo.save_evidence(row['attempt_id'],token,{'status':'ok','scope':scope,'strategy_receipt':receipt})['evidence_id']]}
         result['strategy_receipt'] = receipt
         if input_hash: result['strategy_input_hash'] = input_hash

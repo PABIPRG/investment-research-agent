@@ -12,11 +12,13 @@ def _verification_outcome(out_summary: dict, min_oos: int) -> tuple[str, bool, s
     oos_n = int(out_summary.get('n_evaluated') or 0)
     oos_wr = out_summary.get('win_rate_pct')
     oos_avg = out_summary.get('avg_simulated_return_pct')
+    oos_portfolio = (out_summary.get('portfolio') or {}).get('portfolio_return_pct')
     if oos_n < min_oos:
         return ('insufficient', False, f'样本外成交不足({oos_n}<{min_oos})')
-    if oos_wr is not None and oos_avg is not None and (oos_wr >= 50.0) and (oos_avg > 0):
+    if (oos_wr is not None and oos_avg is not None and (oos_wr >= 50.0) and (oos_avg > 0)
+            and (oos_portfolio is None or oos_portfolio > 0)):
         return ('passed', True, '样本外胜率/均收益达标')
-    return ('not_passed', False, f'样本外未达标(wr={oos_wr}, avg={oos_avg})')
+    return ('not_passed', False, f'样本外未达标(wr={oos_wr}, avg={oos_avg}, portfolio={oos_portfolio})')
 
 def _ma(close, n: int):
     """n 日均线；min_periods=n 保证前 n 根为 NaN（warmup 期不误触发）。"""

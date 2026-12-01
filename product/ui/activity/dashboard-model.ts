@@ -87,6 +87,36 @@ export function dashboardEvents(
   }
   const grouped = new Map<string, ActivityRecord[]>()
   for (const row of records) {
+    if (
+      row.kind === 'strategy_signal' ||
+      row.kind === 'evolution_preview' ||
+      row.kind === 'evolution_applied'
+    ) {
+      const evolution = row.kind !== 'strategy_signal'
+      const at = savedTime(row.updated_at ?? row.created_at)
+      events.push({
+        id: `${evolution ? 'evolution' : 'strategy-signal'}:${row.signal_id || row.preview_token || row.decision_id}`,
+        kind: 'reminder',
+        name: evolution ? '策略自进化' : '策略信号',
+        source: evolution ? '策略自进化' : '策略研究虚拟持仓',
+        title:
+          row.message_title ||
+          (row.kind === 'evolution_applied'
+            ? '自进化结果已自动应用'
+            : evolution
+              ? '自进化预案待确认'
+              : '策略触发买卖信号'),
+        summary:
+          row.message_body ||
+          row.detail ||
+          (evolution ? '进化预案尚未应用。' : '策略研究模拟信号已保存。'),
+        at,
+        mandateId: '',
+        decisionId: row.decision_id,
+        records: [row],
+      })
+      continue
+    }
     const key = JSON.stringify([row.mandate_id, row.decision_id])
     grouped.set(key, [...(grouped.get(key) ?? []), row])
   }

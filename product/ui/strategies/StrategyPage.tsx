@@ -103,6 +103,12 @@ export function StrategyPage() {
               <span>
                 影子组合收益 <b>{pct(view.attribution.overall?.return_pct)}</b>
               </span>
+              <span>
+                策略持仓 <b>{view.strategy_positions?.length ?? 0}</b>
+              </span>
+              <span>
+                买卖信号 <b>{view.strategy_signals?.length ?? 0}</b>
+              </span>
             </div>
           )}
           {hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}

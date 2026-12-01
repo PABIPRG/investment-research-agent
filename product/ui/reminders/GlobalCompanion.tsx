@@ -112,7 +112,8 @@ export function GlobalCompanion({
       const target = new URLSearchParams({ 'huohuo-view': 'mandates', mandate: item.mandate_id })
       if (item.decision_id) target.set('decision', item.decision_id)
       location.hash = target.toString()
-    } else select('huohuo-notifications')
+    } else if (item.kind === 'strategy' || item.kind === 'evolution') select('huohuo-evolution')
+    else select('huohuo-notifications')
     fold()
   }
   return (

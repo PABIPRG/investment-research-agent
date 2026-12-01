@@ -4,6 +4,7 @@ import { DatePicker } from '../shared/DatePicker.js'
 import { request, errorText } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
 import { StrategyForm } from './StrategyForm.js'
+import { SignalPolicyForm } from './SignalPolicyForm.js'
 import { actionLabels, type Edit } from './model.js'
 import css from '../Business.module.css'
 import form from '../Form.module.css'
@@ -39,7 +40,7 @@ export function CommandDialog({
   }
   useEffect(() => {
     if (edit.payload) void prepare(edit.payload)
-    else if (!['create', 'backtest', 'schedule'].includes(edit.action))
+    else if (!['create', 'backtest', 'schedule', 'signal_policy'].includes(edit.action))
       void prepare({
         ...(edit.strategy
           ? { strategy_id: edit.strategy.id, revision: edit.strategy.revision }
@@ -125,6 +126,13 @@ export function CommandDialog({
             </button>
           </div>
         </form>
+      )}
+      {!preview && edit.action === 'signal_policy' && edit.strategy && (
+        <SignalPolicyForm
+          strategy={edit.strategy}
+          busy={busy}
+          submit={(payload) => void prepare(payload)}
+        />
       )}
       {preview && (
         <>

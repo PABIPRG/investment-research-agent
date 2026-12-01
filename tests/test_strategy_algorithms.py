@@ -29,6 +29,21 @@ class Algorithms(unittest.TestCase):
   trades=strategies.simulate_trades(tiny,pd.Series([1,0,0]))
   self.assertEqual(trades[0]['entry_price'],30)
   self.assertEqual(trades[0]['exit_price'],40)
+ def test_shadow_replay_exposes_idempotent_fill_transactions(self):
+  import pandas as pd
+  from huohuo.strategies.legacy import shadow
+  frame=pd.DataFrame([
+   {'date':'2025-01-01','open':10,'close':10},
+   {'date':'2025-01-02','open':20,'close':20},
+   {'date':'2025-01-03','open':30,'close':30},
+   {'date':'2025-01-04','open':40,'close':40},
+  ])
+  state=shadow._replay_pos(frame,pd.Series([1,1,0,0]),100, '600519')
+  self.assertEqual([x['side'] for x in state['transactions']],['buy','sell'])
+  self.assertEqual([x['signal_date'] for x in state['transactions']],['2025-01-01','2025-01-03'])
+  self.assertEqual([x['trade_date'] for x in state['transactions']],['2025-01-02','2025-01-04'])
+  self.assertEqual(state['transactions'][0]['price'],20)
+  self.assertEqual(state['transactions'][1]['price'],40)
 
 class EvolutionBoundaries(unittest.TestCase):
  setUp=fixtures.StrategyDomainTests.setUp

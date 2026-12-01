@@ -1,7 +1,54 @@
 import { Select } from '../shared/Select.js'
+import { useState } from 'react'
 import type { Personalized } from './model.js'
 import ui from '../investment/Sections.module.css'
 import panel from '../shared/Panel.module.css'
+
+function CompanionGuidance({
+  data,
+  busy,
+  prepare,
+}: {
+  data: Personalized
+  busy: boolean
+  prepare: (payload: Record<string, unknown>) => Promise<void>
+}) {
+  const [guidance, setGuidance] = useState(data.guidance?.text ?? '')
+  return (
+    <details className={ui.disclosure}>
+      <summary>研究陪伴偏好 · {data.guidance?.text ? '已保存' : '未设置'}</summary>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void prepare({ action: 'guidance', guidance })
+        }}
+      >
+        <p className={ui.muted}>
+          可记录关注范围、表达方式、关注与持仓的区别和研究边界。这里只影响研究与复核方式，不授予委托、通知、交易或修改持仓的权限。
+        </p>
+        <label>
+          偏好说明
+          <textarea
+            value={guidance}
+            maxLength={1000}
+            disabled={busy}
+            onChange={(event) => setGuidance(event.target.value)}
+          />
+        </label>
+        <div className={ui.actions}>
+          <button data-variant="primary" type="submit" disabled={busy}>
+            预览保存
+          </button>
+          {data.guidance?.text && (
+            <button type="button" disabled={busy} onClick={() => setGuidance('')}>
+              清空内容
+            </button>
+          )}
+        </div>
+      </form>
+    </details>
+  )
+}
 export function PersonalizationOptions({
   data,
   busy,
@@ -17,6 +64,12 @@ export function PersonalizationOptions({
 }) {
   return (
     <>
+      <CompanionGuidance
+        key={data.guidance?.updated_at ?? 'empty'}
+        data={data}
+        busy={busy}
+        prepare={prepare}
+      />
       <details className={ui.disclosure}>
         <summary>
           策略匹配 ·{' '}

@@ -6,7 +6,7 @@ from ..execution import Conflict
 from .legacy import evolution,shadow,genome,regime,ledger
 from .legacy.runtime import runtime,settings
 from .calculations import backtest,shadow_result,MODEL_NOTE
-from . import market
+from . import market, signals
 
 def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
     preview=dict(preview)
@@ -40,6 +40,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 from .schedule import check_enrollment_preview
                 check_enrollment_preview(service, docs.principal, preview)
                 stamp=datetime.fromtimestamp(service.clock(),timezone.utc).isoformat()
+                auto_apply=False
                 if action=='events':
                     from .planner import ingest
                     result.update(ingest(service,docs.principal,events))
@@ -52,6 +53,14 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 elif action=='schedule':
                     from .schedule import apply
                     result['automation']=apply(service,docs,payload)
+                elif action=='signal_policy':
+                    strategy={**strategy,'execution_policy':{
+                        'paper_trade':payload['paper_trade'],
+                        'signal_notifications':payload['signal_notifications'],
+                        'evolution_notifications':payload['evolution_notifications'],
+                        'auto_apply_evolution':payload['auto_apply_evolution'],
+                    },'revision':strategy['revision']+1,'updated_at':stamp}
+                    docs.set('strategies',sid,strategy)
                 elif action=='accept_suggestion':
                     from .suggestions import accept
                     strategy=accept(service,docs,payload,stamp)
@@ -61,7 +70,9 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                         'backtest':{},'source':'user_confirmed_hypothesis','created_at':stamp,'updated_at':stamp,
                         'evolve':{'state':'active','tier':1}}
                     source_type='research:'+payload['source_refs'][0]['tool'] if payload['source_refs'] else 'user_hypothesis'
-                    strategy['gene']=genome.gene_for(strategy['kind'],strategy['params'],strategy['symbols'],strategy['direction'],event_type=source_type)
+                    strategy['gene']=genome.gene_for(strategy['kind'],strategy['params'],strategy['symbols'],
+                                                    strategy['direction'],event_type=source_type,
+                                                    asset_pool=strategy.get('asset_pool'))
                     strategy['source_kind']=source_type
                     ledger.record_candidate(docs,event={'event_type':source_type,'date':stamp[:10]},direction=strategy['direction'],symbol_codes=strategy['symbols'],date=stamp[:10])
                     docs.set('strategies',sid,strategy)
@@ -86,6 +97,10 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                         old['strategies'][sid]=snapshot
                         old['overall_nav']=shadow._overall_nav(old['strategies'])
                         docs.set('shadow_equity',day,old)
+                        result['signal_loop']=signals.record(
+                            service,docs,strategy,day,snapshot,run,
+                            [{k:v for k,v in ev.items() if k!='records'} for ev in evidence],
+                        )
                 elif action=='retire':
                     strategy={**strategy,'status':'retired','revision':strategy['revision']+1,'updated_at':stamp}
                     docs.set('strategies',sid,strategy)
@@ -93,8 +108,51 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     gene_archive.archive_record(docs,strategy,reason='user_confirmed_retirement')
                 elif action in ('evolve','apply'):
                     before=docs.all('strategies')
+                    pool_scope=payload.get('scope')=='pool'
                     result['evolution']=evolution.evolve(docs,apply=action=='apply',preview_token=payload.get('preview_token'),strategy_id=sid)
-                    if action=='apply':
+                    auto_apply=(
+                        action=='evolve'
+                        and not pool_scope
+                        and isinstance(strategy,dict)
+                        and (strategy.get('execution_policy') or {}).get('evolution_notifications') is True
+                        and (strategy.get('execution_policy') or {}).get('auto_apply_evolution') is True
+                        and result['evolution'].get('preview_status')=='pending'
+                        and bool(result['evolution'].get('actions'))
+                    )
+                    if auto_apply:
+                        generated=result['evolution']
+                        applied=evolution.evolve(
+                            docs,apply=True,preview_token=generated['preview_token'],strategy_id=sid
+                        )
+                        result['evolution']=applied
+                        result['evolution_auto_apply']={
+                            'applied':applied.get('preview_status')=='applied',
+                            'applied_at':applied.get('applied_at'),
+                            'action_count':len(applied.get('actions') or []),
+                        }
+                    if (action=='evolve' and result['evolution'].get('actions')
+                            and getattr(service.store,'notifications',None) is not None):
+                        notifications=service.store.notifications
+                        if pool_scope:
+                            enabled=any(
+                                item.get('status')=='active'
+                                and (item.get('execution_policy') or {}).get('evolution_notifications') is True
+                                for item in docs.all('strategies').values()
+                            )
+                            if enabled:
+                                result['evolution_notification']=notifications.enqueue_evolution(
+                                    docs.principal,'pool','整个策略池',result['evolution'],
+                                    applied=auto_apply,
+                                )
+                        else:
+                            policy=strategy.get('execution_policy') or {}
+                            if (policy.get('evolution_notifications') is True
+                                    or auto_apply):
+                                result['evolution_notification']=notifications.enqueue_evolution(
+                                    docs.principal,strategy['id'],strategy['name'],result['evolution'],
+                                    applied=auto_apply,
+                                )
+                    if action=='apply' or auto_apply:
                         for key,value in docs.all('strategies').items():
                             if before.get(key)!=value:
                                 value['revision']=before.get(key,{}).get('revision',0)+1
@@ -106,11 +164,23 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                 if parent:
                                     value['source_refs']=parent.get('source_refs',[])
                                     value['source_evidence_ids']=parent.get('source_evidence_ids',[])
+                                    if not value.get('asset_pool') and parent.get('asset_pool'):
+                                        value['asset_pool']=parent['asset_pool']
                                     value['gene']['scope']=parent.get('gene',{}).get('scope',value['gene'].get('scope',{}))
+                                    value.setdefault('execution_policy',parent.get('execution_policy',{
+                                        'paper_trade':False,
+                                        'signal_notifications':False,
+                                        'evolution_notifications':False,
+                                        'auto_apply_evolution':False,
+                                    }))
+                                limit=20 if isinstance(value.get('asset_pool'),dict) else 3
+                                value['symbols']=list(value.get('symbols') or [])[:limit]
+                                if value.get('securities'):
+                                    value['securities']=value['securities'][:limit]
                                 docs.set('strategies',key,value)
                                 db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,key))
                         strategy=docs.get('strategies',sid)
-                if action in ('create', 'accept_suggestion', 'apply', 'retire'):
+                if action in ('create', 'accept_suggestion', 'apply', 'retire', 'signal_policy') or auto_apply:
                     from .schedule import enroll_defaults
                     enroll_defaults(service, docs)
                 for i,ev in enumerate(evidence):

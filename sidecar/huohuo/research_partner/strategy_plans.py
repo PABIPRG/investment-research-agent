@@ -1,11 +1,17 @@
 """策略计划是核心持有的有类型委托；策略页面只是此状态的投影。"""
 import json
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from ..contracts import canonical
 from ..execution import Conflict
 from .commands import MandateCreateRequest, MandateReviseRequest, MandateStatusRequest
 
 KIND = 'strategy_validation'
+ZONE = ZoneInfo('Asia/Shanghai')
+
+
+def local_time(value):
+    return datetime.fromtimestamp(value, ZONE).isoformat(timespec='seconds') if value is not None else None
 
 
 def now(service):
@@ -19,13 +25,18 @@ def binding(service, principal):
 def read(service, principal):
     from ..strategies.schedule import DEFAULT
     row = binding(service, principal)
-    if not row: return {**DEFAULT, 'next_at': None, 'updated_at': None, 'mandate_id': None, 'generation': 0, 'default_enrollment': True}
+    if not row:
+        return {**DEFAULT, 'next_at': None, 'next_at_local': None, 'updated_at': None, 'updated_at_local': None,
+                'timezone': 'Asia/Shanghai', 'mandate_id': None, 'generation': 0, 'default_enrollment': True}
     revision = service.store.get_revision(row['mandate_id'], row['current_revision'])
     schedules = service.store.list_schedules(row['mandate_id'], revision=row['current_revision'], active_only=True)
     generation = service.store._connect().execute('SELECT generation FROM mandate_generation WHERE mandate_id=?', (row['mandate_id'],)).fetchone()[0]
+    next_at = schedules[0].next_due_at.timestamp() if schedules and revision.scope['policy']['strategy_ids'] and row['status'] == 'tracking' else None
+    updated_at = datetime.fromisoformat(row['updated_at']).timestamp()
     return {**revision.scope['policy'], 'revision': row['current_revision'], 'enabled': row['status'] == 'tracking',
-            'next_at': schedules[0].next_due_at.timestamp() if schedules and revision.scope['policy']['strategy_ids'] and row['status'] == 'tracking' else None,
-            'updated_at': datetime.fromisoformat(row['updated_at']).timestamp(), 'mandate_id': row['mandate_id'], 'generation': generation,
+            'next_at': next_at, 'next_at_local': local_time(next_at),
+            'updated_at': updated_at, 'updated_at_local': local_time(updated_at),
+            'timezone': 'Asia/Shanghai', 'mandate_id': row['mandate_id'], 'generation': generation,
             'default_enrollment': revision.basis.get('default_enrollment') is True}
 
 

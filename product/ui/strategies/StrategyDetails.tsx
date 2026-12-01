@@ -29,6 +29,8 @@ export function StrategyDetails({
     ),
     preview = view.previews?.[s.id] ?? view.preview
   const runs = view.runs.filter((r) => r.strategy_id === s.id || r.subjects?.includes(s.id))
+  const positions = (view.strategy_positions ?? []).filter((p) => p.strategy_id === s.id)
+  const signals = (view.strategy_signals ?? []).filter((p) => p.strategy_id === s.id)
   const ownPreview = preview.strategy_id === s.id
   return (
     <DetailPanel title={`${s.name} · 验证记录`} close={close}>
@@ -37,6 +39,12 @@ export function StrategyDetails({
         {participation[s.status]} · {verification[s.verification_status]}
       </p>
       {s.rationale && <p>{s.rationale}</p>}
+      {s.asset_pool && (
+        <p className={css.note}>
+          动态资产池 · {s.securities.length} 只候选 · 每 {s.asset_pool.rebalance_days} 个交易日按{' '}
+          {s.asset_pool.ranking_days} 日动量重排 · 等权持有前 {s.asset_pool.top_n} 只
+        </p>
+      )}
       <dl className={css.metrics}>
         <div>
           影子收益 <b>{pct(attr?.return_pct)}</b>
@@ -58,7 +66,84 @@ export function StrategyDetails({
             {actionLabels[action]}
           </button>
         ))}
+        <button onClick={() => edit({ action: 'signal_policy', strategy: s })}>信号闭环设置</button>
       </div>
+      <h3>策略研究持仓</h3>
+      <p>
+        {s.execution_policy?.paper_trade
+          ? '自动更新开启；仅维护策略虚拟仓位，不修改真实持仓。'
+          : '自动更新关闭。'}{' '}
+        {s.execution_policy?.signal_notifications
+          ? '买卖信号会按当前提醒渠道通知。'
+          : '买卖信号不发送提醒。'}{' '}
+        {s.execution_policy?.evolution_notifications
+          ? s.execution_policy?.auto_apply_evolution
+            ? '自进化结果会由程序核验后自动应用，并在应用内保留结果通知。'
+            : '自进化结果生成后会在应用内提醒确认，不会自动应用。'
+          : '自进化结果不在应用内提醒。'}
+      </p>
+      {!positions.length ? (
+        <p>尚未形成策略研究持仓。完成回测并推进影子验证后，下一交易日开盘信号会写入这里。</p>
+      ) : (
+        <div className={css.tableWrap}>
+          <table className={css.table}>
+            <thead>
+              <tr>
+                <th>证券</th>
+                <th>数量</th>
+                <th>平均成本</th>
+                <th>最新价</th>
+                <th>现金 / 权益</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {positions.map((p) => (
+                <tr key={p.symbol}>
+                  <td>
+                    {p.name}
+                    <small>{p.symbol}</small>
+                  </td>
+                  <td>{p.quantity.toLocaleString('zh-CN', { maximumFractionDigits: 4 })}</td>
+                  <td>{p.avg_cost == null ? '—' : `${p.avg_cost.toFixed(2)} 元`}</td>
+                  <td>{p.last_price == null ? '—' : `${p.last_price.toFixed(2)} 元`}</td>
+                  <td>
+                    {p.cash.toFixed(2)} / {p.equity.toFixed(2)} 元
+                  </td>
+                  <td>
+                    {p.status === 'holding' ? '模拟持仓' : '空仓'} · {p.updated_day}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <h3>近期买卖信号</h3>
+      {!signals.length ? (
+        <p>尚无已执行的模拟买卖信号。</p>
+      ) : (
+        signals.slice(0, 20).map((signal) => (
+          <article key={signal.id}>
+            <p>
+              <strong>
+                {signal.side === 'buy' ? '买入' : '卖出'} {signal.name}
+              </strong>{' '}
+              · {signal.trade_date} 开盘 {signal.price.toFixed(2)} 元 ×{' '}
+              {signal.quantity.toLocaleString('zh-CN', { maximumFractionDigits: 4 })} 股
+            </p>
+            <small>
+              信号日 {signal.signal_date} · 模拟持仓 {signal.before_quantity.toFixed(4)} →{' '}
+              {signal.after_quantity.toFixed(4)} 股
+              {signal.realized_pnl == null ? '' : ` · 已实现 ${signal.realized_pnl.toFixed(2)} 元`}{' '}
+              · 通知{' '}
+              {signal.notifications.length
+                ? signal.notifications.map((n) => `${n.channel}:${n.status}`).join('、')
+                : signal.notification_state}
+            </small>
+          </article>
+        ))
+      )}
       {s.status === 'candidate' && <p className={css.note}>先完成回测，再开始影子验证。</p>}
       <h3>样本内与样本外</h3>
       {!s.backtest?.out_of_sample ? (

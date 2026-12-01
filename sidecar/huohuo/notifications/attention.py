@@ -138,7 +138,19 @@ class Attention:
                 if channel not in CHANNELS: continue
                 # unknown 和在途属于同一事实，稍后提醒或渠道变更也不能把它们当作失败重发。
                 if db.execute("SELECT 1 FROM notification_queue WHERE attention_id=? AND channel=? AND status IN ('unknown','in_flight')", (r['id'], channel)).fetchone(): continue
-                db.execute("INSERT OR IGNORE INTO notification_queue(decision_id,principal,mandate_id,revision,generation,channel,status,eligible_at,expires_at,updated_at,config_revision,priority,attention_id) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,90,?)",
-                           (key, r['principal'], r['mandate_id'] or '', r['revision'] or 0, r['generation'] or 0, channel, now, now+315360000, now, self.n.channel_revision(r['principal'],channel), r['id']))
+                db.execute(
+                    "INSERT OR IGNORE INTO notification_queue("
+                    "decision_id,principal,source_kind,source_id,mandate_id,revision,generation,"
+                    "channel,status,eligible_at,expires_at,updated_at,config_revision,priority,"
+                    "priority_version,attention_id,title,body"
+                    ") VALUES(?,?,'attention',?,?,?,?,?,'queued',?,?,?,?,90,'unified-v1',?,?,?)",
+                    (
+                        key, r['principal'], r['id'], r['mandate_id'] or '',
+                        r['revision'] or 0, r['generation'] or 0, channel, now,
+                        now + 315360000, now,
+                        self.n.channel_revision(r['principal'], channel),
+                        r['id'], r['title'], r['body'],
+                    ),
+                )
                 db.execute("UPDATE notification_queue SET status='queued',detail='',config_revision=?,updated_at=? WHERE decision_id=? AND channel=? AND status='cancelled' AND attempts=0",
                            (self.n.channel_revision(r['principal'],channel), now, key, channel))

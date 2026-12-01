@@ -15,6 +15,7 @@ def _replay_pos(df_track, sig_track, capital: float, symbol: str) -> dict:
     qty, cash = (0.0, float(capital))
     entry_price = entry_date = avg_cost = None
     closed: list[dict] = []
+    transactions: list[dict] = []
     prev_intent = 0
     for t in range(n):
         row = df_track.iloc[t]
@@ -29,15 +30,39 @@ def _replay_pos(df_track, sig_track, capital: float, symbol: str) -> dict:
                 cash = 0.0
                 entry_price = avg_cost = op
                 entry_date = d
+                transactions.append({
+                    'symbol': symbol,
+                    'side': 'buy',
+                    'signal_date': str(df_track['date'].iloc[t - 1]),
+                    'trade_date': d,
+                    'price': round(op, 4),
+                    'quantity': round(qty, 4),
+                    'before_quantity': 0.0,
+                    'after_quantity': round(qty, 4),
+                    'realized_pnl': None,
+                })
             elif prev_intent == 0 and qty > 0 and (op > 0):
                 proceeds = qty * op
                 cash = proceeds
+                sold = qty
+                realized = (op - entry_price) * sold if entry_price is not None else None
                 closed.append({'symbol': symbol, 'entry_date': entry_date, 'exit_date': d, 'entry_price': round(entry_price, 4), 'exit_price': round(op, 4), 'ret_pct': round((op - entry_price) / entry_price * 100.0, 4) if entry_price else 0.0})
+                transactions.append({
+                    'symbol': symbol,
+                    'side': 'sell',
+                    'signal_date': str(df_track['date'].iloc[t - 1]),
+                    'trade_date': d,
+                    'price': round(op, 4),
+                    'quantity': round(sold, 4),
+                    'before_quantity': round(sold, 4),
+                    'after_quantity': 0.0,
+                    'realized_pnl': round(realized, 4) if realized is not None else None,
+                })
                 qty, entry_price, entry_date, avg_cost = (0.0, None, None, None)
         prev_intent = int(sig_track.iloc[t]) if pd_notna(sig_track.iloc[t]) else 0
     last_close = float(df_track['close'].iloc[-1]) if n else None
     equity = cash + (qty * last_close if last_close else 0.0)
-    return {'qty': round(qty, 4), 'entry_price': entry_price, 'entry_date': entry_date, 'avg_cost': avg_cost, 'cash': round(cash, 4), 'last_close': last_close, 'equity': round(equity, 4), 'signal_intent': int(prev_intent), 'closed': closed}
+    return {'qty': round(qty, 4), 'entry_price': entry_price, 'entry_date': entry_date, 'avg_cost': avg_cost, 'cash': round(cash, 4), 'last_close': last_close, 'equity': round(equity, 4), 'signal_intent': int(prev_intent), 'closed': closed, 'transactions': transactions}
 
 def _closed_trade_identity(trade: dict) -> tuple:
     """同一历史重放的平仓身份；旧记录缺关键日期时退化为完整内容。"""
