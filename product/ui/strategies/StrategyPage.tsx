@@ -145,59 +145,65 @@ export function StrategyPage() {
               </button>
             </section>
           ) : (
-            <div className={css.tableWrap}>
-              <table className={css.table}>
-                <thead>
-                  <tr>
-                    {[
-                      '策略 / 证券',
-                      '规则',
-                      '参与状态',
-                      '样本外验证',
-                      '影子收益 / 回撤',
-                      '下一步',
-                    ].map((x) => (
-                      <th key={x}>{x}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.strategies.map((s) => {
-                    const attr = view.attribution.strategies?.find(
-                      (r: any) => r.strategy_id === s.id,
-                    )
-                    return (
-                      <tr key={s.id}>
-                        <td>
-                          <strong>{s.name}</strong>
-                          <small>{s.securities.map((x) => x.name).join('、')}</small>
-                        </td>
-                        <td>
-                          {ruleLabels[s.kind]}
-                          <small>版本 {s.revision}</small>
-                        </td>
-                        <td>{participation[s.status]}</td>
-                        <td>
-                          {verification[s.verification_status]}
-                          <small>{s.backtest?.reason}</small>
-                        </td>
-                        <td>
-                          {pct(attr?.return_pct)} / {pct(attr?.max_drawdown_pct)}
-                        </td>
-                        <td>
-                          <button onClick={() => setSelected(s.id)}>查看记录</button>
-                          {s.status === 'candidate' && (
-                            <button onClick={() => openEdit({ action: 'backtest', strategy: s })}>
-                              运行回测
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <section className={panel.panel} aria-label="策略列表">
+              <div className={panel.head}>
+                <h2>策略列表</h2>
+                <p>{view.strategies.length} 项</p>
+              </div>
+              <div className={`${css.tableWrap} ${panel.bleed}`}>
+                <table className={css.table}>
+                  <thead>
+                    <tr>
+                      {[
+                        '策略 / 证券',
+                        '规则',
+                        '参与状态',
+                        '样本外验证',
+                        '影子收益 / 回撤',
+                        '下一步',
+                      ].map((x) => (
+                        <th key={x}>{x}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.strategies.map((s) => {
+                      const attr = view.attribution.strategies?.find(
+                        (r: any) => r.strategy_id === s.id,
+                      )
+                      return (
+                        <tr key={s.id}>
+                          <td>
+                            <strong>{s.name}</strong>
+                            <small>{s.securities.map((x) => x.name).join('、')}</small>
+                          </td>
+                          <td>
+                            {ruleLabels[s.kind]}
+                            <small>版本 {s.revision}</small>
+                          </td>
+                          <td>{participation[s.status]}</td>
+                          <td>
+                            {verification[s.verification_status]}
+                            <small>{s.backtest?.reason}</small>
+                          </td>
+                          <td>
+                            {pct(attr?.return_pct)} / {pct(attr?.max_drawdown_pct)}
+                          </td>
+                          <td>
+                            <button onClick={() => setSelected(s.id)}>查看记录</button>
+                            {s.status === 'candidate' && (
+                              <button onClick={() => openEdit({ action: 'backtest', strategy: s })}>
+                                运行回测
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           )}
           {!hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
           {view.runs.some((r) => r.status === 'running') && (

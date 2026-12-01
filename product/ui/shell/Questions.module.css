@@ -18,7 +18,7 @@
   background: var(--hh-surface);
   color: var(--hh-ink);
   border: 1px solid var(--hh-line);
-  border-radius: 16px;
+  border-radius: var(--hh-radius-md, 12px);
   box-shadow: 0 8px 28px color-mix(in srgb, var(--hh-ink) 8%, transparent);
 }
 /* Reserve space for choices and actions; long prompts scroll inside the heading. */
@@ -60,7 +60,7 @@
 .questions :global([data-question-key] button[role='radio']),
 .questions :global([data-question-key] button[role='checkbox']),
 .questions :global([data-question-key] .Mbwy4a_customRow) {
-  border-radius: 10px;
+  border-radius: var(--hh-radius-sm, 8px);
   padding: 10px 12px;
   gap: 10px;
   color: var(--hh-ink);

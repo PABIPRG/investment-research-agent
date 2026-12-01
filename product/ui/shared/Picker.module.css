@@ -22,7 +22,7 @@
   min-height: 40px;
   padding: 8px 36px 8px 12px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: var(--hh-surface);
   color: var(--hh-ink);
@@ -77,7 +77,7 @@
   width: 280px;
   max-width: min(300px, calc(100vw - 32px));
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--hh-radius-md, 12px);
   border: 1px solid var(--hh-line);
   background: var(--hh-surface);
   box-shadow: 0 8px 24px #16234818;
@@ -113,7 +113,7 @@
   min-height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
   color: var(--hh-muted);
@@ -146,7 +146,7 @@
   min-height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
   color: var(--hh-ink);
@@ -203,7 +203,7 @@
   height: 30px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
   color: var(--hh-ink);
@@ -245,7 +245,7 @@
   min-height: 30px;
   height: 30px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   font-size: 0.8571rem;
   font-variant-numeric: tabular-nums;
@@ -264,7 +264,7 @@
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
   color: var(--hh-accent);

@@ -2,6 +2,7 @@
   color: var(--hh-ink);
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-lg, 24px);
   width: min(540px, calc(100vw - 32px));
   max-height: 65dvh;
   padding: 0;
@@ -36,7 +37,7 @@
   border-top: 1px solid var(--hh-line);
 }
 .history button {
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   corner-shape: round;
   background: transparent;
   color: var(--hh-ink);
@@ -56,6 +57,7 @@
   padding: 12px 10px;
 }
 .history li button[aria-current='page'] {
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-soft);
 }
 .history small {
