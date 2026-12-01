@@ -15,6 +15,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { runAttempt, workerLoop, type RuntimeFactory } from '../../distribution/worker.js'
 import { request, type Instance } from '../../distribution/instance.js'
+import { initializeConversationWorkspace } from './workspace.js'
 import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
 import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, DependencySourceError, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
@@ -160,6 +161,9 @@ export class PluginRuntime {
       try { this.unlock = await acquireLock(join(this.root, 'runtime-owner.lock')) }
       catch (cause) { throw Error('此数据目录已由其他进程管理或锁归属未确认，请先停止对应 DSH 后再加载插件。', { cause }) }
     }
+    await this.stage('准备对话工作区')
+    await initializeConversationWorkspace(this.ctx.workspaceRegistry, this.root)
+    this.abort.signal.throwIfAborted()
     const release = await componentRelease(packageDirectory)
     await checkComponentCompatibility(this.root, release)
     this.preparation = new PreparationTracker((await readFile(join(packageDirectory, 'requirements.lock'), 'utf8')) + '\n' + (await readFile(join(packageDirectory, 'build-requirements.lock'), 'utf8')))
