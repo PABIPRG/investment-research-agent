@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...errors import SourceUnavailable
+from ...fund_directory import PROVIDER as FUND_PROVIDER
 from ..context import ToolUnavailable, records_from_frame
 from ..contracts import ToolCall
 from ..helpers import (
@@ -76,25 +77,25 @@ def fund_lookup(call: ToolCall):
     code = param_code(call) or (entity_code(first_entity(call, "ENTITY_01_02")))
     name = param_name(call)
     if not code and not name:
-        return empty(call, reason="基金查询需要代码或名称。", source="akshare.fund_name_em")
+        return empty(call, reason="基金查询需要代码或名称。", source=FUND_PROVIDER)
     from ...security_search import fund_catalog
     from ...security_identity import fund_records
-    catalog = fund_catalog(lambda: call.ctx.call_akshare("fund_name_em").to_dict('records'))
+    catalog = fund_catalog()
     if catalog['status'] != 'ok':
-        return unavailable(call, "基金名录暂不可用或已过期，请重试。", source="akshare.fund_name_em")
+        return unavailable(call, "基金名录暂不可用或已过期，请重试。", source=FUND_PROVIDER)
     found = [r for r in catalog['rows'] if str(r.get('基金代码', '')).zfill(6) == code] if code else []
     if name and (not code or not found):
         found = [r for r in catalog['rows'] if name in str(r.get('基金简称', ''))]
     if not found:
         return empty(
-            call, reason=f"基金名录中没有匹配项：{code or name}", source="akshare.fund_name_em"
+            call, reason=f"基金名录中没有匹配项：{code or name}", source=FUND_PROVIDER
         )
     return ok(
         call,
         records=found[:int(call.params.get("limit") or 20)],
         data={"code": code, "name": name, "identities": fund_records(found[:int(call.params.get("limit") or 20)]),
               "source_fetched_at": catalog['fetched_at'], "source_expires_at": catalog['expires_at']},
-        source="akshare.fund_name_em",
+        source=FUND_PROVIDER,
     )
 
 

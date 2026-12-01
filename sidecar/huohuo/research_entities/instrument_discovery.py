@@ -6,7 +6,7 @@ from .models import EntityInstance
 from .resolution import DirectoryRepository
 from .security_identity import fund_attributes
 
-SOURCES = {'fund_lookup': {'akshare.fund_name_em'},
+SOURCES = {'fund_lookup': {'akshare.fund_name_em', 'eastmoney.fund_directory'},
            'convertible_bond_lookup': {'akshare.bond_zh_cov_info', 'akshare.bond_zh_cov'}}
 
 
