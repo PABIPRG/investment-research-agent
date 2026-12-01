@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { checkArtifact, checkSource, ensureRelease, packageName, releaseBody, validateVersion } from '../scripts/create-github-release.mjs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { checkArtifact, checkSource, ensureRelease, packageName, releaseBody, releaseIO, validateVersion } from '../scripts/create-github-release.mjs'
 const version = '0.1.0-preview.22', source = 'a'.repeat(40), repository = 'owner/repo'
 const bytes = Buffer.from('exact npm tarball fixture')
 const sha256 = createHash('sha256').update(bytes).digest('hex')
@@ -29,11 +31,14 @@ test('source comes from the original main publishing run, never the later promot
 })
 function fixture(existing) {
   const calls = []
-  let release = existing, tagSha = existing?.draft ? undefined : existing ? source : undefined
+  let release = existing && {id:42, tag_name:`huohuo-dsh-v${version}`, ...existing}, tagSha = existing?.draft ? undefined : existing ? source : undefined
   const io = {
+    sleep: async () => {},
+    log: () => {},
     tagCommit: async () => tagSha,
-    findRelease: async () => release,
-    createDraft: async value => {calls.push(['draft',value.source]); release={draft:true,target_commitish:source,assets:[],html_url:'https://example.test/release'}},
+    findRelease: async () => release && {...release},
+    getRelease: async (repo, id) => {assert.equal(repo,repository);assert.equal(id,42);return {...release}},
+    createDraft: async value => {calls.push(['draft',value.source]); release={id:42,tag_name:value.tag,draft:true,target_commitish:source,assets:[],html_url:'https://example.test/release'};return {...release}},
     ensureAssets: async () => {calls.push(['assets'])},
     markLatest: async () => {calls.push(['latest'])},
     publish: async () => {calls.push(['publish']); release.draft=false;release.prerelease=false;tagSha=source},
@@ -47,6 +52,211 @@ test('publish only after draft and verified assets; repeat does not overwrite pu
   assert.deepEqual(f.calls.map(x=>x[0]),['draft','assets','publish'])
   await ensureRelease(options,f.io)
   assert.deepEqual(f.calls.map(x=>x[0]),['draft','assets','publish','assets','latest'])
+})
+const httpError = status => Object.assign(new Error(`request failed (HTTP ${status})`), {stderr:`gh: request failed (HTTP ${status})`})
+test('new draft uses its returned ID even when the release list never shows it', async () => {
+  const f=fixture();let lists=0
+  f.io.findRelease=async()=>{lists++;return undefined}
+  assert.equal(await ensureRelease(options,f.io),'https://example.test/release')
+  assert.equal(lists,1)
+  assert.deepEqual(f.calls.map(x=>x[0]),['draft','assets','publish'])
+})
+test('ID read retries transient failures, but never repeats draft creation', async () => {
+  const f=fixture(), get=f.io.getRelease;let reads=0
+  f.io.getRelease=async(...args)=>{if(++reads<=2)throw httpError(reads===1?404:503);return get(...args)}
+  await ensureRelease(options,f.io)
+  assert.ok(reads>=3)
+  assert.equal(f.calls.filter(x=>x[0]==='draft').length,1)
+})
+test('exhausted reads identify the draft and stop before assets or publication', async () => {
+  const f=fixture();let reads=0
+  f.io.getRelease=async()=>{reads++;throw httpError(404)}
+  await assert.rejects(ensureRelease(options,f.io),/Release 42.*HTTP 404/)
+  assert.equal(reads,4)
+  assert.deepEqual(f.calls.map(x=>x[0]),['draft'])
+})
+test('authorization failures are not retried or mistaken for an absent draft', async () => {
+  const f=fixture();let reads=0
+  f.io.getRelease=async()=>{reads++;throw httpError(403)}
+  await assert.rejects(ensureRelease(options,f.io),/HTTP 403/)
+  assert.equal(reads,1)
+  assert.deepEqual(f.calls.map(x=>x[0]),['draft'])
+})
+test('lost creation response reconciles the existing draft without another POST', async () => {
+  const f=fixture(), create=f.io.createDraft
+  f.io.createDraft=async value=>{await create(value);throw httpError(502)}
+  await ensureRelease(options,f.io)
+  assert.deepEqual(f.calls.map(x=>x[0]),['draft','assets','publish'])
+})
+test('gh transport failures reconcile creation without logging or retrying the write', async () => {
+  const f=fixture(),create=f.io.createDraft
+  f.io.createDraft=async value=>{
+    await create(value)
+    throw Object.assign(new Error('gh failed'),{code:1,stderr:'Post: unexpected EOF'})
+  }
+  await ensureRelease(options,f.io)
+  assert.equal(f.calls.filter(x=>x[0]==='draft').length,1)
+})
+test('unknown creation result stops after bounded discovery instead of creating again', async () => {
+  const f=fixture();let creates=0,lists=0
+  f.io.findRelease=async()=>{lists++;return undefined}
+  f.io.createDraft=async()=>{creates++;throw httpError(502)}
+  await assert.rejects(ensureRelease(options,f.io),/创建结果未知/)
+  assert.equal(creates,1);assert.equal(lists,5)
+  assert.equal(f.calls.length,0)
+})
+test('a response for another release or source is rejected before uploading', async () => {
+  for(const patch of [{id:99},{tag_name:'other'},{target_commitish:'b'.repeat(40)}]) {
+    const f=fixture(),get=f.io.getRelease
+    f.io.getRelease=async(...args)=>({...await get(...args),...patch})
+    await assert.rejects(ensureRelease(options,f.io),/身份|目标提交/)
+    assert.deepEqual(f.calls.map(x=>x[0]),['draft'])
+  }
+})
+test('a lost publish response can be resumed without republishing or recreating', async () => {
+  const f=fixture(),publish=f.io.publish
+  f.io.publish=async(...args)=>{await publish(...args);throw httpError(502)}
+  await assert.rejects(ensureRelease(options,f.io),/HTTP 502/)
+  await ensureRelease(options,f.io)
+  assert.deepEqual(f.calls.map(x=>x[0]),['draft','assets','publish','assets','latest'])
+})
+test('final verification tolerates delayed publication and tag visibility', async () => {
+  const f=fixture(), get=f.io.getRelease, publish=f.io.publish;let afterPublish=false,reads=0
+  f.io.publish=async(...args)=>{await publish(...args);afterPublish=true;f.changeTag(undefined)}
+  f.io.getRelease=async(...args)=>{
+    const release=await get(...args)
+    if(afterPublish && ++reads===1)return {...release,draft:true}
+    if(afterPublish)f.changeTag(source)
+    return release
+  }
+  await ensureRelease(options,f.io)
+  assert.equal(reads,2)
+})
+test('a final read failure resumes through the same published release', async () => {
+  const f=fixture(),get=f.io.getRelease,publish=f.io.publish;let fail=false
+  f.io.publish=async(...args)=>{await publish(...args);fail=true}
+  f.io.getRelease=async(...args)=>{if(fail)throw httpError(503);return get(...args)}
+  await assert.rejects(ensureRelease(options,f.io),/最终回读.*HTTP 503/)
+  fail=false
+  await ensureRelease(options,f.io)
+  assert.equal(f.calls.filter(x=>x[0]==='draft').length,1)
+  assert.equal(f.calls.filter(x=>x[0]==='publish').length,1)
+})
+
+// Exercise the real adapter with a stateful fake gh API, including separate list,
+// POST and ID reads. No GitHub credentials, network or external writes are used.
+async function adapterFixture(t) {
+  const dir=await mkdtemp(join(tmpdir(),'huohuo-release-test-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const files=[join(dir,'plugin.tgz'),join(dir,'SHA256SUMS')],notesFile=join(dir,'notes.md')
+  await writeFile(files[0],Buffer.from([0,255,128,10,13]))
+  await writeFile(files[1],'fixture checksum\n')
+  await writeFile(notesFile,'中文说明\n保留换行')
+  const state={release:undefined,tag:undefined,assets:[],calls:[],hideList:false,loseUpload:false,corruptDownload:false}
+  const run=async(bin,args,opts)=>{
+    assert.equal(bin,'gh');assert.equal(args[0],'api')
+    const endpoint=args.find(arg=>arg.startsWith('repos/')||arg.startsWith('https://uploads.github.com/'))
+    assert.ok(endpoint,`Unexpected arguments: ${args}`)
+    const method=args.includes('--method')?args[args.indexOf('--method')+1]:'GET'
+    state.calls.push({method,endpoint})
+    if(endpoint===`repos/${repository}/releases?per_page=100`) {
+      assert.ok(args.includes('--paginate'));assert.ok(args.includes('--slurp'))
+      return JSON.stringify([state.hideList||!state.release?[]:[state.release]])
+    }
+    if(endpoint===`repos/${repository}/releases`&&method==='POST') {
+      for(const field of [`tag_name=${options.tag}`,`target_commitish=${source}`,'draft=true',`body=@${notesFile}`])assert.ok(args.includes(field))
+      assert.equal(await readFile(notesFile,'utf8'),'中文说明\n保留换行')
+      state.release={id:42,tag_name:options.tag,target_commitish:source,draft:true,prerelease:false,html_url:'https://example.test/release'}
+      return JSON.stringify(state.release)
+    }
+    if(endpoint===`repos/${repository}/releases/42`) {
+      assert.ok(state.release)
+      if(method==='PATCH') {
+        assert.ok(args.includes('make_latest=true'))
+        if(args.includes('draft=false')) {
+          assert.ok(args.includes('prerelease=false'));assert.equal(state.assets.length,2)
+          state.release.draft=false;state.tag=source
+        }
+      } else assert.equal(method,'GET')
+      return JSON.stringify(state.release)
+    }
+    if(endpoint===`repos/${repository}/releases/42/assets?per_page=100`) {
+      assert.equal(method,'GET');assert.ok(args.includes('--paginate'))
+      return JSON.stringify([state.assets.map(({bytes,...metadata})=>metadata)])
+    }
+    if(endpoint.startsWith(`https://uploads.github.com/repos/${repository}/releases/42/assets?`)) {
+      assert.equal(method,'POST');assert.ok(args.includes('Content-Type: application/octet-stream'))
+      const file=args[args.indexOf('--input')+1],name=new URL(endpoint).searchParams.get('name')
+      assert.equal(name,basename(file));assert.ok(!state.assets.some(a=>a.name===name))
+      if(state.failBeforeUpload&&state.assets.length===1)throw httpError(503)
+      const asset={id:100+state.assets.length,name,state:'uploaded',bytes:await readFile(file)}
+      state.assets.push(asset)
+      if(state.loseUpload&&state.assets.length===2)throw httpError(502)
+      return JSON.stringify(asset)
+    }
+    const asset=state.assets.find(a=>endpoint===`repos/${repository}/releases/assets/${a.id}`)
+    assert.ok(asset,`Unexpected endpoint: ${endpoint}`)
+    assert.equal(method,'GET');assert.equal(opts.encoding,'buffer');assert.ok(args.includes('Accept: application/octet-stream'))
+    return state.corruptDownload?Buffer.from('wrong'):asset.bytes
+  }
+  const io=releaseIO(run)
+  io.tagCommit=async()=>state.tag;io.sleep=async()=>{};io.log=()=>{}
+  return {state,io,options:{...options,files,notesFile}}
+}
+test('REST adapter publishes by returned ID and verifies uploaded binary bytes without rediscovering the draft', async t=>{
+  const f=await adapterFixture(t);f.state.hideList=true
+  await ensureRelease(f.options,f.io)
+  assert.equal(f.state.release.draft,false)
+  assert.equal(f.state.calls.filter(c=>c.endpoint.endsWith('/releases?per_page=100')).length,1)
+  assert.equal(f.state.calls.filter(c=>c.method==='POST').length,3)
+  assert.equal(f.state.calls.filter(c=>c.method==='PATCH').length,1)
+})
+test('REST adapter resumes a partially uploaded draft after a lost upload response without overwriting assets', async t=>{
+  const f=await adapterFixture(t);f.state.loseUpload=true
+  await assert.rejects(ensureRelease(f.options,f.io),/Release 42.*HTTP 502/)
+  assert.equal(f.state.release.draft,true)
+  assert.equal(f.state.calls.filter(c=>c.method==='PATCH').length,0)
+  f.state.loseUpload=false
+  await ensureRelease(f.options,f.io)
+  assert.equal(f.state.calls.filter(c=>c.method==='POST').length,3)
+  assert.equal(f.state.release.draft,false)
+  await ensureRelease(f.options,f.io)
+  assert.equal(f.state.calls.filter(c=>c.method==='POST').length,3)
+})
+test('REST adapter resumes a draft with only one attachment and uploads only the missing file', async t=>{
+  const f=await adapterFixture(t);f.state.failBeforeUpload=true
+  await assert.rejects(ensureRelease(f.options,f.io),/HTTP 503/)
+  assert.equal(f.state.assets.length,1)
+  assert.equal(f.state.release.draft,true)
+  f.state.failBeforeUpload=false
+  await ensureRelease(f.options,f.io)
+  assert.equal(f.state.assets.length,2)
+  assert.equal(f.state.calls.filter(c=>c.method==='POST'&&c.endpoint.includes('name=plugin.tgz')).length,1)
+  assert.equal(f.state.release.draft,false)
+})
+test('REST adapter refuses mismatched attachment bytes before publication', async t=>{
+  const f=await adapterFixture(t);f.state.corruptDownload=true
+  await assert.rejects(ensureRelease(f.options,f.io),/附件.*内容不同/)
+  assert.equal(f.state.release.draft,true)
+  assert.equal(f.state.calls.filter(c=>c.method==='PATCH').length,0)
+})
+test('REST adapter does not repair missing assets on an already public release', async t=>{
+  const f=await adapterFixture(t)
+  await ensureRelease(f.options,f.io)
+  f.state.assets.pop();const before=f.state.calls.length
+  await assert.rejects(ensureRelease(f.options,f.io),/已公开 Release 缺少附件/)
+  assert.ok(f.state.calls.slice(before).every(c=>c.method==='GET'))
+})
+test('REST adapter refuses unfinished assets instead of deleting or replacing them', async t=>{
+  const f=await adapterFixture(t);f.state.loseUpload=true
+  await assert.rejects(ensureRelease(f.options,f.io),/HTTP 502/)
+  f.state.assets[1].state='starter';const before=f.state.calls.length
+  await assert.rejects(ensureRelease(f.options,f.io),/未上传完成/)
+  assert.ok(f.state.calls.slice(before).every(c=>c.method==='GET'))
+})
+test('REST adapter rejects duplicate releases for a tag instead of selecting one', async()=>{
+  const io=releaseIO(async()=>JSON.stringify([[{tag_name:options.tag,id:1},{tag_name:options.tag,id:2}]]))
+  await assert.rejects(io.findRelease(repository,options.tag),/多个 Release/)
 })
 test('retry resumes a matching draft and stops on tag, source or attachment mismatch', async () => {
   const draft={draft:true,target_commitish:source,html_url:'https://example.test/release'}
