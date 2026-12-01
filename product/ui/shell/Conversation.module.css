@@ -48,6 +48,12 @@
   padding: var(--hh-control-padding-y) var(--hh-control-padding-x);
   min-height: var(--hh-control-height);
 }
+.chatHead button[data-variant='primary'] {
+  background: var(--hh-accent);
+  border-color: var(--hh-accent);
+  color: var(--hh-on-accent);
+  font-weight: 600;
+}
 .muted {
   color: var(--hh-muted);
   font-size: 0.8571rem;

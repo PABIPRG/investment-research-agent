@@ -1,6 +1,7 @@
 import { productFetch } from '../transport.js'
 import { primeDraftReferences } from '../references/context.js'
 import page from '../shared/Page.module.css'
+import controls from '../shared/Controls.module.css'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { companionMotion } from '../companion-state.js'
 import type { ChatRuntime } from '../dsh-face.js'
@@ -153,6 +154,8 @@ export function Conversation(props: ChatRuntime & Actions) {
           )}
           <div className={css.chatActions}>
             <button
+              type="button"
+              data-variant="primary"
               onClick={() => {
                 const dock = root.current?.querySelector<HTMLElement>('[data-huohuo-companion]')
                 if (
@@ -174,6 +177,7 @@ export function Conversation(props: ChatRuntime & Actions) {
         <div className={css.chatBody} data-huohuo-chat-body>
           {needsWorkspace && (
             <form
+              className={controls.controls}
               role="region"
               aria-label="准备对话工作区"
               onSubmit={(event) => {

@@ -3,6 +3,7 @@ import type { Strategy, StrategySchedule } from './model.js'
 import form from '../Form.module.css'
 import css from '../Business.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
+import { TimePicker } from '../shared/TimePicker.js'
 export function ScheduleForm({
   initial,
   strategies,
@@ -93,14 +94,13 @@ export function ScheduleForm({
             <div className={form.grid}>
               <label>
                 工作日执行时间（北京时间）
-                <input
-                  type="time"
+                <TimePicker
                   required
                   min="16:00"
                   max="23:59"
                   value={value.daily_time}
                   disabled={busy}
-                  onChange={(e) => change('daily_time', e.target.value)}
+                  onChange={(next) => change('daily_time', next)}
                 />
               </label>
               <label>

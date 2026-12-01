@@ -1,6 +1,7 @@
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { TimePicker } from '../shared/TimePicker.js'
 import css from '../Form.module.css'
 import { errorText, request } from '../shared/api.js'
 import { ChannelFields } from './ChannelFields.js'
@@ -112,20 +113,18 @@ export function NotificationEditor({
                 <div className={css.grid}>
                   <label>
                     开始时间
-                    <input
-                      type="time"
+                    <TimePicker
                       required
                       value={draft.start}
-                      onChange={(e) => change({ start: e.target.value })}
+                      onChange={(next) => change({ start: next })}
                     />
                   </label>
                   <label>
                     结束时间
-                    <input
-                      type="time"
+                    <TimePicker
                       required
                       value={draft.end}
-                      onChange={(e) => change({ end: e.target.value })}
+                      onChange={(next) => change({ end: next })}
                     />
                   </label>
                 </div>

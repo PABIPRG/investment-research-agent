@@ -78,9 +78,10 @@
   white-space: pre-wrap;
   font: inherit;
   color: var(--hh-muted);
-  padding: 10px;
+  padding: 10px 12px;
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
+  border-radius: 8px;
   width: 100%;
   max-width: 60em;
   box-sizing: border-box;
@@ -176,8 +177,17 @@
     align-items: flex-start;
   }
 }
+.valueSkeleton {
+  display: inline-block;
+  height: 1em;
+  vertical-align: -0.14em;
+  border-radius: 6px;
+  background: var(--hh-soft);
+  animation: pulse 1.4s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .row span {
+  .row span,
+  .valueSkeleton {
     animation: none;
   }
 }

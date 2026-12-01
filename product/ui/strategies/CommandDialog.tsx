@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { DatePicker } from '../shared/DatePicker.js'
 import { request, errorText } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
 import { StrategyForm } from './StrategyForm.js'
@@ -100,8 +101,7 @@ export function CommandDialog({
           </p>
           <label>
             开始日期
-            <input
-              type="date"
+            <DatePicker
               name="start"
               required
               defaultValue={new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)}
@@ -110,8 +110,7 @@ export function CommandDialog({
           </label>
           <label>
             结束日期
-            <input
-              type="date"
+            <DatePicker
               name="end"
               max={yesterday}
               required

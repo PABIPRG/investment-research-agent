@@ -45,16 +45,41 @@ export function MandateLoading() {
   )
 }
 
+const examples = [
+  {
+    title: '盯价与异动提醒',
+    sample: '“600519 跌破 1400 元或放量异动时提醒我”',
+  },
+  {
+    title: '财报与公告跟进',
+    sample: '“持续跟踪 300750 的定期报告与重大公告”',
+  },
+  {
+    title: '盘前 / 盘后简报',
+    sample: '“每个交易日收盘后总结我持仓的走势与新闻”',
+  },
+]
+
 export function MandateReadEmpty({ goChat }: { goChat: () => void }) {
   return (
     <section className={`${panel.panel} ${css.empty}`}>
-      <div>
+      <div className={css.emptyHead}>
         <h2>还没有持续跟进的委托</h2>
-        <p>告诉火火你想持续关注什么。</p>
+        <p>在对话里说出关注对象和提醒条件，确认后火火会在后台按约定持续跟进并适时提醒你。</p>
       </div>
-      <button className={css.primary} onClick={goChat}>
-        和火火聊聊
-      </button>
+      <div className={css.examples} aria-label="常见委托示例">
+        {examples.map((item) => (
+          <div key={item.title} className={css.example}>
+            <strong>{item.title}</strong>
+            <span>{item.sample}</span>
+          </div>
+        ))}
+      </div>
+      <div className={css.emptyActions}>
+        <button type="button" className={css.primary} onClick={goChat}>
+          和火火聊聊
+        </button>
+      </div>
     </section>
   )
 }

@@ -5,7 +5,10 @@ import css from '../Investment.module.css'
 import { holdingCost, money, recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
 import { accountAmount } from './account-model.js'
+import { EyeToggle } from './EyeToggle.js'
 import { useAccount } from './useAccount.js'
+import { MASK, useHideAmount } from './useHideAmount.js'
+import { ValueSkeleton } from '../shared/ValueSkeleton.js'
 import {
   quantityUnit,
   date,
@@ -48,20 +51,32 @@ export function HoldingsTable({
     trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
   const begin = (kind: 'holding' | 'trade' | 'revision', position?: Position, trade?: Trade) =>
     edit({ kind, position, trade })
-  const { account, error: accountError } = useAccount()
+  const { account, error: accountError, loading: accountLoading } = useAccount()
+  const [hidden] = useHideAmount()
   const amount = (key: 'market_value' | 'daily_pnl') =>
-    accountError || !account ? '—' : accountAmount(account[key], false, accountError)
+    hidden ? (
+      MASK
+    ) : accountLoading && !account ? (
+      <ValueSkeleton width="72px" label="正在加载金额" />
+    ) : accountError || !account ? (
+      '—'
+    ) : (
+      accountAmount(account[key], false, accountError)
+    )
   return (
     <section aria-label="持仓明细">
-      <div className={`${css.kpiBar} ${panel.lead}`}>
+      <div className={`${panel.panel} ${css.kpiPanel}`}>
         <dl className={css.kpiStrip}>
           <div>
-            <dt title={account?.market_value.reason}>持仓市值（元）</dt>
+            <dt className={css.kpiLabelRow} title={account?.market_value.reason}>
+              <span>持仓市值（元）</span>
+              <EyeToggle />
+            </dt>
             <dd>{amount('market_value')}</dd>
           </div>
           <div>
             <dt>持仓成本（元）</dt>
-            <dd>{money(facts.holdings.length ? holdingCost(facts) : 0)}</dd>
+            <dd>{hidden ? MASK : money(facts.holdings.length ? holdingCost(facts) : 0)}</dd>
           </div>
           <div>
             <dt title={account?.daily_pnl.reason}>今日盈亏（元）</dt>
@@ -70,141 +85,134 @@ export function HoldingsTable({
           <div>
             <dt>单独跟踪</dt>
             <dd>
-              {relationLoading
-                ? '更新中'
-                : relationError
-                  ? '—'
-                  : `${holdings.filter((p) => tracking(p.ticker).length).length} / ${holdings.length}`}
+              {relationLoading ? (
+                <ValueSkeleton width="44px" label="正在加载跟踪数" />
+              ) : relationError ? (
+                '—'
+              ) : (
+                `${holdings.filter((p) => tracking(p.ticker).length).length} / ${holdings.length}`
+              )}
             </dd>
           </div>
         </dl>
-        {toolbar && <div className={css.inlineTools}>{toolbar}</div>}
+        {!relationLoading && !relationError && referencing.length > 0 && (
+          <p className={css.kpiNote}>整体持仓被 {referencing.length} 项委托作为研究参考</p>
+        )}
       </div>
-      {(facts.holdings.length > 0 ||
-        (!relationLoading && !relationError && referencing.length > 0)) && (
-        <p className={css.kpiNote}>
-          {facts.holdings.length > 0 && '不含现金 · 下表逐仓报价尚未提供，金额按本地记录展示'}
-          {facts.holdings.length > 0 && !relationLoading && !relationError && referencing.length > 0
-            ? ' · '
-            : ''}
-          {!relationLoading && !relationError && referencing.length > 0
-            ? `整体持仓被 ${referencing.length} 项委托作为研究参考`
-            : ''}
-        </p>
-      )}
-      <div className={`${business.tableWrap} ${panel.bleed}`}>
-        <table className={`${business.table} ${business.stickyActions}`}>
-          <thead>
-            <tr>
-              {[
-                '证券',
-                '数量 / 成本',
-                '现价 / 涨跌',
-                '市值 / 占比',
-                '浮盈 / 收益率',
-                '来源 / 确认时间',
-                '研究关联',
-                '操作',
-              ].map((label) => (
-                <th key={label}>{label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {!holdings.length && (
+      <div className={panel.panel}>
+        {toolbar}
+        <div className={`${business.tableWrap} ${panel.bleed}`}>
+          <table className={`${business.table} ${business.stickyActions}`}>
+            <thead>
               <tr>
-                <td colSpan={8} className={business.empty}>
-                  {query ? (
-                    '没有匹配的持仓，可清除搜索。'
-                  ) : (
-                    <div className={business.emptyAction}>
-                      <strong>
-                        {facts.holdings_status === 'not_recorded'
-                          ? '还没有记录持仓'
-                          : '已记录的持仓为空'}
-                      </strong>
-                      <span>记录后，火火研究时会结合你的仓位；也可以在对话里直接告诉火火。</span>
-                      <button data-variant="primary" onClick={() => begin('holding')}>
-                        添加持仓
-                      </button>
-                    </div>
-                  )}
-                </td>
+                {[
+                  '证券',
+                  '数量 / 成本',
+                  '现价 / 涨跌',
+                  '市值 / 占比',
+                  '浮盈 / 收益率',
+                  '来源 / 确认时间',
+                  '研究关联',
+                  '操作',
+                ].map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
               </tr>
-            )}
-            {holdings.map((p) => (
-              <tr key={p.ticker}>
-                <td>
-                  <strong
-                    title={
-                      p.name_source === 'security_directory'
-                        ? '证券目录补充的展示名称；原始投资记录保持不变'
-                        : undefined
-                    }
-                  >
-                    {securityName(p.ticker, p.display_name, p.name)}
-                  </strong>
-                  <small>{p.ticker}</small>
-                </td>
-                <td>
-                  {fmt(p.quantity)} {quantityUnit(p)}
-                  <small>
-                    {money(p.cost_price)} 元/{quantityUnit(p)}
-                  </small>
-                </td>
-                <td>
-                  —<small>报价待提供</small>
-                </td>
-                <td>
-                  —<small>—</small>
-                </td>
-                <td>
-                  —<small>—</small>
-                </td>
-                <td>
-                  用户记录<small>{date(p.position_time)}</small>
-                </td>
-                <td>
-                  {relationLoading ? (
-                    '正在更新关联…'
-                  ) : relationError ? (
-                    '关联暂未读取'
-                  ) : tracking(p.ticker).length ? (
-                    tracking(p.ticker).map((m, i) => (
-                      <button
-                        title={m.revision.goal}
-                        key={m.mandate.mandate_id}
-                        onClick={() => visit?.(m.mandate.mandate_id)}
-                      >
-                        查看委托{i ? ` ${i + 1}` : ''}
-                      </button>
-                    ))
-                  ) : referencing.length ? (
-                    <>
-                      未单独跟踪
-                      <small>整体持仓已作为研究参考</small>
-                    </>
-                  ) : (
-                    '未单独跟踪'
-                  )}
-                </td>
-                <td>
-                  <button disabled={false} onClick={() => begin('holding', p)}>
-                    校正
-                  </button>
-                  <button disabled={false} onClick={() => begin('trade', p)}>
-                    录入成交
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {!holdings.length && (
+                <tr>
+                  <td colSpan={8} className={business.empty}>
+                    {query ? (
+                      '没有匹配的持仓，可清除搜索。'
+                    ) : (
+                      <div className={business.emptyAction}>
+                        <strong>
+                          {facts.holdings_status === 'not_recorded'
+                            ? '还没有记录持仓'
+                            : '已记录的持仓为空'}
+                        </strong>
+                        <span>记录后，火火研究时会结合你的仓位；也可以在对话里直接告诉火火。</span>
+                        <button data-variant="primary" onClick={() => begin('holding')}>
+                          添加持仓
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              )}
+              {holdings.map((p) => (
+                <tr key={p.ticker}>
+                  <td>
+                    <strong
+                      title={
+                        p.name_source === 'security_directory'
+                          ? '证券目录补充的展示名称；原始投资记录保持不变'
+                          : undefined
+                      }
+                    >
+                      {securityName(p.ticker, p.display_name, p.name)}
+                    </strong>
+                    <small>{p.ticker}</small>
+                  </td>
+                  <td>
+                    {hidden ? MASK : `${fmt(p.quantity)} ${quantityUnit(p)}`}
+                    <small>{hidden ? MASK : `${money(p.cost_price)} 元/${quantityUnit(p)}`}</small>
+                  </td>
+                  <td>
+                    —<small>报价待提供</small>
+                  </td>
+                  <td>
+                    —<small>—</small>
+                  </td>
+                  <td>
+                    —<small>—</small>
+                  </td>
+                  <td>
+                    用户记录<small>{date(p.position_time)}</small>
+                  </td>
+                  <td>
+                    {relationLoading ? (
+                      '正在更新关联…'
+                    ) : relationError ? (
+                      '关联暂未读取'
+                    ) : tracking(p.ticker).length ? (
+                      tracking(p.ticker).map((m, i) => (
+                        <button
+                          title={m.revision.goal}
+                          key={m.mandate.mandate_id}
+                          onClick={() => visit?.(m.mandate.mandate_id)}
+                        >
+                          查看委托{i ? ` ${i + 1}` : ''}
+                        </button>
+                      ))
+                    ) : referencing.length ? (
+                      <>
+                        未单独跟踪
+                        <small>整体持仓已作为研究参考</small>
+                      </>
+                    ) : (
+                      '未单独跟踪'
+                    )}
+                  </td>
+                  <td>
+                    <button disabled={false} onClick={() => begin('holding', p)}>
+                      校正
+                    </button>
+                    <button disabled={false} onClick={() => begin('trade', p)}>
+                      录入成交
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <details className={css.note}>
+          <summary>数字口径</summary>
+          资料校正不记作成交。行情缺失显示“—”，成本金额不等于市值或收益。
+        </details>
       </div>
-      <details className={css.note}>
-        <summary>数字口径</summary>
-        资料校正不记作成交。行情缺失显示“—”，成本金额不等于市值或收益。
-      </details>
     </section>
   )
 }
