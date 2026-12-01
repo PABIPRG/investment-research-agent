@@ -9,7 +9,7 @@
 }
 .root button {
   font: inherit;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   corner-shape: round;
   cursor: pointer;
 }
@@ -125,7 +125,7 @@
   height: 18px;
   padding: 0 5px;
   margin-left: 5px;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   background: var(--hh-accent);
   color: var(--hh-on-accent);
   font-size: 0.7143rem;

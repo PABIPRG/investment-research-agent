@@ -1,6 +1,6 @@
 /* Fixed rc2 presentation boundary. Native state and input ownership stay with DSH. */
 :global(html[data-huohuo-ui] [data-trigger-menu] button[role='option']) {
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
 }
 :global(html[data-huohuo-ui] [data-huohuo-native-add]) {
   display: none;

@@ -5,6 +5,7 @@ import { ReadStatus } from './shared/ReadStatus.js'
 import page from './shared/Page.module.css'
 import panel from './shared/Panel.module.css'
 import { SlidingPill } from './shared/SlidingPill.js'
+import { useDirectionalMotion } from './shared/ViewPanels.js'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import business from './Business.module.css'
 import css from './Investment.module.css'
@@ -29,15 +30,18 @@ const tabs = {
   personal: '为我关注',
   protection: '持仓风险',
 }
+const tabOrder = Object.keys(tabs) as (keyof typeof tabs)[]
 export function InvestmentPage({ visit }: { visit?: (mandate: string) => void }) {
   const root = useRef<HTMLElement>(null),
-    tabList = useRef<HTMLDivElement>(null)
+    tabList = useRef<HTMLDivElement>(null),
+    tabBody = useRef<HTMLDivElement>(null)
   const [viewRefresh, setViewRefresh] = useState(0)
   const { facts, loading, refreshing, error, failure, refresh } = useInvestment()
   const [tab, setTab] = useState<keyof typeof tabs>('holdings'),
     [query, setQuery] = useState(''),
     [edit, setEdit] = useState<EditTarget>(),
     [notice, setNotice] = useState('')
+  useDirectionalMotion(tabBody, tab, tabOrder)
   useEffect(() => {
     root.current?.scrollTo({ top: 0 })
   }, [tab])
@@ -186,46 +190,56 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
           </button>
         ))}
       </div>
-      <ReadStatus loading={loading} hasData={facts !== undefined} label="正在加载投资记录…" />
-      {common && tab === 'holdings' && (
-        <HoldingsTable
-          {...common}
-          mandates={mandates}
-          relationError={relationError}
-          relationLoading={relationLoading}
-          visit={visit}
-          toolbar={listHeader('持仓明细', common.facts.holdings.length, '只')}
-        />
-      )}
-      {common && ['watchlist', 'trades', 'history'].includes(tab) && (
-        <div className={panel.panel}>
-          {tab === 'watchlist' && listHeader('自选列表', common.facts.watchlist.length, '只')}
-          {tab === 'trades' && listHeader('操作记录', common.facts.trades.length, '条')}
-          {tab === 'watchlist' && <WatchlistTable {...common} />}
-          {tab === 'trades' && <TradesTable {...common} />}
-          {tab === 'history' && <RevisionHistory {...common} />}
-        </div>
-      )}
-      {facts && tab === 'risk' && <RiskPreference facts={facts} />}
-      {tab === 'personal' && (
-        <PersonalizationPage
-          refreshKey={viewRefresh}
-          hasSecurities={!!facts && facts.holdings.length + facts.watchlist.length > 0}
-        />
-      )}
-      {facts && tab === 'protection' && (
-        <PositionRiskPlans
-          facts={facts}
-          visit={visit}
-          openRisk={() => {
-            select('risk')
-            requestAnimationFrame(() =>
-              tabList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
-            )
-          }}
-          refreshKey={viewRefresh}
-        />
-      )}
+      <div ref={tabBody}>
+        <ReadStatus loading={loading} hasData={facts !== undefined} label="正在加载投资记录…" />
+        {common && tab === 'holdings' && (
+          <HoldingsTable
+            {...common}
+            mandates={mandates}
+            relationError={relationError}
+            relationLoading={relationLoading}
+            visit={visit}
+            toolbar={listHeader('持仓明细', common.facts.holdings.length, '只')}
+          />
+        )}
+        {common && ['watchlist', 'trades', 'history'].includes(tab) && (
+          <div className={panel.panel}>
+            {tab === 'watchlist' && listHeader('自选列表', common.facts.watchlist.length, '只')}
+            {tab === 'trades' && listHeader('操作记录', common.facts.trades.length, '条')}
+            {tab === 'history' && (
+              <div className={css.tableBar}>
+                <div className={css.tableTitle}>
+                  <h2>修订历史</h2>
+                  <span>{common.facts.corrections.length + common.facts.revisions.length} 条</span>
+                </div>
+              </div>
+            )}
+            {tab === 'watchlist' && <WatchlistTable {...common} />}
+            {tab === 'trades' && <TradesTable {...common} />}
+            {tab === 'history' && <RevisionHistory {...common} />}
+          </div>
+        )}
+        {facts && tab === 'risk' && <RiskPreference facts={facts} />}
+        {tab === 'personal' && (
+          <PersonalizationPage
+            refreshKey={viewRefresh}
+            hasSecurities={!!facts && facts.holdings.length + facts.watchlist.length > 0}
+          />
+        )}
+        {facts && tab === 'protection' && (
+          <PositionRiskPlans
+            facts={facts}
+            visit={visit}
+            openRisk={() => {
+              select('risk')
+              requestAnimationFrame(() =>
+                tabList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
+              )
+            }}
+            refreshKey={viewRefresh}
+          />
+        )}
+      </div>
       {edit && (
         <InvestmentEditor
           target={edit}

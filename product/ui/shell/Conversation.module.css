@@ -11,7 +11,7 @@
   box-sizing: border-box;
 }
 .conversation button {
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   corner-shape: round;
   cursor: pointer;
   font: inherit;
@@ -97,6 +97,7 @@
 }
 .conversation[data-arrival='true'] .chatBody {
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .native {
   --hh-chat-gutter: 0px;
