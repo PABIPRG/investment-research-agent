@@ -25,9 +25,13 @@
   -webkit-line-clamp: 1;
   max-height: 1.5em;
 }
-.root button.reveal {
+.preview[data-lines='3'] {
+  -webkit-line-clamp: 3;
+  max-height: 4.5em;
+}
+.root.root button.reveal {
   display: block;
-  min-height: 24px;
+  min-height: 22px;
   margin: 2px 0 0;
   padding: 0;
   border: 0;
@@ -40,7 +44,7 @@
   font-weight: 400;
   cursor: pointer;
 }
-.root button.reveal:hover {
+.root.root button.reveal:hover {
   background: transparent;
   text-decoration: underline;
 }

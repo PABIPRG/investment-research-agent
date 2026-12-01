@@ -12,6 +12,8 @@ import { NotificationTestHistory } from './notifications/NotificationTestHistory
 import { NotificationEditor } from './notifications/NotificationEditor.js'
 import css from './Query.module.css'
 import { request } from './shared/api.js'
+import { TableCols, tableMinWidth, type ColKind } from './shared/TableCols.js'
+const channelCols: ColKind[] = ['entity', 'metric', 'wide', 'compact']
 type Receipt = {
   kind?: 'mandate' | 'strategy_signal' | 'evolution_preview' | 'evolution_applied'
   decision_id: string
@@ -113,7 +115,8 @@ export function NotificationsPage({
               <h2 id="notify-channels">联系渠道</h2>
             </div>
             <div className={`${business.tableWrap} ${panel.bleed}`}>
-              <table className={business.table}>
+              <table className={business.table} style={{ minWidth: tableMinWidth(channelCols) }}>
+                <TableCols cols={channelCols} />
                 <thead>
                   <tr>
                     {['渠道', '状态', '适用范围', '操作'].map((label) => (

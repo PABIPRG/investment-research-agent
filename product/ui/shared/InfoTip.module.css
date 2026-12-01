@@ -1,0 +1,101 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.tipBtn.tipBtn {
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--hh-soft, #e1ecfc);
+  color: var(--hh-muted, #58698e);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  cursor: help;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.tipBtn.tipBtn:hover,
+.tipBtn.tipBtn:focus-visible,
+.wrap[data-open='true'] .tipBtn.tipBtn {
+  background: var(--hh-accent, #4054ca) !important;
+  color: var(--hh-on-accent, #fff);
+}
+.tipBtn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.bubble {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 48px));
+  padding: 8px 11px;
+  border: 1px solid var(--hh-line, #d2ddf2);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-surface, #fff);
+  color: var(--hh-ink, #263457);
+  box-shadow: 0 8px 24px #1623481f;
+  font-size: 0.8571rem;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 120ms ease;
+}
+.bubble[data-placement='bottom'] {
+  top: calc(100% + 7px);
+  transform: translateY(-2px);
+}
+.bubble[data-placement='top'] {
+  bottom: calc(100% + 7px);
+  transform: translateY(2px);
+}
+.bubble[data-align='start'] {
+  left: 0;
+}
+.bubble[data-align='center'] {
+  left: 50%;
+  transform: translate(-50%, -2px);
+}
+.bubble[data-placement='top'][data-align='center'] {
+  transform: translate(-50%, 2px);
+}
+.bubble[data-align='end'] {
+  right: 0;
+}
+.wrap:hover .bubble,
+.wrap:focus-within .bubble,
+.wrap[data-open='true'] .bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+.wrap:hover .bubble[data-align='center'],
+.wrap:focus-within .bubble[data-align='center'],
+.wrap[data-open='true'] .bubble[data-align='center'] {
+  transform: translate(-50%, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tipBtn.tipBtn,
+  .bubble {
+    transition: none;
+  }
+}
