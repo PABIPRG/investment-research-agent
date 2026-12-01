@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 const requirements = (await readFile('sidecar/requirements.lock', 'utf8')).trim().split('\n')
 const linuxRequirements = ['akracer==0.0.14', 'py-mini-racer==0.6.0']
-const build = ['setuptools==80.9.0', 'wheel==0.45.1', 'packaging==25.0']
+const build = ['setuptools==84.1.0', 'wheel==0.46.2', 'packaging==25.0']
 requirements.push(...linuxRequirements, ...build)
 const lines = [], buildLines = []
 for (const requirement of requirements) {
