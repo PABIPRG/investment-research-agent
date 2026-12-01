@@ -13,13 +13,18 @@ on:
         type: boolean
         default: false
       promote_latest:
-        description: '将已发布的 preview 设为 npm 默认安装版本（latest）'
+        description: '设为默认安装版本（latest），验证后创建 GitHub Release'
         type: boolean
         default: false
       sync_next:
         description: '将 npm 的 next 标签同步到默认安装版本'
         type: boolean
         default: false
+
+# Serialize tag updates, verification and GitHub Release across versions.
+concurrency:
+  group: huohuo-npm-preview
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -79,6 +84,7 @@ jobs:
           lib/tests/preparation-progress.test.js
           tests/plugin-package-boundary.test.mjs
           tests/verify-npm-release.test.mjs
+          tests/github-release.test.mjs
       - name: 打包并记录源码提交与摘要
         id: pack
         run: |
@@ -110,9 +116,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency:
-      group: huohuo-npm-preview
-      cancel-in-progress: false
     permissions:
       id-token: write
     env:
@@ -160,9 +163,6 @@ jobs:
           (needs.publish.result == 'success' || (!inputs.publish && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: huohuo-npm-preview
-      cancel-in-progress: false
     permissions:
       id-token: write
     env:
@@ -246,3 +246,35 @@ jobs:
           npm pack "@pab-iprg/huohuo-dsh@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP" --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=30000 >/dev/null
           printf '### npm 最终验证通过\n\n- 版本 %s\n- 精确版本、完整性摘要、所选标签及公开安装包下载均通过。\n' \
             "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    name: 发布 GitHub Release 与版本说明
+    needs: [publish, promote, verify]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' && inputs.promote_latest &&
+          needs.promote.result == 'success' && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      PROMOTE_LATEST: ${{ inputs.promote_latest }}
+      PUBLISHED_THIS_RUN: ${{ inputs.publish }}
+    steps:
+      - name: 检出发布脚本与源码历史
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: 复核原始安装包并发布 Release
+        run: node scripts/create-github-release.mjs

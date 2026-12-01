@@ -1,0 +1,205 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, copyFile, readFile, writeFile, appendFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+
+const execute = promisify(execFile)
+export const packageName = '@pab-iprg/huohuo-dsh'
+export function validateVersion(version) {
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.(0|[1-9]\d*)$/.test(version)) throw Error('版本必须使用 X.Y.Z-preview.N 格式。')
+}
+const digest = (bytes, algorithm, encoding = 'hex') => createHash(algorithm).update(bytes).digest(encoding)
+export function checkArtifact({ bytes, sums, version, metadata, manifest }) {
+  validateVersion(version)
+  const match = /^([a-f0-9]{64})  (pab-iprg-huohuo-dsh-[0-9a-z.-]+\.tgz)\n?$/.exec(sums)
+  if (!match || match[1] !== digest(bytes, 'sha256')) throw Error('构建产物的 SHA256SUMS 不匹配。')
+  if (manifest.name !== packageName || manifest.version !== version || metadata.name !== packageName || metadata.version !== version) throw Error('构建产物与 npm 包身份不一致。')
+  if (metadata.dist?.integrity !== `sha512-${digest(bytes, 'sha512', 'base64')}`) throw Error('构建产物与 npm 原包摘要不一致。')
+  return { filename: match[2], sha256: match[1] }
+}
+export function checkSource(run, repository) {
+  if (run.event !== 'workflow_dispatch' || run.head_branch !== 'main' || run.path !== '.github/workflows/publish-npm.yml' ||
+      run.repository?.full_name !== repository || run.head_repository?.full_name !== repository || !/^[a-f0-9]{40}$/.test(run.head_sha))
+    throw Error('无法确认原始发布工作流与源码提交。')
+  return run.head_sha
+}
+const tableText = value => String(value).replaceAll('|', '&#124;').replaceAll('\n', ' ')
+export function releaseBody({ version, filename, sha256, source, repository, runId, manifest, changes }) {
+  return `# 火火 ${version} · 默认安装版
+
+此版本已设为 npm 的默认安装版本（latest）。版本号保留 preview，不代表已转换为稳定版语义版本。
+
+## 本次变更
+
+${changes || '本次提交未提供单独的产品更新摘要；请查看下方源码提交及关联 PR。'}
+
+## 安装与升级
+
+\`\`\`sh
+dsh plugin --profile web add ${packageName}@${version}
+dsh web
+\`\`\`
+
+安装后重启对应 DSH 进程，打开当前进程打印的完整认证地址。模型在 DSH 设置中配置。未指定版本时可用 \`dsh plugin --profile web add ${packageName}\` 安装当时的 latest。
+
+## 下载产物与适用环境
+
+| 产物 | 适用环境 | 架构 | 交付形式 | 用途与限制 |
+| --- | --- | --- | --- | --- |
+| \`${packageName}@${version}\` | DSH ${tableText(manifest.engines?.dsh ?? '见包内 engines')}；Node ${tableText(manifest.engines?.node ?? '见包内 engines')} | JS 插件；Python 依赖按平台准备 | npm latest | 需要 DSH 宿主，不是独立桌面程序 |
+| \`${filename}\` | 与 npm 插件相同 | 同上 | 本 Release 附件 | 与 npm 原包 SHA-512 一致，可通过 dsh plugin add 安装 |
+| \`SHA256SUMS\` | 不限 | 不限 | 本 Release 附件 | 校验 tgz，非代码签名或公证 |
+| Source code ZIP / tar.gz | 开发环境 | 不适用 | GitHub 自动源码包 | 不是预构建插件 |
+
+## 数据与升级边界
+
+业务数据保存在当前 DSH Profile 的 huohuo-data。升级前保留备份及兼容的旧包；同一 Profile 重装保留数据。数据库版本不兼容时会拒绝启动，不自动用旧数据覆盖。旧独立产品的 ~/.huohuo 不会自动迁移。服务器批量更新仍需由管理员执行，不由本 Release 自动部署。
+
+## 来源与验证
+
+- 源码提交：[${source}](https://github.com/${repository}/commit/${source})。
+- 原始构建：[Actions #${runId}](https://github.com/${repository}/actions/runs/${runId})。
+- 本次流程已验证 npm 精确版本、所选标签及公开包下载；Release 附件再次与 npm 精确版本摘要核对。
+- SHA-256：\`${sha256}\`。
+- 这些自动检查不代表新的各平台原生安装、真实模型、通知或线上业务验收；对应范围请查看该源码提交中的验证记录。
+`
+}
+
+async function command(bin, args, options = {}) {
+  return (await execute(bin, args, { maxBuffer: 20 * 1024 * 1024, timeout: 120_000, ...options })).stdout
+}
+async function api(path, optional = false) {
+  try { return JSON.parse(await command('gh', ['api', path])) }
+  catch (error) { if (optional && /HTTP 404/.test(error.stderr ?? '')) return undefined; throw error }
+}
+async function tagCommit(repository, tag) {
+  let object = (await api(`repos/${repository}/git/ref/tags/${tag}`, true))?.object
+  for (let i = 0; object?.type === 'tag' && i < 5; i++) object = (await api(`repos/${repository}/git/tags/${object.sha}`)).object
+  if (object && object.type !== 'commit') throw Error('Release 标签没有指向可确认的源码提交。')
+  return object?.sha
+}
+async function publicMetadata(version) {
+  const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(packageName)}`, { cache: 'no-store', signal: AbortSignal.timeout(30_000) })
+  if (!response.ok) throw Error(`npm 回读失败：HTTP ${response.status}`)
+  const data = await response.json()
+  if (data['dist-tags']?.latest !== version) throw Error('npm latest 已改变，停止创建过时的默认版本 Release。')
+  return data.versions?.[version] ?? {}
+}
+async function originalArtifact({ version, repository, runId, publishedThisRun, root, metadata }) {
+  const name = `huohuo-npm-${version}`
+  let artifacts
+  if (publishedThisRun) artifacts = (await api(`repos/${repository}/actions/runs/${runId}/artifacts?per_page=100`)).artifacts
+  else {
+    const pages = JSON.parse(await command('gh', ['api', '--paginate', '--slurp', `repos/${repository}/actions/artifacts?name=${name}&per_page=100`]))
+    artifacts = pages.flatMap(page => page.artifacts)
+  }
+  for (const artifact of artifacts.filter(item => item.name === name && !item.expired)) {
+    const originId = publishedThisRun ? runId : artifact.workflow_run?.id
+    if (!originId) continue
+    const run = await api(`repos/${repository}/actions/runs/${originId}`)
+    const source = checkSource(run, repository)
+    const directory = await mkdtemp(join(root, 'artifact-'))
+    await command('gh', ['run', 'download', String(originId), '--repo', repository, '--name', name, '--dir', directory])
+    const sums = await readFile(join(directory, 'SHA256SUMS'), 'utf8')
+    const match = /^([a-f0-9]{64})  (pab-iprg-huohuo-dsh-[0-9a-z.-]+\.tgz)\n?$/.exec(sums)
+    if (!match) throw Error('发布产物的校验清单格式无效。')
+    const file = join(directory, match[2]), bytes = await readFile(file)
+    // A previous pack-only run can use the same version. Only the bytes actually on npm qualify.
+    if (metadata.dist?.integrity !== `sha512-${digest(bytes, 'sha512', 'base64')}`) continue
+    const manifest = JSON.parse(await command('tar', ['-xOzf', file, 'package/package.json']))
+    const checked = checkArtifact({ bytes, sums, version, metadata, manifest })
+    return { ...checked, source, runId: originId, manifest, directory, file, sums }
+  }
+  throw Error('未找到与 npm 原包一致的 Actions 构建产物。可能已过保留期；请恢复原始产物与提交证明，不要重发同一 npm 版本。')
+}
+
+export async function ensureRelease({ repository, tag, source, title, notesFile, files }, io) {
+  const currentTag = await io.tagCommit(repository, tag)
+  if (currentTag && currentTag !== source) throw Error('已有标签指向其他源码，已停止；不会覆盖标签。')
+  let existing = await io.findRelease(repository, tag)
+  if (existing && !currentTag && existing.target_commitish !== source) throw Error('已有草稿的目标提交不同，已停止。')
+  if (!existing) {
+    await io.createDraft({ repository, tag, source, title, notesFile })
+    existing = await io.findRelease(repository, tag)
+  }
+  if (!existing) throw Error('未能读取 Release 草稿。')
+  await io.ensureAssets(existing, files)
+  if (existing.draft) await io.publish(repository, tag)
+  else if (!existing.prerelease) await io.markLatest(repository, tag)
+  const result = await io.findRelease(repository, tag)
+  if (!result || result.draft || result.prerelease || await io.tagCommit(repository, tag) !== source) throw Error('GitHub Release 最终回读未通过。')
+  return result.html_url
+}
+
+export async function main(env = process.env) {
+  const version = env.RELEASE_VERSION, repository = env.GITHUB_REPOSITORY, runId = env.GITHUB_RUN_ID
+  validateVersion(version)
+  if (env.GITHUB_REF !== 'refs/heads/main' || env.PROMOTE_LATEST !== 'true' || !/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+$/.test(runId ?? ''))
+    throw Error('仅允许 main 的 latest 提升流程创建 Release。')
+  const root = await mkdtemp(join(tmpdir(), 'huohuo-github-release-'))
+  try {
+    console.log(`正在核对 npm 默认版本 ${version} 与原始 Actions 产物。`)
+    const metadata = await publicMetadata(version)
+    const artifact = await originalArtifact({ version, repository, runId, publishedThisRun: env.PUBLISHED_THIS_RUN === 'true', root, metadata })
+    console.log(`原始安装包已验证，源码提交：${artifact.source}。`)
+    const tag = `huohuo-dsh-v${version}`
+    const releases = JSON.parse(await command('gh', ['api', '--paginate', '--slurp', `repos/${repository}/releases?per_page=100`])).flat()
+    let previous
+    for (const release of releases) {
+      if (release.draft || release.tag_name === tag || !/^huohuo-dsh-v\d+\.\d+\.\d+-preview\.\d+$/.test(release.tag_name)) continue
+      try {
+        await command('git', ['merge-base', '--is-ancestor', `refs/tags/${release.tag_name}`, artifact.source])
+        previous = release.tag_name; break
+      } catch (error) { if (error.code !== 1 && error.code !== 128) throw error }
+    }
+    // Summaries are maintained with source; historical packages use their actual commit range.
+    let highlights = ''
+    const notePath = 'docs/releases/current.md'
+    const tracked = (await command('git', ['ls-tree', '--name-only', artifact.source, '--', notePath])).trim()
+    if (tracked) highlights = await command('git', ['show', `${artifact.source}:${notePath}`])
+    const range = previous ? `${previous}..${artifact.source}` : artifact.source
+    const commits = await command('git', ['log', '--first-parent', '--max-count=60', '--format=- %s (%h)', range])
+    const changes = [highlights.trim(), previous ? `### 自 ${previous} 以来的提交\n\n${commits}` : `### 源码提交记录（最多 60 条）\n\n${commits}`].filter(Boolean).join('\n\n')
+    const body = releaseBody({ version, ...artifact, repository, changes })
+    const notesFile = join(root, 'release-notes.md')
+    await writeFile(notesFile, body)
+    await publicMetadata(version)
+    if (env.RELEASE_DRY_RUN === 'true') {
+      if (!env.RELEASE_PREVIEW_DIR) throw Error('预览需要指定独立输出目录。')
+      await mkdir(env.RELEASE_PREVIEW_DIR, { recursive: true, mode: 0o700 })
+      await copyFile(notesFile, join(env.RELEASE_PREVIEW_DIR, 'release-notes.md'))
+      await writeFile(join(env.RELEASE_PREVIEW_DIR, 'release-preview.json'), JSON.stringify({ version, tag, source: artifact.source, originalRun: artifact.runId, filename: artifact.filename, sha256: artifact.sha256, published: false }, null, 2))
+      console.log('Release 预览已生成；未创建标签、Release 或上传附件。')
+      return
+    }
+    const io = {
+      tagCommit,
+      findRelease: async (repo, name) => JSON.parse(await command('gh', ['api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`])).flat().find(release => release.tag_name === name),
+      createDraft: ({ repository: repo, tag: name, source, title, notesFile }) => command('gh', ['release', 'create', name, '--repo', repo, '--draft', '--target', source, '--title', title, '--notes-file', notesFile]),
+      ensureAssets: async (release, files) => {
+        for (const file of files) {
+          const name = file.split('/').at(-1)
+          const asset = release.assets.find(item => item.name === name)
+          if (asset) {
+            const directory = await mkdtemp(join(root, 'existing-'))
+            await command('gh', ['release', 'download', tag, '--repo', repository, '--pattern', name, '--dir', directory])
+            if (!(await readFile(file)).equals(await readFile(join(directory, name)))) throw Error('已有 Release 附件内容不同，不会覆盖。')
+          } else {
+            if (!release.draft) throw Error('已公开 Release 缺少附件，请人工核对；不会改写已发布内容。')
+            await command('gh', ['release', 'upload', tag, file, '--repo', repository])
+          }
+        }
+      },
+      markLatest: (repo, name) => command('gh', ['release', 'edit', name, '--repo', repo, '--latest']),
+      publish: (repo, name) => command('gh', ['release', 'edit', name, '--repo', repo, '--draft=false', '--prerelease=false', '--latest']),
+    }
+    const url = await ensureRelease({ repository, tag, source: artifact.source, title: `火火 ${version} · 默认安装版`, notesFile,
+      files: [artifact.file, join(artifact.directory, 'SHA256SUMS')] }, io)
+    if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `\n### GitHub Release 已就绪\n\n- [${version}](${url})\n- 原始源码：${artifact.source}\n- 附件与 npm 原包一致；未执行服务器部署。\n`)
+    console.log(`GitHub Release 已就绪：${url}`)
+  } finally { await rm(root, { recursive: true, force: true }) }
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(error => { console.error(error.message); process.exitCode = 1 })
