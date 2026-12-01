@@ -6,7 +6,10 @@ from huohuo.contracts import Invalid
 
 ROWS=[{'code':'002518','name':'科士达'},{'code':'002519','name':'科士达测试'},{'code':'600519','name':'贵州茅台'},{'code':'510300','name':'沪深300ETF'},{'code':'920001','name':'北交测试'}]
 class SearchTests(unittest.TestCase):
- def setUp(self): reset_cache()
+ def setUp(self):
+  reset_cache()
+  fixture=patch.object(security_search,'load_fund_catalog',return_value=[{'基金代码':'099999','基金简称':'合成无关基金'}])
+  fixture.start();self.addCleanup(fixture.stop)
  def test_exact_first_and_confirmation(self):
   r=search('科士达',lambda:ROWS)
   self.assertEqual(r['status'],'ok');self.assertEqual([x['code'] for x in r['candidates']],['002518','002519'])
@@ -46,13 +49,14 @@ class SearchTests(unittest.TestCase):
  def test_bad_query(self):
   for q in ['',None,'x'*101]:
    with self.assertRaises(Invalid):search(q,lambda:ROWS)
- def test_suggest_parses_smartbox_and_keeps_only_a_shares(self):
+ def test_suggest_parses_smartbox_and_preserves_stock_and_fund_types(self):
   class Reply:
    text=r'v_hint="sh~600519~贵州茅台~gzmt~GP-A^hk~03750~宁德时代~ndsd~GP^sz~300750~宁德时代~ndsd~GP-A^sh~510300~沪深300ETF~hs300~ETF"'
    def raise_for_status(self):pass
   with patch('requests.get',return_value=Reply()):
    rows=security_search.suggest('茅台')
-  self.assertEqual(rows,[{'code':'600519','name':'贵州茅台'},{'code':'300750','name':'宁德时代'}])
+  self.assertEqual([(r['code'],r['kind'],r['exchange']) for r in rows],
+                   [('600519','stock','SSE'),('300750','stock','SZSE'),('510300','fund','SSE')])
  def test_suggest_no_match_is_empty_not_failure(self):
   class Reply:
    text='v_hint="N";'
@@ -61,7 +65,10 @@ class SearchTests(unittest.TestCase):
    self.assertEqual(security_search.suggest('不存在公司XYZ'),[])
 
 class DisplayNameCacheTests(unittest.TestCase):
-    def setUp(self): security_search.reset_cache()
+    def setUp(self):
+        security_search.reset_cache()
+        fixture=patch.object(security_search,'load_fund_catalog',return_value=[{'基金代码':'099999','基金简称':'合成无关基金'}])
+        fixture.start();self.addCleanup(fixture.stop)
     def tearDown(self): security_search.reset_cache()
     def test_exact_public_lookup_is_cached_but_never_creates_confirmation(self):
         from unittest.mock import patch
@@ -70,7 +77,8 @@ class DisplayNameCacheTests(unittest.TestCase):
             second=security_search.search('000001',now=1001)
         self.assertEqual(suggest.call_count,1)
         self.assertEqual(first['status'],'ok')
-        self.assertEqual(second['candidates'][0]['entity_id'],'SEC:CN:A:000001')
+        self.assertIn('SEC:CN:A:000001',[r['entity_id'] for r in second['candidates']])
+        self.assertIn('INDEX:SSE:000001',[r['entity_id'] for r in second['candidates']])
         self.assertTrue(first['requires_confirmation'])
         self.assertEqual(security_search.cached_name('000001',now=1001)['name'],'合成目录银行')
         self.assertIsNone(security_search.cached_name('000001',now=5000))
@@ -78,7 +86,7 @@ class DisplayNameCacheTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.object(security_search,'suggest',return_value=[{'code':'600519','name':'其他证券'}]):
             result=security_search.search('000001',now=1000)
-        self.assertEqual(result['status'],'empty')
+        self.assertNotIn('SEC:CN:A:000001',[r['entity_id'] for r in result['candidates']])
         self.assertIsNone(security_search.cached_name('000001',now=1001))
     def test_name_projection_never_waits_for_catalog_network_lock(self):
         import time

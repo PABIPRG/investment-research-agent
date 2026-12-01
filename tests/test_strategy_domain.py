@@ -31,10 +31,19 @@ class StrategyDomainTests(unittest.TestCase):
         self.calls = []
         def history(code, start, end):
             self.calls.append((code,start,end))
-            return {'records':[x for x in bars(count=800) if start<=x['date']<=end],
+            result={'records':[x for x in bars(count=800) if start<=x['date']<=end],
                     'source':'synthetic:strategy-domain-tests', 'adjustment':'qfq'}
+            if isinstance(code,dict):
+                from test_security_strategy import response
+                result=response(code,result['records'],adjustment='qfq')
+            return result
         self.service = Strategies(self.core.store, history=history, clock=lambda:self.time)
         self.seq = 0
+        from huohuo.research_entities.security_search import search,reset_cache
+        reset_cache()
+        for code in ('600519','000001'):
+            search(code,loader=lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
+
     def tearDown(self):
         self.core.store.close(); self.tmp.cleanup()
     def prepare(self, action, payload, owner='alice', session='chat'):

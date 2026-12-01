@@ -1,6 +1,6 @@
 # Skill 与 Tool 能力目录及聊天接入
 
-更新：2026-11-04。适用产品：`@huohuo/research-agent` 1.0.0 候选；设计基线：V1.4。本轮在 `a439583` 基线上实现聊天业务操作，不代表截图实例版本、数据源在线、真实模型验收或公开发布。后续增删能力必须同时更新本目录、对应注册源和入口说明。
+更新：2026-12-01。适用产品：`@pab-iprg/huohuo-dsh` 本地候选；设计基线：V1.4。以下目录对应当前注册源；历史实施记录保留各自日期，不代表 npm 已发布内容、截图实例版本、数据源在线或真实模型验收。后续增删能力必须同时更新本目录、对应注册源和入口说明。
 
 ## 1. 使用入口与状态口径
 
@@ -27,7 +27,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `huohuo-mandates` | 明确交代持续研究，或管理已有委托 | 创建、查询、修改、暂停、恢复、结束；联系备注不等于任意条件已编译执行 | [持续委托](../product/skills/chat/mandates/SKILL.md) |
 | `huohuo-investment-facts` | 查询或录入持仓、自选、成交和修订 | 读取 → 预览 → 原生确认 → 保存；沪深股票及场内基金，未知成本保留未知 | [投资事实](../product/skills/chat/investment-facts/SKILL.md) |
 | `huohuo-notifications` | 查询或调整联系偏好 | 脱敏读取、非密钥设置、清除渠道；密钥仍在安全表单填写 | [通知偏好](../product/skills/chat/notifications/SKILL.md) |
-| `huohuo-strategies` | 建立候选、回测、影子验证、进化预案与确认应用 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
+| `huohuo-strategies` | 建立候选、回测、影子验证、进化预案与确认应用 | 同一侧车策略状态；手动及已确认后台计划、股票型 ETF v2 费用影子与派生重验；来源门禁见下文，仅研究模拟 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
 | `huohuo-deliverables` | 用户要求导出或取回 CSV、JSON、Excel 研究成果 | 原始证据直接投影或明确标注模型整理；独立文件、来源说明、认证下载；有界且不执行代码/公式 | [成果交付](../product/skills/chat/deliverables/SKILL.md) |
 | `huohuo-bounded-quote` | 后台已接受的固定研究执行 | 根据可信 Scope 执行报价、公司资料或财务摘要；不能自行扩大范围 | [后台研究](../product/skills/bounded-quote/SKILL.md) |
 
@@ -42,6 +42,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 结构化研究审查（2） | `review_research_decision`、`read_research_reviews` | 九视角研究与多空/风险审查方法接入 DSH；程序绑定当前已确认画像、事实版本、同会话主体证据并校准原建议。保留原始与有效建议和未知，不自动跟踪或交易 |
 | 单次研究任务（7） | `submit_quote_research`、`list_research`、`get_research`、`research_events`、`research_evidence`、`cancel_research`、`retry_research` | 提交、分页及按状态读取历史任务/详情/事件/证据、显式取消或重试；queued 不等于完成 |
 | 实体与委托（7） | `resolve_research_scope`、`search_securities`、`confirm_research_entities`、`create_mandate`、`list_mandates`、`get_mandate`、`manage_mandate` | 解析、候选搜索、保存真实选择、委托生命周期；确认对象不自动授予持续研究或通知许可 |
+
 | 低吸与做T（2） | `create_t_trade_reminder`、`manage_t_trade_reminder` | 低吸到价后按用户设定涨幅建立一次做T观察，只发应用内提醒，不交易、不改持仓；观察至下一交易日收盘，来源委托失效或窗口结束自动结束；A股 T+1 与无底仓限制在确认和回执中说明；读取状态复用 `get_mandate` 的 t_trade |
 | 投资事实/集合（5） | `read_investment_facts`、`preview_investment_change`、`commit_investment_change`、`read_investment_collection`、`bind_mandate_investment_collection` | 同一台账的查询、预览、真实确认保存与集合关联；read_investment_facts(include_account=true)与首页共用账户行情投影，含来源时间/空值/缺口；版本冲突及提交未知不当成功 |
 | 风险偏好（3） | `assess_risk_preference`、`parse_risk_preferences`、`preview_risk_adjustment` | 三题／八题、自然语言待核对答案、滑块调整和画像预算；程序计分并确认保存，原始推断与有效画像分别保留 |
@@ -56,6 +57,8 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
 | 研究成果交付（2） | `create_research_file`、`read_research_file` | CSV、JSON、基础 XLSX；本会话工具证据、当前用户已完成研究的成功结果投影或模型整理，配套来源说明；后台证据须属于当前成功尝试且已被结果采纳；只生成受控副本并通过 DSH 卡片下载，不开放任意文件或公式；安装/真实模型验证状态见成果交付记录 |
 | 后台研究（另计 1） | `read_security_snapshot` | 只读取本次执行绑定的研究范围；不能理解为后台拥有聊天的全部工具 |
+
+证券搜索复用股票/基金来源与已登记指数词典（含 000001/HSTECH），返回独立分类、交易绑定、逐源证据与候选有效期；complete 仅指声明来源成功，不指全市场。原生确认绑定主体、会话、快照与真实回答。投资事实保存完整绑定，用户数量/成本不被来源覆盖；旧格式可读不提升策略资格。股票型 ETF 的 v2 回测、独立费用影子和演进已接原接口；真实放量、ETF 事件和跨境环境仍受下文门禁限制，无新增 Tool/Skill。
 
 业务 Tool 装配见 `product/chat/tools.ts`，实体确认见 `product/chat/entity-tools.ts`，委托见 `product/chat/mandate-tools.ts`，低吸做T见 `product/chat/t-trade-tools.ts`，投资事实见 `product/chat/investment-tools.ts`，通知见 `notification-tools.ts`，页面入口见 `navigation-tools.ts`；最终由 `product/chat/guard.ts` 限制可调用范围。
 
@@ -315,3 +318,17 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 ## 后台验证默认安排
 
 后台验证默认开启，工作日北京时间 17:00 运行回测、影子验证和演进预案，回测间隔 7 天，样本 365 天。无策略时等待，后台设置入口始终可用。`read_strategy_records` 与页面读取同一 `automation`，`default_enrollment` 是只读的默认纳入标识。已确认保存的策略在同一事务内加入默认计划；用户保存明确范围或关闭后保留该选择。`manage_strategy` 的 schedule 使用既有参数，空实例可以先保存等待计划；新闻候选及归档召回仍需明确范围。正式计划与任务继续由委托核心持有。
+
+## 证券闭环阶段三增量
+
+投资预览的 `payload.security` 接受已搜索候选/确认的 `entity_id`、`instrument_key`、`identity_version` 引用；服务端从同一研究身份缓存核对，拒绝指数、过期、错市场和版本冲突。名称仅展示，不授予身份。绑定快照随既有投资JSON文档、事实版本与审计确认保存，无新增SQL迁移或路由；预览后缓存丢失不改变已待确认快照。持仓、自选、成交、集合与事件共享该身份，旧格式合法记录可读可修订，但无可信绑定显示待核实，不提升新策略资格。
+
+基金研究按结构属性选择场内历史；场内失败只在纯研究展示回退单位净值，结果明确 `price_type=exchange_ohlcv/fund_nav` 与 `usage=research_only`，不能供市值或策略。确认后的当前属性覆盖同ID内置资料，仍由既有Tool类型门禁禁止基金调用公司财务。
+
+账户投影对场内基金及已绑定证券校验交易身份、CNY上市币种、未复权和场内价类型；净值、IOPV、错币种、错市场和复权价不计入市值。`coverage`、`daily_coverage` 分别标明覆盖；缺报价时完整市值未知，`covered_market_value` 只是已覆盖小计。旧报价仍标参考，不能当新鲜完整账户值。公开来源请求只含公开代码，数量、成本和成交留在本地。能力数量不变：6个聊天Skill、116个聊天Tool。
+
+### 证券闭环阶段四至六：策略与集成
+
+`manage_strategy`的create复用搜索返回的security最小引用，程序验证沪深A股/股票型ETF；ETF支持v2回测、独立费用轨迹影子与待确认演进。backtest.costs显式佣金/滑点/卖出税（bps），首次默认5/0/0，后续省略继承已保存口径，后台同口径重测；显式改费须预览确认；gross/net与同证券买入持有同费率，附0/5/10bps。六规则及引擎/成本/数据版本持久，旧定义/结果保留legacy。History按完整身份分派场内OHLCV，单位未知拒绝放量、净值不兜底；真实/受控、缺口与来源分列。Tool名称、数量、允许名单与装配不变。后台复用原核心任务/租约/取消代次；环境按上下文隔离，ETF未知环境不借沪深300召回。ETF事件来源未核验时明确拒绝，A股新闻分支保留。子策略完整身份来自授权亲本/事件，确认后仍需重新回测。真实/受控验收分别见证券闭环阶段记录。
+
+当前证券闭环范围与逐阶段证据见[证券闭环](设计基线/证券闭环/README.md)。真实模型、长期前瞻、ETF 成交量单位、ETF 事件成功来源、跨境指数/汇率及收盘时差未验；能力已注册与实际可用、受控验证、真实来源样本和发行状态分别记录。

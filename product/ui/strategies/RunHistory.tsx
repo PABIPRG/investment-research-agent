@@ -16,7 +16,8 @@ export function outcome(r: Run) {
     return `${r.result?.event_count ?? 0} 条来源事件；${r.result?.note || '候选单独研究，保存仍需确认'}`
   if (r.action === 'recall')
     return `${r.result?.suggestions?.length ?? 0} 项召回建议；${r.result?.note || '等待确认，不沿用旧验证结论'}`
-  if (r.result?.backtest) return r.result.backtest.reason
+  if (r.result?.backtest)
+    return `${r.result.backtest.reason} · ${r.result.backtest.engine_version || 'legacy engine'} · ${r.result.backtest.data_mode?.join('/') || '旧口径'}`
   if (r.result?.evolution) {
     const e = r.result.evolution
     return (

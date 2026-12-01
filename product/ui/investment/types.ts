@@ -1,5 +1,14 @@
 import { time } from '../model.js'
-export type Position = {
+export type InvestmentIdentity = {
+  entity_id?: string
+  instrument_key?: string | null
+  identity_version?: string
+  identity_status?: string
+  asset_type?: string
+  exchange?: string
+  currency?: string
+}
+export type Position = InvestmentIdentity & {
   quantity_unit?: '股' | '份'
   ticker: string
   name?: string
@@ -9,14 +18,14 @@ export type Position = {
   cost_price: number | null
   position_time?: string
 }
-export type Watch = {
+export type Watch = InvestmentIdentity & {
   ticker: string
   name: string
   display_name?: string | null
   reason: string
   added_at: string
 }
-export type Trade = {
+export type Trade = InvestmentIdentity & {
   name?: string
   display_name?: string | null
   name_source?: string
@@ -110,7 +119,22 @@ export type EditTarget = {
   watch?: Watch
   securityName?: string
 }
-export type Security = { code: string; name: string; market?: string; exchange?: string }
+export type Security = {
+  code: string
+  name: string
+  market?: string
+  exchange?: string
+  entity_id?: string
+  kind?: 'stock' | 'fund' | 'index'
+  type?: string
+  instrument_key?: string | null
+  identity_version?: string
+  identifiers?: Record<string, unknown>
+  attributes?: Record<string, unknown>
+  source_evidence?: Record<string, unknown>[]
+  expires_at?: number
+  usable_for_confirmation?: boolean
+}
 export const fmt = (value: number | null | undefined) =>
   value == null ? '—' : value.toLocaleString('zh-CN', { maximumFractionDigits: 6 })
 export const date = (value: string | null | undefined) => time(value)
@@ -121,3 +145,8 @@ export const localTime = (value?: string) => {
 export const quantityUnit = (value?: { ticker?: string; code?: string; quantity_unit?: string }) =>
   value?.quantity_unit ||
   (/^(?:5[01268]\d{4}|159\d{3})$/.test(value?.ticker || value?.code || '') ? '份' : '股')
+
+export const identityLabel = (value: InvestmentIdentity) =>
+  value.identity_status === 'verified'
+    ? `${value.asset_type === 'fund' ? '基金' : '股票'} · ${value.exchange === 'SSE' ? '沪市' : value.exchange === 'SZSE' ? '深市' : '市场待核实'}`
+    : '身份待核实'

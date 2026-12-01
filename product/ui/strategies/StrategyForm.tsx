@@ -20,7 +20,17 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             name: data.get('name'),
             kind,
             params,
-            securities: [{ code: security.code, name: security.name }],
+            securities: [
+              {
+                code: security.code,
+                name: security.name,
+                security: {
+                  entity_id: security.entity_id,
+                  instrument_key: security.instrument_key,
+                  identity_version: security.identity_version,
+                },
+              },
+            ],
             rationale: data.get('rationale'),
             direction: data.get('direction'),
           })

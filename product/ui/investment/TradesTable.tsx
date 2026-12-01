@@ -1,3 +1,4 @@
+import { identityLabel } from './types.js'
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import { money, recordedName } from '../business-model.js'
@@ -63,7 +64,9 @@ export function TradesTable({
               <tr key={t.request_id}>
                 <td>
                   <strong>{recordedName(facts, t.ticker)}</strong>
-                  <small>{t.ticker}</small>
+                  <small>
+                    {t.ticker} · {identityLabel(t)}
+                  </small>
                 </td>
                 <td>{t.voided ? '已撤销' : t.side === 'buy' ? '买入' : '卖出'}</td>
                 <td>

@@ -238,8 +238,9 @@ class EntityConfirmationTests(unittest.TestCase):
    self.assertEqual(query[code['start_offset']:code['end_offset']],'000001.SZ')
    self.assertEqual(r['discussion_subjects'][0]['primary_entity_id'],'SEC:CN:A:000001')
   wrong=self.resolve('平安银行 000001.SH 行情')
-  self.assertEqual(len(wrong['discussion_subjects']),2)
-  self.assertFalse(wrong['mentions'][1]['candidates'])
+  self.assertEqual(len(wrong['discussion_subjects']),1)
+  self.assertEqual(wrong['discussion_subjects'][0]['merge_reason'],'name_code_conflict')
+  self.assertEqual([c['entity_id'] for c in wrong['mentions'][1]['candidates']],['INDEX:SSE:000001'])
   self.assertTrue(wrong['requires_confirmation'])
  def test_qualified_code_directory_uses_canonical_code_not_full_suffix(self):
   from unittest.mock import patch

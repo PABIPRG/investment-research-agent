@@ -18,17 +18,16 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
     cooldown = settings.evolve_mutate_cooldown_days * 86400
     _nav_series = _series_by_sid_map(store)
     valid_days = {sid:len(points) for sid,points in _nav_series.items()}
-    _cur_regime = None
-    if bool(getattr(settings, 'evolve_hibernate_enabled', False)):
-        from . import regime as _rg
-        _rr = _rg.latest_regime(store)
-        _cur_regime = (_rr or {}).get('regime') if isinstance(_rr, dict) else None
     per_strategy: list[dict] = []
     for s in attr['strategies']:
         sid = s['strategy_id']
         rec = strats.get(sid) or {}
         if not isinstance(rec, dict):
             continue
+        from .. import market
+        _market=market.latest(store,rec,time.strftime('%Y-%m-%d'))
+        _cur_regime=_market.get('regime') if _market.get('date')==time.strftime('%Y-%m-%d') else None
+        if _cur_regime=='unknown':_cur_regime=None
         ev = rec.get('evolve') or {}
         nav = s['nav']
         winr = s['closed_win_rate_pct']
@@ -111,7 +110,7 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                             migrated_family = True
                     params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b)
                     symbols = _mutate_symbols(rec.get('symbols'), b)
-                    if migration_on and b >= from_branch:
+                    if migration_on and b >= from_branch and rec.get('definition_version',1)<2:
                         pool_syms = _pool_migrated_symbols(store, rec, rec.get('symbols'), b)
                         if pool_syms:
                             symbols = pool_syms

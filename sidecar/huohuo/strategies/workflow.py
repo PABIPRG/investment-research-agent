@@ -16,6 +16,9 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
         with runtime(service.clock):
             if authorize:authorize()
             strategy=docs.get('strategies',sid)
+            if action in ('evolve','apply'):
+                from .validation import check_scope
+                check_scope(docs,sid)
             if action=='events':
                 from .event_sources import collect
                 events=collect(service,payload['securities'])
@@ -25,12 +28,16 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
             elif action=='shadow':
                 day,snapshot,updates,evidence=shadow_result(strategy,docs,service.history,service.today(),service.clock)
                 result={'day':day,'snapshot':snapshot}
-                values,ev=market.load(service,day)
+                values,ev=market.load(service,day,strategy)
                 result.update(values);evidence+=ev
             elif action=='recall':
                 day=service.today().isoformat()
-                values,ev=market.load(service,day)
-                result.update(values);evidence+=ev
+                from .schedule import read
+                result['markets']=[]
+                for key in read(service,docs.principal)['strategy_ids']:
+                    subject=docs.get('strategies',key)
+                    if subject:
+                        values,ev=market.load(service,day,subject);result['markets'].append(values);evidence+=ev
             # One transaction covers evidence, strategy, every action, child, archive and receipt.
             with service.store.transaction():
                 current=db.execute('SELECT * FROM strategy_runs WHERE id=?',(run,)).fetchone()
@@ -39,15 +46,24 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 if docs.version()!=preview['state_version']:raise Conflict('计算期间策略或证据已变化，本次结果未生效；请刷新核对')
                 from .schedule import check_enrollment_preview
                 check_enrollment_preview(service, docs.principal, preview)
+                if action in ('backtest','shadow','evolve','apply') and strategy and strategy.get('definition_version')==2:
+                    from .validation import check_identities
+                    check_identities(strategy['securities'],allow_saved=True)
+                if action in ('evolve','apply'):
+                    from .validation import check_scope
+                    check_scope(docs,sid)
                 stamp=datetime.fromtimestamp(service.clock(),timezone.utc).isoformat()
                 if action=='events':
                     from .planner import ingest
                     result.update(ingest(service,docs.principal,events))
                     result['event_count']=len(events)
-                    result['note']='新闻已读取，候选由 DSH 单独研究；正式保存仍需确认' if events else '本次来源读取成功，没有新事件'
+                    result['event_gaps']=payload.get('event_gaps',[])
+                    result['source_coverage']='partial' if result['event_gaps'] else 'complete'
+                    result['note']='新闻已读取，候选由 DSH 单独研究；正式保存仍需确认' if events else '本次已读取来源没有新事件'
+                    if result['event_gaps']:result['note']+='；ETF事件来源未就绪，对象级失败已记录，未影响授权A股分支'
                 elif action=='recall':
                     from . import schedule,suggestions
-                    market.save(docs,day,result)
+                    for values in result.get('markets',[]):market.save(docs,day,values)
                     result.update(suggestions.recall(service,docs,schedule.read(service,docs.principal)))
                 elif action=='schedule':
                     from .schedule import apply
@@ -74,7 +90,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     market.save(docs,day,result)
                     existing=(docs.get('shadow_equity',day) or {}).get('strategies',{}).get(sid)
                     kept,hibernated=shadow._regime_hibernation([strategy],docs,day)
-                    if authorize and existing:
+                    if existing and (existing.get('trajectory_id')==snapshot.get('trajectory_id')):
                         result.pop('snapshot',None)
                         result['skipped']='该交易日已有影子验证记录，未重复写入'
                     elif hibernated:
@@ -99,19 +115,13 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                             if before.get(key)!=value:
                                 value['revision']=before.get(key,{}).get('revision',0)+1
                                 value['updated_at']=stamp
-                                if not value.get('securities'):
-                                    names={s['code']:s['name'] for rec in before.values() for s in rec.get('securities',[])}
-                                    value['securities']=[{'code':code,'name':names.get(code,'证券名称待补充')} for code in value['symbols']]
-                                parent=before.get(value.get('mutated_from'),{})
-                                if parent:
-                                    value['source_refs']=parent.get('source_refs',[])
-                                    value['source_evidence_ids']=parent.get('source_evidence_ids',[])
-                                    value['gene']['scope']=parent.get('gene',{}).get('scope',value['gene'].get('scope',{}))
                                 docs.set('strategies',key,value)
                                 db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,key))
                         strategy=docs.get('strategies',sid)
                 if action in ('create', 'accept_suggestion', 'apply', 'retire'):
                     from .schedule import enroll_defaults
+                    from .schedule import remove_stopped
+                    remove_stopped(service,docs)
                     enroll_defaults(service, docs)
                 for i,ev in enumerate(evidence):
                     db.execute('INSERT INTO strategy_run_evidence VALUES(?,?,?,?)',(run+':'+str(i),docs.principal,run,canonical(ev)))

@@ -6,7 +6,7 @@ from datetime import datetime,timezone
 from ..contracts import Invalid,canonical,text
 from ..execution import Conflict,Missing,digest
 from .storage import Documents
-from .validation import exact,validate,identifier
+from .validation import exact,validate,identifier,check_identities
 from .history import History
 from .confirmation import action_summary,rule_text
 from .legacy import evolution,priors
@@ -77,6 +77,9 @@ class Strategies:
             if old:
                 if old['fingerprint']!=fp:raise Conflict('同一请求标识不能更改内容')
                 return self.preview_view(old)
+            if action in ('evolve','apply'):
+                from .validation import check_scope
+                check_scope(docs,payload.get('strategy_id'))
             if action=='schedule':
                 from .schedule import prepare
                 summary=prepare(self,docs,payload)
@@ -96,6 +99,9 @@ class Strategies:
                 if docs.get('strategies',payload['id']):raise Conflict('同一规则与证券的策略已存在，请查看现有策略')
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
                 summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
+                summary+=f" 定义v2 / {payload['rule_semantics_version']} / {payload['engine_version']} / {payload['cost_model_version']} / {payload['data_contract_version']}；{payload['rule_semantics']}。"
+                summary+=' 对象：'+'、'.join(s['instrument_key']+' / '+s['attributes']['asset_type'] for s in payload['securities'])+'。场内OHLCV；A股qfq、ETF原始价；默认单边5bps佣金、0滑点/卖出税，另比较0/5/10bps及同标的买入持有；不是实际费率。'
+                if any(s['attributes']['asset_type']=='fund' for s in payload['securities']):summary+=' ETF影子使用独立费用轨迹，演进子策略需重新回测；未知环境不冬眠/召回，ETF事件来源未核验时拒绝开启。'
             elif payload.get('scope')=='pool':
                 if payload['state_version']!=docs.version():raise Conflict('策略池已更新，请刷新后重新预览')
                 if not docs.all('strategies'):raise Invalid('请先建立策略并积累验证记录')
@@ -106,11 +112,21 @@ class Strategies:
                     summary+=' 精确动作：'+action_summary(docs,preview['actions'])
             else:
                 current=self.owned(docs,payload['strategy_id'])
+                if action in ('backtest','shadow','evolve','apply') and current.get('definition_version')==2:check_identities(current['securities'],allow_saved=True)
                 if current['revision']!=payload['revision']:raise Conflict('策略已更新，请刷新后重新预览')
                 if action=='shadow' and current['status']!='active':raise Invalid('先完成一次有效回测，才可开始影子验证')
                 summary=f"{current['name']}；{LABELS[action]}；当前版本 {current['revision']}。"
-                if action=='backtest':summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外 30%，不含费用与滑点。"
-                if action=='shadow':summary+='只更新当前已完成日线的模拟记录，不补造过去的影子收益。'
+                if action=='backtest':
+                    summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外30%。"
+                    if current.get('definition_version')==2:
+                        from .calculations import effective_costs
+                        payload['costs']=effective_costs(current,payload)
+                        c=payload['costs'];summary+=f" {current['rule_semantics']}；场内价（ETF未复权/A股供应商qfq）。单边佣金{c['commission_bps']}bps、滑点{c['slippage_bps']}bps、卖出税假设{c['sell_tax_bps']}bps；gross/net分列，同标的买入持有同费率，另列0/5/10bps。定义/规则/引擎/成本/数据版本冻结；基准未知不阻止手动回测。"
+                        summary+=' 对象：'+'、'.join(s['instrument_key'] for s in current['securities'])+'。未复权仅价格回报；qfq按查询快照，不称已核总收益。'
+                    else:
+                        if 'costs' in body['payload']:raise Invalid('旧定义沿legacy无费用口径；显式费用需要新建v2策略，不静默忽略费用')
+                        summary+=' legacy engine，沿原无费用口径，不按v2重算旧定义。'
+                if action=='shadow':summary+='只更新当前已完成日线的模拟记录，不补造过去的影子收益；v2使用独立版本轨迹、单边费用、末尾不平仓。环境未知仍运行基础影子，不据此冬眠或召回。'
                 if action=='apply':
                     preview=evolution.current_preview(docs,current['id'])
                     if not preview.get('valid') or preview.get('preview_token')!=payload['preview_token'] or not preview.get('actions'):raise Conflict('没有可应用的有效预案')
@@ -143,6 +159,10 @@ class Strategies:
             if self.clock()>row['expires_at'] or docs.version()!=row['state_version']:raise Conflict('预览已过期或策略数据已更新，请重新预览确认')
             from .schedule import check_enrollment_preview
             check_enrollment_preview(self, principal, row)
+            command=json.loads(row['payload'])['command']
+            securities=command.get('securities') if row['action']=='create' else (docs.get('strategies',command.get('strategy_id')) or {}).get('securities') if row['action'] in ('backtest','shadow','evolve','apply') else None
+            version=command.get('definition_version') if row['action']=='create' else (docs.get('strategies',command.get('strategy_id')) or {}).get('definition_version')
+            if version==2 and securities:check_identities(securities,allow_saved=row['action']!='create')
             db.execute("UPDATE strategy_previews SET status='running' WHERE id=?",(row['id'],))
             run='SRN_'+uuid.uuid4().hex;payload=json.loads(row['payload'])['command']
             sid=payload['id'] if row['action']=='create' else payload.get('strategy_id','strategy_pool')

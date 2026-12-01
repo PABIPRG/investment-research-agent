@@ -1,6 +1,7 @@
 """公开发现处理器 → 持久证据 → 原生确认 → 对象工具；仅替换网络资料。"""
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,8 +17,13 @@ from huohuo.research_entities.tool_bridge import IsolatedToolContext, ResearchTo
 
 class InstrumentConfirmationTests(unittest.TestCase):
     def setUp(self):
+        from huohuo.research_entities.security_search import reset_cache
+        reset_cache()
+        self.addCleanup(reset_cache)
         self.tmp = tempfile.TemporaryDirectory()
         self.now = 1800000000
+        clock=patch('huohuo.research_entities.security_search.time.time',side_effect=lambda:self.now)
+        clock.start();self.addCleanup(clock.stop)
         self.repo = Repository(Path(self.tmp.name) / 'identity.sqlite', clock=lambda: self.now)
         self.core = Mandates(self.repo, 'identity-test')
         self.entities = EntityConfirmation(self.repo, directory=lambda: {
@@ -82,9 +88,10 @@ class InstrumentConfirmationTests(unittest.TestCase):
         self.assertEqual(confirmed['identifiers']['fund_code'], '513130')
         self.assertIn('fund_name_em', confirmed['source_evidence']['source'])
         self.assertEqual(confirmed['source_evidence']['evidence_id'], result['evidence_id'])
-        with self.assertRaises(Invalid):
-            self.bridge.run('alice', 'chat', 'wrong-stock-tool', 'quote_history',
-                            {'confirmation_id': confirmed['confirmation_id']})
+        for tool in ('quote_history', 'financials_lookup', 'company_profile'):
+            with self.assertRaises(Invalid):
+                self.bridge.run('alice', 'chat', 'wrong-stock-tool-'+tool, tool,
+                                {'confirmation_id': confirmed['confirmation_id']})
 
     def test_bond_discovery_native_confirmation_then_terms_uses_exact_identity(self):
         result = self.bridge.run('alice', 'chat', 'find-bond', 'convertible_bond_lookup', {'code': '127119'})

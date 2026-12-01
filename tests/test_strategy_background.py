@@ -17,13 +17,21 @@ from test_strategy_domain import bars
 
 class BackgroundTests(unittest.TestCase):
     def setUp(self):
+        from huohuo.research_entities.security_search import search,reset_cache
+        reset_cache()
+        for code in ('600519','000001'):
+            search(code,loader=lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
         self.tmp = tempfile.TemporaryDirectory()
         self.now = datetime(2025, 10, 6, 8, tzinfo=timezone.utc).timestamp()
         self.repo = Repository(Path(self.tmp.name) / 'test.sqlite', clock=lambda: self.now)
         self.core = Mandates(self.repo, 'background-tests'); self.seq = 0; self.calls = []
         def history(code, start, end):
-            self.calls.append(code)
-            return {'records': [x for x in bars(count=800) if start <= x['date'] <= end], 'source': 'synthetic:background', 'adjustment': 'qfq'}
+            self.calls.append(code['code'] if isinstance(code,dict) else code)
+            result={'records': [x for x in bars(count=800) if start <= x['date'] <= end], 'source': 'synthetic:background', 'adjustment': 'qfq'}
+            if isinstance(code,dict):
+                from test_security_strategy import response
+                return response(code,result['records'],adjustment='qfq')
+            return result
         self.api = Strategies(self.core.store, history=history, clock=lambda: self.now)
         self.candidate = {'name': '合成动量', 'kind': 'momentum', 'params': {'n': 5}, 'securities': [{'code': '600519', 'name': '贵州茅台'}], 'direction': '利好', 'rationale': '合成测试假设'}
     def tearDown(self):
@@ -159,8 +167,9 @@ class BackgroundTests(unittest.TestCase):
         docs = Documents(self.core.store, 'alice')
         with self.core.store.transaction():
             docs.set('strategies', s['id'], {**s, 'status': 'active', 'verification_status': 'passed', 'backtest': {'thresholds_pass': True}})
+            docs.set('shadows','meta:'+s['id'],{'trajectory_id':'controlled-v2'})
             for i, nav in enumerate([1, 1.01, 1.02, 1.03, 1.05]):
-                docs.set('shadow_equity', f'2025-09-{20+i:02}', {'overall_nav': nav, 'strategies': {s['id']: {'nav': nav, 'initial_capital': 100000, 'equity': nav*100000}}})
+                docs.set('shadow_equity', f'2025-09-{20+i:02}', {'overall_nav': nav, 'strategies': {s['id']: {'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'}}})
         old = self.api.history; old.index = lambda start, end: old('000300', start, end)
         runs = self.drain()
         self.assertEqual([r['run']['action'] for r in runs if 'run' in r], ['recall', 'evolve'])
@@ -189,7 +198,7 @@ class BackgroundTests(unittest.TestCase):
         r = self.api.background_tick('alice')
         self.assertEqual(r['run']['action'], 'events')
         self.assertEqual(r['event_count'], 1)
-        self.assertEqual(seen, [self.candidate['securities']])
+        self.assertEqual([[{'code':x['code'],'name':x['name']} for x in group] for group in seen], [self.candidate['securities']])
         self.assertEqual(len(r['queued']), 1)
         self.assertIsNotNone(self.api.planner_claim('alice', 'worker'))
         self.drain(); self.assertEqual(len(seen), 1)
@@ -233,6 +242,32 @@ class BackgroundTests(unittest.TestCase):
         r = self.api.background_tick('alice')
         self.assertEqual(r['run']['status'], 'failed')
         self.assertEqual(self.api.read('alice')['planner_jobs'], [])
+
+    def test_preexisting_mixed_event_plan_keeps_stock_branch_and_records_etf_gap(self):
+        s=self.ready(event_candidates=True,actions=['evolve'])
+        from test_security_strategy import instrument
+        item=instrument()
+        from huohuo.strategies.validation import definition
+        with patch('huohuo.research_entities.security_search.cached_name',return_value=item):
+            fund=definition({'name':'合成ETF','kind':'momentum','params':{},'direction':'利好','rationale':'仅测试',
+                'securities':[{'code':'513180','name':item['name'],'security':{k:item[k] for k in ('entity_id','instrument_key','identity_version')}}]})
+        docs=Documents(self.core.store,'alice')
+        with self.core.store.transaction():
+            docs.set('strategies',fund['id'],{**fund,'revision':1,'status':'candidate','backtest':{}})
+            # Simulate an old confirmed mixed plan; new previews must reject ETF events.
+            from huohuo.research_partner.strategy_plans import apply
+            policy=self.api.read('alice')['automation']
+            apply(self.api,'alice',{**{k:policy[k] for k in DEFAULT},'strategy_ids':[s['id'],fund['id']]})
+        self.now+=86400
+        seen=[]
+        def source(securities):
+            seen.extend(x['code'] for x in securities);return [self.event()]
+        self.api.event_source=source
+        result=self.api.background_tick('alice')
+        self.assertEqual(result['run']['status'],'completed',result['run']['error'])
+        self.assertEqual(result['source_coverage'],'partial');self.assertEqual(seen,['600519'])
+        self.assertEqual(result['event_gaps'][0]['instrument_key'],'SSE:513180')
+        self.assertTrue(result['queued'])
 
     def test_schedule_receipt_only_links_selected_scope(self):
         first=self.create()

@@ -60,10 +60,10 @@ class ResearchToolBridge:
             if definition.supported_entity_types and current['entity_type_code'] not in definition.supported_entity_types:
                 raise Invalid('工具不支持已确认的实体类型')
             entity=repository.get(current['entity_id'])
-            if entity is None:
+            if entity is None or current.get('identifiers'):
                 identifiers=dict(current.get('identifiers',{}))
                 if current['entity_id'].startswith(('SEC:CN:A:','CO:CN:A:')):
-                    identifiers={'security_code':current['entity_id'].rsplit(':',1)[-1],'company_code':current['entity_id'].rsplit(':',1)[-1]}
+                    identifiers={**identifiers,'security_code':current['entity_id'].rsplit(':',1)[-1],'company_code':current['entity_id'].rsplit(':',1)[-1]}
                 entity=EntityInstance(entity_id=current['entity_id'],entity_type_code=current['entity_type_code'],
                                       canonical_name=current['label'],identifiers=identifiers,attributes=current.get('attributes',{}),source='本会话用户确认的目录候选')
                 repository.upsert_entities([entity], source_version="confirmed")

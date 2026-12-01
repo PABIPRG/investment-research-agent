@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createStrategyTools,strategyConfirmed} from '../product/chat/strategy-tools.js'
+import {createStrategyTools,strategyConfirmed,strategyChatView} from '../product/chat/strategy-tools.js'
 import {createStrategyBridge} from '../product/ui/strategies/bridge.js'
 const approved={answers:[{id:'strategy-confirm',selected:['确认执行']}]}
 test('策略确认只接受原生单选；自由回答/跳过/伪造不提交',()=>{
@@ -34,4 +34,15 @@ test('页面桥限定路径与身份；提交失败明确保留未知，不自�
   const bad=await bridge(new Request('http://local/api/huohuo/strategy-command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'commit',session_id:'forged'})}))
   assert.equal(bad.status,400);assert.equal(seen.length,1)
  }finally{globalThis.fetch=previous}
+})
+
+test('聊天策略结果有界且保留身份/版本/费用/同标的对照',()=>{
+ const part={summary:{n_evaluated:2,portfolio:{portfolio_return_pct:1}},fees:3,curve:{nav:Array(1000).fill(1)},per_symbol:{x:{ledger:Array(1000).fill(1)}}}
+ const report={definition_version:2,costs:{commission_bps:5},gross:{in:part,out:part},net:{in:part,out:part},buy_and_hold:{gross:{in:part,out:part},net:{in:part,out:part}},cost_sensitivity:[],sources:[{sha256:'abc',volume_unit:'unknown'}]}
+ const full={strategy:{securities:[{instrument_key:'SSE:513180'}]},backtest:report}
+ const chat=strategyChatView(full)
+ assert.equal(chat.strategy.securities[0].instrument_key,'SSE:513180')
+ assert.equal(chat.backtest.net.out.fees,3);assert.equal(chat.backtest.buy_and_hold.net.out.summary.portfolio.portfolio_return_pct,1)
+ assert.equal(chat.backtest.sources[0].volume_unit,'unknown');assert.equal(chat.backtest.gross.out.curve,undefined)
+ assert.equal(full.backtest.gross.out.curve.nav.length,1000)
 })
