@@ -15,7 +15,7 @@ export function outcome(r: Run) {
   if (r.action === 'events')
     return `${r.result?.event_count ?? 0} 条来源事件；${r.result?.note || '候选单独研究，保存仍需确认'}`
   if (r.action === 'recall')
-    return `${r.result?.suggestions?.length ?? 0} 项召回建议；${r.result?.note || '等待确认，不沿用旧验证结论'}`
+    return `建议重新启用 ${r.result?.suggestions?.length ?? 0} 项已归档策略；${r.result?.note || '需你确认，并会重新验证（不直接沿用旧结果）'}`
   if (r.result?.backtest) return r.result.backtest.reason
   if (r.result?.evolution) {
     const e = r.result.evolution
@@ -37,7 +37,7 @@ export function RunHistory({ view, open }: { view: StrategyView; open: (id: stri
   return (
     <details className={`${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
-      <div className={css.tableWrap}>
+      <div className={`${css.tableWrap} ${panel.bleed}`}>
         <table className={css.table}>
           <thead>
             <tr>

@@ -24,7 +24,7 @@
   row-gap: 4px;
   padding: 12px 14px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   cursor: pointer;
 }
 .choice[data-selected='true'],
@@ -95,6 +95,7 @@
 }
 .notice {
   padding: 12px 14px;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
   font-size: 0.8571rem;
   line-height: 1.5;

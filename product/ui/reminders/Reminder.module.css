@@ -47,7 +47,7 @@
   box-sizing: border-box;
   padding: 20px;
   border: 1px solid var(--hh-line);
-  border-radius: 18px;
+  border-radius: var(--hh-radius-md, 12px);
   background: var(--hh-surface);
   box-shadow: 0 8px 32px #16234825;
   pointer-events: auto;
@@ -92,7 +92,7 @@
 }
 .card button {
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   background: var(--hh-surface);
   color: var(--hh-accent);
   min-height: 36px;
@@ -109,7 +109,7 @@
   margin: -2px -4px -2px 0;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   background: transparent;
   color: var(--hh-muted);
   font-size: 22px;
@@ -147,7 +147,7 @@
   min-height: 36px;
   padding: 7px 14px;
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   background: var(--hh-surface);
   color: var(--hh-accent);
   box-shadow: 0 6px 20px #16234820;

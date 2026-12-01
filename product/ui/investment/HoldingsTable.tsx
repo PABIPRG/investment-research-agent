@@ -160,7 +160,7 @@ export function HoldingsTable({
                     <small>{hidden ? MASK : `${money(p.cost_price)} 元/${quantityUnit(p)}`}</small>
                   </td>
                   <td>
-                    —<small>报价待提供</small>
+                    —<small>暂无报价</small>
                   </td>
                   <td>
                     —<small>—</small>
@@ -209,8 +209,8 @@ export function HoldingsTable({
           </table>
         </div>
         <details className={css.note}>
-          <summary>数字口径</summary>
-          资料校正不记作成交。行情缺失显示“—”，成本金额不等于市值或收益。
+          <summary>说明</summary>
+          直接修改持仓不会记为成交。暂无行情时显示“—”，持仓成本不代表当前市值或收益。
         </details>
       </div>
     </section>

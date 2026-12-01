@@ -38,7 +38,7 @@ export function MandateOverview({
         : current.position_risk?.reason
           ? progress.risk!.detail
           : progress.retryBaseline
-            ? '先重新建立研究基准；成功后，再按保存的条件继续跟进。'
+            ? '需先完成一次首次研究；成功后，再按保存的条件继续跟进。'
             : nextTrigger(current)
   return (
     <>

@@ -71,7 +71,7 @@ const nativeTools = [
     description: '澄清信息或提供选项。',
   },
 ]
-const registeredNote = '本版本已注册，实际可用性以调用回执为准。'
+const registeredNote = '当前版本已内置，实际是否可用取决于对应数据源与配置。'
 
 export async function readCapabilityCatalog(
   address: string,
@@ -129,9 +129,9 @@ export async function readCapabilityCatalog(
       kind: 'tool',
       description: tool.description,
       category: '交互基础',
-      source: 'DSH 原生装配',
+      source: '系统基础能力',
       status: 'registered',
-      note: '产品 Bundle 声明装载的原生基础工具，仍受火火允许名单约束。',
+      note: '火火内置的基础交互能力，仅在安全范围内运行。',
     })
   }
   if (allowedChatToolNames.some((name) => !items.some((x) => x.id === name)))
@@ -153,7 +153,7 @@ export async function readCapabilityCatalog(
       category: '任务方法',
       source: '火火自带 Skill',
       status: 'registered',
-      note: '来自当前安装包的 Skill 文件，并已列入产品允许名单。Skill 负责方法说明，不授予额外权限。',
+      note: '火火内置的任务方法说明，用来指导研究步骤，不会额外扩大操作权限。',
       ...(id === 'huohuo-strategies' ? { action: 'strategy' as const } : {}),
       ...(id === 'huohuo-investment-facts' ? { action: 'investment' as const } : {}),
     })

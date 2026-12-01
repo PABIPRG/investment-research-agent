@@ -21,7 +21,7 @@ function progress(item: MandateView): { kind: Kind; detail: string; updatedAt?: 
   if (execution?.status === 'running')
     return {
       kind: 'running',
-      detail: '后台已领取这项研究，结果尚未保存。',
+      detail: '火火正在研究中，完成后会保存结果。',
       updatedAt: execution.updated_at,
     }
   if (execution?.status === 'queued')

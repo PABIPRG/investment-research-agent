@@ -21,8 +21,12 @@
   --dsw-alias-border-l2: var(--hh-line);
   --dsw-alias-state-business-primary: var(--hh-accent);
   --dsw-alias-interactive-bg-hover: var(--hh-soft);
-  --dsw-alias-radius-control: 999px;
-  --dsw-alias-radius-compact: 0px;
+  --hh-radius-sm: 8px;
+  --hh-radius-md: 12px;
+  --hh-radius-lg: 24px;
+  --hh-radius-pill: 999px;
+  --dsw-alias-radius-control: var(--hh-radius-pill);
+  --dsw-alias-radius-compact: var(--hh-radius-sm);
   font:
     14px/1.6 system-ui,
     sans-serif;
@@ -64,8 +68,12 @@
   --dsw-alias-border-l2: var(--hh-line);
   --dsw-alias-state-business-primary: var(--hh-accent);
   --dsw-alias-interactive-bg-hover: var(--hh-soft);
-  --dsw-alias-radius-control: 999px;
-  --dsw-alias-radius-compact: 0px;
+  --hh-radius-sm: 8px;
+  --hh-radius-md: 12px;
+  --hh-radius-lg: 24px;
+  --hh-radius-pill: 999px;
+  --dsw-alias-radius-control: var(--hh-radius-pill);
+  --dsw-alias-radius-compact: var(--hh-radius-sm);
 }
 
 @media (max-width: 600px) {

@@ -18,7 +18,7 @@
   margin: 0;
   padding: 12px 16px;
   border: 1px solid var(--hh-line);
-  border-radius: 0;
+  border-radius: var(--hh-radius-sm, 8px);
   min-width: 0;
 }
 .context fieldset label {

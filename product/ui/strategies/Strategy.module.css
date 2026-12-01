@@ -51,7 +51,7 @@
 }
 .status {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   background: var(--hh-paper);
   color: var(--hh-muted);
   font-size: 0.8571rem;

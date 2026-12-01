@@ -231,12 +231,12 @@ export function StrategyDetails({
               {s.securities.find((x) => x.code === ev.code)?.name || '市场基准'} · {ev.source}
               <br />
               {ev.actual_window.join(' — ')} · {ev.bars} 根日线 ·{' '}
-              {ev.adjustment === 'qfq' ? '前复权' : '原始口径'}
+              {ev.adjustment === 'qfq' ? '前复权' : '不复权'}
               <br />
               采集于 {instant(ev.fetched_at)}
             </p>
           ))}
-          <small>记录标识：{r.id}</small>
+          <small>运行编号：{r.id}</small>
         </details>
       ))}
       <details>

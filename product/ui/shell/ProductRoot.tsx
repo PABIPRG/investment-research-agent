@@ -60,11 +60,9 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       <header ref={header} className={css.top} data-fit={menu.fit}>
         <div ref={measure} className={css.measure} aria-hidden="true">
           <Navigation panel={panel} select={props.select} variant="measure" />
-          {panel === null && (
-            <span className={css.presence} data-measure-presence>
-              {quiet ? '显示对话火火' : '隐藏对话火火'}
-            </span>
-          )}
+          <span className={css.presence} data-measure-presence>
+            {quiet ? '显示对话火火' : '隐藏对话火火'}
+          </span>
           <span className={css.measureSettings} />
         </div>
         <a

@@ -76,6 +76,7 @@ textarea {
 button {
   margin-top: 16px;
   padding: 10px 16px;
+  border-radius: 999px;
   cursor: pointer;
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-text-primary);
