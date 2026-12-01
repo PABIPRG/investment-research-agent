@@ -18,8 +18,8 @@
 }
 .empty h2 {
   margin: 0 0 8px;
-  font-size: 1.2857rem;
-  line-height: 1.5;
+  font-size: 1.1429rem;
+  line-height: 1.45;
 }
 .empty p {
   margin: 0 0 16px;
@@ -39,8 +39,8 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 6px;
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: 1.1429rem;
+  line-height: 1.45;
   font-weight: 600;
 }
 .backgroundHead p {

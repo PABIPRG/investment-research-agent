@@ -111,22 +111,20 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
       <header className={`${page.header} ${business.header}`}>
         <div>
           <h1>持仓与自选</h1>
-          <p className={business.note}>
-            {tab === 'personal'
-              ? '资讯、研究兴趣与学习偏好'
-              : tab === 'protection'
-                ? '持仓目标、组合风险与提醒依据'
-                : facts
-                  ? facts.updated_at
-                    ? `${date(facts.updated_at)} 更新`
-                    : '尚无本地投资记录'
-                  : loading
-                    ? '正在加载投资记录'
-                    : '投资记录暂时无法显示'}{' '}
-            {['holdings', 'trades'].includes(tab) && '· 金额单位：元'}
-          </p>
         </div>
         <div className={business.tools}>
+          {!['personal', 'protection'].includes(tab) && (
+            <small className={business.note}>
+              {facts
+                ? facts.updated_at
+                  ? `${date(facts.updated_at)} 更新`
+                  : '尚无本地投资记录'
+                : loading
+                  ? '正在加载投资记录'
+                  : '投资记录暂时无法显示'}
+              {['holdings', 'trades'].includes(tab) ? ' · 金额单位：元' : ''}
+            </small>
+          )}
           <button disabled={loading || refreshing} onClick={reload}>
             刷新
           </button>

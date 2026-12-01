@@ -9,8 +9,8 @@
 }
 .heading h3 {
   margin: 4px 0 0;
-  font-size: 20px;
-  line-height: 1.4;
+  font-size: 1.1429rem;
+  line-height: 1.45;
   font-weight: 600;
 }
 .eyebrow {
@@ -27,6 +27,15 @@
   color: var(--hh-accent);
   font-size: 12px;
   line-height: 1.5;
+}
+.status[data-state='pending_requirements'] {
+  background: var(--hh-warning-bg);
+  color: var(--hh-warning);
+}
+.status[data-state='paused'],
+.status[data-state='ended'] {
+  background: var(--hh-paper);
+  color: var(--hh-muted);
 }
 .goalPreview {
   margin: 12px 0 8px;

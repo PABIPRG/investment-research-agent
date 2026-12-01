@@ -37,7 +37,7 @@ jobs:
           npm run build
           npm run plugin:pack
       - name: 测试安装入口与源码导出保护
-        run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs
+        run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs tests/verify-npm-release.test.mjs tests/github-release.test.mjs tests/server-update.test.mjs
       - name: 测试安装、浏览器桥接与后台任务
         run: >
           node --test
@@ -104,7 +104,7 @@ jobs:
       - name: 构建火火插件
         run: npm run build
       - name: 测试准备取消、实例归属与发行包边界
-        run: node --test lib/tests/plugin-environment.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
+        run: node --test lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
       - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: 打包火火插件

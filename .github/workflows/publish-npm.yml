@@ -13,13 +13,18 @@ on:
         type: boolean
         default: false
       promote_latest:
-        description: '将已发布的 preview 设为 npm 默认安装版本（latest）'
+        description: '设为默认安装版本（latest），验证后创建 GitHub Release'
         type: boolean
         default: false
       sync_next:
         description: '将 npm 的 next 标签同步到默认安装版本'
         type: boolean
         default: false
+
+# Serialize tag updates, verification and GitHub Release across versions.
+concurrency:
+  group: huohuo-npm-preview
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -78,6 +83,8 @@ jobs:
           lib/tests/plugin-runtime-control.test.js
           lib/tests/preparation-progress.test.js
           tests/plugin-package-boundary.test.mjs
+          tests/verify-npm-release.test.mjs
+          tests/github-release.test.mjs
       - name: 打包并记录源码提交与摘要
         id: pack
         run: |
@@ -104,20 +111,19 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: 通过 OIDC 发布到 npm
+    name: 通过 OIDC 上传 npm 发布包
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency:
-      group: huohuo-npm-preview
-      cancel-in-progress: false
     permissions:
       id-token: write
     env:
       RELEASE_VERSION: ${{ inputs.version }}
       PACKAGE_FILENAME: ${{ needs.build.outputs.filename }}
       PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+    outputs:
+      integrity: ${{ steps.package.outputs.integrity }}
     steps:
       - name: 配置 Node.js 和 npm 注册表
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -132,32 +138,21 @@ jobs:
           path: ${{ runner.temp }}/npm-release
           digest-mismatch: error
       - name: 复核摘要和包身份
+        id: package
         working-directory: ${{ runner.temp }}/npm-release
         run: |
           printf '%s  %s\n' "$PACKAGE_SHA256" "$PACKAGE_FILENAME" | sha256sum -c -
           tar -xOzf "./$PACKAGE_FILENAME" package/package.json | jq -e --arg version "$RELEASE_VERSION" \
             '.name == "@pab-iprg/huohuo-dsh" and .version == $version' >/dev/null
+          integrity=$(node -e 'const {readFileSync}=require("node:fs"); const {createHash}=require("node:crypto"); console.log("sha512-"+createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"))' "./$PACKAGE_FILENAME")
+          printf 'integrity=%s\n' "$integrity" >> "$GITHUB_OUTPUT"
       - name: 发布预览包
         working-directory: ${{ runner.temp }}/npm-release
         run: npm publish "./$PACKAGE_FILENAME" --ignore-scripts --access public --tag preview --registry=https://registry.npmjs.org
-      - name: 回读 npm 版本、标签和完整性摘要
-        working-directory: ${{ runner.temp }}/npm-release
+      - name: 记录上传结果
         run: |
-          package=@pab-iprg/huohuo-dsh
-          integrity=$(node -e 'const {readFileSync}=require("node:fs"); const {createHash}=require("node:crypto"); console.log("sha512-"+createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"))' "./$PACKAGE_FILENAME")
-          npm_view=(npm view --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=15000)
-
-          for attempt in {1..30}; do
-            if [[ "$("${npm_view[@]}" "$package@$RELEASE_VERSION" dist.integrity 2>/dev/null)" == "$integrity" ]] &&
-               [[ "$("${npm_view[@]}" "$package@preview" version 2>/dev/null)" == "$RELEASE_VERSION" ]]; then
-              printf '### npm 发布已验证\n\n- 版本 %s\n- 标签 preview\n- 完整性摘要 %s\n' \
-                "$RELEASE_VERSION" "$integrity" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            if [[ "$attempt" != 30 ]]; then sleep 10; fi
-          done
-          echo '::error::发布命令已完成，但 npm 回读未通过。请先核对该版本和标签，再决定后续操作。'
-          exit 1
+          printf '### npm 上传命令已成功\n\n- 版本 %s\n- 源码提交 %s\n- npm 仍可能处理中，公开可安装状态由最后的验证作业确认。\n' \
+            "$RELEASE_VERSION" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   promote:
     name: 通过 OIDC 更新 npm 安装标签
@@ -168,15 +163,13 @@ jobs:
           (needs.publish.result == 'success' || (!inputs.publish && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: huohuo-npm-preview
-      cancel-in-progress: false
     permissions:
       id-token: write
     env:
       RELEASE_VERSION: ${{ inputs.version }}
       PROMOTE_LATEST: ${{ inputs.promote_latest }}
       SYNC_NEXT: ${{ inputs.sync_next }}
+      PUBLISHED_THIS_RUN: ${{ inputs.publish }}
     steps:
       - name: 配置 Node.js 和 npm 注册表
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -193,33 +186,95 @@ jobs:
             exit 1
           fi
           package=@pab-iprg/huohuo-dsh
-          npm_view=(npm view --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=15000)
-          if [[ "$("${npm_view[@]}" "$package@preview" version)" != "$RELEASE_VERSION" ]]; then
-            echo '::error::指定版本必须是当前已公开可安装的 preview。'
-            exit 1
+          # 本次刚上传的包已在 publish 作业校验；npm 扫描期间也支持更新标签。
+          # 单独更新已有版本时，保留 preview/latest 前置约束。
+          if [[ "$PUBLISHED_THIS_RUN" != true ]]; then
+            npm_view=(npm view --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=15000)
+            if [[ "$("${npm_view[@]}" "$package@preview" version)" != "$RELEASE_VERSION" ]]; then
+              echo '::error::指定版本必须是当前已公开可安装的 preview。'
+              exit 1
+            fi
+            if [[ "$SYNC_NEXT" == true && "$PROMOTE_LATEST" != true ]] &&
+               [[ "$("${npm_view[@]}" "$package@latest" version)" != "$RELEASE_VERSION" ]]; then
+              echo '::error::单独同步 next 时，指定版本必须同时是当前的 latest 和 preview。'
+              exit 1
+            fi
           fi
-          if [[ "$SYNC_NEXT" == true && "$PROMOTE_LATEST" != true ]] &&
-             [[ "$("${npm_view[@]}" "$package@latest" version)" != "$RELEASE_VERSION" ]]; then
-            echo '::error::单独同步 next 时，指定版本必须同时是当前的 latest 和 preview。'
-            exit 1
-          fi
-          npm pack "$package@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP" --registry=https://registry.npmjs.org --prefer-online >/dev/null
-          verified_tags=latest、preview
           if [[ "$PROMOTE_LATEST" == true ]]; then
             npm dist-tag add "$package@$RELEASE_VERSION" latest --registry=https://registry.npmjs.org
           fi
           if [[ "$SYNC_NEXT" == true ]]; then
             npm dist-tag add "$package@$RELEASE_VERSION" next --registry=https://registry.npmjs.org
-            verified_tags+=、next
           fi
-          for attempt in {1..15}; do
-            if [[ "$("${npm_view[@]}" "$package@latest" version 2>/dev/null)" == "$RELEASE_VERSION" ]] &&
-               [[ "$("${npm_view[@]}" "$package@preview" version 2>/dev/null)" == "$RELEASE_VERSION" ]] &&
-               { [[ "$SYNC_NEXT" != true ]] || [[ "$("${npm_view[@]}" "$package@next" version 2>/dev/null)" == "$RELEASE_VERSION" ]]; }; then
-              printf '### npm 安装标签已验证\n\n- 版本 %s\n- 标签 %s\n' "$RELEASE_VERSION" "$verified_tags" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            if [[ "$attempt" != 15 ]]; then sleep 5; fi
-          done
-          echo '::error::更新标签命令已完成，但 npm 回读未通过。请先核对本次涉及的标签。'
-          exit 1
+          printf '### npm 标签更新命令已成功\n\n- 版本 %s\n- 更新 latest：%s\n- 更新 next：%s\n- 标签回读与安装包下载由最后的验证作业确认。\n' \
+            "$RELEASE_VERSION" "$PROMOTE_LATEST" "$SYNC_NEXT" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: 最终验证 npm 版本、标签与安装包（最多 30 分钟）
+    needs: [publish, promote]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' &&
+          (inputs.publish || inputs.promote_latest || inputs.sync_next) &&
+          (needs.publish.result == 'success' || (!inputs.publish && needs.publish.result == 'skipped')) &&
+          (needs.promote.result == 'success' || (!(inputs.promote_latest || inputs.sync_next) && needs.promote.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      EXPECTED_INTEGRITY: ${{ needs.publish.outputs.integrity }}
+      PUBLISHED_THIS_RUN: ${{ inputs.publish }}
+      PROMOTE_LATEST: ${{ inputs.promote_latest }}
+      SYNC_NEXT: ${{ inputs.sync_next }}
+    steps:
+      - name: 检出触发时的验证脚本
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: 等待 npm 公开版本并核对摘要和所选标签
+        run: node scripts/verify-npm-release.mjs
+      - name: 下载并校验公开安装包
+        run: |
+          npm pack "@pab-iprg/huohuo-dsh@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP" --registry=https://registry.npmjs.org --prefer-online --fetch-retries=1 --fetch-timeout=30000 >/dev/null
+          printf '### npm 最终验证通过\n\n- 版本 %s\n- 精确版本、完整性摘要、所选标签及公开安装包下载均通过。\n' \
+            "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    name: 发布 GitHub Release 与版本说明
+    needs: [publish, promote, verify]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' && inputs.promote_latest &&
+          needs.promote.result == 'success' && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      PROMOTE_LATEST: ${{ inputs.promote_latest }}
+      PUBLISHED_THIS_RUN: ${{ inputs.publish }}
+    steps:
+      - name: 检出发布脚本与源码历史
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: 复核原始安装包并发布 Release
+        run: node scripts/create-github-release.mjs

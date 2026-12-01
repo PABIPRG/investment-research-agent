@@ -8,7 +8,9 @@ import business from '../Business.module.css'
 import { DetailPanel } from '../DetailPanel.js'
 import { read, states, time, type Execution, type ExecutionList } from '../model.js'
 import { Detail } from './ResearchDetail.js'
-import { Notice, State } from './Resource.js'
+import { State } from './Resource.js'
+import { ReadFeedback } from '../shared/ReadFeedback.js'
+import { ReadStatus } from '../shared/ReadStatus.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { researchFinding } from '../shared/evidence-display.js'
 function resultText(row: Execution): string {
@@ -131,7 +133,15 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
       </header>
       {switcher}
 
-      <Notice resource={list} />
+      <ReadFeedback
+        error={list.error}
+        failure={list.failure}
+        subject="研究记录"
+        hasData={data !== undefined}
+        at={list.at}
+        retry={list.refresh}
+        retrying={list.loading || list.refreshing}
+      />
       <>
         <section className={panel.panel} aria-label="一次性研究记录">
           <div className={panel.toolbar}>
@@ -148,6 +158,9 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
             </div>
             {pagination('顶部')}
           </div>
+          {!data && (
+            <ReadStatus loading={list.loading} hasData={false} label="正在加载研究记录…" compact />
+          )}
           {data && (
             <div className={`${business.tableWrap} ${panel.bleed}`} aria-busy={switching}>
               <table className={business.table}>

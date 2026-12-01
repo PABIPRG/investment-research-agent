@@ -107,6 +107,8 @@ class StrategyDomainTests(unittest.TestCase):
                     base|{'kind':'momentum','params':{'n':float('nan')}},
                     base|{'securities':[{'code':'../data','name':'bad'}]}]:
             with self.assertRaises(Invalid):self.prepare('create',bad)
+        with self.assertRaisesRegex(Invalid,'breakout 不支持参数 vol_mult；可用参数：n'):
+            self.prepare('create',{**base,'kind':'breakout','params':{'n':20,'vol_mult':2}})
         s=self.create()
         for start,end in [('2025-02-30','2025-09-30'),('2024-01-01','2028-01-01')]:
             with self.assertRaises(Invalid):self.prepare('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':start,'end_date':end})

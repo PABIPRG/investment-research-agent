@@ -86,7 +86,9 @@ export function NotificationsPage({
             <div className={panel.row}>
               <div>
                 <span>提醒</span>
-                <b>{config.enabled ? '已开启' : '已关闭'}</b>
+                <span className={panel.badge} data-tone={config.enabled ? 'active' : 'muted'}>
+                  {config.enabled ? '已开启' : '已关闭'}
+                </span>
               </div>
               <button disabled={!!error} onClick={() => setSection('general')}>
                 调整总开关
@@ -109,7 +111,6 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-channels">
             <div className={panel.head}>
               <h2 id="notify-channels">联系渠道</h2>
-              <p>测试提醒会忽略静默时间。</p>
             </div>
             <div className={`${business.tableWrap} ${panel.bleed}`}>
               <table className={business.table}>
@@ -127,13 +128,23 @@ export function NotificationsPage({
                         <strong>{label}</strong>
                       </td>
                       <td>
-                        {!config.channels.includes(key)
-                          ? '未启用'
-                          : key === 'app'
-                            ? '已启用'
-                            : config.external[key]?.configured
-                              ? '配置已保存'
-                              : '待补充配置'}
+                        {(() => {
+                          const enabled = config.channels.includes(key)
+                          const configured = key === 'app' || !!config.external[key]?.configured
+                          const tone = !enabled ? 'muted' : configured ? 'active' : 'warn'
+                          const label = !enabled
+                            ? '未启用'
+                            : key === 'app'
+                              ? '已启用'
+                              : configured
+                                ? '配置已保存'
+                                : '待补充配置'
+                          return (
+                            <span className={panel.badge} data-tone={tone}>
+                              {label}
+                            </span>
+                          )
+                        })()}
                         {!config.enabled && config.channels.includes(key) && (
                           <small>受总开关关闭影响</small>
                         )}

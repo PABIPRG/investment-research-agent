@@ -1,11 +1,13 @@
 /* Shared field treatment for product forms and settings sections. */
 .controls button {
+  box-sizing: border-box;
   font: inherit;
+  line-height: 1.4;
   cursor: pointer;
   border: 1px solid var(--hh-line);
   border-radius: 999px;
   corner-shape: round;
-  padding: 7px 14px;
+  padding: 6px 14px;
   min-height: 36px;
   background: var(--hh-surface);
   color: var(--hh-ink);

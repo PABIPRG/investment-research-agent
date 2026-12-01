@@ -15,6 +15,9 @@ test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确�
  assert.equal(manage.parameters.properties.payload.properties.signal_notifications.type,'boolean')
  assert.equal(manage.parameters.properties.payload.properties.evolution_notifications.type,'boolean')
  assert.equal(manage.parameters.properties.payload.properties.auto_apply_evolution.type,'boolean')
+ const conditional=JSON.stringify(manage.parameters.properties.payload.allOf)
+ assert.match(conditional,/volume_breakout/)
+ assert.match(conditional,/vol_mult/)
  assert.match(manage.description,/不修改真实持仓/)
 })
 test('策略工具先预览再等原生回答；取消不commit，可信身份不能覆盖',async()=>{

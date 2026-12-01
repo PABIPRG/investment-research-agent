@@ -3,6 +3,13 @@ import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 export const strategyToolNames = ['read_strategy_records', 'manage_strategy']
 export type StrategyQuestion = (questions: unknown[], exec: ToolRunContext) => Promise<any>
 const text = { type: 'string', minLength: 1, maxLength: 1000 }
+const ruleParams = {
+  ma_cross:{fast:{type:'number'},slow:{type:'number'}},
+  momentum:{n:{type:'number'}},breakout:{n:{type:'number'}},
+  rsi_reversal:{n:{type:'number'},oversold:{type:'number'},overbought:{type:'number'}},
+  bollinger:{n:{type:'number'},k:{type:'number'}},
+  volume_breakout:{n:{type:'number'},vol_mult:{type:'number'}},
+}
 const fields = {
   name: text, kind: { type: 'string', enum: ['ma_cross','momentum','rsi_reversal','breakout','bollinger','volume_breakout'] },
   params: { type: 'object', properties: Object.fromEntries(['fast','slow','n','oversold','overbought','k','vol_mult'].map(x=>[x,{type:'number'}])), additionalProperties:false },
@@ -14,6 +21,13 @@ const fields = {
   strategy_ids:{type:'array',maxItems:100,items:text},actions:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:['backtest','shadow','evolve']}},
   retest_days:{type:'integer',minimum:1,maximum:365},lookback_days:{type:'integer',minimum:40,maximum:1095},event_candidates:{type:'boolean'},archive_recall:{type:'boolean'},
 }
+const strategyPayload = {
+  type:'object',properties:fields,additionalProperties:false,
+  allOf:Object.entries(ruleParams).map(([kind,properties])=>({
+    if:{properties:{kind:{const:kind}},required:['kind']},
+    then:{properties:{params:{type:'object',properties,additionalProperties:false}}},
+  })),
+}
 export function strategyConfirmed(answer:any):boolean {
   return Array.isArray(answer?.answers) && answer.answers.length===1 && answer.answers[0].id==='strategy-confirm'
     && !answer.answers[0].custom && Array.isArray(answer.answers[0].selected)
@@ -24,11 +38,11 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
   if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!base.port||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!token)throw Error('策略 API 配置无效')
   return strategyToolNames.map(name=>({
     name,description:name==='read_strategy_records'
-      ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。空记录不代表策略无效。'
+      ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。向用户报告下次执行时使用 automation.next_at_local 和 automation.timezone；next_at 是机器时间戳，不要自行换算出另一个时刻。空记录不代表策略无效。'
       : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。',
     parameters:name==='read_strategy_records'
       ? {type:'object',properties:{strategy_id:text,request_key:text},required:[],additionalProperties:false}
-      : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion','signal_policy']},payload:{type:'object',properties:fields,additionalProperties:false}},required:['action','payload'],additionalProperties:false},
+      : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion','signal_policy']},payload:strategyPayload},required:['action','payload'],additionalProperties:false},
     output:{schema:{type:'object',additionalProperties:true},render:(_a:any,v:any)=>[{type:'text',text:JSON.stringify(v)}]},
     timeoutMs:2147483000,
     async execute(input:any,exec:ToolRunContext){

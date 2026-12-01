@@ -46,7 +46,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 投资事实/集合（5） | `read_investment_facts`、`preview_investment_change`、`commit_investment_change`、`read_investment_collection`、`bind_mandate_investment_collection` | 同一台账的查询、预览、真实确认保存与集合关联；read_investment_facts(include_account=true)与首页共用账户行情投影，含来源时间/空值/缺口；版本冲突及提交未知不当成功 |
 | 风险偏好（3） | `assess_risk_preference`、`parse_risk_preferences`、`preview_risk_adjustment` | 三题／八题、自然语言待核对答案、滑块调整和画像预算；程序计分并确认保存，原始推断与有效画像分别保留 |
 | 持仓风险（2） | `preview_position_risk_change`、`read_investment_risk` | 全局／单仓止盈止损、成本冻结、删除覆盖和重新布防；复用投资事实确认和正式委托执行，程序比较价格，不额外调用研究模型 |
-| 个性化（5） | `read_personalized_research`、`preview_personalization_change`、`commit_personalization_change`、`refresh_personalized_sources`、`record_personalized_interaction` | 同一实例卡片、策略匹配、本机反馈、开关／清除和偏好复盘；预览确认与回执核对，不修改风险偏好或联系授权 |
+| 个性化（5） | `read_personalized_research`、`preview_personalization_change`、`commit_personalization_change`、`refresh_personalized_sources`、`record_personalized_interaction` | 同一实例卡片、策略匹配、本机反馈、长期陪伴偏好、开关／清除和偏好复盘；偏好只影响研究表达与复核，不授予委托、通知、交易或修改持仓权限 |
 | 旧数据迁入（2） | `read_legacy_imports`、`import_legacy_data` | 从设置上传文件后，读取候选/回执/只读档案；生成分类差异并经原生确认后原子导入，不继承旧授权或运行队列 |
 | 市场资料（1） | `query_market` | 行情、扫描、日线技术指标、新闻、盘前/盘后资料包；简报按同次执行截止时间组合技术指标和个股定向新闻，分项保留部分成功、窗口不足与超时；盘前核查前一交易日收盘起的市场快讯、个股新闻和巨潮公告，记录分页与时间精度缺口；新闻为标题线索，影响待核实；盘后可用腾讯报价补缺失的量比或换手率，记录指标各自的来源与时间；东财报价重定向仅在固定目标、路径与参数核验通过后用于盘后收盘参考，延迟报价不进入盘中价格触发；来源异常自动兜底，成功结果不展示限流或切源过程；HTTP 状态与失败分类仅留内部日志；news/brief 可显式 include_slow 扩展全市场来源，逐源报告失败；只读结果留存证据，不自动创建监控 |
 | `manage_industry_chain` | 管理实例产业链资料与研报增量 | 状态只读；下载、刷新、删除与增量需原生确认；增量绑定本会话证据 |

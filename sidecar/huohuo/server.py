@@ -480,7 +480,7 @@ def main():
     parser.add_argument("--parent-pipe", action="store_true")
     args = parser.parse_args()
     bind_shutdown = guard_parent_lifetime() if args.parent_pipe else None
-    config = json.loads(Path(args.config).read_text())
+    config = json.loads(Path(args.config).read_text(encoding='utf-8'))
     with Service(config) as service:
         if bind_shutdown:
             bind_shutdown(service.shutdown)

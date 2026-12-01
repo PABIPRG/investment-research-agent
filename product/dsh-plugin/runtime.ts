@@ -15,6 +15,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { runAttempt, workerLoop, type RuntimeFactory } from '../../distribution/worker.js'
 import { request, type Instance } from '../../distribution/instance.js'
+import { initializeConversationWorkspace } from './workspace.js'
 import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
 import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, DependencySourceError, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
@@ -59,7 +60,8 @@ export class PluginRuntime {
       await this.stopChildren()
       if (this.closing) return
       const message = String(error.message ?? error)
-      this.state = { status: 'failed', stage: this.state.stage, preparation: this.preparation ? { ...this.preparation.detail } : undefined,
+      this.state = { status: 'failed', stage: this.state.stage, dependencyCount: this.state.dependencyCount, dependenciesInstalled: this.state.dependenciesInstalled,
+        preparation: this.preparation ? { ...this.preparation.detail } : undefined,
         error: /[\u4e00-\u9fff]/.test(message) && !message.includes(this.root) ? message : '环境准备或业务组件运行失败，请重试；详细原因已保存到私有日志。', retryable: Boolean(this.unlock) }
       if (this.unlock) await this.record().catch(() => {})
     })
@@ -71,7 +73,8 @@ export class PluginRuntime {
   }
   private async stage(stage: string) {
     this.abort.signal.throwIfAborted()
-    this.state = { status: 'preparing', stage, preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
+    this.state = { status: 'preparing', stage, dependencyCount: this.state.dependencyCount, dependenciesInstalled: this.state.dependenciesInstalled,
+      preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
   }
   private async command(command: string, args: string[], onStdout?: Parameters<Command>[2], pipInstall?: true) {
     this.abort.signal.throwIfAborted()
@@ -117,12 +120,13 @@ export class PluginRuntime {
       child.once('error', error => { cleanup(); reject(error) })
       child.once('close', code => {
         this.preparation?.finish()
+        if (pipInstall && code === 0 && !timedOut && !this.abort.signal.aborted) this.preparation?.commitDependencies()
         publish()
         cleanup()
         if (code === 0 && !timedOut) return resolve()
         const detail = this.preparation?.detail
         const message = preparationFailure(detail, timedOut)
-        if (pipInstall && !timedOut && (detail?.failure === 'network' || detail?.failure === 'missing-distribution')) {
+        if (pipInstall && !timedOut && (detail?.failure === 'network' || detail?.failure === 'missing-distribution' || detail?.failure === 'incomplete-download')) {
           return reject(new DependencySourceError(detail.failure, message))
         }
         reject(Error(message))
@@ -157,6 +161,9 @@ export class PluginRuntime {
       try { this.unlock = await acquireLock(join(this.root, 'runtime-owner.lock')) }
       catch (cause) { throw Error('此数据目录已由其他进程管理或锁归属未确认，请先停止对应 DSH 后再加载插件。', { cause }) }
     }
+    await this.stage('准备对话工作区')
+    await initializeConversationWorkspace(this.ctx.workspaceRegistry, this.root)
+    this.abort.signal.throwIfAborted()
     const release = await componentRelease(packageDirectory)
     await checkComponentCompatibility(this.root, release)
     this.preparation = new PreparationTracker((await readFile(join(packageDirectory, 'requirements.lock'), 'utf8')) + '\n' + (await readFile(join(packageDirectory, 'build-requirements.lock'), 'utf8')))
@@ -165,11 +172,18 @@ export class PluginRuntime {
       explicitPython: process.env.HUOHUO_PLUGIN_BASE_PYTHON,
       managed: process.env.HUOHUO_PLUGIN_MANAGED_PYTHON === '1',
       pipIndex: process.env.HUOHUO_PLUGIN_PIP_INDEX,
+      onDependencyPlan: names => this.preparation!.setDependencyPlan(names),
       progress: async progress => {
         this.abort.signal.throwIfAborted()
-        if (progress.stage === '正在切换业务依赖下载源') this.preparation!.begin()
-        this.preparation!.detail.lastActivityAt = Date.now()
-        this.state = { status: 'preparing', ...progress, preparation: { ...this.preparation!.detail } }
+        const tracker = this.preparation!
+        if (progress.stage === '正在切换业务依赖下载源' || (this.state.totalBytes && !progress.totalBytes)) tracker.begin()
+        const now = Date.now()
+        tracker.detail.lastActivityAt = now
+        if (progress.totalBytes !== undefined && progress.bytes !== undefined) {
+          tracker.detail.package = 'Python'
+          tracker.trackTransfer(progress.bytes, progress.totalBytes, now, false, progress.bytes === progress.totalBytes)
+        }
+        this.state = { status: 'preparing', ...progress, preparation: { ...tracker.detail } }
         await this.record()
       },
     })

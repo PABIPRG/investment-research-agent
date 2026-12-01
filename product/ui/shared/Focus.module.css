@@ -12,6 +12,7 @@
 ) {
   border-color: var(--hh-accent);
   background-color: color-mix(in srgb, var(--hh-soft) 35%, var(--hh-surface));
+  outline: none;
   box-shadow: none;
 }
 :global(
@@ -36,4 +37,17 @@
 }
 :global(html[data-huohuo-ui] label:has(input:is([type='checkbox'], [type='radio']):focus-visible)) {
   background-color: var(--hh-soft);
+}
+@media (forced-colors: active) {
+  :global(
+    html[data-huohuo-ui]
+      :is(
+        input:not([type='checkbox']):not([type='radio']):not([type='file']),
+        textarea,
+        select
+      ):focus:where(:not([data-huohuo-conversation] *))
+  ) {
+    border-color: Highlight;
+    border-style: dashed;
+  }
 }

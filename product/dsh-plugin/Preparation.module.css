@@ -13,7 +13,12 @@
 .dialog::backdrop { background: var(--hh-canvas); }
 .dialog h2 { margin: 0 0 16px; font-size: 1.3rem; }
 .dialog p { overflow-wrap: anywhere; }
-.dialog progress { width: 100%; accent-color: var(--hh-accent); }
+.progressTrack { min-height: 0.5rem; }
+.dialog progress:not([hidden]) { display: block; height: 0.5rem; width: 100%; accent-color: var(--hh-accent); }
+.metrics:not([hidden]) { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; }
+.metrics { margin: 12px 0; font-size: 0.9rem; }
+.metrics dt { color: var(--hh-muted); }
+.metrics dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .indeterminate {
   height: 0.5rem;
   border-radius: 999px;

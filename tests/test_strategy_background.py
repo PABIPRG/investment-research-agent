@@ -256,6 +256,8 @@ class BackgroundTests(unittest.TestCase):
         self.assertTrue(plan['enabled'])
         self.assertEqual(plan['strategy_ids'], [first['id']])
         self.assertIsNotNone(plan['next_at'])
+        self.assertEqual(plan['timezone'], 'Asia/Shanghai')
+        self.assertEqual(plan['next_at_local'], '2025-10-06T17:00:00+08:00')
         second = self.command('create', {**self.candidate, 'params': {'n': 9}})['strategy']
         self.assertEqual(set(self.api.read('alice')['automation']['strategy_ids']), {first['id'], second['id']})
         self.now += 3601

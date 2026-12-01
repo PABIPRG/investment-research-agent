@@ -95,7 +95,6 @@ export function PortfolioRiskPanel({
     <>
       <FieldGroup
         title="组合风险与画像预算"
-        hint="按本地记录评估组合集中度与影子验证表现，不代表实时账户风险。"
         actions={
           <button disabled={snapshot.loading || snapshot.refreshing} onClick={refresh}>
             刷新风险记录
@@ -115,48 +114,68 @@ export function PortfolioRiskPanel({
         />
         {data && (
           <>
-            {data.portfolio.holdings_status === 'not_recorded' ? (
-              <p>持仓尚未录入，不能据此判断空仓或风险达标。</p>
-            ) : (
-              <dl className={ui.metrics}>
-                <div>
-                  <dt>本地持仓数量</dt>
-                  <dd>{fmt(data.portfolio.summary.n_positions)}</dd>
-                </div>
-                <div>
-                  <dt>等权单仓占比</dt>
-                  <dd>{percent(data.portfolio.summary.equal_weight)}</dd>
-                </div>
-                <div>
-                  <dt>等权集中度 HHI</dt>
-                  <dd>{fmt(data.portfolio.summary.hhi)}</dd>
-                </div>
-                <div>
-                  <dt>影子回撤 / 年化波动</dt>
-                  <dd>
-                    {percent(data.portfolio.summary.shadow_max_drawdown)} /{' '}
-                    {percent(data.portfolio.summary.shadow_annualized_vol)}
-                  </dd>
-                </div>
-              </dl>
-            )}
             {!data.profile_is_explicit && (
               <div className={ui.notice}>
                 <p>
                   你还没有确认风险偏好。下方预算按默认示例档估算，超预算提示只供参考，不代表你的实际承受范围。
                 </p>
-                {openRisk && <button onClick={openRisk}>去填写风险偏好</button>}
+                {openRisk && (
+                  <button type="button" onClick={openRisk}>
+                    去填写风险偏好
+                  </button>
+                )}
               </div>
             )}
-            <p>
-              {data.profile_is_explicit ? '当前确认画像' : '默认示例画像'}：
-              {data.portfolio.profile_label} · 单仓预算{' '}
-              {percent(data.portfolio.risk_budget.single_stock_weight_max)} · HHI{' '}
-              {data.portfolio.risk_budget.hhi_max} · 波动预算{' '}
-              {percent(data.portfolio.risk_budget.portfolio_vol_max)}
-            </p>
-            {data.portfolio.summary.data_note && (
-              <p className={ui.muted}>{data.portfolio.summary.data_note}</p>
+            <dl className={ui.metrics}>
+              <div>
+                <dt>{data.profile_is_explicit ? '当前确认画像' : '默认示例画像'}</dt>
+                <dd>{data.portfolio.profile_label}</dd>
+              </div>
+              <div>
+                <dt>单仓预算</dt>
+                <dd>{percent(data.portfolio.risk_budget.single_stock_weight_max)}</dd>
+              </div>
+              <div>
+                <dt>HHI 上限</dt>
+                <dd>{data.portfolio.risk_budget.hhi_max}</dd>
+              </div>
+              <div>
+                <dt>波动预算</dt>
+                <dd>{percent(data.portfolio.risk_budget.portfolio_vol_max)}</dd>
+              </div>
+            </dl>
+            {data.portfolio.holdings_status === 'not_recorded' ? (
+              <p className={ui.muted}>
+                持仓尚未录入，不能据此判断空仓或风险达标。
+                {data.portfolio.summary.data_note ? ` ${data.portfolio.summary.data_note}` : ''}
+              </p>
+            ) : (
+              <>
+                <dl className={ui.metrics}>
+                  <div>
+                    <dt>本地持仓数量</dt>
+                    <dd>{fmt(data.portfolio.summary.n_positions)}</dd>
+                  </div>
+                  <div>
+                    <dt>等权单仓占比</dt>
+                    <dd>{percent(data.portfolio.summary.equal_weight)}</dd>
+                  </div>
+                  <div>
+                    <dt>等权集中度 HHI</dt>
+                    <dd>{fmt(data.portfolio.summary.hhi)}</dd>
+                  </div>
+                  <div>
+                    <dt>影子回撤 / 年化波动</dt>
+                    <dd>
+                      {percent(data.portfolio.summary.shadow_max_drawdown)} /{' '}
+                      {percent(data.portfolio.summary.shadow_annualized_vol)}
+                    </dd>
+                  </div>
+                </dl>
+                {data.portfolio.summary.data_note && (
+                  <p className={ui.muted}>{data.portfolio.summary.data_note}</p>
+                )}
+              </>
             )}
             <details className={ui.disclosure}>
               <summary>计算口径与数据范围</summary>
@@ -168,7 +187,7 @@ export function PortfolioRiskPanel({
         )}
       </FieldGroup>
       {data && (
-        <FieldGroup title="聚合风险预警" hint={data.notice}>
+        <FieldGroup title="聚合风险预警">
           {data.alerts.degraded && <p>事件来源为已保存快照，未保证实时或全市场完整覆盖。</p>}
           {!data.learning_enabled && <p>{learningOff}</p>}
           {!data.alerts.items.length && <p className={ui.empty}>暂无风险预警。</p>}

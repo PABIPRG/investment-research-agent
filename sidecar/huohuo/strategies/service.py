@@ -53,7 +53,9 @@ class Strategies:
             from . import schedule,suggestions
             automation=schedule.read(self,principal)
             pool=evolution.status(docs,sid,include_history=False)
-            pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],next_scheduled_run_at=automation['next_at'])
+            pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],
+                        next_scheduled_run_at=automation['next_at'],next_scheduled_run_at_local=automation['next_at_local'],
+                        schedule_timezone=automation['timezone'])
             jobs=self.tasks.views(principal)
             planner=self.tasks.views(principal,candidates=True)
             from .signals import read as read_signals

@@ -29,7 +29,11 @@ def definition(payload):
     kind=payload['kind']
     if kind not in RULES or payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的规则或研究方向；本版本只模拟做多')
     params=payload['params'];rules=RULES[kind]
-    if not isinstance(params,dict) or set(params)-set(rules):raise Invalid('规则参数无效')
+    if not isinstance(params,dict):raise Invalid('规则参数必须是对象')
+    unsupported=set(params)-set(rules)
+    if unsupported:
+        allowed='、'.join(rules)
+        raise Invalid(f'{kind} 不支持参数 {"、".join(sorted(unsupported))}；可用参数：{allowed}')
     normalized={}
     for key,(default,low,high) in rules.items():
         v=params.get(key,default)
