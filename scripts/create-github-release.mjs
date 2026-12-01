@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, copyFile, readFile, writeFile, appendFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
@@ -116,22 +117,111 @@ async function originalArtifact({ version, repository, runId, publishedThisRun, 
   throw Error('未找到与 npm 原包一致的 Actions 构建产物。可能已过保留期；请恢复原始产物与提交证明，不要重发同一 npm 版本。')
 }
 
+const httpStatus = error => Number(/HTTP (\d{3})/.exec(error.stderr ?? '')?.[1])
+const transient = error => [408, 429, 500, 502, 503, 504].includes(httpStatus(error)) ||
+  ['ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(error.code) || error.killed === true ||
+  (!httpStatus(error) && /error connecting to|connection reset|i\/o timeout|TLS handshake timeout|unexpected EOF|context deadline exceeded/i.test(error.stderr ?? ''))
+async function readWithRetry(label, read, io) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    let reason = '状态尚未可见'
+    try {
+      const result = await read()
+      if (result !== undefined) return result
+    } catch (error) {
+      if (httpStatus(error) !== 404 && !transient(error)) throw error
+      reason = httpStatus(error) ? `HTTP ${httpStatus(error)}` : '暂时读取失败'
+    }
+    if (attempt === 4) throw Error(`${label}：${reason}；4 次读取后停止，请核对现有草稿后恢复，不要重发 npm。`)
+    io.log?.(`${label}：${reason}，读取重试 ${attempt}/3。`)
+    await (io.sleep ?? sleep)(attempt * 1000)
+  }
+}
+function checkRelease(release, tag, source, id = release?.id) {
+  if (!release || !Number.isSafeInteger(id) || id <= 0 || release.id !== id || release.tag_name !== tag ||
+      typeof release.draft !== 'boolean') throw Error('Release 身份不匹配，已停止。')
+  if (release.draft && release.target_commitish !== source) throw Error('已有草稿的目标提交不同，已停止。')
+  if (!release.draft && release.prerelease !== false) throw Error('已有 Release 不是默认安装版，已停止。')
+  return release
+}
 export async function ensureRelease({ repository, tag, source, title, notesFile, files }, io) {
   const currentTag = await io.tagCommit(repository, tag)
   if (currentTag && currentTag !== source) throw Error('已有标签指向其他源码，已停止；不会覆盖标签。')
   let existing = await io.findRelease(repository, tag)
-  if (existing && !currentTag && existing.target_commitish !== source) throw Error('已有草稿的目标提交不同，已停止。')
   if (!existing) {
-    await io.createDraft({ repository, tag, source, title, notesFile })
-    existing = await io.findRelease(repository, tag)
+    try {
+      // Keep the POST response: a freshly created draft need not appear in the list yet.
+      existing = await io.createDraft({ repository, tag, source, title, notesFile })
+    } catch (error) {
+      if (!transient(error) && httpStatus(error) !== 422) throw error
+      // The write may have succeeded. Reconcile; never automatically repeat the POST.
+      existing = await readWithRetry(`${tag} 创建结果未知`, () => io.findRelease(repository, tag), io)
+    }
   }
-  if (!existing) throw Error('未能读取 Release 草稿。')
-  await io.ensureAssets(existing, files)
-  if (existing.draft) await io.publish(repository, tag)
-  else if (!existing.prerelease) await io.markLatest(repository, tag)
-  const result = await io.findRelease(repository, tag)
-  if (!result || result.draft || result.prerelease || await io.tagCommit(repository, tag) !== source) throw Error('GitHub Release 最终回读未通过。')
-  return result.html_url
+  checkRelease(existing, tag, source)
+  const id = existing.id
+  io.log?.(`已定位 Release ${id}，标签 ${tag}，源码 ${source}。`)
+  try {
+    existing = await readWithRetry(`Release ${id} 读取`, async () =>
+      checkRelease(await io.getRelease(repository, id), tag, source, id), io)
+    const latestTag = await io.tagCommit(repository, tag)
+    if ((latestTag && latestTag !== source) || (!existing.draft && latestTag !== source))
+      throw Error('已有标签指向其他源码或缺失，已停止；不会覆盖标签。')
+    await io.ensureAssets(repository, existing, files)
+    if (existing.draft) await io.publish(repository, id)
+    else await io.markLatest(repository, id)
+    const result = await readWithRetry(`Release ${id} 最终回读`, async () => {
+      const release = checkRelease(await io.getRelease(repository, id), tag, source, id)
+      const commit = await io.tagCommit(repository, tag)
+      if (commit && commit !== source) throw Error('Release 标签指向其他源码，已停止。')
+      if (!release.draft && commit === source) return release
+    }, io)
+    return result.html_url
+  } catch (error) {
+    throw new Error(`Release ${id}（${tag}）：${error.message}`, { cause: error })
+  }
+}
+
+// Injectable command boundary lets tests exercise the actual REST/CLI adapter offline.
+export function releaseIO(run = command) {
+  const json = async (...args) => JSON.parse(await run('gh', ['api', ...args]))
+  const io = {
+    tagCommit,
+    log: message => console.log(message),
+    findRelease: async (repo, tag) => {
+      const matches = (await json('--paginate', '--slurp', `repos/${repo}/releases?per_page=100`))
+        .flat().filter(release => release.tag_name === tag)
+      if (matches.length > 1) throw Error('同一标签存在多个 Release，请人工核对；不会自动选择或删除。')
+      return matches[0]
+    },
+    getRelease: (repo, id) => json(`repos/${repo}/releases/${id}`),
+    createDraft: ({ repository: repo, tag, source, title, notesFile }) => json(`repos/${repo}/releases`,
+      '--method', 'POST', '-f', `tag_name=${tag}`, '-f', `target_commitish=${source}`,
+      '-f', `name=${title}`, '-F', 'draft=true', '-F', `body=@${notesFile}`),
+    ensureAssets: async (repo, release, files) => {
+      const assets = (await json('--paginate', '--slurp', `repos/${repo}/releases/${release.id}/assets?per_page=100`)).flat()
+      for (const file of files) {
+        const name = basename(file), bytes = await readFile(file)
+        const matches = assets.filter(item => item.name === name)
+        if (matches.length > 1) throw Error(`附件 ${name} 重复，已停止。`)
+        let asset = matches[0]
+        if (!asset) {
+          if (!release.draft) throw Error('已公开 Release 缺少附件，请人工核对；不会改写已发布内容。')
+          // Do not retry uploads blindly. A later run verifies an existing upload byte for byte.
+          asset = await json(`https://uploads.github.com/repos/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`,
+            '--method', 'POST', '-H', 'Content-Type: application/octet-stream', '--input', file)
+        }
+        if (!Number.isSafeInteger(asset.id) || asset.id <= 0 || asset.name !== name || asset.state !== 'uploaded')
+          throw Error(`附件 ${name} 状态无效或未上传完成，请人工核对；不会覆盖或删除。`)
+        const downloaded = await readWithRetry(`Release ${release.id} 附件 ${name} 回读`, () =>
+          run('gh', ['api', `repos/${repo}/releases/assets/${asset.id}`, '-H', 'Accept: application/octet-stream'], { encoding: 'buffer' }), io)
+        if (!bytes.equals(Buffer.from(downloaded))) throw Error(`已有 Release 附件 ${name} 内容不同，不会覆盖。`)
+      }
+    },
+    markLatest: (repo, id) => json(`repos/${repo}/releases/${id}`, '--method', 'PATCH', '-f', 'make_latest=true'),
+    publish: (repo, id) => json(`repos/${repo}/releases/${id}`, '--method', 'PATCH',
+      '-F', 'draft=false', '-F', 'prerelease=false', '-f', 'make_latest=true'),
+  }
+  return io
 }
 
 export async function main(env = process.env) {
@@ -175,27 +265,7 @@ export async function main(env = process.env) {
       console.log('Release 预览已生成；未创建标签、Release 或上传附件。')
       return
     }
-    const io = {
-      tagCommit,
-      findRelease: async (repo, name) => JSON.parse(await command('gh', ['api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`])).flat().find(release => release.tag_name === name),
-      createDraft: ({ repository: repo, tag: name, source, title, notesFile }) => command('gh', ['release', 'create', name, '--repo', repo, '--draft', '--target', source, '--title', title, '--notes-file', notesFile]),
-      ensureAssets: async (release, files) => {
-        for (const file of files) {
-          const name = file.split('/').at(-1)
-          const asset = release.assets.find(item => item.name === name)
-          if (asset) {
-            const directory = await mkdtemp(join(root, 'existing-'))
-            await command('gh', ['release', 'download', tag, '--repo', repository, '--pattern', name, '--dir', directory])
-            if (!(await readFile(file)).equals(await readFile(join(directory, name)))) throw Error('已有 Release 附件内容不同，不会覆盖。')
-          } else {
-            if (!release.draft) throw Error('已公开 Release 缺少附件，请人工核对；不会改写已发布内容。')
-            await command('gh', ['release', 'upload', tag, file, '--repo', repository])
-          }
-        }
-      },
-      markLatest: (repo, name) => command('gh', ['release', 'edit', name, '--repo', repo, '--latest']),
-      publish: (repo, name) => command('gh', ['release', 'edit', name, '--repo', repo, '--draft=false', '--prerelease=false', '--latest']),
-    }
+    const io = releaseIO()
     const url = await ensureRelease({ repository, tag, source: artifact.source, title: `火火 ${version} · 默认安装版`, notesFile,
       files: [artifact.file, join(artifact.directory, 'SHA256SUMS')] }, io)
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `\n### GitHub Release 已就绪\n\n- [${version}](${url})\n- 原始源码：${artifact.source}\n- 附件与 npm 原包一致；未执行服务器部署。\n`)

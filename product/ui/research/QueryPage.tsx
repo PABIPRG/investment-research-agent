@@ -93,7 +93,8 @@ export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: 
         上一页
       </button>
       <span>
-        第 {cursors.length + 1} 页 · 本页 {data ? rows.length : '—'} 条
+        第 {cursors.length + 1} 页 ·{' '}
+        {data ? `本页 ${rows.length} 条` : list.loading ? '正在加载…' : '本页 — 条'}
       </span>
       <button
         disabled={

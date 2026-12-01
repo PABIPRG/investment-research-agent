@@ -81,15 +81,8 @@
   color: var(--hh-muted);
   font-size: 22px;
 }
-.picker.picker .search {
-  width: 100%;
-  height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--hh-line);
-  border-radius: 0;
+.picker.picker .search input {
   background: var(--hh-paper);
-  color: var(--hh-ink);
-  font: inherit;
 }
 .pickerList {
   max-height: min(280px, 32dvh);

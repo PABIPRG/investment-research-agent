@@ -1,5 +1,6 @@
 import { ReadFeedback } from './shared/ReadFeedback.js'
 import controls from './shared/Controls.module.css'
+import { SearchInput } from './shared/SearchInput.js'
 import { ReadStatus } from './shared/ReadStatus.js'
 import page from './shared/Page.module.css'
 import panel from './shared/Panel.module.css'
@@ -90,17 +91,31 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
     setEdit({ kind: tab === 'watchlist' ? 'watchlist' : tab === 'trades' ? 'trade' : 'holding' })
   }
   const searchBox = (
-    <div className={css.filters}>
-      <label>
-        搜索证券
-        <input
-          aria-label="搜索证券"
-          value={query}
-          placeholder="名称或代码"
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {query && <button onClick={() => setQuery('')}>清除</button>}
-      </label>
+    <div className={css.searchBox}>
+      <SearchInput
+        compact
+        className={css.searchField}
+        aria-label="搜索证券"
+        value={query}
+        placeholder="搜索证券名称或代码"
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {query && (
+        <button type="button" className={css.clearSearch} onClick={() => setQuery('')}>
+          清除
+        </button>
+      )}
+    </div>
+  )
+  const listHeader = (title: string, count: number, unit: string) => (
+    <div className={css.tableBar}>
+      <div className={css.tableTitle}>
+        <h2>{title}</h2>
+        <span>
+          {count} {unit}
+        </span>
+      </div>
+      {searchBox}
     </div>
   )
   return (
@@ -122,7 +137,6 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
                 : loading
                   ? '正在加载投资记录'
                   : '投资记录暂时无法显示'}
-              {['holdings', 'trades'].includes(tab) ? ' · 金额单位：元' : ''}
             </small>
           )}
           <button disabled={loading || refreshing} onClick={reload}>
@@ -173,19 +187,20 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
         ))}
       </div>
       <ReadStatus loading={loading} hasData={facts !== undefined} label="正在加载投资记录…" />
-      {common && ['holdings', 'watchlist', 'trades', 'history'].includes(tab) && (
+      {common && tab === 'holdings' && (
+        <HoldingsTable
+          {...common}
+          mandates={mandates}
+          relationError={relationError}
+          relationLoading={relationLoading}
+          visit={visit}
+          toolbar={listHeader('持仓明细', common.facts.holdings.length, '只')}
+        />
+      )}
+      {common && ['watchlist', 'trades', 'history'].includes(tab) && (
         <div className={panel.panel}>
-          {(tab === 'watchlist' || tab === 'trades') && searchBox}
-          {tab === 'holdings' && (
-            <HoldingsTable
-              {...common}
-              mandates={mandates}
-              relationError={relationError}
-              relationLoading={relationLoading}
-              visit={visit}
-              toolbar={searchBox}
-            />
-          )}
+          {tab === 'watchlist' && listHeader('自选列表', common.facts.watchlist.length, '只')}
+          {tab === 'trades' && listHeader('操作记录', common.facts.trades.length, '条')}
           {tab === 'watchlist' && <WatchlistTable {...common} />}
           {tab === 'trades' && <TradesTable {...common} />}
           {tab === 'history' && <RevisionHistory {...common} />}

@@ -16,3 +16,6 @@ export function searchMessage(result: SearchResult): string {
         ? '证券资料暂时无法读取，请重试。'
         : ''
 }
+export function canRetrySearch(result: SearchResult): boolean {
+  return result.status !== 'empty' && (result.status !== 'ok' || !result.usable_for_confirmation)
+}

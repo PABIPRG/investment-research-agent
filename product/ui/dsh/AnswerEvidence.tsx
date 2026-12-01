@@ -72,64 +72,73 @@ function Index({ sessionId, turn, seq, running }: Props['node']['data'] & { sess
   if (!cited.length && !queried.length && !error) return null
   const rows = (links: EvidenceLink[], offset = 0) => (
     <ol className={css.sources}>
-      {links.map(({ href, label, origin, provider, sourceAt }, index) => (
-        <li
-          key={href}
-          tabIndex={-1}
-          data-evidence-href={href}
-          data-evidence-number={offset + index + 1}
-        >
-          <span className={css.number}>[{offset + index + 1}]</span>
-          <div>
+      {links.map(({ href, label, origin, provider, sourceAt }, index) => {
+        const meta = [
+          provider,
+          sourceAt,
+          origin === 'external' ? '外部数据' : origin === 'internal' ? '内部记录' : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+        return (
+          <li
+            key={href}
+            tabIndex={-1}
+            data-evidence-href={href}
+            data-evidence-number={offset + index + 1}
+          >
+            <span className={css.number}>[{offset + index + 1}]</span>
             <a href={href} target="_blank" rel="noreferrer noopener">
               {label}
             </a>
-            <span className={css.meta}>
-              {[
-                provider,
-                sourceAt,
-                origin === 'external' ? '外部数据' : origin === 'internal' ? '内部记录' : undefined,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </div>
-        </li>
-      ))}
+            {meta && <span className={css.meta}>{meta}</span>}
+          </li>
+        )
+      })}
     </ol>
   )
+  const total = cited.length + queried.length
+  const previewLabels = (cited.length ? cited : queried)
+    .slice(0, 2)
+    .map((item) => item.label)
+    .join('、')
   return (
     <section ref={root} className={css.index} data-huohuo-evidence={turn} aria-label="数据出处">
-      <header>
-        <strong>数据出处</strong>
-        {running && <span>随查询更新</span>}
-      </header>
-      {rows(cited)}
-      {!!queried.length &&
-        (cited.length ? (
-          <details className={css.queries}>
-            <summary>本轮另查 {queried.length} 份资料</summary>
-            <p>以下资料已查询，尚未被正文引用。</p>
-            {rows(queried, cited.length)}
-          </details>
-        ) : (
-          <>
-            <p className={css.hint}>本轮已查询的资料，尚未被正文引用。</p>
-            {rows(queried)}
-          </>
-        ))}
-      {error && (
-        <div className={css.failure} role="status">
-          出处暂未更新{result ? '，已加载的资料仍可查看。' : '。'}
-          <button
-            type="button"
-            className={css.retry}
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            重试加载出处
-          </button>
+      <details className={css.fold} open={error && !total ? true : undefined}>
+        <summary className={css.summary}>
+          <strong>数据出处</strong>
+          {total > 0 && <span className={css.count}>{total}</span>}
+          {previewLabels && <span className={css.preview}>{previewLabels}</span>}
+          {running && <span className={css.live}>更新中…</span>}
+        </summary>
+        <div className={css.body}>
+          {!!cited.length && rows(cited)}
+          {!!queried.length &&
+            (cited.length ? (
+              <details className={css.queries}>
+                <summary>另查 {queried.length} 份未引用资料</summary>
+                {rows(queried, cited.length)}
+              </details>
+            ) : (
+              <>
+                <p className={css.hint}>已查询，正文未直接引用：</p>
+                {rows(queried)}
+              </>
+            ))}
+          {error && (
+            <div className={css.failure} role="status">
+              出处暂未更新{result ? '，已加载的资料仍可查看。' : '。'}
+              <button
+                type="button"
+                className={css.retry}
+                onClick={() => setRetry((value) => value + 1)}
+              >
+                重试加载出处
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </details>
     </section>
   )
 }

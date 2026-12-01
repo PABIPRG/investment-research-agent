@@ -4,6 +4,7 @@ import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { request } from '../shared/api.js'
 import controls from '../shared/Controls.module.css'
 import { Select } from '../shared/Select.js'
+import { SearchInput } from '../shared/SearchInput.js'
 import { useState } from 'react'
 import { CapabilityRow } from './CapabilityRow.js'
 import {
@@ -54,11 +55,10 @@ export function CapabilitiesSection({
       <div className={css.filters}>
         <label className={css.search}>
           搜索工具与 Skill
-          <input
+          <SearchInput
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="名称、用途或内部名称"
-            type="search"
           />
         </label>
         <div className={css.types} role="group" aria-label="能力类型">
