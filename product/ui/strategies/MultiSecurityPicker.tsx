@@ -1,6 +1,6 @@
 import { SecurityPicker } from '../investment/SecurityPicker.js'
 import type { Security } from '../investment/types.js'
-import form from '../Form.module.css'
+import css from './MultiSecurityPicker.module.css'
 
 export function MultiSecurityPicker({
   value,
@@ -19,15 +19,15 @@ export function MultiSecurityPicker({
     onChange([...value, security])
   }
   return (
-    <div className={form.multiPicker} aria-label="证券篮子">
-      <div className={form.pickerHead}>
+    <div className={css.multiPicker} aria-label="证券篮子">
+      <div className={css.pickerHead}>
         <strong>证券篮子</strong>
         <span>
           {value.length} / {maximum}
         </span>
       </div>
       {value.length > 0 && (
-        <ul className={form.securityChips} aria-label="已选择证券">
+        <ul className={css.securityChips} aria-label="已选择证券">
           {value.map((security) => (
             <li key={security.code}>
               <span>
@@ -53,7 +53,7 @@ export function MultiSecurityPicker({
           disabled={disabled}
         />
       )}
-      <p className={form.hint}>沪深 A 股，不能重复。固定篮子最多 3 只；动态资产池最多 20 只。</p>
+      <p className={css.hint}>沪深 A 股，不能重复。固定篮子最多 3 只；动态资产池最多 20 只。</p>
     </div>
   )
 }

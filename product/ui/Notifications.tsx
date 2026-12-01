@@ -81,6 +81,7 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-general">
             <div className={panel.head}>
               <h2 id="notify-general">提醒总设置</h2>
+              <p>对委托提醒和策略买卖信号生效。</p>
             </div>
             <div className={panel.row}>
               <div>

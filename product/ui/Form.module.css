@@ -114,43 +114,6 @@
   margin-top: 8px;
   align-items: baseline;
 }
-.multiPicker {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.pickerHead {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: baseline;
-}
-.pickerHead span {
-  color: var(--hh-muted);
-  font-size: 0.8571rem;
-}
-.securityChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.securityChips li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 12px;
-  border: 1px solid var(--hh-line);
-  border-radius: 999px;
-  background: var(--hh-paper);
-}
-.securityChips button {
-  min-height: 28px;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
 .picker {
   position: relative;
 }
