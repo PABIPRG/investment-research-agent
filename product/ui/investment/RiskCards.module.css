@@ -1,0 +1,170 @@
+.planMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.planSource {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.4;
+}
+.targets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.targetCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+  min-width: 0;
+}
+.targetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.targetTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.targetTitleGroup strong {
+  font-size: 0.9286rem;
+  line-height: 1.4;
+}
+.targetMetric {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.targetValue {
+  margin: 0;
+  font-size: 1.4286rem;
+  line-height: 1.3;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.targetBasis {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  font-variant-numeric: tabular-nums;
+}
+.targetActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--hh-line);
+}
+.targetCard .targetActions button {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 0.8571rem;
+  background: var(--hh-surface);
+}
+.learningPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-pill, 999px);
+  background: var(--hh-paper);
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.4;
+}
+.alertGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.alertCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+  min-width: 0;
+}
+.alertMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.alertBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.alertSource {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  white-space: nowrap;
+}
+.alertTime {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.alertTitle {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.alertDetail {
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+  line-height: 1.55;
+}
+.alertDetails {
+  font-size: 0.8571rem;
+  color: var(--hh-muted);
+}
+.alertDetails summary {
+  cursor: pointer;
+  color: var(--hh-accent);
+}
+.alertDetails p {
+  margin: 6px 0 0;
+  color: var(--hh-ink);
+  line-height: 1.55;
+}
+.alertActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--hh-line);
+}
+.alertCard .alertActions button {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.8571rem;
+  background: var(--hh-surface);
+}
+@media (max-width: 600px) {
+  .targets,
+  .alertGrid {
+    grid-template-columns: 1fr;
+  }
+}

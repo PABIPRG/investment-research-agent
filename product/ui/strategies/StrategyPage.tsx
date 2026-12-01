@@ -22,6 +22,9 @@ import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
+const strategyCols: ColKind[] = ['wide', 'status', 'status', 'wide', 'metric', 'actionsWide']
 export function StrategyPage() {
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
@@ -157,7 +160,8 @@ export function StrategyPage() {
                 <p>{view.strategies.length} 项</p>
               </div>
               <div className={`${css.tableWrap} ${panel.bleed}`}>
-                <table className={css.table}>
+                <table className={css.table} style={{ minWidth: tableMinWidth(strategyCols) }}>
+                  <TableCols cols={strategyCols} />
                   <thead>
                     <tr>
                       {[
@@ -180,8 +184,18 @@ export function StrategyPage() {
                       return (
                         <tr key={s.id}>
                           <td>
-                            <strong>{s.name}</strong>
-                            <small>{s.securities.map((x) => x.name).join('、')}</small>
+                            <ExpandableText
+                              text={s.name}
+                              label="策略名称"
+                              lines={1}
+                              tone="strong"
+                            />
+                            <ExpandableText
+                              text={s.securities.map((x) => x.name).join('、')}
+                              label="策略证券"
+                              lines={2}
+                              tone="muted"
+                            />
                           </td>
                           <td>
                             {ruleLabels[s.kind]}
@@ -190,7 +204,14 @@ export function StrategyPage() {
                           <td>{participation[s.status]}</td>
                           <td>
                             {verification[s.verification_status]}
-                            <small>{s.backtest?.reason}</small>
+                            {s.backtest?.reason && (
+                              <ExpandableText
+                                text={s.backtest.reason}
+                                label="验证说明"
+                                lines={2}
+                                tone="muted"
+                              />
+                            )}
                           </td>
                           <td>
                             {pct(attr?.return_pct)} / {pct(attr?.max_drawdown_pct)}

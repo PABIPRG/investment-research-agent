@@ -84,6 +84,7 @@ export function SecurityPicker({
     }
     onChange(item)
     setQuery(item.name)
+    setMessage('')
     setActive(-1)
     setOpen(false)
     input.current?.focus()
@@ -161,6 +162,7 @@ export function SecurityPicker({
                   <button
                     type="button"
                     className={css.resultRetry}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setRevision((n) => n + 1)}
                   >
                     重试
@@ -176,14 +178,18 @@ export function SecurityPicker({
                   role="option"
                   aria-selected={i === active}
                 >
-                  <button type="button" onClick={() => select(row)}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => select(row)}
+                  >
                     <strong>{row.name}</strong>
                     <span>
                       {row.code} · {row.type} · {row.market || row.exchange}
                       {row.kind === 'index'
                         ? ' · 仅供研究'
                         : row.kind === 'fund' && !row.instrument_key
-                          ? ' · 交易身份待核实'
+                          ? ' · 暂不可选为持仓'
                           : ''}
                     </span>
                   </button>

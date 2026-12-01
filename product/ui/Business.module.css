@@ -94,7 +94,6 @@
   border-bottom: 1px solid var(--hh-line);
   vertical-align: top;
   min-width: 72px;
-  max-width: 280px;
   overflow-wrap: anywhere;
 }
 .table td:first-child {
