@@ -146,7 +146,9 @@ export const quantityUnit = (value?: { ticker?: string; code?: string; quantity_
   value?.quantity_unit ||
   (/^(?:5[01268]\d{4}|159\d{3})$/.test(value?.ticker || value?.code || '') ? '份' : '股')
 
-export const identityLabel = (value: InvestmentIdentity) =>
-  value.identity_status === 'verified'
-    ? `${value.asset_type === 'fund' ? '基金' : '股票'} · ${value.exchange === 'SSE' ? '沪市' : value.exchange === 'SZSE' ? '深市' : '市场待核实'}`
-    : '身份待核实'
+export const identityLabel = (value: InvestmentIdentity) => {
+  if (value.identity_status !== 'verified') return ''
+  const kind = value.asset_type === 'fund' ? '基金' : '股票'
+  const market = value.exchange === 'SSE' ? '沪市' : value.exchange === 'SZSE' ? '深市' : ''
+  return market ? `${kind} · ${market}` : kind
+}

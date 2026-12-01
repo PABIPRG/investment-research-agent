@@ -10,7 +10,10 @@ import { State } from './Resource.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { researchFinding } from '../shared/evidence-display.js'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import type { OnceQueriesModel } from './useOnceQueries.js'
+const queryCols: ColKind[] = ['wide', 'status', 'wide', 'metric', 'compact']
 
 function resultText(row: Execution): string {
   if (row.status === 'queued') return '等待开始，完成后显示结论。'
@@ -109,7 +112,8 @@ export function QueryPanel({
         )}
         {data && (
           <div className={`${business.tableWrap} ${panel.bleed}`} aria-busy={switching}>
-            <table className={business.table}>
+            <table className={business.table} style={{ minWidth: tableMinWidth(queryCols) }}>
+              <TableCols cols={queryCols} />
               <thead>
                 <tr>
                   {['对象 / 问题', '状态', '结果 / 限制', '更新时间', '操作'].map((label) => (
@@ -133,19 +137,29 @@ export function QueryPanel({
                 {rows.map((row) => (
                   <tr key={row.execution_id}>
                     <td>
-                      <strong>
-                        {securityName(
+                      <ExpandableText
+                        text={securityName(
                           row.scope.entity_id,
                           names[row.scope.entity_id.split(':').at(-1)!],
                         )}
-                      </strong>
-                      <small>{researchQuestion(row.question)}</small>
+                        label="研究对象"
+                        lines={1}
+                        tone="strong"
+                      />
+                      <ExpandableText
+                        text={researchQuestion(row.question)}
+                        label="研究问题"
+                        lines={2}
+                        tone="muted"
+                      />
                       <small>{row.scope.entity_id.split(':').at(-1)}</small>
                     </td>
                     <td>
                       <State value={row.status} />
                     </td>
-                    <td>{resultText(row)}</td>
+                    <td>
+                      <ExpandableText text={resultText(row)} label="研究结果" lines={2} />
+                    </td>
                     <td>{time(row.updated_at)}</td>
                     <td>
                       <button onClick={() => setSelected(row.execution_id)}>详情</button>

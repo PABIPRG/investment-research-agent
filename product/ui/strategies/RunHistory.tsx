@@ -2,6 +2,9 @@ import { actionLabels, runLabels, instant, type StrategyView, type Run } from '.
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
+const runCols: ColKind[] = ['metric', 'entity', 'wide', 'medium']
 export function outcome(r: Run) {
   if (r.error) return r.error
   if (r.result?.skipped) return r.result.skipped
@@ -39,7 +42,8 @@ export function RunHistory({ view, open }: { view: StrategyView; open: (id: stri
     <details className={`${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
       <div className={`${css.tableWrap} ${panel.bleed}`}>
-        <table className={css.table}>
+        <table className={css.table} style={{ minWidth: tableMinWidth(runCols) }}>
+          <TableCols cols={runCols} />
           <thead>
             <tr>
               <th>操作 / 时间</th>
@@ -60,19 +64,25 @@ export function RunHistory({ view, open }: { view: StrategyView; open: (id: stri
                     <small>{instant(r.created_at)}</small>
                   </td>
                   <td>
-                    {r.action === 'schedule'
-                      ? '后台约定'
-                      : r.action === 'events'
-                        ? '计划内证券新闻'
-                        : r.action === 'recall'
-                          ? '计划内归档'
-                          : r.strategy_id === 'strategy_pool'
-                            ? '全池'
-                            : subjects[0]?.name || '策略记录'}
+                    <ExpandableText
+                      text={
+                        r.action === 'schedule'
+                          ? '后台约定'
+                          : r.action === 'events'
+                            ? '计划内证券新闻'
+                            : r.action === 'recall'
+                              ? '计划内归档'
+                              : r.strategy_id === 'strategy_pool'
+                                ? '全池'
+                                : subjects[0]?.name || '策略记录'
+                      }
+                      label="运行范围"
+                      lines={1}
+                    />
                   </td>
                   <td>
                     <strong>{runLabels[r.status] || '状态待核对'}</strong>
-                    <small>{outcome(r)}</small>
+                    <ExpandableText text={outcome(r)} label="运行结果" lines={2} tone="muted" />
                   </td>
                   <td>
                     {subjects.map((s) => (

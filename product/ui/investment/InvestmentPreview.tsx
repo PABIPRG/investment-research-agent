@@ -2,7 +2,7 @@ import { money, securityName } from '../business-model.js'
 import css from '../Form.module.css'
 import type { InvestmentDraft } from './editor-model.js'
 import type { EditTarget, Preview } from './types.js'
-import { fmt, quantityUnit } from './types.js'
+import { fmt, identityLabel, quantityUnit } from './types.js'
 export function InvestmentPreview({
   preview,
   target,
@@ -33,10 +33,10 @@ export function InvestmentPreview({
           )}
         </strong>
         <span>
-          {code} ·{' '}
-          {(after || watch || before)?.identity_status === 'verified'
-            ? `${(after || watch || before)?.asset_type === 'fund' ? '基金' : '股票'} · ${(after || watch || before)?.exchange}`
-            : '身份待核实'}
+          {code}
+          {identityLabel(after || watch || before || {})
+            ? ` · ${identityLabel(after || watch || before || {})}`
+            : ''}
         </span>
       </div>
       {['trade', 'revision'].includes(target.kind) && (

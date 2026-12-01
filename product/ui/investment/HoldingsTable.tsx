@@ -10,6 +10,8 @@ import { EyeToggle } from './EyeToggle.js'
 import { useAccount } from './useAccount.js'
 import { MASK, useHideAmount } from './useHideAmount.js'
 import { ValueSkeleton } from '../shared/ValueSkeleton.js'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import {
   quantityUnit,
   date,
@@ -19,6 +21,16 @@ import {
   type Position,
   type Trade,
 } from './types.js'
+const holdingCols: ColKind[] = [
+  'wide',
+  'metric',
+  'compact',
+  'compact',
+  'compact',
+  'metric',
+  'wide',
+  'actions',
+]
 export function HoldingsTable({
   facts,
   query,
@@ -103,7 +115,11 @@ export function HoldingsTable({
       <div className={panel.panel}>
         {toolbar}
         <div className={`${business.tableWrap} ${panel.bleed}`}>
-          <table className={`${business.table} ${business.stickyActions}`}>
+          <table
+            className={`${business.table} ${business.stickyActions}`}
+            style={{ minWidth: tableMinWidth(holdingCols) }}
+          >
+            <TableCols cols={holdingCols} />
             <thead>
               <tr>
                 {[
@@ -145,17 +161,20 @@ export function HoldingsTable({
               {holdings.map((p) => (
                 <tr key={p.ticker}>
                   <td>
-                    <strong
+                    <ExpandableText
+                      text={securityName(p.ticker, p.display_name, p.name)}
+                      label="证券名称"
+                      lines={2}
+                      tone="strong"
                       title={
                         p.name_source === 'security_directory'
                           ? '证券目录补充的展示名称；原始投资记录保持不变'
                           : undefined
                       }
-                    >
-                      {securityName(p.ticker, p.display_name, p.name)}
-                    </strong>
+                    />
                     <small>
-                      {p.ticker} · {identityLabel(p)}
+                      {p.ticker}
+                      {identityLabel(p) ? ` · ${identityLabel(p)}` : ''}
                     </small>
                   </td>
                   <td>

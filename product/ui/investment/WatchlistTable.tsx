@@ -1,9 +1,12 @@
 import { identityLabel } from './types.js'
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import { recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
 import { date, type EditTarget, type Facts, type Position, type Trade } from './types.js'
+const watchlistCols: ColKind[] = ['entity', 'wide', 'metric', 'compact']
 export function WatchlistTable({
   facts,
   query,
@@ -29,7 +32,11 @@ export function WatchlistTable({
   return (
     <section aria-label="自选明细">
       <div className={`${business.tableWrap} ${panel.bleed}`}>
-        <table className={`${business.table} ${business.stickyActions}`}>
+        <table
+          className={`${business.table} ${business.stickyActions}`}
+          style={{ minWidth: tableMinWidth(watchlistCols) }}
+        >
+          <TableCols cols={watchlistCols} />
           <thead>
             <tr>
               {['证券', '关注原因', '加入时间', '操作'].map((label) => (
@@ -48,12 +55,20 @@ export function WatchlistTable({
             {watchlist.map((p) => (
               <tr key={p.ticker}>
                 <td>
-                  <strong>{securityName(p.ticker, p.name)}</strong>
+                  <ExpandableText
+                    text={securityName(p.ticker, p.name)}
+                    label="证券名称"
+                    lines={1}
+                    tone="strong"
+                  />
                   <small>
-                    {p.ticker} · {identityLabel(p)}
+                    {p.ticker}
+                    {identityLabel(p) ? ` · ${identityLabel(p)}` : ''}
                   </small>
                 </td>
-                <td>{p.reason || '未填写关注原因'}</td>
+                <td>
+                  <ExpandableText text={p.reason || '未填写关注原因'} label="关注原因" lines={2} />
+                </td>
                 <td>{date(p.added_at)}</td>
                 <td>
                   <button

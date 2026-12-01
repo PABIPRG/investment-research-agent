@@ -106,15 +106,19 @@
   border-left: 1px solid var(--hh-line);
 }
 .kpiStrip dt {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
   color: var(--hh-muted);
   font-size: 0.8571rem;
   line-height: 1.4;
   margin-bottom: 4px;
 }
 .kpiLabelRow {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
+}
+.kpiLabelRow button {
+  align-self: center;
 }
 .kpiStrip dd {
   margin: 0;
