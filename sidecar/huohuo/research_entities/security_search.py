@@ -3,6 +3,7 @@ The stock directory is a fallback; fund discovery and registered indices are
 independent sources. Discovery never grants execution or confirmation authority.
 """
 import json
+import logging
 import hashlib
 import os
 import re
@@ -16,6 +17,8 @@ from .normalizer import normalize_text
 from .security_identity import normalize as _rows, fund_records, index_records
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from .fund_directory import PROVIDER as FUND_PROVIDER, URL as FUND_URL
 
 _catalog = None
 _loaded_at = 0.0
@@ -112,7 +115,7 @@ def _search(query, loader=None, *, now=None):
 
 
 def load_fund_catalog():
-    result = subprocess.run([sys.executable, '-m', 'huohuo.research_entities.security_search', '--funds'],
+    result = subprocess.run([sys.executable, '-B', str(Path(__file__).with_name('fund_directory.py'))],
         capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
     return json.loads(result.stdout)
 
@@ -122,17 +125,20 @@ def fund_catalog(loader=None, *, now=None):
     current = time.time() if now is None else now
     with _fund_lock:
         if (_fund_cache['rows'] is None or current - _fund_cache['loaded'] >= TTL) and current >= _fund_cache['retry']:
+            started = time.monotonic()
             try:
                 rows = (loader or load_fund_catalog)()
                 if not isinstance(rows, list) or not rows:
                     raise ValueError('empty fund catalog')
                 _fund_cache.update(rows=rows, loaded=current, retry=0)
-            except Exception:
+            except Exception as error:
+                logging.getLogger(__name__).warning('fund_directory_load_failed kind=%s elapsed_ms=%d',
+                    type(error).__name__, int((time.monotonic()-started)*1000))
                 _fund_cache['retry'] = current + CATALOG_RETRY
         rows = deepcopy(_fund_cache['rows'] or [])
         loaded = _fund_cache['loaded']
         status = 'ok' if rows and current-loaded < TTL else 'stale' if rows else 'unavailable'
-    return {'rows': rows, 'status': status, 'provider': 'akshare.fund_name_em',
+    return {'rows': rows, 'status': status, 'provider': FUND_PROVIDER, 'url': FUND_URL,
             'fetched_at': loaded if rows else None, 'expires_at': loaded+TTL if rows else None}
 
 
@@ -273,7 +279,7 @@ def search(query, loader=None, *, now=None):
                 rows.extend(_stamp(_rows(fallback['candidates']), fallback['source'], loaded, current))
             funds = fund_future.result()
         sources.append({k: v for k, v in funds.items() if k != 'rows'})
-        rows.extend(_stamp(fund_records(funds['rows']), {'provider': funds['provider']}, funds['fetched_at'] or 0, current))
+        rows.extend(_stamp(fund_records(funds['rows']), {'provider': funds['provider'], 'url': funds['url']}, funds['fetched_at'] or 0, current))
         rows.extend(_stamp(index_records(), {'provider': '内置指数词典'}, current, current))
         sources.append({'provider': '内置指数词典', 'status': 'ok', 'fetched_at': current, 'scope': '已登记指数'})
     ranked = _rank(_merge(rows), keyword)
@@ -308,8 +314,12 @@ def search(query, loader=None, *, now=None):
 
 
 if __name__ == '__main__':
-    import contextlib
-    with contextlib.redirect_stdout(sys.stderr):
-        import akshare as ak
-        rows = (ak.fund_name_em() if '--funds' in sys.argv else ak.stock_info_a_code_name()).to_dict('records')
+    if '--funds' in sys.argv:
+        from .fund_directory import fetch_catalog
+        rows = fetch_catalog()
+    else:
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):
+            import akshare as ak
+            rows = ak.stock_info_a_code_name().to_dict('records')
     print(json.dumps(rows, ensure_ascii=False))
