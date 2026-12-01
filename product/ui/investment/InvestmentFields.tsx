@@ -1,5 +1,6 @@
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
+import { DatePicker } from '../shared/DatePicker.js'
 import type { InvestmentDraft } from './editor-model.js'
 import { SecurityPicker } from './SecurityPicker.js'
 import { quantityUnit } from './types.js'
@@ -72,12 +73,7 @@ export function InvestmentFields({
             </label>
             <label>
               {target.kind === 'holding' ? '持仓确认时间' : '实际成交时间'}
-              <input
-                type="datetime-local"
-                required
-                value={d.at}
-                onChange={(e) => change({ at: e.target.value })}
-              />
+              <DatePicker withTime required value={d.at} onChange={(at) => change({ at })} />
             </label>
             {trade && (
               <label>

@@ -1,4 +1,5 @@
 import { Select } from '../shared/Select.js'
+import { DatePicker } from '../shared/DatePicker.js'
 import { securityName } from '../business-model.js'
 import { useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
@@ -247,18 +248,20 @@ export function RiskPlanEditor({
                   <div className={form.grid}>
                     <label>
                       生效时间（留空为确认后，本机时区）
-                      <input
-                        type="datetime-local"
+                      <DatePicker
+                        withTime
                         value={effective}
-                        onChange={(e) => setEffective(e.target.value)}
+                        placeholder="留空为确认后生效"
+                        onChange={setEffective}
                       />
                     </label>
                     <label>
                       到期时间（可选，本机时区）
-                      <input
-                        type="datetime-local"
+                      <DatePicker
+                        withTime
                         value={expires}
-                        onChange={(e) => setExpires(e.target.value)}
+                        placeholder="不限到期时间"
+                        onChange={setExpires}
                       />
                     </label>
                   </div>

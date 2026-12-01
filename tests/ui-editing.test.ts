@@ -6,7 +6,11 @@ import {
   notificationIssue,
 } from '../product/ui/notifications/editor-model.js'
 import { initialDraft, previewCommand } from '../product/ui/investment/editor-model.js'
-import { selectableSecurities, searchMessage } from '../product/ui/investment/search-model.js'
+import {
+  canRetrySearch,
+  selectableSecurities,
+  searchMessage,
+} from '../product/ui/investment/search-model.js'
 import { arrivalItem, arrivalStatus } from '../product/ui/shell/arrival-model.js'
 import type { Config } from '../product/ui/notifications/model.js'
 import type { MandateView } from '../product/ui/mandates/model.js'
@@ -60,10 +64,15 @@ test('证券搜索过期及失败均不可供选择，失败不伪装未找到',
     const result = { status, usable_for_confirmation: false, candidates }
     assert.deepEqual(selectableSecurities(result), [])
     assert.ok(searchMessage(result))
+    assert.equal(canRetrySearch(result), status !== 'empty')
   }
   assert.deepEqual(
     selectableSecurities({ status: 'ok', usable_for_confirmation: true, candidates }),
     candidates,
+  )
+  assert.equal(
+    canRetrySearch({ status: 'ok', usable_for_confirmation: true, candidates }),
+    false,
   )
 })
 test('证券未选择不能预览；修改词导致清除选择后旧证券不能提交', () => {

@@ -1,0 +1,285 @@
+/* Shared popup panel styles for DatePicker and TimePicker. */
+.root {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.root .trigger {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 36px 8px 12px;
+  border: 1px solid var(--hh-line);
+  border-radius: 8px;
+  corner-shape: auto;
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.root .trigger:hover:not(:disabled) {
+  background: var(--hh-surface);
+  border-color: color-mix(in srgb, var(--hh-accent) 45%, var(--hh-line));
+}
+.root .trigger[aria-expanded='true'],
+.root .trigger:focus-visible {
+  border-color: var(--hh-accent);
+  background: color-mix(in srgb, var(--hh-soft) 35%, var(--hh-surface));
+  text-decoration: none;
+}
+.root .trigger:disabled {
+  color: var(--hh-muted);
+  background: var(--hh-paper);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.root .trigger[data-empty='true'] {
+  color: var(--hh-muted);
+}
+.icon {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--hh-muted);
+}
+.trigger[aria-expanded='true'] .icon {
+  color: var(--hh-accent);
+}
+.popover {
+  position: absolute;
+  z-index: 24;
+  left: 0;
+  top: calc(100% + 6px);
+  width: 280px;
+  max-width: min(300px, calc(100vw - 32px));
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-surface);
+  box-shadow: 0 8px 24px #16234818;
+  box-sizing: border-box;
+}
+.popover[data-align='right'] {
+  left: auto;
+  right: 0;
+}
+.popover[data-placement='top'] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.timePopover {
+  width: 216px;
+  padding: 10px;
+}
+.calHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.calHead strong {
+  font-size: 0.9286rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.root .navBtn {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.root .navBtn:hover:not(:disabled) {
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+}
+.weekRow,
+.dayGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.weekRow {
+  margin-bottom: 4px;
+}
+.weekRow span {
+  text-align: center;
+  font-size: 0.7857rem;
+  color: var(--hh-muted);
+  line-height: 24px;
+}
+.root .dayCell {
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-ink);
+  font-size: 0.8571rem;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.root .dayCell:hover:not(:disabled) {
+  background: var(--hh-paper);
+}
+.root .dayCell[data-today='true'] {
+  color: var(--hh-accent);
+  font-weight: 600;
+}
+.root .dayCell[aria-selected='true'] {
+  background: var(--hh-accent);
+  color: var(--hh-on-accent);
+  font-weight: 600;
+}
+.root .dayCell:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.timeCols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.timeCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.timeColTitle {
+  font-size: 0.7857rem;
+  color: var(--hh-muted);
+  text-align: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hh-line);
+  margin-bottom: 4px;
+}
+.timeList {
+  max-height: 196px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.root .timeItem {
+  width: 100%;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-ink);
+  font-size: 0.8571rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.root .timeItem:hover:not(:disabled) {
+  background: var(--hh-paper);
+}
+.root .timeItem[aria-selected='true'] {
+  background: var(--hh-soft);
+  color: var(--hh-accent);
+  font-weight: 600;
+}
+.root .timeItem:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.inlineTime {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hh-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.inlineTimeLabel {
+  font-size: 0.8571rem;
+  color: var(--hh-muted);
+}
+.inlineTimeSelects {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.inlineTimeSelects .numBtn {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  corner-shape: auto;
+  font-size: 0.8571rem;
+  font-variant-numeric: tabular-nums;
+}
+.footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hh-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.root .footBtn {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-accent);
+  font-size: 0.8571rem;
+}
+.root .footBtn:hover:not(:disabled) {
+  background: var(--hh-soft);
+}
+.root .footDone {
+  margin-left: auto;
+  background: var(--hh-accent);
+  color: var(--hh-on-accent);
+  font-weight: 500;
+}
+.root .footDone:hover:not(:disabled) {
+  background: var(--hh-accent);
+  opacity: 0.92;
+}

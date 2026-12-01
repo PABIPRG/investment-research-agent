@@ -54,43 +54,55 @@
 .tabNav > [data-sliding-pill] {
   bottom: 0;
 }
-.filters {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 16px;
-}
-.filters label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.8571rem;
-  color: var(--hh-muted);
-}
-.filters input {
-  width: 220px;
-}
-.inlineTools {
-  margin-left: auto;
-}
-.inlineTools .filters {
-  margin: 0;
-}
-.kpiBar {
+.tableBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 24px;
-  margin-bottom: 16px;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 14px;
+}
+.tableTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tableTitle h2 {
+  margin: 0;
+  font-size: 1.1429rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.tableTitle span {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  font-variant-numeric: tabular-nums;
+}
+.searchBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.searchField {
+  width: 240px;
+}
+.clearSearch {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.8571rem;
+}
+.kpiPanel {
+  padding: 16px 20px;
 }
 .kpiStrip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px 24px;
   margin: 0;
 }
 .kpiStrip > div {
-  min-width: 96px;
+  min-width: 0;
 }
 .kpiStrip > div + div {
   padding-left: 24px;
@@ -102,6 +114,11 @@
   line-height: 1.4;
   margin-bottom: 4px;
 }
+.kpiLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .kpiStrip dd {
   margin: 0;
   font-size: 1.2857rem;
@@ -110,31 +127,29 @@
   font-variant-numeric: tabular-nums;
 }
 .kpiNote {
-  margin: -8px 0 14px;
+  margin: 12px 0 0;
   color: var(--hh-muted);
   font-size: 0.8571rem;
   line-height: 1.5;
 }
 @media (max-width: 600px) {
+  .kpiPanel {
+    padding: 14px 16px;
+  }
   .kpiStrip {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
     gap: 12px 16px;
   }
   .kpiStrip > div + div {
     padding-left: 0;
     border-left: 0;
   }
-  .inlineTools {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-  .filters label {
+  .searchBox {
     width: 100%;
   }
-  .filters input {
+  .searchField {
     flex: 1;
+    width: 100%;
     min-width: 0;
   }
 }
