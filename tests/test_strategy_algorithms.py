@@ -56,9 +56,10 @@ class EvolutionBoundaries(unittest.TestCase):
   s=self.create();docs=Documents(self.core.store,'alice')
   with self.core.store.transaction():
    s={**s,'status':'active','verification_status':'passed','backtest':{'thresholds_pass':True}}
+   docs.set('shadows','meta:'+s['id'],{'trajectory_id':'controlled-v2'})
    docs.set('strategies',s['id'],s)
    for i,nav in enumerate([1,1.01,1.02,1.03,1.05]):
-    docs.set('shadow_equity',f'2025-09-{20+i:02}',{'overall_nav':nav,'strategies':{s['id']:{'nav':nav,'initial_capital':100000,'equity':nav*100000}}})
+    docs.set('shadow_equity',f'2025-09-{20+i:02}',{'overall_nav':nav,'strategies':{s['id']:{'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'}}})
   return s,docs
  def test_confirmed_apply_creates_child_and_rejects_stale_evidence(self):
   s,docs=self.seed_positive_shadow();generated=self.command('evolve',{'strategy_id':s['id'],'revision':s['revision']})
@@ -109,10 +110,11 @@ class EvolutionBoundaries(unittest.TestCase):
   second=self.command('create',{'name':'第二项合成亲本','kind':'ma_cross','params':{'fast':5,'slow':20},
       'securities':[{'code':'000001','name':'平安银行'}],'direction':'利好','rationale':'受控重组回归'})['strategy']
   with self.core.store.transaction():
+   docs.set('shadows','meta:'+second['id'],{'trajectory_id':'controlled-v2'})
    docs.set('strategies',second['id'],{**second,'status':'active','verification_status':'passed','backtest':{'thresholds_pass':True}})
    for i,nav in enumerate([1,1.02,1.04,1.06,1.08]):
     key=f'2025-09-{20+i:02}';row=docs.get('shadow_equity',key)
-    row['strategies'][second['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000}
+    row['strategies'][second['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'}
     row['overall_nav']=(row['strategies'][s['id']]['nav']+nav)/2
     docs.set('shadow_equity',key,row)
   version=self.service.read('alice')['state_version']
@@ -146,7 +148,9 @@ class EvolutionBoundaries(unittest.TestCase):
   self.service.history=IndexFailure()
   result=self.command('shadow',{'strategy_id':s['id'],'revision':s['revision']})
   self.assertEqual(result['run']['status'],'completed')
-  self.assertIsNone(docs.get('market_regime',docs.get('market_regime','_latest'))['regime'])
+  from huohuo.strategies import market
+  self.assertEqual(market.latest(docs,s,self.service.today().isoformat())['regime'],'unknown')
+  self.assertEqual(docs.get('market_regime','_latest'),'2025-09-29')
  def test_hibernation_is_skipped_and_retains_index_evidence(self):
   s=self.create();s=self.command('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':'2025-01-01','end_date':'2025-09-30'})['strategy']
   docs=Documents(self.core.store,'alice')
@@ -171,9 +175,10 @@ class EvolutionBoundaries(unittest.TestCase):
   b=self.command('create',{'name':'仅两日的合成策略','kind':'momentum','params':{'n':6},
       'securities':[{'code':'000001','name':'平安银行'}],'direction':'利好','rationale':'验证样本不足门槛'})['strategy']
   with self.core.store.transaction():
+   docs.set('shadows','meta:'+b['id'],{'trajectory_id':'controlled-v2'})
    docs.set('strategies',b['id'],{**b,'status':'active','verification_status':'passed','backtest':{'thresholds_pass':True}})
    for key,nav in [('2025-09-23',1.04),('2025-09-24',1.08)]:
-    row=docs.get('shadow_equity',key);row['strategies'][b['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000};docs.set('shadow_equity',key,row)
+    row=docs.get('shadow_equity',key);row['strategies'][b['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'};docs.set('shadow_equity',key,row)
   version=self.service.read('alice')['state_version']
   generated=self.command('evolve',{'scope':'pool','state_version':version})
   self.assertEqual(generated['run']['status'],'completed')

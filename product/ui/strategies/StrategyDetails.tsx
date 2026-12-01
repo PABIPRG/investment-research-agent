@@ -1,3 +1,4 @@
+import { BacktestReport } from './BacktestReport.js'
 import { DetailPanel } from '../DetailPanel.js'
 import {
   pct,
@@ -39,10 +40,17 @@ export function StrategyDetails({
         {participation[s.status]} · {verification[s.verification_status]}
       </p>
       {s.rationale && <p>{s.rationale}</p>}
+      <p>
+        {s.securities
+          .map((x) => `${x.instrument_key || x.code} · ${x.attributes?.asset_type || '旧身份'}`)
+          .join('、')}
+      </p>
+      <p>{s.rule_semantics || 'legacy规则：沿原版本，未按v2改写'}</p>
       {s.asset_pool && (
-        <p className={css.note}>
+        <p>
           动态资产池 · {s.securities.length} 只候选 · 每 {s.asset_pool.rebalance_days} 个交易日按{' '}
-          {s.asset_pool.ranking_days} 日动量重排 · 等权持有前 {s.asset_pool.top_n} 只
+          {s.asset_pool.ranking_days} 日动量重排 · 等权持有前 {s.asset_pool.top_n} 只 · legacy
+          无费用口径
         </p>
       )}
       <dl className={css.metrics}>
@@ -185,6 +193,7 @@ export function StrategyDetails({
           </div>
         </>
       )}
+      <BacktestReport report={s.backtest} />
       <h3>进化预案</h3>
       <p>{ownPreview ? previewState(preview) : '尚未生成这项策略的预案。'}</p>
       {ownPreview &&
@@ -216,6 +225,7 @@ export function StrategyDetails({
             {actionLabels[r.action]} · {runLabels[r.status]} · {instant(r.created_at)}
           </summary>
           {r.result?.backtest?.reason && <p>{r.result.backtest.reason}</p>}
+          <BacktestReport report={r.result?.backtest} />
           {r.result?.evolution && (
             <p>
               {r.result.evolution.data_note ||
@@ -224,14 +234,37 @@ export function StrategyDetails({
                   : '当前没有调整动作')}
             </p>
           )}
+          {r.result?.snapshot && (
+            <p>
+              影子净值 {Number(r.result.snapshot.nav).toFixed(6)} · 起点{' '}
+              {r.result.snapshot.track_from}
+              <br />
+              {r.result.snapshot.breakpoint_reason} · 单边佣金{' '}
+              {r.result.snapshot.costs?.commission_bps ?? 'legacy无费用'}bps
+              <br />
+              {r.result.regime_record?.regime === 'unknown'
+                ? '环境未知；基础影子继续，不据此冬眠或召回。'
+                : ''}
+            </p>
+          )}
           {r.result?.skipped && <p>{r.result.skipped}</p>}
           {r.error && <p role="alert">{r.error}</p>}
           {r.evidence.map((ev: any, i: number) => (
             <p key={i}>
               {s.securities.find((x) => x.code === ev.code)?.name || '市场基准'} · {ev.source}
               <br />
-              {ev.actual_window.join(' — ')} · {ev.bars} 根日线 ·{' '}
-              {ev.adjustment === 'qfq' ? '前复权' : '不复权'}
+              {ev.actual_window?.join(' — ')} · {ev.bars} 根日线 ·{' '}
+              {ev.adjustment === 'qfq' ? '前复权' : '原始口径'}
+              <br />
+              {ev.price_type || 'legacy行情'} · 量单位 {ev.volume_unit || 'unknown'} ·{' '}
+              {ev.data_mode === 'real'
+                ? '真实来源'
+                : ev.data_mode === 'controlled'
+                  ? '受控样本'
+                  : '旧口径'}
+              <br />
+              缺口 {ev.gaps?.status || '未知'} · {ev.gaps?.missing_sessions?.length ?? '—'}{' '}
+              个缺失交易日
               <br />
               采集于 {instant(ev.fetched_at)}
             </p>
@@ -248,6 +281,10 @@ export function StrategyDetails({
         </p>
         <p>{view.model_note}</p>
         <p>
+          定义 {s.definition_version || 'legacy'} · {s.rule_semantics_version || 'legacy规则'} ·{' '}
+          {s.engine_version || 'legacy engine'} · {s.cost_model_version || 'legacy无费用'} ·{' '}
+          {s.data_contract_version || 'legacy数据'}
+          <br />
           策略版本 {s.revision} · 更新于 {instant(s.updated_at)}
         </p>
       </details>

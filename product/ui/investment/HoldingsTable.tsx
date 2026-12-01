@@ -1,3 +1,4 @@
+import { identityLabel } from './types.js'
 import type { ReactNode } from 'react'
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
@@ -153,7 +154,9 @@ export function HoldingsTable({
                     >
                       {securityName(p.ticker, p.display_name, p.name)}
                     </strong>
-                    <small>{p.ticker}</small>
+                    <small>
+                      {p.ticker} · {identityLabel(p)}
+                    </small>
                   </td>
                   <td>
                     {hidden ? MASK : `${fmt(p.quantity)} ${quantityUnit(p)}`}

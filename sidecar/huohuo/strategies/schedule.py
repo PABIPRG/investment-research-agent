@@ -113,3 +113,13 @@ def eligible_strategy_ids(docs):
     return sorted(sid for sid, value in docs.all('strategies').items()
                   if value.get('status') not in ('retired', 'rejected')
                   and (value.get('evolve') or {}).get('state') != 'retired')
+
+
+def remove_stopped(service,docs):
+    """Retirement revises the same mandate, advancing its generation and revoking in-flight work."""
+    policy=read(service,docs.principal)
+    ids=[sid for sid in policy['strategy_ids'] if (docs.get('strategies',sid) or {}).get('status') not in ('retired','rejected')
+        and ((docs.get('strategies',sid) or {}).get('evolve') or {}).get('state')!='retired']
+    if ids!=policy['strategy_ids']:
+        from ..research_partner.strategy_plans import apply as core_apply
+        core_apply(service,docs.principal,{k:(ids if k=='strategy_ids' else policy[k]) for k in DEFAULT},default_enrollment=policy['default_enrollment'])

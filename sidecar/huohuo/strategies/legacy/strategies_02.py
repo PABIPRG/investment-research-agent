@@ -87,3 +87,42 @@ def _trim_curve(curve: dict, keep: int) -> dict:
         return curve
     start = n - keep
     return {key: curve[key][start:] if isinstance(curve.get(key), list) else curve.get(key) for key in ('date', 'nav', 'daily_return')}
+
+
+def costed_replay(df, sig, capital, costs, *, buy_and_hold=False, liquidate=True):
+    """v2 only: same next-open long/fractional state machine, explicit single-side fees.
+
+    Baseline buys at the first open; both paths liquidate at the last close.
+    Ledger fees are the sole deduction; mark-to-market never subtracts them again.
+    """
+    cash=float(capital);qty=0.;equity=[];ledger=[];trades=[];opened=None
+    def transact(side, t, px):
+        nonlocal cash,qty,opened
+        before_quantity=qty;realized_pnl=None
+        rate=(costs['commission_bps']+costs['slippage_bps']+(costs['sell_tax_bps'] if side=='sell' else 0))/10000
+        if side=='buy':
+            before=cash;qty=cash/(px*(1+rate));amount=qty*px;fee=amount*rate;cash-=amount+fee
+            opened={'entry_date':str(df['date'].iloc[t]),'entry_price':px,'entry_index':t,'invested':before,'entry_fee':fee,'quantity':qty}
+        else:
+            amount=qty*px;fee=amount*rate;cash+=amount-fee
+            trades.append({**opened,'exit_date':str(df['date'].iloc[t]),'exit_price':px,
+                           'exit_fee':fee,'bars_held':max(t-opened['entry_index']+1,1),'ret_pct':(cash/opened['invested']-1)*100,'exit_reason':'series_end' if t==len(df)-1 else 'signal'})
+            realized_pnl=cash-opened['invested']
+            qty=0.;opened=None
+        ledger.append({'date':str(df['date'].iloc[t]),'side':side,'price':px,'amount':amount,'fee':fee,
+                       'commission':amount*costs['commission_bps']/10000,'slippage':amount*costs['slippage_bps']/10000,
+                       'tax':amount*costs['sell_tax_bps']/10000 if side=='sell' else 0,
+                       'signal_date':str(df['date'].iloc[max(0,t-1)]),'trade_date':str(df['date'].iloc[t]),
+                       'quantity':abs(qty-before_quantity),'before_quantity':before_quantity,
+                       'after_quantity':qty,'realized_pnl':realized_pnl})
+    for t in range(len(df)):
+        intent=1 if buy_and_hold else int(sig.iloc[t-1]) if t>0 else 0
+        px=float(df['open'].iloc[t])
+        if intent==1 and qty==0 and cash>0:transact('buy',t,px)
+        elif intent==0 and qty>0:transact('sell',t,px)
+        if liquidate and t==len(df)-1 and qty>0:transact('sell',t,float(df['close'].iloc[t]))
+        equity.append(cash+qty*float(df['close'].iloc[t]))
+    return {'equity':equity,'ledger':ledger,'trades':trades,'fees':sum(x['fee'] for x in ledger),
+            'cash':cash,'quantity':qty,'opened':opened,
+            'last_close':float(df['close'].iloc[-1]) if len(df) else None,
+            'signal_intent':int(sig.iloc[-1]) if len(sig) else 0}

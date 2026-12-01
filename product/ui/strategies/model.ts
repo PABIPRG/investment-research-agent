@@ -62,7 +62,18 @@ export type Strategy = {
   name: string
   kind: string
   params: Record<string, number>
-  securities: { code: string; name: string }[]
+  definition_version?: number
+  rule_semantics?: string
+  rule_semantics_version?: string
+  engine_version?: string
+  cost_model_version?: string
+  data_contract_version?: string
+  securities: {
+    code: string
+    name: string
+    instrument_key?: string
+    attributes?: Record<string, any>
+  }[]
   symbols: string[]
   rationale?: string
   asset_pool?: {

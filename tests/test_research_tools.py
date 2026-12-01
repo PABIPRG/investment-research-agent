@@ -45,6 +45,7 @@ class ResearchToolTests(unittest.TestCase):
   cid=self.confirm();seen=[]
   def handler(call):
    seen.append(call.entities[0].entity_id)
+   self.assertEqual(call.entities[0].identifiers.get('exchange'),'SSE')
    return ToolResult(tool_id=call.tool_id,status='ok',data={'records':[{'value':1}]},source='fixture')
   with patch.dict(HANDLERS,{'quote_history':handler}):
    result=self.bridge.run('alice','chat','c1','quote_history',{'confirmation_id':cid})

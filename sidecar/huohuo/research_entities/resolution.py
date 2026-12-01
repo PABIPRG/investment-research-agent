@@ -17,36 +17,37 @@ from ..contracts import text, Invalid
 def directory(query='', mention_texts=None):
     # 复用搜索模块唯一目录缓存和公共搜索回退；候选数据不接受模型自造。
     keywords=mention_texts or [query[:100] or '600519']
-    rows={};sources=[];status='ok';expires=None
+    rows={};sources=[];status='ok'
     for keyword in keywords:
         qualified=qualified_security_code(keyword)
         probe=security_search.search(qualified[0] if qualified else keyword)
-        with security_search._lock:
-            cached=list(security_search._catalog or [])
-            loaded=security_search._loaded_at
-        fresh=probe['source']['provider']=='AKShare stock_info_a_code_name' and probe['status'] in ('ok','empty')
-        if fresh:
-            return {'rows':cached,'status':'ok','source':probe['source'],'expires_at':loaded+security_search.TTL}
-        sources.append(probe['source'])
+        sources.extend(probe.get('sources', [probe['source']]))
         if probe['status'] not in ('ok','empty'):status='unavailable'
-        if probe['status']=='ok':
-            for row in probe['candidates']:
-                # 搜索命中的关键词仅为候选关联，所有身份仍来自 provider。
-                row=dict(row);row['aliases']=list(set(row.get('aliases',[])+[keyword]));rows[row['code']]=row
-    return {'rows':list(rows.values()),'status':status,'source':{'providers':sources}}
+        for row in probe['candidates']:
+            row=dict(row);row['aliases']=list(set(row.get('aliases',[])+[keyword]))
+            rows[(row.get('entity_id','SEC:CN:A:'+row['code']),row.get('exchange'))]=row
+    if any(r.get('usable_for_confirmation',status=='ok') for r in rows.values()):status='ok'
+    return {'rows':list(rows.values()),'status':status,'source':{'providers':sources}, 'schema_version':'2'}
 
 
 class DirectoryRepository:
     def __init__(self, rows, discovered=()):
         self.entities = {}
+        self.bindings = {}
+        for entry in Gazetteer().entities:
+            self.entities[entry.entity_id] = EntityInstance(entity_id=entry.entity_id,entity_type_code=entry.entity_type_code,canonical_name=entry.canonical_name,aliases=list(entry.aliases),identifiers=dict(entry.identifiers),attributes=dict(entry.attributes),source='内置实体词典')
         for row in rows:
             code = row['code']; name = row.get('name') or row.get('canonical_name')
             if not name: continue
-            for eid, kind in [('SEC:CN:A:'+code,'ENTITY_01_01'), ('CO:CN:A:'+code,'ENTITY_02_01')]:
+            row_kind = row.get('kind', 'stock')
+            if row_kind not in ('stock','fund','index'):continue
+            if row_kind=='stock' and not security_search._rows([row]):continue
+            pairs = [('SEC:CN:A:'+code,'ENTITY_01_01'), ('CO:CN:A:'+code,'ENTITY_02_01')] if row_kind=='stock' else [(row['entity_id'],row['entity_type_code'])]
+            for eid, kind in pairs:
+                identifiers = row.get('identifiers') or {'security_code':code,'company_code':code}
                 self.entities[eid] = EntityInstance(entity_id=eid,entity_type_code=kind,canonical_name=name,
-                    aliases=row.get('aliases',[]),identifiers={'security_code':code,'company_code':code},source='证券目录关联上市公司')
-        for entry in Gazetteer().entities:
-            self.entities[entry.entity_id] = EntityInstance(entity_id=entry.entity_id,entity_type_code=entry.entity_type_code,canonical_name=entry.canonical_name,aliases=list(entry.aliases),identifiers=dict(entry.identifiers),attributes=dict(entry.attributes),source='内置实体词典')
+                    aliases=row.get('aliases',[]),identifiers=identifiers,attributes=row.get('attributes',{}),source='证券目录关联上市公司' if row_kind=='stock' else '公开证券目录')
+                self.bindings[eid] = row
         for entity in discovered:
             self.entities[entity.entity_id] = entity
     def get(self, eid): return self.entities.get(eid)
@@ -54,7 +55,7 @@ class DirectoryRepository:
     def find_by_name(self,name,*,type_codes=None,limit=30):
         return [EntityCandidate(entity_id=e.entity_id,entity_type_code=e.entity_type_code,canonical_name=e.canonical_name,confidence=.95,source=e.source,match_reason=['name_match']) for e in self.entities.values() if (not type_codes or e.entity_type_code in type_codes) and normalize_name(name) in [normalize_name(n) for n in [e.canonical_name,*e.aliases]]][:limit]
     def terms(self):
-        return [IndexTerm(n,e.entity_id,e.entity_type_code) for e in self.entities.values() for n in [e.canonical_name,*e.aliases]]
+        return [IndexTerm(n,e.entity_id,e.entity_type_code) for e in self.entities.values() for n in [e.canonical_name,*e.aliases,*([e.identifiers['index_code']] if e.entity_type_code=='ENTITY_01_03' and e.identifiers.get('index_code') and not e.identifiers['index_code'].isdigit() else [])]]
 
 
 def resolve(query, catalog=None, prior=(), mention_texts=None):
@@ -86,6 +87,23 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
             local=Context([],['ENTITY_02_01'],context.portfolio_members)
         resolved.append(disambiguator.resolve(m,retriever.retrieve(m),local))
     mentions=resolved
+    for m in mentions:
+        if m.resolution_status!='ambiguous' or any(w in query for w in ('公司','股票','证券','指数','基金')):continue
+        matches=[c for c in prior if c['entity_id'] in m.candidate_entity_ids
+                 and m.raw_text in c.get('mention_texts',[c['mention']])
+                 and (not any(i.intent_code=='QUOTE_CHECK' for i in intents) or 'quote_snapshot' in c.get('operations',[]))]
+        if len({c['entity_id'] for c in matches})==1:
+            m.resolved_entity_id=matches[0]['entity_id'];m.resolution_status='resolved';m.resolution_reason='conversation_confirmation'
+    # An adjacent explicit name may disambiguate a same-code index/stock; the
+    # numeric code alone never proves the type. Preserve name/code conflicts.
+    for index,m in enumerate(mentions):
+        if m.resolution_status != 'ambiguous' or not re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?',m.raw_text,re.I):continue
+        neighbors=[n for n in mentions[max(0,index-1):index+2] if n is not m and n.resolved_entity_id
+                   and n.resolution_status=='resolved' and not re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?',n.raw_text,re.I)
+                   and re.fullmatch(r'[\s（(]*',query[min(n.end_offset,m.end_offset):max(n.start_offset,m.start_offset)])]
+        ids={n.resolved_entity_id for n in neighbors} & set(m.candidate_entity_ids)
+        if len(ids)==1:
+            m.resolved_entity_id=next(iter(ids));m.resolution_status='resolved';m.resolution_reason='explicit_adjacent_name'
     # 单纯换名称/代码继续讨论时沿用本会话身份；明确公司/股票或新任务意图仍重新消歧。
     if all(i.intent_code=='GENERAL_RESEARCH' for i in intents) and not any(word in query for word in ('公司','股票','证券')):
         known={c['entity_id'] for c in prior}
@@ -103,14 +121,20 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
         if not candidates:continue
         mentions.append(EntityMention(mention_id='REF_'+str(match.start()),raw_text=match.group(),start_offset=match.start(),end_offset=match.end(),candidate_entity_ids=list(unique),candidates=candidates,resolution_status='resolved' if len(candidates)==1 else 'ambiguous',resolved_entity_id=next(iter(unique)) if len(candidates)==1 else None,confidence=1,resolution_reason='conversation_confirmation'))
     result=ScopeBuilder().build(request_id=str(uuid.uuid4()),raw_query=query,intents=intents,mentions=mentions,collections=[],tools=[],tool_warnings=[]).model_dump(mode='json')
-    result.update(mentions=[m.model_dump(mode='json') for m in mentions],discussion_subjects=[s.model_dump(mode='json') for s in discussion_subjects(mentions,query)],confirmation_protocol='discussion_subjects_v1',provider_status=catalog['status'],source=catalog['source'],source_expires_at=catalog.get('expires_at'),requires_confirmation=True)
+    result.update(mentions=[m.model_dump(mode='json') for m in mentions],discussion_subjects=[s.model_dump(mode='json') for s in discussion_subjects(mentions,query)],confirmation_protocol='discussion_subjects_v1',provider_status=catalog['status'],source=catalog['source'],source_expires_at=catalog.get('expires_at'),requires_confirmation=True,identity_schema_version=catalog.get('schema_version'))
     result['candidates']=[c.model_dump(mode='json') for m in mentions for c in m.candidates]
     details={}
     for candidate in result['candidates']:
         eid=candidate['entity_id'];entity=repo.get(eid);previous=unique.get(eid,{})
+        binding=repo.bindings.get(eid,{})
+        evidence=catalog.get('discovered_evidence',{}).get(eid) or binding.get('source_evidence') or previous.get('source_evidence')
         details[eid]={'identifiers':dict(entity.identifiers if entity else previous.get('identifiers',{})),
             'attributes':dict(entity.attributes if entity else previous.get('attributes',{})),
-            'source_evidence':catalog.get('discovered_evidence',{}).get(eid) or previous.get('source_evidence')}
+            'source_evidence':evidence,
+            'instrument_key':binding.get('instrument_key') or previous.get('instrument_key'),
+            'identity_version':binding.get('identity_version') or previous.get('identity_version'),
+            'expires_at':binding.get('expires_at') or (evidence.get('expires_at') if isinstance(evidence,dict) else None) or catalog.get('expires_at'),
+            'usable_for_confirmation':binding.get('usable_for_confirmation', catalog['status']=='ok' or entity is not None and entity.source=='内置实体词典')}
     result['entity_details']=details
     if not mentions:result['clarification_questions'].append('请补充完整名称或代码；当前未识别出可确认对象。')
     if catalog['status']!='ok':result['clarification_questions'].append('实体目录暂不可用，不能把数据源失败当作对象不存在；请重试。')

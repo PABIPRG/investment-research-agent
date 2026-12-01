@@ -32,7 +32,12 @@ export function InvestmentPreview({
             before?.name,
           )}
         </strong>
-        <span>{code}</span>
+        <span>
+          {code} ·{' '}
+          {(after || watch || before)?.identity_status === 'verified'
+            ? `${(after || watch || before)?.asset_type === 'fund' ? '基金' : '股票'} · ${(after || watch || before)?.exchange}`
+            : '身份待核实'}
+        </span>
       </div>
       {['trade', 'revision'].includes(target.kind) && (
         <dl className={css.summary}>

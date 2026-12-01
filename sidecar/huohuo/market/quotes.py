@@ -6,7 +6,7 @@ from .baostock_daily import fetch_daily as baostock_daily, fetch_many as baostoc
 from .contracts import CN, UNITS, envelope, latest_time, number, security_code, source_time, utc_now
 from .http import DELAYED_QUOTE, SourceReadError, log_source_failure, read, read_json
 
-FIELDS = "f2,f3,f5,f6,f8,f10,f12,f14,f18,f124"
+FIELDS = "f2,f3,f5,f6,f8,f10,f12,f13,f14,f18,f124"
 INDICES = {"000001": "1.000001", "399001": "0.399001", "399006": "0.399006", "000300": "1.000300"}
 INDEX_NAMES = {"000001": "上证指数", "399001": "深证成指", "399006": "创业板指", "000300": "沪深300"}
 TENCENT_QUOTE = "https://qt.gtimg.cn/q="
@@ -15,6 +15,13 @@ CLOSE_METRICS = (("volume_ratio", "量比"), ("turnover", "换手率"))
 
 def secid(code):
     return ("1." if code.startswith(("5", "6")) else "0.") + code
+
+
+def exchange_metadata(code, exchange, *, fetched_at=None):
+    return {'instrument_key': f'{exchange}:{code}' if exchange in ('SSE', 'SZSE') else None,
+            'price_type': 'exchange_last', 'adjustment': 'none', 'currency': 'CNY',
+            'unit': '份' if code.startswith(('5', '15')) else '股',
+            'fetched_at': fetched_at or utc_now()}
 
 
 def parse_eastmoney(row, *, index=False):
@@ -26,7 +33,8 @@ def parse_eastmoney(row, *, index=False):
     units = dict(UNITS)
     if index:
         units.update(price="point", previous_close="point", volume="source_lot")
-    return {"code": code, "name": str(row.get("f14") or code), "price": price if price and price > 0 else None,
+    return {**({} if index else exchange_metadata(code, {'1':'SSE', '0':'SZSE'}.get(str(row.get('f13'))))),
+            "code": code, "name": str(row.get("f14") or code), "price": price if price and price > 0 else None,
             "previous_close": number(row.get("f18")), "pct_change": number(row.get("f3")),
             "volume_ratio": number(row.get("f10")), "turnover": number(row.get("f8")),
             "amount_yi": amount / 1e8 if amount is not None else None,
@@ -84,7 +92,8 @@ def sina(codes, *, indices=False):
             units.update(price="point", previous_close="point", volume="source_volume")
         # 停牌/盘前 price=0 不伪装成前收盘的当前价。
         price = price if price and price > 0 else None
-        out.append({"code": code, "name": fields[0], "price": price, "previous_close": previous,
+        out.append({**({} if indices else exchange_metadata(code, {'sh':'SSE','sz':'SZSE'}.get(symbol.strip().split('hq_str_')[-1][:2]))),
+                    "code": code, "name": fields[0], "price": price, "previous_close": previous,
                     "pct_change": round((price / previous - 1) * 100, 4) if price and previous and previous > 0 else None,
                     "volume_ratio": None, "turnover": None, "amount_yi": amount / 1e8 if amount is not None else None,
                     "volume": number(fields[8]), "source": "sina", "source_url": "https://finance.sina.com.cn/",

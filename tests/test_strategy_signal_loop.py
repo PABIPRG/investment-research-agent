@@ -53,6 +53,7 @@ class StrategySignalLoopTests(unittest.TestCase):
                 'backtest': {'thresholds_pass': True},
             }
             docs.set('strategies', strategy['id'], strategy)
+            docs.set('shadows','meta:'+strategy['id'],{'trajectory_id':'synthetic-signal-evolution'})
             for index, nav in enumerate(navs):
                 docs.set(
                     'shadow_equity',
@@ -61,6 +62,8 @@ class StrategySignalLoopTests(unittest.TestCase):
                         'overall_nav': nav,
                         'strategies': {
                             strategy['id']: {
+                                'trajectory_id':'synthetic-signal-evolution',
+                                'engine_version':strategy['engine_version'],
                                 'nav': nav,
                                 'initial_capital': 100000,
                                 'equity': nav * 100000,
@@ -166,7 +169,7 @@ class StrategySignalLoopTests(unittest.TestCase):
         with patch('huohuo.strategies.workflow.shadow_result', return_value=(day, buy, [], [{'source': 'synthetic'}])), \
              patch('huohuo.strategies.workflow.market.load', return_value=({}, [])):
             duplicate = self.command('shadow', {'strategy_id': strategy['id'], 'revision': strategy['revision']})
-        self.assertEqual(duplicate['run']['status'], 'completed')
+        self.assertEqual(duplicate['run']['status'], 'skipped')
         self.assertEqual(len(self.service.read('alice', strategy['id'])['strategy_signals']), 1)
         self.assertEqual(len(self.core.notifications.list('alice')['items']), 2)
 

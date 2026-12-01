@@ -9,7 +9,7 @@ class CollectionProvider:
         facts=self.investment.read(self.principal) if version is None else self.investment.snapshot(self.principal,version)
         rows=facts[collection_type]
         return {'collection':collection_type,'fact_version':facts['version'],'status':'not_recorded' if facts[collection_type+'_status']=='not_recorded' else 'ready' if rows else 'empty',
-                'members':[{'entity_id':identity(x['ticker']),'name':x.get('name') or x['ticker']} for x in rows]}
+                'members':[{'entity_id':x['entity_id'], 'instrument_key':x.get('instrument_key'), 'identity_status':x.get('identity_status'),'name':x.get('name') or x['ticker']} for x in rows]}
 
     def get_collection(self,collection_type):
         """兼容 research_entities.ports.CollectionProvider；未知与读取异常不伪装空。"""

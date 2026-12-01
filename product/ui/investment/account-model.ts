@@ -11,6 +11,15 @@ export type AccountView = {
   holdings_status: string
   holdings_count: number
   watchlist_count: number
+  coverage?: {
+    status: 'complete' | 'partial' | 'unknown'
+    requested_count: number
+    covered_count: number
+    fresh_count: number
+    missing_codes: string[]
+    stale_codes: string[]
+  }
+  covered_market_value?: AccountMetric
   market_value: AccountMetric
   holding_cost: AccountMetric
   daily_pnl: AccountMetric
@@ -49,6 +58,10 @@ export function accountNote(account?: AccountView, error = '') {
   if (!account) return '正在加载账户…'
   const notes: string[] = []
   if (account.holdings_status === 'not_recorded') notes.push('还没有记录持仓')
+  if (account.coverage && account.coverage.status !== 'complete')
+    notes.push(
+      `场内报价覆盖 ${account.coverage.covered_count}/${account.coverage.requested_count}，账户总值${account.coverage.status === 'partial' ? '不完整' : '未知'}`,
+    )
   if (account.market_value.status === 'stale') notes.push('市值为旧行情参考')
   if (account.market_value.value == null) notes.push(friendlyReason(account.market_value.reason))
   if (account.holding_cost.value == null) notes.push('部分持仓未填成本')

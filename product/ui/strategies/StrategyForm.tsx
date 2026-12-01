@@ -18,7 +18,10 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
     [params, setParams] = useState(defaults.ma_cross)
   const maximum = poolEnabled ? 20 : 3
   const ready =
-    securities.length >= (poolEnabled ? 2 : 1) && (!poolEnabled || pool.top_n <= securities.length)
+    securities.length >= (poolEnabled ? 2 : 1) &&
+    (!poolEnabled ||
+      (pool.top_n <= securities.length &&
+        securities.every((s) => s.kind !== 'fund' && s.kind !== 'index')))
   const updateSecurities = (next: Security[]) => {
     setSecurities(next)
     if (poolEnabled)
@@ -38,7 +41,15 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             name: data.get('name'),
             kind,
             params,
-            securities: securities.map(({ code, name }) => ({ code, name })),
+            securities: securities.map(
+              ({ code, name, entity_id, instrument_key, identity_version }) => ({
+                code,
+                name,
+                ...(instrument_key && entity_id && identity_version
+                  ? { security: { entity_id, instrument_key, identity_version } }
+                  : {}),
+              }),
+            ),
             ...(poolEnabled ? { asset_pool: pool } : {}),
             rationale: data.get('rationale'),
             direction: data.get('direction'),
@@ -73,10 +84,14 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
           />
           启用动态资产池：定期按规则和动量排名换股，等权持有前 N 只
         </label>
+        {poolEnabled && securities.some((s) => s.kind === 'fund' || s.kind === 'index') && (
+          <p role="alert">动态资产池仅支持沪深 A 股，请移除基金或切回固定篮子。</p>
+        )}
         <MultiSecurityPicker
           value={securities}
           onChange={updateSecurities}
           maximum={maximum}
+          stocksOnly={poolEnabled}
           disabled={busy}
         />
         {poolEnabled && (

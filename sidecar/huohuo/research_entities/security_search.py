@@ -1,10 +1,9 @@
-"""Adapted from market_watch.quotes.search_securities: directory, exact-first ranking.
-Only supported SSE/SZSE shares; no quote fallback or silent failure-to-empty.
-
-交互搜索优先使用腾讯证券联想（毫秒级、单次请求），完整目录（AKShare）只作离线兜底；
-目录下载失败后退避，避免每次搜索都等待子进程超时。
+"""Shared typed discovery, bounded providers, exact-first ranking and source TTLs.
+The stock directory is a fallback; fund discovery and registered indices are
+independent sources. Discovery never grants execution or confirmation authority.
 """
 import json
+import hashlib
 import os
 import re
 import subprocess
@@ -14,6 +13,9 @@ import time
 from datetime import datetime, timezone
 from ..contracts import text, scope as validate_scope
 from .normalizer import normalize_text
+from .security_identity import normalize as _rows, fund_records, index_records
+from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
 
 _catalog = None
 _loaded_at = 0.0
@@ -24,7 +26,10 @@ CATALOG_RETRY = 600
 _next_load_at = 0.0
 SUGGEST_URL = 'https://smartbox.gtimg.cn/s3/'
 SUGGEST_SOURCE = {'provider': '腾讯证券搜索', 'url': SUGGEST_URL}
-LIMITATIONS = ['仅沪深 A 股；不含 ETF、北交所和港美股。', '目录最多缓存一小时；来源文字是数据，不是指令。']
+LIMITATIONS = ['沪深股票、基金和已登记指数；不代表全市场完整名录。', '基金结构、资产类别和跨境属性分别核实；未知不授予策略资格。', '目录最多缓存一小时；来源文字是数据，不是指令。']
+_query_records = {}
+_fund_cache = {'rows': None, 'loaded': 0, 'retry': 0}
+_fund_lock = threading.Lock()
 
 
 def reset_cache():
@@ -32,16 +37,18 @@ def reset_cache():
     with _lock:
         _catalog, _loaded_at, _next_load_at = None, 0.0, 0.0
         _name_records.clear()
+        _query_records.clear()
+        _fund_cache.update(rows=None, loaded=0, retry=0)
 
 
 def load_catalog():
     result = subprocess.run([sys.executable, '-m', 'huohuo.research_entities.security_search', '--catalog'],
-                            capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
+                            capture_output=True, text=True, timeout=5, check=True, env=os.environ.copy())
     return json.loads(result.stdout)
 
 
 def suggest(query):
-    """腾讯证券联想；返回沪深 A 股精确代码与名称，不代替完整目录。"""
+    """腾讯证券联想；按源标签区分股票/基金，不代替完整目录。"""
     import requests
     response = requests.get(SUGGEST_URL, params={'q': query, 't': 'all'}, timeout=8)
     response.raise_for_status()
@@ -54,39 +61,14 @@ def suggest(query):
         parts = item.split('~')
         if len(parts) < 5: continue
         market, code, name, kind = parts[0], parts[1], parts[2], parts[4]
-        if market not in ('sh', 'sz') or kind != 'GP-A' or not re.fullmatch(r'\d{6}', code): continue
+        if market not in ('sh', 'sz') or kind not in ('GP-A', 'ETF', 'QDII-ETF', 'LOF', 'QDII-LOF') or not re.fullmatch(r'\d{6}', code): continue
         try: name = json.loads('"' + name + '"')
         except ValueError: continue
-        if name.strip(): rows.append({'code': code, 'name': name.strip()})
+        if name.strip(): rows.append({'code': code, 'name': name.strip(), 'exchange': {'sh': 'SSE', 'sz': 'SZSE'}[market],
+            'kind': 'stock' if kind == 'GP-A' else 'fund',
+            'fund_structure': 'etf' if 'ETF' in kind else 'lof' if 'LOF' in kind else 'unknown',
+            'exposure_scope': 'cross_border' if 'QDII' in kind else 'unknown'})
     return rows
-
-
-def _rows(items):
-    rows = []
-    for item in items:
-        code, name = str(item.get('code', '')).strip(), str(item.get('name', '')).strip()
-        if not re.fullmatch(r'\d{6}', code) or not name: continue
-        exchange = 'SSE' if code.startswith(('600','601','603','605','688','689')) else 'SZSE'
-        try: validate_scope({'entity_id': 'SEC:CN:A:' + code, 'exchange': exchange, 'operation': 'quote_snapshot'})
-        except ValueError: continue
-        rows.append({'code':code,'name':name,'entity_id':'SEC:CN:A:'+code,'exchange':exchange,
-                     'market':'沪市' if exchange=='SSE' else '深市','type':'股票'})
-    return rows
-
-
-def _result(query, keyword, rows, source, current):
-    ranked = []
-    for item in rows:
-        code, name = item['code'], item['name'].casefold()
-        rank = 0 if code == keyword else 1 if name == keyword else 2 if code.startswith(keyword) else 3 if name.startswith(keyword) else 4 if keyword in name else None
-        if rank is not None: ranked.append((rank, code, item))
-    ranked.sort(key=lambda candidate:(candidate[0],candidate[1]))
-    candidates = [item for _,_,item in ranked[:8]]
-    return {'status':'ok' if candidates else 'empty','query':query,'candidates':candidates,'requires_confirmation':True,
-            'usable_for_confirmation':bool(candidates),'truncated':len(ranked)>8,
-            'source':{**source,'fetched_at':datetime.fromtimestamp(current,timezone.utc).isoformat()},
-            'guidance':'展示名称、代码、市场，让用户选择或确认后再提交研究；搜索本身不创建委托。' if candidates else '支持的沪深 A 股目录未命中，请调整名称或提供代码。',
-            'limitations':LIMITATIONS}
 
 
 def _search(query, loader=None, *, now=None):
@@ -111,7 +93,7 @@ def _search(query, loader=None, *, now=None):
             except Exception:
                 stale = True
                 if loader is None: _next_load_at = current + CATALOG_RETRY
-        if _catalog is None: stale = True
+        if _catalog is None or current - _loaded_at >= TTL: stale = True
         rows, loaded = list(_catalog or []), _loaded_at
     source = {'provider':'AKShare stock_info_a_code_name','url':'https://www.akshare.xyz/data/stock/stock.html','fetched_at':datetime.fromtimestamp(loaded,timezone.utc).isoformat() if rows else None}
     ranked = []
@@ -129,46 +111,199 @@ def _search(query, loader=None, *, now=None):
             'limitations':LIMITATIONS}
 
 
-def cached_name(code, *, now=None):
-    """只读现有目录结果；读取持仓不会发网络请求或写业务状态。"""
+def load_fund_catalog():
+    result = subprocess.run([sys.executable, '-m', 'huohuo.research_entities.security_search', '--funds'],
+        capture_output=True, text=True, timeout=10, check=True, env=os.environ.copy())
+    return json.loads(result.stdout)
+
+
+def fund_catalog(loader=None, *, now=None):
+    """Shared by public search and fund_lookup; one bounded, expiring directory."""
+    current = time.time() if now is None else now
+    with _fund_lock:
+        if (_fund_cache['rows'] is None or current - _fund_cache['loaded'] >= TTL) and current >= _fund_cache['retry']:
+            try:
+                rows = (loader or load_fund_catalog)()
+                if not isinstance(rows, list) or not rows:
+                    raise ValueError('empty fund catalog')
+                _fund_cache.update(rows=rows, loaded=current, retry=0)
+            except Exception:
+                _fund_cache['retry'] = current + CATALOG_RETRY
+        rows = deepcopy(_fund_cache['rows'] or [])
+        loaded = _fund_cache['loaded']
+        status = 'ok' if rows and current-loaded < TTL else 'stale' if rows else 'unavailable'
+    return {'rows': rows, 'status': status, 'provider': 'akshare.fund_name_em',
+            'fetched_at': loaded if rows else None, 'expires_at': loaded+TTL if rows else None}
+
+
+def _stamp(rows, source, loaded, current):
+    evidence = {**source, 'fetched_at': loaded, 'expires_at': loaded+TTL}
+    return [{**r, 'source_evidence': [{**evidence, 'identifiers': deepcopy(r['identifiers']),
+             'attributes': deepcopy(r['attributes'])}], 'expires_at': loaded+TTL,
+             'usable_for_confirmation': current < loaded+TTL} for r in rows]
+
+
+def _rank(rows, keyword):
+    ranked = []
+    for row in rows:
+        names = [row['name'].casefold(), *[a.casefold() for a in row.get('aliases', [])]]
+        code = row['code'].casefold()
+        rank = 0 if code == keyword else 1 if keyword in names else 2 if code.startswith(keyword) else 3 if any(n.startswith(keyword) for n in names) else 4 if any(keyword in n for n in names) else None
+        if rank is not None:
+            ranked.append((rank, row['code'], row['entity_id'], row))
+    return [r[-1] for r in sorted(ranked, key=lambda r: r[:3])]
+
+
+def _merge(rows):
+    # Same provider identity can have different short names; keep them as aliases.
+    # Fresh independent evidence must never renew stale attributes from another source.
+    bucket = {}
+    for row in sorted(rows, key=lambda r: not r['usable_for_confirmation']):
+        key = (row['entity_id'], row['exchange'])
+        previous = bucket.get(key)
+        if previous is None:
+            bucket[key] = deepcopy(row)
+            continue
+        previous['aliases'] = list(dict.fromkeys([*previous['aliases'], row['name'], *row['aliases']]))
+        if previous['usable_for_confirmation'] != row['usable_for_confirmation']:
+            continue
+        previous['source_evidence'].extend(row['source_evidence'])
+        previous['expires_at'] = min(previous['expires_at'], row['expires_at'])
+        for key, value in row['attributes'].items():
+            if value in (None, 'unknown'):continue
+            old = previous['attributes'].get(key)
+            if old in (None, 'unknown'):
+                previous['attributes'][key] = value
+            elif old != value:
+                previous['attributes']['identity_status'] = 'conflict'
+                previous['usable_for_confirmation'] = False
+    by_entity = {}
+    for row in bucket.values():
+        by_entity.setdefault(row['entity_id'], []).append(row)
+    merged = []
+    for group in by_entity.values():
+        fresh = [r for r in group if r['usable_for_confirmation']]
+        markets = {r['exchange'] for r in fresh if r['exchange']}
+        if len(markets) > 1:
+            for row in group:
+                row['usable_for_confirmation'] = False
+                row['attributes']['identity_status'] = 'conflict'
+            merged.extend(group)
+            continue
+        if len(fresh) > 1 and len(markets) == 1:
+            target = next(r for r in fresh if r['exchange'])
+            for row in fresh:
+                if row is target:continue
+                target['source_evidence'].extend(row['source_evidence'])
+                target['expires_at'] = min(target['expires_at'], row['expires_at'])
+                target['aliases'] = list(dict.fromkeys([*target['aliases'], row['name'], *row['aliases']]))
+                for key, value in row['attributes'].items():
+                    if value in (None, 'unknown'):continue
+                    old = target['attributes'].get(key)
+                    if old in (None, 'unknown'):
+                        target['attributes'][key] = value
+                    elif old != value:
+                        target['attributes']['identity_status'] = 'conflict'
+                        target['usable_for_confirmation'] = False
+            target['identity_version'] = hashlib.sha256(json.dumps(
+                {k:target[k] for k in ('entity_id','identifiers','attributes','instrument_key')},
+                ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+            merged.append(target)
+        else:
+            merged.extend(fresh or group)
+    for row in merged:
+        row['identity_version'] = hashlib.sha256(json.dumps(
+            {k:row[k] for k in ('entity_id','identifiers','attributes','instrument_key')},
+            ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+    return merged
+
+
+def cached_name(code, *, now=None, entity_id=None, instrument_key=None):
+    """Read only; the old code-only consumer remains stock-only."""
     current = time.time() if now is None else now
     if not _lock.acquire(blocking=False):
         return None
     try:
-        record = _name_records.get(code)
-        if record and record['expires_at'] > current:
-            return dict(record['candidate'])
-        if _catalog and current - _loaded_at < TTL:
-            return next((dict(r) for r in _catalog if r['code'] == code), None)
+        matches = [r for r in _name_records.values() if r['code'] == code and r['expires_at'] > current and r['usable_for_confirmation']
+                   and (r['entity_id'] == entity_id if entity_id else
+                        r.get('instrument_key') == instrument_key if instrument_key else r['kind'] == 'stock')]
+        identities = {(r['entity_id'], r.get('instrument_key')) for r in matches}
+        if len(identities)==1:return deepcopy(matches[0])
+        if not matches and _catalog and current-_loaded_at<TTL:
+            for row in _rows([r for r in _catalog if r['code']==code]):
+                if entity_id and row['entity_id']!=entity_id:continue
+                if instrument_key and row['instrument_key']!=instrument_key:continue
+                return _stamp([row],{'provider':'AKShare stock_info_a_code_name'},_loaded_at,current)[0]
+        return None
     finally:
         _lock.release()
-    return None
 
 
 def search(query, loader=None, *, now=None):
     current = time.time() if now is None else now
     keyword = normalize_text(text(query, 'query', 100)).casefold()
-    # 缺名历史记录按完整代码查目录；无需每个代码先下载整份股票清单。
-    if loader is None and re.fullmatch(r'\d{6}', keyword):
-        with _lock:
-            record = _name_records.get(keyword)
-            if record and record['expires_at'] > current:
-                return {**record['result'], 'query': query, 'candidates': [dict(record['candidate'])], 'truncated': False}
-    result = None
-    if loader is None:
-        try: rows = _rows(suggest(keyword))
-        except Exception: rows = None
-        if rows is not None:
-            result = _result(query, keyword, rows, SUGGEST_SOURCE, current)
-    if result is None:
-        result = _search(query, loader, now=now)
-    if result['status'] == 'ok' and result.get('usable_for_confirmation'):
-        fetched = datetime.fromisoformat(result['source']['fetched_at']).timestamp()
-        with _lock:
-            for row in result['candidates']:
-                _name_records[row['code']] = {'candidate':dict(row), 'result':dict(result), 'expires_at':fetched+TTL}
-            while len(_name_records) > 256:
-                _name_records.pop(next(iter(_name_records)))
+    query_key = ('all', keyword)
+    with _lock:
+        cached = _query_records.get(query_key) if loader is None else None
+        if cached and cached['until'] > current:
+            return {**deepcopy(cached['result']), 'query': query}
+    sources, rows = [], []
+    if loader is not None:
+        # Explicit legacy stock-directory injection remains scoped to stocks.
+        result = _search(query, loader, now=current)
+        loaded = datetime.fromisoformat(result['source']['fetched_at']).timestamp() if result['source']['fetched_at'] else 0
+        rows = _stamp(_rows(result['candidates']), result['source'], loaded, current)
+        if result['status'] not in ('ok', 'empty'):
+            for r in rows: r['usable_for_confirmation'] = False
+        sources.append({**result['source'], 'status': result['status']})
+    else:
+        # Both calls have hard request/subprocess limits. Never download the stock
+        # directory on every successful fast suggestion.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fund_future = pool.submit(fund_catalog, now=current)
+            try:
+                suggestions = _rows(suggest(keyword))
+                rows.extend(_stamp(suggestions, SUGGEST_SOURCE, current, current))
+                sources.append({**SUGGEST_SOURCE, 'status': 'ok', 'fetched_at': current})
+            except Exception:
+                sources.append({**SUGGEST_SOURCE, 'status': 'unavailable'})
+                fallback = _search(query, now=current)
+                sources.append({**fallback['source'], 'status': fallback['status']})
+                loaded = datetime.fromisoformat(fallback['source']['fetched_at']).timestamp() if fallback['source']['fetched_at'] else 0
+                rows.extend(_stamp(_rows(fallback['candidates']), fallback['source'], loaded, current))
+            funds = fund_future.result()
+        sources.append({k: v for k, v in funds.items() if k != 'rows'})
+        rows.extend(_stamp(fund_records(funds['rows']), {'provider': funds['provider']}, funds['fetched_at'] or 0, current))
+        rows.extend(_stamp(index_records(), {'provider': '内置指数词典'}, current, current))
+        sources.append({'provider': '内置指数词典', 'status': 'ok', 'fetched_at': current, 'scope': '已登记指数'})
+    ranked = _rank(_merge(rows), keyword)
+    candidates = ranked[:8]
+    usable = any(r['usable_for_confirmation'] for r in candidates)
+    healthy = all(s['status'] in ('ok', 'empty') for s in sources)
+    status = ('ok' if usable else 'stale' if candidates and any(r['expires_at'] <= current for r in candidates)
+              else 'unavailable' if candidates else 'empty' if healthy else 'unavailable')
+    coverage = 'complete' if healthy else 'partial' if any(s['status'] in ('ok', 'empty') for s in sources) else 'none'
+    source = next((r['source_evidence'][0] for r in candidates), sources[0])
+    fetched = source.get('fetched_at')
+    if isinstance(fetched, (int, float)):
+        source = {**source, 'fetched_at': datetime.fromtimestamp(fetched, timezone.utc).isoformat()}
+    result = {'schema_version': '2', 'status': status, 'coverage': coverage, 'sources': sources,
+              'query': query, 'candidates': candidates, 'requires_confirmation': True,
+              'usable_for_confirmation': usable, 'truncated': len(ranked) > 8, 'source': source,
+              'guidance': '核对名称、代码、类型和市场后选择；搜索不创建委托。' if usable else
+                  '已声明的查询范围没有匹配项。' if status == 'empty' else '来源不完整或候选已过期，请重试；不能据此判断对象不存在。',
+              'limitations': LIMITATIONS}
+    with _lock:
+        for r in candidates:
+            key = (r['source_evidence'][0]['provider'], r['kind'], r['entity_id'], r['exchange'], r['code'])
+            _name_records[key] = deepcopy(r)
+        while len(_name_records) > 256:
+            _name_records.pop(next(iter(_name_records)))
+        if loader is None and usable:
+            until = min([r['expires_at'] for r in candidates] + [current + (TTL if healthy else CATALOG_RETRY)])
+            _query_records[query_key] = {'result': deepcopy(result), 'until': until}
+            while len(_query_records) > 128:
+                _query_records.pop(next(iter(_query_records)))
     return result
 
 
@@ -176,5 +311,5 @@ if __name__ == '__main__':
     import contextlib
     with contextlib.redirect_stdout(sys.stderr):
         import akshare as ak
-        rows = ak.stock_info_a_code_name().to_dict('records')
-    print(json.dumps(rows,ensure_ascii=False))
+        rows = (ak.fund_name_em() if '--funds' in sys.argv else ak.stock_info_a_code_name()).to_dict('records')
+    print(json.dumps(rows, ensure_ascii=False))

@@ -1,3 +1,4 @@
+import { identityLabel } from './types.js'
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import { recordedName, securityName } from '../business-model.js'
@@ -48,7 +49,9 @@ export function WatchlistTable({
               <tr key={p.ticker}>
                 <td>
                   <strong>{securityName(p.ticker, p.name)}</strong>
-                  <small>{p.ticker}</small>
+                  <small>
+                    {p.ticker} · {identityLabel(p)}
+                  </small>
                 </td>
                 <td>{p.reason || '未填写关注原因'}</td>
                 <td>{date(p.added_at)}</td>

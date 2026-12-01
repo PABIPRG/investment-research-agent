@@ -17,9 +17,9 @@ description: 用户要求查看、录入、校正持仓或 ETF，添加移除自
 
 ## 从聊天录入
 
-1. 确认用户要记录哪只证券；名称有歧义时先检索候选。股票可用 search_securities，基金用 fund_lookup；“恒科 ETF”应按恒生科技 ETF 检索并列出具体代码和名称，请用户选择，不能默选首项。目录失败不能说不存在；可让用户提供明确代码。当前台账支持沪深 A 股和场内基金，基金研究目录存在不代表后台委托支持 ETF。
+1. 确认用户要记录哪只证券；名称有歧义时先检索候选。股票与场内基金均先用 search_securities，基金资料用 fund_lookup；“恒科 ETF”应按恒生科技 ETF 检索并列出具体代码和名称，请用户选择，不能默选首项。目录失败不能说不存在；可让用户提供明确代码。当前台账支持沪深 A 股和场内基金，基金研究目录存在不代表后台委托支持 ETF。
 2. 补齐当前操作必要信息。期初持仓问数量、已知成本和确认时间/原因；未知成本填 null。用户明确说“目前持有”时可依据工具/可信当前时间记录确认时点，不能伪造买入时间。已有记录可复用，但须说明变化。不要把现有持仓录成一次买入。
-3. 调用 preview_investment_change。holding 必填 ticker/name/quantity/cost_price/effective_at/reason；watchlist 必填 ticker/name/reason/remove；trade 必填 ticker/side/quantity/price/traded_at/affects_holdings，并传递用户选择或明确提供的证券 name，fees 可为已明确的费用；revision 必填 trade_request_id/operation/affects_holdings，可带修改字段和原因。不要因旧请求兼容代码录入而删除已取得的证券名称；目录结果冲突时先澄清。request_id/revision_id 由程序生成，不填写。
+3. 调用 preview_investment_change。已有完整搜索候选或实体确认时，将 entity_id、instrument_key、identity_version 三个来源字段原样放入 payload.security；不填写客户端类型/币种作为可信事实。服务端复核引用并在投资预览确认时保存快照，页面与聊天共用。旧代码记录仍可修订，identity_status=format_valid/asset_type=unknown 仅表示待核实，不授予新策略资格。holding 必填 ticker/name/quantity/cost_price/effective_at/reason；watchlist 必填 ticker/name/reason/remove；trade 必填 ticker/side/quantity/price/traded_at/affects_holdings，并传递用户选择或明确提供的证券 name，fees 可为已明确的费用；revision 必填 trade_request_id/operation/affects_holdings，可带修改字段和原因。不要因旧请求兼容代码录入而删除已取得的证券名称；目录结果冲突时先澄清。request_id/revision_id 由程序生成，不填写。
 4. 展示预览影响后调用 commit_investment_change，工具直接从后端读取预览并呈现原生确认。用户跳过、取消、关闭、超时和自由文字不构成确认；按补充内容重新预览，不能说已保存。
 5. 只以 saved 回执和事实版本说明完成；结果未知时用同一 preview_id 核对回执，不能创建另一份预览盲目重复成交。409 冲突先读取最新事实重新预览。需要页面核对可用 open_product_view 的 investment 链接。
 
@@ -51,7 +51,7 @@ read_investment_collection 可读取当前或指定事实版本。用户明确�
 
 ## 账户金额与行情
 
-用户询问当前账户、市值、成本或今日盈亏时，调用 read_investment_facts(include_account=true)，读取与首页同一账户投影。成功读取的本地空记录数量和金额为0，注明仅本地记录而非券商空仓。读取失败、部分报价、未知成本和日基准不足不能填0；stale金额只作为带原始报价时间的参考。今日盈亏包含已录入当日成交和费用，不等于累计浮盈；不把未录入分红税费说成已计入。该读取不创建持续研究或通知。
+用户询问当前账户、市值、成本或今日盈亏时，调用 read_investment_facts(include_account=true)，读取与首页同一账户投影。成功读取的本地空记录数量和金额为0，注明仅本地记录而非券商空仓。读取失败、部分报价、未知成本和日基准不足不能填0；stale金额只作为带原始报价时间的参考。今日盈亏包含已录入当日成交和费用，不等于累计浮盈；不把未录入分红税费说成已计入。该读取不创建持续研究或通知。只使用上市地币种的场内未复权最新成交/收盘；基金净值和IOPV不能冒充场内价，跨境ETF基础资产币种不引发重复换汇。coverage及daily_coverage明确完整、部分或未知；covered_market_value只是已覆盖小计，不可当账户总值。来源保留price_type、currency、unit、quote_as_of和fetched_at。
 
 ## 回复中的数据来源
 

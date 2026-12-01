@@ -54,7 +54,17 @@ def record(service, docs, strategy, day, snapshot, run, evidence):
     names = _names(strategy)
     notifications = getattr(service.store, 'notifications', None)
     created = []
+    versioned=snapshot.get('definition_version')==2
+    names_by_key={x.get('instrument_key'):x['code'] for x in strategy.get('securities',[]) if x.get('instrument_key')}
     for code, state in (snapshot.get('per_symbol') or {}).items():
+        if versioned:
+            if code not in names_by_key:raise ValueError('影子证券不属于策略身份范围')
+            code=names_by_key[code]
+            opened=state.get('opened') or {}
+            quantity=float(state['quantity'])
+            state={**state,'qty':quantity,'equity':state['equity'][-1],
+                   'avg_cost':opened.get('invested',0)/quantity if quantity else None,
+                   'entry_date':opened.get('entry_date'),'transactions':state['ledger']}
         if not isinstance(state, dict):
             continue
         quantity = float(state.get('qty') or 0.0)
@@ -90,6 +100,7 @@ def record(service, docs, strategy, day, snapshot, run, evidence):
                 principal, strategy['id'], code, str(trade.get('signal_date')),
                 str(trade.get('trade_date')), trade['side'],
             ]
+            if versioned:identity.append(snapshot['trajectory_id'])
             signal_id = 'SIG_' + digest(identity)[:32]
             cursor = db.execute(
                 'INSERT OR IGNORE INTO strategy_signals('

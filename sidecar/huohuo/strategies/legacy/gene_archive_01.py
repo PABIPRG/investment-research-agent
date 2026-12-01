@@ -19,6 +19,10 @@ def archive_record(store: JsonStore, record: dict, *, reason: str, regime_profil
     evolve = record.get('evolve')
     evolve = evolve if isinstance(evolve, dict) else {}
     entry = {'sid': sid, 'name': record.get('name'), 'family': record.get('gene', {}).get('factor', {}).get('family') if isinstance(record.get('gene'), dict) else record.get('kind'), 'kind': record.get('kind'), 'params': record.get('params'), 'gene': record.get('gene'), 'symbols': record.get('symbols'), 'direction': record.get('direction'), 'source': record.get('source'), 'mutated_from': record.get('mutated_from'), 'generation': record.get('generation'), 'direction': record.get('direction'), 'fitness': dict(evolve.get('fitness') or {}), 'overfit_flag': evolve.get('overfit_flag'), 'verification_status': record.get('verification_status'), 'regime_profile': dict(regime_profile or {}), 'archive_reason': str(reason), 'archived_at': _now()}
+    from copy import deepcopy
+    for key in ('securities','definition_version','rule_semantics_version','engine_version','cost_model_version','data_contract_version','source_refs','source_evidence_ids','revision'):
+        if key in record:entry[key]=deepcopy(record[key])
+    entry['benchmark']=deepcopy((record.get('backtest') or {}).get('benchmark'))
     store.set(_GENE_ARCHIVE_COLLECTION, sid, entry)
     return sid
 
