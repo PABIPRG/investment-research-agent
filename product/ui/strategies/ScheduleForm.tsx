@@ -38,7 +38,7 @@ export function ScheduleForm({
         />
         启用后台验证
       </label>
-      <p className={css.note}>关闭后取消待执行任务，并停止接收在途结果。</p>
+      <p className={css.note}>关闭后会取消未开始的任务，正在进行的任务结果也不会再写入。</p>
       {value.enabled && (
         <>
           <FieldGroup title="验证范围">

@@ -11,7 +11,7 @@ export function RiskPolicyView({ facts }: { facts: Facts }) {
   return (
     <InvestmentSection
       title="研究预算与建议校准"
-      hint="预算用于约束研究，不能据此认定当前组合已达标。"
+      hint="这些上限仅用于约束研究建议，不代表当前持仓已达标。"
     >
       <p className={ui.muted}>
         问卷推断：{inferred} · 当前生效：{p.label}
@@ -43,7 +43,7 @@ export function RiskPolicyView({ facts }: { facts: Facts }) {
               : `卖出建议风险分低于 ${p.guardrail.sell_risk_score_min} 时按弱信号处理`}
             。
           </p>
-          <p className={ui.muted}>未取得同口径风险分时不能校正；未知风险不等于低风险。</p>
+          <p className={ui.muted}>缺少可比的风险评分时不做调整；未评估出风险不等于低风险。</p>
         </div>
       </details>
     </InvestmentSection>

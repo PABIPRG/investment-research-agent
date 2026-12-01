@@ -16,12 +16,12 @@ import { researchFinding } from '../shared/evidence-display.js'
 function resultText(row: Execution): string {
   if (row.status === 'queued') return '等待开始，完成后显示结论。'
   if (row.status === 'running') return '研究进行中，完成后显示结论。'
-  if (row.status === 'cancelled') return '已取消，没有可交付结果。'
+  if (row.status === 'cancelled') return '已取消，未生成研究结果。'
   if (row.status === 'interrupted') return '执行中断，可在对话中要求重试。'
   if (row.research_conclusion?.title) return row.research_conclusion.title
   if (row.result?.error) return '研究没有完成，可在详情中查看原因。'
   if (row.result?.judgements?.notable_change) return researchFinding(row.result).title
-  return row.result?.summary || '尚无可阅读的结论'
+  return row.result?.summary || '暂无结论'
 }
 export function QueryPage({ goChat, switcher }: { goChat: () => void; switcher: ReactNode }) {
   const [names, setNames] = useState<Record<string, string>>({})

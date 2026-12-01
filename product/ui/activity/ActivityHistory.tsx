@@ -77,7 +77,7 @@ export function ActivityHistory({
       <ReadStatus loading={!ready} hasData={entries.length > 0} label="正在读取历史记录…" />
       {(!complete || error) && ready && (
         <p className={css.warning} role="status">
-          部分记录尚未读全或未能刷新，以下仅为已读取范围。
+          部分记录还没加载完，下面先显示已获取的内容。
         </p>
       )}
       <div className={css.records} aria-label="本页历史记录" aria-live="polite">

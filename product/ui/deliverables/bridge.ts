@@ -53,7 +53,7 @@ export function createDeliverableDownload(
     let session: string | undefined
     try {
       if (query.has('sessionId')) {
-        if (id || query.has('part')) return fail(400, '下载坐标不能混用')
+        if (id || query.has('part')) return fail(400, '下载参数冲突')
         session = query.get('sessionId')!
         const seq = query.get('seq') ?? '',
           index = query.get('index') ?? ''
@@ -65,13 +65,13 @@ export function createDeliverableDownload(
           !Number.isSafeInteger(Number(seq)) ||
           Number(index) > 1
         )
-          return fail(400, '下载坐标无效')
+          return fail(400, '下载链接无效')
         const path = await readDelivery(session, Number(seq), Number(index), request.signal)
         const match = path?.match(/[/\\]\.huohuo-deliverables[/\\]([0-9a-f]{64})[/\\]([^/\\]+)$/)
         if (!match) return fail(404, '这条交付记录没有可下载的研究成果')
         id = match[1]
         part = match[2] === '交付说明.json' ? 'metadata' : 'file'
-      } else if (query.has('seq') || query.has('index')) return fail(400, '缺少会话坐标')
+      } else if (query.has('seq') || query.has('index')) return fail(400, '链接缺少会话信息')
       if (!id || !/^[0-9a-f]{64}$/.test(id) || !['file', 'metadata'].includes(part))
         return fail(400, '成果编号或格式无效')
       const response = await fetch(new URL('/deliverables/download', base), {

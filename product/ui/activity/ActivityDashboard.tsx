@@ -106,9 +106,9 @@ export function ActivityDashboard(props: ActivityProps) {
           (conversations.ready && !conversations.complete)) && (
           <p role="status" className={css.warning}>
             {!conversations.connected
-              ? '对话连接暂不可用，当前对话状态待核对。'
-              : '部分对话与子任务状态尚未读全。'}{' '}
-            可刷新动态重新核对。
+              ? '暂时连不上对话服务，状态可能未更新。'
+              : '部分对话与子任务状态还没加载完。'}{' '}
+            可点击刷新动态重试。
           </p>
         )}
         {notifications.error && mandates.error ? (

@@ -106,7 +106,7 @@ export function PositionRiskPlans({
         >
           {plan.basis_changed && (
             <p role="status">
-              当前成本与激活快照不同，原阈值保持不变；需要按新成本更新时，请明确重新布防。
+              持仓成本已有变动，原目标价保持不变；如需按新成本重新计算，请点击重新开启。
             </p>
           )}
           {plan.errors?.map((message, i) => (
@@ -136,18 +136,18 @@ export function PositionRiskPlans({
                         >
                           {riskStatus[target.status] || target.status}
                         </span>
-                        <span className={ui.muted}>激活成本 {fmt(target.basis_cost)} 元</span>
+                        <span className={ui.muted}>基准成本 {fmt(target.basis_cost)} 元</span>
                       </div>
                       <details>
-                        <summary>查看激活信息</summary>
-                        <p>当前目标第 {target.generation} 代；重新布防会撤销旧代次资格。</p>
+                        <summary>查看生效信息</summary>
+                        <p>当前为第 {target.generation} 版目标；重新开启后，旧目标将失效。</p>
                       </details>
                       <div className={business.tools}>
                         <button
                           onClick={() => setEdit({ operation: 'rearm', ticker: plan.ticker, kind })}
                           disabled={plan.status !== 'active'}
                         >
-                          重新布防{targetNames[kind]}
+                          重新开启{targetNames[kind]}
                         </button>
                         {visit && (
                           <button onClick={() => visit(target.mandate_id)}>查看对应委托</button>

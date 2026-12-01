@@ -89,7 +89,7 @@ export function createEvidenceView(
       (session !== null && (!session || session.length > 200)) ||
       (execution !== null && !/^[a-f0-9-]{36}$/i.test(execution))
     )
-      return page(400, '证据坐标无效')
+      return page(400, '出处链接无效或已失效')
 
     try {
       const owned = await read(

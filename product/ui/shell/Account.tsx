@@ -1,6 +1,6 @@
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ValueSkeleton } from '../shared/ValueSkeleton.js'
-import { accountAmount, accountNote } from '../investment/account-model.js'
+import { accountAmount, accountNote, shortQuoteTime } from '../investment/account-model.js'
 import { EyeToggle } from '../investment/EyeToggle.js'
 import { useAccount } from '../investment/useAccount.js'
 import { MASK, useHideAmount } from '../investment/useHideAmount.js'
@@ -73,9 +73,8 @@ export function Account({ select }: Pick<Actions, 'select'>) {
                       s.source,
                   ),
                 ),
-              ).join(' / ')}{' '}
-              报价时间{' '}
-              {new Date(account.sources.map((s) => s.as_of).sort()[0]).toLocaleString('zh-CN')}
+              ).join('/')}{' '}
+              {shortQuoteTime(account.sources.map((s) => s.as_of).sort()[0])}
             </span>
           )}
         </small>

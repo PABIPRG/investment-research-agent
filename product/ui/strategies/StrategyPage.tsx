@@ -98,7 +98,7 @@ export function StrategyPage() {
                 参与验证 <b>{active}</b>
               </span>
               <span>
-                有效影子日期 <b>{view.attribution.days_of_data}</b>
+                已跟踪天数 <b>{view.attribution.days_of_data}</b>
               </span>
               <span>
                 影子组合收益 <b>{pct(view.attribution.overall?.return_pct)}</b>
@@ -110,7 +110,7 @@ export function StrategyPage() {
             <section className={`${panel.panel} ${local.proposal}`}>
               <h2>全池进化预案</h2>
               <p>
-                {view.preview.valid ? '待你确认，尚未应用' : '依据已变化或预案已过期，请重新生成'}
+                {view.preview.valid ? '待你确认，尚未应用' : '数据已更新或预案已过期，请重新生成'}
               </p>
               {view.preview.actions.map((a: any, i: number) => (
                 <p key={i}>

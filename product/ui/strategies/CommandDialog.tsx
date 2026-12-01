@@ -118,7 +118,9 @@ export function CommandDialog({
               disabled={busy}
             />
           </label>
-          <p className={css.note}>40–1095 个自然日。模拟不含费用、滑点和涨跌停成交约束。</p>
+          <p className={css.note}>
+            可选 40–1095 天。回测为模拟结果，未计入手续费、滑点及涨跌停无法成交的情况。
+          </p>
           <div className={form.actions}>
             <button data-variant="primary" type="submit" disabled={busy}>
               预览回测范围
