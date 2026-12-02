@@ -1,4 +1,5 @@
 import { time } from '../model.js'
+import { AskMandate } from '../references/AskMandate.js'
 import { channelLabels, decisionText, deliveryLabels } from '../notifications/model.js'
 import { MandateEvidence } from './MandateEvidence.js'
 import { sourceName } from '../shared/evidence-display.js'
@@ -6,7 +7,7 @@ import css from '../Query.module.css'
 import { sourceReason, type MandateView } from './model.js'
 import { contactOutcome } from './readable-model.js'
 import { decisionPresentation } from './decision-presentation.js'
-import detail from './Detail.module.css'
+import detail from './Decisions.module.css'
 export function MandateDecisions({
   current,
   returnDecision,
@@ -89,8 +90,18 @@ export function MandateDecisions({
                   </p>
                 )}
                 <div className={detail.decisionNext}>
-                  <strong>你需要做什么</strong>
-                  {view.next}
+                  <div>
+                    <strong>你需要做什么</strong>
+                    <span>{view.next}</span>
+                  </div>
+                  {d.condition_result !== 'unmet' && (
+                    <AskMandate
+                      mandate={current.mandate.mandate_id}
+                      execution={linked.result?.execution_id}
+                      tone="secondary"
+                      label="带这条记录问火火"
+                    />
+                  )}
                 </div>
                 {deliveryStatus}
                 <details className={css.readMore}>

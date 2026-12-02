@@ -44,6 +44,10 @@ test('命中的条件保留实际方向、负数和数值，不把缺失和错�
   assert.deepEqual(p.conditions, ['涨跌幅 -3.5%，达到不高于 -3%的条件'])
   assert.match(decisionPresentation(current, decision('provider_failed', 'unknown')).next, /资料/)
   assert.doesNotMatch(
+    decisionPresentation(current, decision('provider_failed', 'unknown')).next,
+    /资料缺口/,
+  )
+  assert.doesNotMatch(
     decisionPresentation(current, decision('provider_failed', 'error')).next,
     /无需/,
   )

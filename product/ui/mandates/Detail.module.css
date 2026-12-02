@@ -144,16 +144,19 @@
 .ruleLink:hover {
   text-decoration: underline;
 }
-.rule {
+.rule,
+.sectionHead h3,
+.progressTitle,
+.failure h3 {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.55;
   font-weight: 600;
 }
+.rule {
+  font-size: 1rem;
+  line-height: 1.55;
+}
 .sectionHead h3 {
-  margin: 0;
   font-size: 0.9286rem;
-  font-weight: 600;
 }
 .inlineHead {
   display: inline-flex;
@@ -161,9 +164,7 @@
   gap: 6px;
 }
 .progressTitle {
-  margin: 0;
   font-size: 1.0714rem;
-  font-weight: 600;
 }
 .bodyText,
 .note {
@@ -229,48 +230,6 @@
 }
 .confirm p {
   margin: 6px 0 12px;
-}
-.decision {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--hh-line);
-  overflow-wrap: anywhere;
-}
-.decision:last-child {
-  border-bottom: 0;
-  padding-bottom: 2px;
-}
-.decisionTitle {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.45;
-}
-.researchConclusion {
-  white-space: pre-line;
-  line-height: 1.65;
-}
-.decisionFacts {
-  margin: 10px 0;
-  padding-left: 20px;
-  line-height: 1.65;
-}
-.decisionNext {
-  margin: 12px 0;
-  padding: 10px 14px;
-  border-radius: var(--hh-radius-sm, 8px);
-  background: var(--hh-paper);
-  line-height: 1.6;
-}
-.decisionNext strong {
-  display: block;
-  margin-bottom: 4px;
-}
-.deliveries {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin: 8px 0 12px;
-  color: var(--hh-muted);
-  font-size: 0.8571rem;
 }
 .failure {
   padding: 14px 16px;
