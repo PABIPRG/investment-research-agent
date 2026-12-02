@@ -1,5 +1,6 @@
 import type { EvidenceRecord } from '../source-evidence.js'
 import { evidenceOriginLabel, type EvidenceProvenance } from './evidence-provenance.js'
+import { evidenceSelectionScriptPath } from './selection/evidence-script.js'
 
 export const escape = (value: string) =>
   value.replace(
@@ -35,18 +36,29 @@ const styles = `
   dd{margin:0}
   pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--canvas);border-radius:8px;padding:.75rem;font-size:.8rem}
   ul{padding-left:1.2rem}
+  .hh-sel-bar{position:fixed;z-index:2147483647;display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--rule);border-radius:999px;background:var(--paper);box-shadow:0 10px 28px rgba(15,23,42,.14),0 2px 6px rgba(15,23,42,.08);user-select:none}
+  .hh-sel-bar[hidden]{display:none}
+  .hh-sel-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:500 13px/1 inherit;white-space:nowrap;cursor:pointer}
+  .hh-sel-btn:hover,.hh-sel-btn:focus-visible{background:#eef2f8;outline:none}
+  .hh-sel-primary{background:var(--action);color:#fff}
+  .hh-sel-primary:hover,.hh-sel-primary:focus-visible{background:var(--action);filter:brightness(1.08);color:#fff}
+  .hh-sel-sep{width:1px;height:16px;background:var(--rule)}
+  .hh-sel-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:999px;background:var(--ink);color:#fff;font-size:13px;box-shadow:0 10px 28px rgba(15,23,42,.22);z-index:2147483647}
+  .hh-sel-toast[hidden]{display:none}
 `
 
 export function evidencePage(status: number, title: string, body = '', type = '资料出处') {
+  const scriptTag =
+    status === 200 ? `<script src="${evidenceSelectionScriptPath}" defer></script>` : ''
   return new Response(
-    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)} | 火火</title><style>${styles}</style></head><body><main><article><header><p>火火 / ${escape(type)}</p><h1>${escape(title)}</h1></header>${body}</article></main></body></html>`,
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)} | 火火</title><style>${styles}</style></head><body data-evidence-title="${escape(title)}"><main><article><header><p>火火 / ${escape(type)}</p><h1>${escape(title)}</h1></header>${body}</article></main>${scriptTag}</body></html>`,
     {
       status,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'Content-Security-Policy':
-          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
       },

@@ -1,4 +1,8 @@
 import { createEvidenceView } from './evidence-host.js'
+import {
+  evidenceSelectionScriptPath,
+  evidenceSelectionScriptResponse,
+} from './selection/evidence-script.js'
 import { answerEvidencePath, evidencePath } from '../source-evidence.js'
 import { createAnswerEvidence } from './answer-evidence-host.js'
 import { createBrowserLoginBridge, browserLoginPath } from './notification-entry/login-host.js'
@@ -56,6 +60,12 @@ export function installProductHost(
         value.scope ? { huohuoInstance: value.scope } : {},
       ),
     ),
+  })
+  ctx.connection.fetch.register({
+    path: evidenceSelectionScriptPath,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: async () => evidenceSelectionScriptResponse(),
   })
   ctx.connection.fetch.register({
     path: answerEvidencePath,
