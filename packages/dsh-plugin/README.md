@@ -1,5 +1,7 @@
 # 火火 DSH 插件预览版
 
+[中文产品介绍](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md) · [English introduction](https://github.com/PABIPRG/investment-research-agent/blob/main/README.en.md)
+
 在 DSH 中使用火火投研工作空间。插件准备私有 Python 业务环境并保存研究、持仓、自选与委托数据。本包为单插件预览实现；研究、来源发现、策略计划和通知循环已通过受控联通验证，真实模型及完整产品验收仍待后续完成。是否已发布以 npm 注册表为准。
 
 ## 安装候选
@@ -35,12 +37,12 @@ dsh web
 
 模型服务、资料查询、通知与宿主反馈会按各自配置联网。数据接收方、DSH 反馈遥测以及完整备份、恢复和清理步骤见[数据与隐私说明](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/数据与隐私.md)。安全报告及维护范围见[安全策略](https://github.com/PABIPRG/investment-research-agent/blob/main/SECURITY.md)。
 
-插件包不包含受控模型与合成资料。仓库的双入口验收脚本另行加载这些测试组件，只用于安装与运行回归，不能替代正常模型使用。Linux/Windows 原生安装、真实通知以及天/周级稳定性仍未完成验收；跨平台 CI 契约测试不等同于这些验收。
+插件包不包含受控模型与合成资料。仓库的双入口验收脚本另行加载这些测试组件，只用于安装与运行回归，不能替代正常模型使用。维护者已完成 Linux 内部运行验证，确认运行稳定、资源占用不大；内部实例不对外开放。Windows 原生运行、真实通知与定量稳定性基准分别记录，跨平台 CI 契约测试不替代这些验收。见[当前运行验证状态](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/运行验证状态.md)。
 
 四类运行诊断日志各保留当前文件及三份轮转，每份最多 2 MiB，合计最多 32 MiB；过大的诊断条目或写入过载会记录省略计数。成功启动后，仅回收超过 30 天且能够确认归属的旧 Python 环境，保留当前和上一可回退环境。无法确认、损坏或未完成的环境会保留。业务数据库、研究证据、运行回执、SDK 会话、成果及备份长期保留，不自动删除；下载缓存也暂不自动清理，因此整个实例仍会随业务量增长。
 
 本项目维持现有非商业许可及个人投资补充许可，以“源码可用插件”参与生态；不宣称采用 OSI 开源许可证。具体使用权限以许可文件为准。
 
-当前锁定依赖存在已知漏洞告警，影响复核和升级进展见[安全维护记录](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/安全维护.md)。
+2026-12-02 本次源码已将 `ws` 升至 `8.23.0`，本地 npm 审计与凭据扫描通过；上述结果对应源码验证，发行状态需单独核对。插件发行包与用户独立安装的 DSH 宿主须分别核对，本仓库的依赖覆盖不会随插件自动修改用户宿主。详见[安全维护记录](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/安全维护.md)。
 
 [架构与阶段验收](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/单插件架构与阶段验收.md) · [使用许可](https://github.com/PABIPRG/investment-research-agent/blob/main/LICENSING.md)
