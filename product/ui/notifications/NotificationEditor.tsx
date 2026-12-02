@@ -1,11 +1,14 @@
-import { FieldGroup } from '../shared/FieldGroup.js'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
 import { TimePicker } from '../shared/TimePicker.js'
 import css from '../Form.module.css'
+import { FieldGroup } from '../shared/FieldGroup.js'
+import page from '../shared/Page.module.css'
 import { errorText, request } from '../shared/api.js'
 import { ChannelFields } from './ChannelFields.js'
+import notifyCss from './Editor.module.css'
 import {
+  hasNotificationChanges,
   notificationDraft,
   notificationIssue,
   notificationPatch,
@@ -13,6 +16,21 @@ import {
   type NotificationDraft,
 } from './editor-model.js'
 import { channelLabels, type Config } from './model.js'
+
+const QUIET_PRESETS = [
+  { label: '夜间 22:00–08:00', start: '22:00', end: '08:00' },
+  { label: '深夜 23:00–07:00', start: '23:00', end: '07:00' },
+  { label: '全天静默', start: '00:00', end: '00:00' },
+]
+
+function quietSummary(timezone: string, start: string, end: string) {
+  const tz = timezone === 'Asia/Shanghai' ? '北京时间' : timezone
+  if (!start || !end) return `${tz}：请选择开始与结束时间。`
+  if (start === end) return `${tz}：开始与结束相同，表示全天静默。`
+  if (start > end) return `${tz}：每晚 ${start} 至次日 ${end} 暂缓发送提醒。`
+  return `${tz}：每日 ${start} 至 ${end} 暂缓发送提醒。`
+}
+
 export function NotificationEditor({
   config,
   section,
@@ -22,39 +40,61 @@ export function NotificationEditor({
   config: Config
   section: EditSection
   close: () => void
-  saved: (config: Config) => void
+  saved: (config: Config, title: string) => void
 }) {
-  const [draft, setDraft] = useState(() => notificationDraft(config, section)),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [confirming, setConfirming] = useState(false)
+  const formId = useId()
+  const [draft, setDraft] = useState(() => notificationDraft(config, section))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
   const change = (patch: Partial<NotificationDraft>) => {
     setDraft((old) => ({ ...old, ...patch }))
     setError('')
-    setConfirming(false)
   }
+
   const title =
     section === 'general'
       ? '提醒总开关'
       : section === 'schedule'
         ? '静默时间'
         : `${channelLabels[section]}设置`
+
   const issue = notificationIssue(config, section, draft)
+  const dirty = hasNotificationChanges(config, section, draft)
+  const clearing = !!draft.external.clear
+
   const save = async () => {
-    if (issue) {
-      setError(issue)
+    if (issue || !dirty) {
+      if (issue) setError(issue)
       return
     }
     setBusy(true)
     setError('')
     try {
-      saved(await request<Config>('notification-config', notificationPatch(config, section, draft)))
+      const next = await request<Config>(
+        'notification-config',
+        notificationPatch(config, section, draft),
+      )
+      saved(next, title)
     } catch (e) {
       setError(errorText(e))
     } finally {
       setBusy(false)
     }
   }
+
+  const footerHint = clearing
+    ? '保存后将清除凭据并停用此渠道'
+    : !dirty
+      ? '暂无未保存的修改'
+      : section === 'schedule'
+        ? '仅调整静默时间，不影响渠道与总开关'
+        : section === 'general'
+          ? draft.enabled
+            ? '开启后将按已确认约定发送提醒'
+            : '关闭后阻止新发送，在途消息无法撤回'
+          : '保存后立即生效，不会发送测试消息'
+
   return (
     <DetailPanel
       compact
@@ -62,124 +102,117 @@ export function NotificationEditor({
       close={() => {
         if (!busy) close()
       }}
+      footer={
+        <div className={notifyCss.footerBar}>
+          <span className={notifyCss.footerHint}>{footerHint}</span>
+          <div className={notifyCss.footerActions}>
+            <button type="button" disabled={busy} onClick={close}>
+              取消
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              data-variant={clearing ? 'danger' : 'primary'}
+              disabled={busy || !dirty || !!issue}
+            >
+              {busy ? '保存中…' : clearing ? '确认清除并停用' : '保存设置'}
+            </button>
+          </div>
+        </div>
+      }
     >
       <form
-        className={css.form}
+        id={formId}
+        className={`${css.form} ${notifyCss.editorForm}`}
         onSubmit={(e) => {
           e.preventDefault()
-          if (issue) {
-            setError(issue)
-            return
-          }
-          setConfirming(true)
+          void save()
         }}
       >
-        {issue && (
-          <p role="status" className={css.hint}>
-            {issue}
-          </p>
-        )}
         {error && (
-          <p role="alert" className={css.error}>
+          <p role="alert" className={notifyCss.noticeBanner} data-tone="danger">
             {error}
           </p>
         )}
-        <fieldset disabled={busy || confirming}>
+        {issue && (
+          <p role="status" className={notifyCss.noticeBanner} data-tone="warn">
+            {issue}
+          </p>
+        )}
+
+        <fieldset disabled={busy}>
           {section === 'general' ? (
-            <FieldGroup title="提醒许可">
-              <label className={css.choice}>
-                <input
-                  type="checkbox"
-                  checked={draft.enabled}
-                  onChange={(e) => change({ enabled: e.target.checked })}
-                />
-                允许火火按已确认的约定提醒我
-              </label>
-              <small>关闭后不再发送新提醒；已发出的消息无法撤回。各项委托的约定仍保留。</small>
-            </FieldGroup>
+            <label className={notifyCss.switchCard} data-checked={draft.enabled}>
+              <span className={notifyCss.switchCopy}>
+                <strong>允许火火按已确认约定发送提醒</strong>
+                <span>关闭后不再发送新提醒，已发出的消息无法撤回；各项委托约定仍保留。</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className={notifyCss.switchInput}
+                checked={draft.enabled}
+                onChange={(e) => change({ enabled: e.target.checked })}
+              />
+            </label>
           ) : section === 'schedule' ? (
-            <FieldGroup title="每日静默时段">
-              <label className={css.choice}>
+            <>
+              <label className={notifyCss.switchCard} data-checked={draft.quiet}>
+                <span className={notifyCss.switchCopy}>
+                  <strong>开启每日静默时段</strong>
+                  <span>静默时段内新触发的提醒将顺延至时段结束后发送。</span>
+                </span>
                 <input
                   type="checkbox"
+                  role="switch"
+                  className={notifyCss.switchInput}
                   checked={draft.quiet}
                   onChange={(e) => change({ quiet: e.target.checked })}
                 />
-                设置每日静默时段
               </label>
+
               {draft.quiet && (
-                <div className={css.grid}>
-                  <label>
-                    开始时间
-                    <TimePicker
-                      required
-                      value={draft.start}
-                      onChange={(next) => change({ start: next })}
-                    />
-                  </label>
-                  <label>
-                    结束时间
-                    <TimePicker
-                      required
-                      value={draft.end}
-                      onChange={(next) => change({ end: next })}
-                    />
-                  </label>
-                </div>
+                <FieldGroup
+                  title="时段范围"
+                  hint={quietSummary(config.timezone, draft.start, draft.end)}
+                >
+                  <div className={css.grid}>
+                    <label>
+                      <span className={notifyCss.fieldLabel}>开始时间</span>
+                      <TimePicker
+                        required
+                        value={draft.start}
+                        onChange={(next) => change({ start: next })}
+                      />
+                    </label>
+                    <label>
+                      <span className={notifyCss.fieldLabel}>结束时间</span>
+                      <TimePicker
+                        required
+                        value={draft.end}
+                        onChange={(next) => change({ end: next })}
+                      />
+                    </label>
+                  </div>
+                  <div className={page.chips} role="group" aria-label="常用静默时段">
+                    {QUIET_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        aria-pressed={draft.start === preset.start && draft.end === preset.end}
+                        onClick={() => change({ start: preset.start, end: preset.end })}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </FieldGroup>
               )}
-              <small>
-                {config.timezone === 'Asia/Shanghai' ? '北京时间' : config.timezone}
-                ；支持跨午夜。开始与结束相同表示全天静默。
-              </small>
-            </FieldGroup>
+            </>
           ) : (
             <ChannelFields section={section} config={config} draft={draft} change={change} />
           )}
         </fieldset>
-        {confirming && (
-          <div className={css.error} role="status">
-            <strong>确认保存{title}？</strong>
-            <p>
-              {section === 'schedule'
-                ? '仅调整静默时间，渠道与总开关保持原样。'
-                : section === 'general'
-                  ? draft.enabled
-                    ? '后续符合约定的提醒可以正常发送。'
-                    : '关闭后不再发送新提醒，已发出的消息无法撤回。'
-                  : draft.external.clear
-                    ? '将清除本渠道凭据并停用此渠道。'
-                    : draft.channelEnabled
-                      ? '启用后，之前未发出的提醒会尝试补发一次。'
-                      : '停用此渠道。'}
-            </p>
-          </div>
-        )}
-        <div className={css.actions}>
-          {confirming ? (
-            <>
-              <button
-                type="button"
-                data-variant={draft.external.clear ? 'danger' : 'primary'}
-                disabled={busy}
-                onClick={() => void save()}
-              >
-                {busy ? '保存中…' : '确认保存'}
-              </button>
-              <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
-                返回修改
-              </button>
-            </>
-          ) : (
-            <>
-              <button data-variant="primary" disabled={!!issue}>
-                核对修改
-              </button>
-              <button type="button" onClick={close}>
-                取消
-              </button>
-            </>
-          )}
-        </div>
       </form>
     </DetailPanel>
   )

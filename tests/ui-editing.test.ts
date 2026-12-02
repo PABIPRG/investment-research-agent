@@ -1,10 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  extractWecomKey,
+  hasNotificationChanges,
   notificationDraft,
   notificationPatch,
   notificationIssue,
 } from '../product/ui/notifications/editor-model.js'
+import { channelPresentations } from '../product/ui/notifications/channel-presentation.js'
+import {
+  effectiveEmailSecurity,
+  matchEmailPresetByAddress,
+  matchEmailPresetByHost,
+} from '../product/ui/notifications/email-presets.js'
 import { initialDraft, previewCommand } from '../product/ui/investment/editor-model.js'
 import {
   canRetrySearch,
@@ -149,6 +157,101 @@ test('最后一个渠道不能关闭，未接入持续发现不承诺自动跟�
     monitoring: { enabled: false, detail: '未接入' },
   } as unknown as MandateView
   assert.match(arrivalStatus(view).detail, /不会自动发现/)
+})
+
+test('通知渠道卡片投影与配置前端校验符合后端契约', () => {
+  const rich: Config = {
+    ...config,
+    enabled: false,
+    channels: ['app', 'email'],
+    external: {
+      wecom: { configured: true, secret_saved: { key: true } },
+      serverchan: { configured: false, secret_saved: { sendkey: false } },
+      email: {
+        configured: true,
+        secret_saved: { password: true },
+        host: 'smtp.example.test',
+        port: 587,
+        sender: 'bot@example.test',
+        destination: 'me@example.test',
+      },
+    },
+  }
+  const cards = channelPresentations(rich)
+  const wecom = cards.find((c) => c.key === 'wecom')!
+  const email = cards.find((c) => c.key === 'email')!
+  assert.equal(wecom.statusLabel, '已配置 · 未启用')
+  assert.equal(email.statusLabel, '已启用')
+  assert.match(email.summary, /me@example\.test/)
+  assert.match(email.detail || '', /smtp\.example\.test:587/)
+  assert.equal(email.testable, false)
+  assert.match(email.testDisabledReason || '', /总开关/)
+
+  assert.equal(
+    extractWecomKey('https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc_123-XYZ'),
+    'abc_123-XYZ',
+  )
+  assert.equal(extractWecomKey('abc_123-XYZ'), null)
+
+  const wecomDraft = notificationDraft(rich, 'wecom')
+  assert.equal(hasNotificationChanges(rich, 'wecom', wecomDraft), false)
+  wecomDraft.external.key = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc'
+  assert.match(notificationIssue(rich, 'wecom', wecomDraft), /不要填写完整网址/)
+  wecomDraft.external.key = 'abc'
+  assert.equal(notificationIssue(rich, 'wecom', wecomDraft), '')
+  assert.equal(hasNotificationChanges(rich, 'wecom', wecomDraft), true)
+
+  const emptyEmail: Config = {
+    ...config,
+    channels: ['app'],
+    external: { email: { configured: false, secret_saved: { password: false } } },
+  }
+  const emailDraft = notificationDraft(emptyEmail, 'email')
+  emailDraft.channelEnabled = true
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /SMTP 主机/)
+  emailDraft.external.host = 'smtp.example.test'
+  emailDraft.external.port = ''
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /1～65535/)
+  emailDraft.external.port = '587'
+  emailDraft.external.sender = 'bad-email'
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /发件邮箱格式无效/)
+  emailDraft.external.sender = 'bot@example.test'
+  emailDraft.external.destination = 'me@example.test'
+  emailDraft.external.username = 'bot'
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /密码/)
+  emailDraft.external.password = 'secret'
+  assert.equal(notificationIssue(emptyEmail, 'email', emailDraft), '')
+  assert.equal(notificationPatch(emptyEmail, 'email', emailDraft).external.email?.port, 587)
+  assert.equal(notificationPatch(emptyEmail, 'email', emailDraft).external.email?.security, 'auto')
+})
+
+test('主流邮箱预设按域名和主机匹配，自动推导 465 SSL 与 587 STARTTLS', () => {
+  const n163 = matchEmailPresetByAddress('User@163.com')
+  assert.equal(n163?.host, 'smtp.163.com')
+  assert.equal(n163?.port, 465)
+  assert.equal(n163?.security, 'ssl')
+
+  const qq = matchEmailPresetByAddress('a@foxmail.com')
+  assert.equal(qq?.host, 'smtp.qq.com')
+  assert.equal(qq?.port, 465)
+
+  const gmail = matchEmailPresetByAddress('a@gmail.com')
+  assert.equal(gmail?.host, 'smtp.gmail.com')
+  assert.equal(gmail?.port, 587)
+  assert.equal(gmail?.security, 'starttls')
+
+  assert.equal(matchEmailPresetByAddress('a@custom-domain.example'), undefined)
+  assert.equal(matchEmailPresetByHost('smtp.163.com')?.id, '163')
+
+  assert.equal(effectiveEmailSecurity(465, 'auto'), 'ssl')
+  assert.equal(effectiveEmailSecurity(587, 'auto'), 'starttls')
+  assert.equal(effectiveEmailSecurity(465, 'starttls'), 'starttls')
+  assert.equal(effectiveEmailSecurity(2525, 'ssl'), 'ssl')
+
+  const draft = notificationDraft(config, 'email')
+  assert.equal(hasNotificationChanges(config, 'email', draft), false)
+  draft.external.security = 'ssl'
+  assert.equal(hasNotificationChanges(config, 'email', draft), true)
 })
 
 test('行内成交入口不把持仓数量和成本冒充成交值', () => {

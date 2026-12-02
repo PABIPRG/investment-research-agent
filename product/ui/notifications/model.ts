@@ -10,6 +10,7 @@ export const fields: Record<string, Record<string, string>> = {
   email: {
     host: 'SMTP 主机',
     port: 'SMTP 端口',
+    security: '加密方式',
     username: 'SMTP 用户名',
     password: 'SMTP 密码',
     sender: '发件邮箱',

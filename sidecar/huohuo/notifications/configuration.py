@@ -3,8 +3,9 @@ import re
 from ..contracts import Invalid
 
 CHANNELS={'app':'应用内','wecom':'企业微信','serverchan':'Server 酱','email':'邮件'}
-FIELDS={'wecom':('key',),'serverchan':('sendkey',),'email':('host','port','username','password','sender','destination')}
+FIELDS={'wecom':('key',),'serverchan':('sendkey',),'email':('host','port','security','username','password','sender','destination')}
 SECRETS={'key','sendkey','password'}
+EMAIL_SECURITIES={'auto','ssl','starttls'}
 
 def validate_channels(value):
     if not isinstance(value,list) or not value or any(not isinstance(x,str) or x not in CHANNELS for x in value) or len(set(value))!=len(value):
@@ -27,6 +28,8 @@ def merge_config(channel,old,patch):
     for k,v in patch.items():
         if k=='port':
             if type(v) is not int or not 1<=v<=65535:raise Invalid('SMTP 端口必须在 1～65535 之间')
+        elif k=='security':
+            if not isinstance(v,str) or v not in EMAIL_SECURITIES:raise Invalid('SMTP 加密方式无效，仅支持 auto、ssl 或 starttls')
         elif not isinstance(v,str) or len(v)>1000 or '\n' in v or '\r' in v:raise Invalid('渠道字段格式无效')
         if k in SECRETS and v=='':continue
         result[k]=v
@@ -34,7 +37,8 @@ def merge_config(channel,old,patch):
         key=result.get(FIELDS[channel][0],'')
         if key and not re.fullmatch(r'[A-Za-z0-9_-]{1,256}',key):raise Invalid('请填写渠道密钥本身，不要填写完整网址')
     else:
-        result={'host':'','port':587,'username':'','password':'','sender':'','destination':'',**result}
+        result={'host':'','port':587,'security':'auto','username':'','password':'','sender':'','destination':'',**result}
+        if result['security'] not in EMAIL_SECURITIES:result['security']='auto'
         if result['host'] and not re.fullmatch(r'[A-Za-z0-9.-]{1,253}',result['host']):raise Invalid('SMTP 主机格式无效')
         for field in ('sender','destination'):
             if result[field] and not re.fullmatch(r'[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+',result[field]):raise Invalid('请填写单个有效邮件地址')

@@ -6,14 +6,14 @@ import { useState } from 'react'
 import business from './Business.module.css'
 import panel from './shared/Panel.module.css'
 import type { EditSection } from './notifications/editor-model.js'
+import { ChannelCards } from './notifications/ChannelCards.js'
+import notifyCss from './notifications/Channels.module.css'
 import { channelLabels, decisionText, deliveryLabels, type Config } from './notifications/model.js'
 import { NotificationTestDialog } from './notifications/NotificationTestDialog.js'
 import { NotificationTestHistory } from './notifications/NotificationTestHistory.js'
 import { NotificationEditor } from './notifications/NotificationEditor.js'
 import css from './Query.module.css'
 import { request } from './shared/api.js'
-import { TableCols, tableMinWidth, type ColKind } from './shared/TableCols.js'
-const channelCols: ColKind[] = ['entity', 'metric', 'wide', 'compact']
 type Receipt = {
   kind?: 'mandate' | 'strategy_signal' | 'evolution_preview' | 'evolution_applied'
   decision_id: string
@@ -113,73 +113,23 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-channels">
             <div className={panel.head}>
               <h2 id="notify-channels">联系渠道</h2>
+              <div className={notifyCss.headMeta}>
+                <span>
+                  已启用 {config.channels.length} / {Object.keys(channelLabels).length} 个渠道
+                </span>
+                {!config.enabled && (
+                  <span className={panel.badge} data-tone="warn">
+                    总开关已关闭
+                  </span>
+                )}
+              </div>
             </div>
-            <div className={`${business.tableWrap} ${panel.bleed}`}>
-              <table className={business.table} style={{ minWidth: tableMinWidth(channelCols) }}>
-                <TableCols cols={channelCols} />
-                <thead>
-                  <tr>
-                    {['渠道', '状态', '适用范围', '操作'].map((label) => (
-                      <th key={label}>{label}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(channelLabels).map(([key, label]) => (
-                    <tr key={key}>
-                      <td>
-                        <strong>{label}</strong>
-                      </td>
-                      <td>
-                        {(() => {
-                          const enabled = config.channels.includes(key)
-                          const configured = key === 'app' || !!config.external[key]?.configured
-                          const tone = !enabled ? 'muted' : configured ? 'active' : 'warn'
-                          const label = !enabled
-                            ? '未启用'
-                            : key === 'app'
-                              ? '已启用'
-                              : configured
-                                ? '配置已保存'
-                                : '待补充配置'
-                          return (
-                            <span className={panel.badge} data-tone={tone}>
-                              {label}
-                            </span>
-                          )
-                        })()}
-                        {!config.enabled && config.channels.includes(key) && (
-                          <small>受总开关关闭影响</small>
-                        )}
-                      </td>
-                      <td>{key === 'app' ? '应用内提醒及证据回访' : '按全局配置发送提醒'}</td>
-                      <td>
-                        <button
-                          aria-label={`配置${label}`}
-                          disabled={loading || !!error}
-                          onClick={() => setSection(key as EditSection)}
-                        >
-                          配置
-                        </button>
-                        <button
-                          aria-label={`测试${label}提醒`}
-                          disabled={
-                            loading ||
-                            !!error ||
-                            !config.enabled ||
-                            !config.channels.includes(key) ||
-                            (key !== 'app' && !config.external[key]?.configured)
-                          }
-                          onClick={() => setTestChannel(key)}
-                        >
-                          发送测试提醒
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ChannelCards
+              config={config}
+              disabled={loading || !!error}
+              onConfigure={(next) => setSection(next)}
+              onTest={(channel) => setTestChannel(channel)}
+            />
           </section>
         </>
       )}
@@ -189,10 +139,10 @@ export function NotificationsPage({
           section={section}
           config={config}
           close={() => setSection(undefined)}
-          saved={(next) => {
+          saved={(next, title) => {
             snapshot.replace((old) => (old ? { ...old, config: next } : old))
             setSection(undefined)
-            setNotice('修改已保存。')
+            setNotice(`已保存${title}。`)
           }}
         />
       )}

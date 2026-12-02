@@ -8,6 +8,13 @@ from .delivery import DeliveryError, DeliverySuppressed
 
 TITLE='火火 · 测试提醒'
 CONTENT='这是一条测试提醒，用于核对通知渠道。'
+SAFE_ERROR_DETAILS={
+    'smtp_auth_failed':'SMTP 认证失败，请核对用户名与邮箱授权码或密码',
+    'smtp_tls_failed':'SMTP 加密握手失败，请核对端口与加密方式（465 通常用 SSL，587 用 STARTTLS）',
+    'smtp_connect_timeout':'连接 SMTP 服务器超时或被断开，请核对主机、端口与加密方式',
+    'smtp_connect_failed':'无法连接 SMTP 服务器，请核对主机地址与端口',
+    'smtp_rejected':'邮件服务器拒收，请核对发件邮箱与收件邮箱（多数邮箱要求发件邮箱与用户名一致）',
+}
 
 class NotificationTests:
     def __init__(self,notifications):
@@ -91,7 +98,7 @@ class NotificationTests:
             except DeliverySuppressed:status,detail='failed','渠道未配置或未获授权，未完成测试发送'
             except DeliveryError as error:
                 status='unknown' if error.outcome_uncertain else 'failed'
-                detail='测试发送结果未知，禁止自动重发' if status=='unknown' else '测试发送失败，请核对渠道配置'
+                detail='测试发送结果未知，禁止自动重发' if status=='unknown' else SAFE_ERROR_DETAILS.get(error.code,'测试发送失败，请核对渠道配置')
             except Exception:status,detail='unknown','测试发送结果未知，禁止自动重发'
         with self.store.transaction():
             self.store._connect().execute("UPDATE notification_tests SET status=?,detail=?,updated_at=? WHERE test_id=? AND status IN ('in_flight','unknown')",(status,detail,self.clock(),row['test_id']))
