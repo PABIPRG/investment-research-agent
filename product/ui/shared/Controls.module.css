@@ -5,7 +5,7 @@
   line-height: 1.4;
   cursor: pointer;
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   corner-shape: round;
   padding: 6px 14px;
   min-height: 36px;
@@ -40,7 +40,7 @@
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-surface);
   color: var(--hh-ink);
   font:
@@ -76,7 +76,7 @@
   border-radius: 4px;
 }
 .controls input[type='radio'] {
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
 }
 .controls input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
   border-color: var(--hh-accent);
@@ -136,7 +136,7 @@
   min-height: 40px;
   padding: 8px 36px 8px 12px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: var(--hh-surface);
   color: var(--hh-ink);
@@ -201,7 +201,7 @@
   list-style: none;
   max-height: 240px;
   overflow-y: auto;
-  border-radius: 10px;
+  border-radius: var(--hh-radius-md, 12px);
   border: 1px solid var(--hh-line);
   background: var(--hh-surface);
   box-shadow: 0 8px 24px #16234818;
@@ -215,7 +215,7 @@
   min-height: 36px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
   color: var(--hh-ink);
@@ -270,7 +270,7 @@
   min-height: 40px;
   padding: 8px 12px 8px 34px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-surface);
   color: var(--hh-ink);
   font:

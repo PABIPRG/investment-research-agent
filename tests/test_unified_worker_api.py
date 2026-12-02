@@ -62,7 +62,8 @@ class UnifiedWorkerApi(unittest.TestCase):
         self.server.repo.clock=lambda:now[0];self.server.strategies.clock=lambda:now[0]
         def history(code,start,end):
             calls.append(code)
-            return {'records':[r for r in bars(count=800) if start<=r['date']<=end],'source':'synthetic:http','adjustment':'qfq'}
+            from test_security_strategy import response
+            return response(code,[r for r in bars(count=800) if start<=r['date']<=end],adjustment='qfq')
         self.server.strategies.history=history
         s=self.command('create',{'name':'HTTP计算合成验收','kind':'momentum','params':{'n':5},'securities':[{'code':'600519','name':'贵州茅台'}],'direction':'利好','rationale':'仅回归'},'calc-create')['strategy']
         policy=self.call('/strategies')[1]['automation']

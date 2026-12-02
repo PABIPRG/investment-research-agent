@@ -94,6 +94,15 @@ export function CommandDialog({
               revision: edit.strategy!.revision,
               start_date: data.get('start'),
               end_date: data.get('end'),
+              ...(edit.strategy?.definition_version === 2
+                ? {
+                    costs: {
+                      commission_bps: Number(data.get('commission')),
+                      slippage_bps: Number(data.get('slippage')),
+                      sell_tax_bps: Number(data.get('tax')),
+                    },
+                  }
+                : {}),
             })
           }}
         >
@@ -119,7 +128,36 @@ export function CommandDialog({
               disabled={busy}
             />
           </label>
-          <p className={css.note}>40–1095 个自然日。模拟不含费用、滑点和涨跌停成交约束。</p>
+          {edit.strategy?.definition_version === 2 && (
+            <div className={form.grid}>
+              {[
+                [
+                  'commission',
+                  '单边佣金（bps）',
+                  edit.strategy?.backtest?.costs?.commission_bps ?? 5,
+                ],
+                ['slippage', '单边滑点（bps）', edit.strategy?.backtest?.costs?.slippage_bps ?? 0],
+                ['tax', '卖出税假设（bps）', edit.strategy?.backtest?.costs?.sell_tax_bps ?? 0],
+              ].map(([id, label, value]) => (
+                <label key={id}>
+                  {label}
+                  <input
+                    name={String(id)}
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    required
+                    defaultValue={value}
+                    disabled={busy}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <p className={css.note}>
+            40–1095个自然日。费用为研究假设；同标的买入持有使用相同费率，另列0/5/10bps。未完整模拟撮合、T+1及涨跌停。
+          </p>
           <div className={form.actions}>
             <button data-variant="primary" type="submit" disabled={busy}>
               预览回测范围

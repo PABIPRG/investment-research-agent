@@ -1,3 +1,4 @@
+import { identityLabel } from './types.js'
 import type { ReactNode } from 'react'
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
@@ -9,6 +10,8 @@ import { EyeToggle } from './EyeToggle.js'
 import { useAccount } from './useAccount.js'
 import { MASK, useHideAmount } from './useHideAmount.js'
 import { ValueSkeleton } from '../shared/ValueSkeleton.js'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import {
   quantityUnit,
   date,
@@ -18,6 +21,16 @@ import {
   type Position,
   type Trade,
 } from './types.js'
+const holdingCols: ColKind[] = [
+  'wide',
+  'metric',
+  'compact',
+  'compact',
+  'compact',
+  'metric',
+  'wide',
+  'actions',
+]
 export function HoldingsTable({
   facts,
   query,
@@ -102,7 +115,11 @@ export function HoldingsTable({
       <div className={panel.panel}>
         {toolbar}
         <div className={`${business.tableWrap} ${panel.bleed}`}>
-          <table className={`${business.table} ${business.stickyActions}`}>
+          <table
+            className={`${business.table} ${business.stickyActions}`}
+            style={{ minWidth: tableMinWidth(holdingCols) }}
+          >
+            <TableCols cols={holdingCols} />
             <thead>
               <tr>
                 {[
@@ -144,23 +161,28 @@ export function HoldingsTable({
               {holdings.map((p) => (
                 <tr key={p.ticker}>
                   <td>
-                    <strong
+                    <ExpandableText
+                      text={securityName(p.ticker, p.display_name, p.name)}
+                      label="证券名称"
+                      lines={2}
+                      tone="strong"
                       title={
                         p.name_source === 'security_directory'
                           ? '证券目录补充的展示名称；原始投资记录保持不变'
                           : undefined
                       }
-                    >
-                      {securityName(p.ticker, p.display_name, p.name)}
-                    </strong>
-                    <small>{p.ticker}</small>
+                    />
+                    <small>
+                      {p.ticker}
+                      {identityLabel(p) ? ` · ${identityLabel(p)}` : ''}
+                    </small>
                   </td>
                   <td>
                     {hidden ? MASK : `${fmt(p.quantity)} ${quantityUnit(p)}`}
                     <small>{hidden ? MASK : `${money(p.cost_price)} 元/${quantityUnit(p)}`}</small>
                   </td>
                   <td>
-                    —<small>报价待提供</small>
+                    —<small>暂无报价</small>
                   </td>
                   <td>
                     —<small>—</small>
@@ -209,8 +231,8 @@ export function HoldingsTable({
           </table>
         </div>
         <details className={css.note}>
-          <summary>数字口径</summary>
-          资料校正不记作成交。行情缺失显示“—”，成本金额不等于市值或收益。
+          <summary>说明</summary>
+          直接修改持仓不会记为成交。暂无行情时显示“—”，持仓成本不代表当前市值或收益。
         </details>
       </div>
     </section>

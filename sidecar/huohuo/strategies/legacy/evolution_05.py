@@ -54,7 +54,31 @@ def _apply_action(store: JsonStore, a: dict) -> None:
                                          meta=meta or None, asset_pool=a.get('asset_pool'))
         except Exception:
             child_gene = None
-        rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'asset_pool': a.get('asset_pool'), 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
+        rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
+        parent=store.get('strategies',a['parent']) or {}
+        if parent.get('definition_version')==2:
+            from ..validation import definition
+            from copy import deepcopy
+            parents=[parent]
+            if a.get('parent_b'):parents.append(store.get('strategies',a['parent_b']) or {})
+            bindings=[]
+            for p in parents:
+                for item in p.get('securities',[]):
+                    if item not in bindings:bindings.append(item)
+            if not bindings:raise EvolutionPreviewConflict('亲本缺少可信证券身份，不能从代码重建子策略')
+            child=definition({'name':a['name'],'kind':a['kind'],'params':a['params'],'direction':a['direction'],
+                'rationale':a.get('reason') or '派生候选需重新验证',
+                'securities':[{'code':code,'name':'授权亲本证券'} for code in a['symbols']]},bindings=bindings)
+            rec.update(child,id=a['sid'],source_refs=deepcopy(parent.get('source_refs',[])),
+                source_evidence_ids=deepcopy(parent.get('source_evidence_ids',[])),
+                lineage=[{'parent_id':p['id'],'parent_revision':p.get('revision'),
+                    'rule_semantics_version':p.get('rule_semantics_version','legacy'),
+                    'benchmark':deepcopy((p.get('backtest') or {}).get('benchmark')),
+                    'securities':deepcopy(p.get('securities',[]))} for p in parents])
+            rec['execution_policy']=deepcopy(parent.get('execution_policy') or {k:False for k in ('paper_trade','signal_notifications','evolution_notifications','auto_apply_evolution')})
+            rec['gene']['scope']=deepcopy((parent.get('gene') or {}).get('scope',rec['gene'].get('scope',{})))
+        else:
+            rec['asset_pool']=a.get('asset_pool') or parent.get('asset_pool')
         store.set('strategies', a['sid'], rec)
 
 def _lifecycle_entry(record: dict) -> dict:

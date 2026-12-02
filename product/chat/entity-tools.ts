@@ -4,9 +4,14 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 
 export const entityToolName = 'confirm_research_entities'
 function confirmationSubjects(snapshot: any): any[] {
-  return Array.isArray(snapshot.discussion_subjects)
+  const subjects = Array.isArray(snapshot.discussion_subjects)
     ? snapshot.discussion_subjects.map((s: any) => ({ ...s, question_id: s.subject_id }))
     : snapshot.mentions.map((m: any) => ({ ...m, question_id: m.mention_id }))
+  return subjects.map((s: any) => ({ ...s, candidates: s.candidates.filter((c: any) => {
+    const detail = snapshot.entity_details?.[c.entity_id]
+    return detail?.usable_for_confirmation !== false &&
+      (detail?.expires_at == null || detail.expires_at * 1000 > Date.now())
+  }).map((c: any) => ({ ...c, identifiers: snapshot.entity_details?.[c.entity_id]?.identifiers })) }))
 }
 export function confirmationQuestions(snapshot: any, reconfirm = false) {
   return confirmationSubjects(snapshot).filter((m: any) => m.candidates.length && (reconfirm || !m.confirmation)).map((m: any) => ({
@@ -15,8 +20,9 @@ export function confirmationQuestions(snapshot: any, reconfirm = false) {
   }))
 }
 function candidateLabel(c: any): string {
-  const kind = c.entity_type_code === 'ENTITY_01_01' ? '股票' : c.entity_type_code === 'ENTITY_02_01' ? '上市公司' : '研究对象'
-  return c.entity_type_code === 'ENTITY_01_01' || c.entity_type_code === 'ENTITY_02_01' ? `${c.canonical_name} · ${kind} · ${c.entity_id.split(':').at(-1)}` : `${c.canonical_name} · ${kind}`
+  const kind = c.entity_type_code === 'ENTITY_01_01' ? '股票' : c.entity_type_code === 'ENTITY_02_01' ? '上市公司' : c.entity_type_code === 'ENTITY_01_02' ? '基金' : c.entity_type_code === 'ENTITY_01_03' ? '指数' : '研究对象'
+  const code = c.identifiers?.fund_code || c.identifiers?.index_code || c.entity_id.split(':').at(-1)
+  return ['ENTITY_01_01', 'ENTITY_02_01', 'ENTITY_01_02', 'ENTITY_01_03'].includes(c.entity_type_code) ? `${c.canonical_name} · ${kind} · ${code}${c.identifiers?.exchange ? ` · ${c.identifiers.exchange}` : ''}` : `${c.canonical_name} · ${kind}`
 }
 export function choicesFromAnswer(snapshot: any, answer: any): Record<string,string> {
   const choices: Record<string,string> = {}

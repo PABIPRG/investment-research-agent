@@ -75,7 +75,7 @@ export function BackgroundPanel({
             <article key={s.id}>
               <strong>{s.document.candidate.name}</strong>
               <p>
-                {s.source_kind === 'archive' ? '归档召回建议' : '事件研究建议'} ·{' '}
+                {s.source_kind === 'archive' ? '归档策略重启用建议' : '事件研究建议'} ·{' '}
                 {ruleLabels[s.document.candidate.kind]} ·{' '}
                 {s.document.candidate.securities.map((x) => x.name).join('、')}
               </p>

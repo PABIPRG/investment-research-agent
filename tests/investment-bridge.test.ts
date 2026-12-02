@@ -35,3 +35,13 @@ test('账户查询固定GET注入主体凭据，不允许参数覆盖或写操�
   assert.equal(result.data.account.market_value.value,0);assert.equal(calls,2)
  }finally{globalThis.fetch=original}
 })
+
+test('历史成交更正即使不改变当前持仓也须展示真实成交字段与缺口',async()=>{
+ const {investmentQuestion}=await import('../product/chat/investment-tools.js')
+ const before={request_id:'trade-1',ticker:'513180',side:'buy',quantity:10,price:2,fees:0,traded_at:'2026-11-30T10:00:00+08:00'}
+ const after={...before,quantity:20}
+ const holding={ticker:'513180',quantity:120,cost_price:1.17,quantity_unit:'份',identity_status:'verified',asset_type:'fund',exchange:'SSE',instrument_key:'SSE:513180'}
+ const question=investmentQuestion({command:'revision',payload:{trade_request_id:'trade-1',operation:'amend',affects_holdings:true},before:{holdings:[holding],trades:[before]},after:{holdings:[holding],trades:[after]},impact:{entry:after,gaps:[{detail:'早期成交不改变后续已确认持仓快照'}]}})
+ assert.match(question,/成交数量：10 → 20 份/)
+ assert.match(question,/早期成交不改变后续已确认持仓快照/)
+})

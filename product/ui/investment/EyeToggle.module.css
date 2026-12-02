@@ -5,7 +5,7 @@
   min-height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
   color: var(--hh-muted);

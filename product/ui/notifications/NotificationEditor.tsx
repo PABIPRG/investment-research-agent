@@ -95,9 +95,7 @@ export function NotificationEditor({
                 />
                 允许火火按已确认的约定提醒我
               </label>
-              <small>
-                关闭后阻止尚未开始的发送；已经交给渠道的消息无法撤回。各项委托的约定仍保留。
-              </small>
+              <small>关闭后不再发送新提醒；已发出的消息无法撤回。各项委托的约定仍保留。</small>
             </FieldGroup>
           ) : section === 'schedule' ? (
             <FieldGroup title="每日静默时段">
@@ -146,12 +144,12 @@ export function NotificationEditor({
                 ? '仅调整静默时间，渠道与总开关保持原样。'
                 : section === 'general'
                   ? draft.enabled
-                    ? '后续符合约定的提醒可以发送。'
-                    : '尚未开始的提醒将被阻止，在途消息无法撤回。'
+                    ? '后续符合约定的提醒可以正常发送。'
+                    : '关闭后不再发送新提醒，已发出的消息无法撤回。'
                   : draft.external.clear
                     ? '将清除本渠道凭据并停用此渠道。'
                     : draft.channelEnabled
-                      ? '启用后，待处理提醒可补投一次。'
+                      ? '启用后，之前未发出的提醒会尝试补发一次。'
                       : '停用此渠道。'}
             </p>
           </div>

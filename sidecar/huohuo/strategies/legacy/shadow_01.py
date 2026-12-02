@@ -96,18 +96,14 @@ def _regime_hibernation(strategies: list[dict], store: JsonStore, trade_date: st
         return (list(strategies), set())
     from . import genome as _gm
     from . import regime as _rg
-    cur = _rg.latest_regime(store, as_of_date=trade_date)
-    regime = (cur or {}).get('regime') if isinstance(cur, dict) else None
-    if not regime or regime == 'unknown':
-        return (list(strategies), set())
-    kept: list[dict] = []
-    hibernated: set[str] = set()
+    from .. import market
+    kept=[];hibernated=set()
     for s in strategies:
-        allow = ((_gm.read_gene(s) or {}).get('regime_gate') or {}).get('allow') or []
-        if regime in allow:
-            kept.append(s)
-        else:
-            hibernated.add(str(s.get('id')))
+        cur=market.latest(store,s,trade_date)
+        current=(cur or {}).get('regime') if (cur or {}).get('date')==trade_date else None
+        allow=((_gm.read_gene(s) or {}).get('regime_gate') or {}).get('allow') or []
+        if current and current!='unknown' and current not in allow:hibernated.add(str(s.get('id')))
+        else:kept.append(s)
     return (kept, hibernated)
 
 def _snapshot(r: dict) -> dict:

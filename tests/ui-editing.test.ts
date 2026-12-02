@@ -14,7 +14,19 @@ import {
 import { arrivalItem, arrivalStatus } from '../product/ui/shell/arrival-model.js'
 import type { Config } from '../product/ui/notifications/model.js'
 import type { MandateView } from '../product/ui/mandates/model.js'
-import { quantityUnit } from '../product/ui/investment/types.js'
+import { identityLabel, quantityUnit } from '../product/ui/investment/types.js'
+test('已核实证券展示类型与市场，未核实不展示身份待核实', () => {
+  assert.equal(
+    identityLabel({ identity_status: 'verified', asset_type: 'fund', exchange: 'SSE' }),
+    '基金 · 沪市',
+  )
+  assert.equal(
+    identityLabel({ identity_status: 'verified', asset_type: 'stock', exchange: 'SZSE' }),
+    '股票 · 深市',
+  )
+  assert.equal(identityLabel({ identity_status: 'unverified' }), '')
+  assert.equal(identityLabel({}), '')
+})
 test('股票和场内基金单位贯穿新建表单及服务端投影', () => {
   assert.equal(quantityUnit({ code: '513130' }), '份')
   assert.equal(quantityUnit({ code: '159740' }), '份')
@@ -74,6 +86,19 @@ test('证券搜索过期及失败均不可供选择，失败不伪装未找到',
     canRetrySearch({ status: 'ok', usable_for_confirmation: true, candidates }),
     false,
   )
+})
+test('部分来源失败逐候选核验，有可用候选时不打扰用户，无可用候选时提示重试', () => {
+  const stock = { code: '000001', name: '银行', entity_id: 'SEC:CN:A:000001', kind: 'stock' as const, usable_for_confirmation: true, expires_at: Date.now() / 1000 + 60 }
+  const index = { ...stock, name: '上证指数', entity_id: 'INDEX:SSE:000001', kind: 'index' as const }
+  const stale = { ...stock, code: '600519', expires_at: Date.now() / 1000 - 1 }
+  const result = { status: 'ok' as const, coverage: 'partial' as const, usable_for_confirmation: true, candidates: [stock, index, stale, { ...stock, usable_for_confirmation: false }] }
+  assert.deepEqual(selectableSecurities(result), [stock, index])
+  assert.equal(searchMessage(result), '')
+  assert.equal(canRetrySearch(result), false)
+  const partialEmpty = { status: 'ok' as const, coverage: 'partial' as const, usable_for_confirmation: true, candidates: [stale] }
+  assert.deepEqual(selectableSecurities(partialEmpty), [])
+  assert.match(searchMessage(partialEmpty), /部分来源/)
+  assert.equal(canRetrySearch(partialEmpty), true)
 })
 test('证券未选择不能预览；修改词导致清除选择后旧证券不能提交', () => {
   const target = { kind: 'holding' as const }
@@ -154,4 +179,17 @@ test('成交使用已选名称，已有只读展示名称可进入编辑器', ()
     }).security?.name,
     '目录银行',
   )
+})
+
+test('完整证券引用贯穿新建与行内编辑，不提交来源类型作为可信字段', () => {
+  const security = { code: '513180', name: '合成ETF', entity_id: 'FUND:513180', instrument_key: 'SSE:513180', identity_version: 'v1' }
+  const target = { kind: 'holding' as const }
+  const draft = { ...initialDraft(target), security, quantity: '100', price: '1' }
+  const ref = { entity_id: security.entity_id, instrument_key: security.instrument_key, identity_version: 'v1' }
+  assert.deepEqual((previewCommand(target, draft, 'test').payload as any).security, ref)
+  const row = { ...security, ticker: security.code, quantity: 100, cost_price: 1 }
+  const editing = initialDraft({ kind: 'trade', position: row })
+  assert.equal(editing.security?.instrument_key, security.instrument_key)
+  editing.quantity = '10'; editing.price = '2'
+  assert.deepEqual((previewCommand({ kind: 'trade' }, editing, 'test').payload as any).security, ref)
 })

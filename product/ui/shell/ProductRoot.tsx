@@ -1,7 +1,6 @@
 import { GlobalCompanion } from '../reminders/GlobalCompanion.js'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatRuntime } from '../dsh-face.js'
-import { historyRows } from '../history.js'
 import css from './Root.module.css'
 import type { Actions } from './types.js'
 import { HeaderMark } from './HeaderMark.js'
@@ -21,8 +20,6 @@ export function ProductRoot(props: ChatRuntime & Actions) {
   const panel = props.usePanelInfo((s) => s.activePanelId),
     list = props.useSessions((s) => s),
     workspaces = props.useWorkspaces((s) => s)
-  const selected = list.ids.find((id) => (list.byId[id]?.retainedBy?.mainView ?? 0) > 0),
-    started = useRef(false)
   const [requestedSession, requestSession] = useState(
     () => parseProductLink(window.location.hash)?.session,
   )
@@ -34,37 +31,20 @@ export function ProductRoot(props: ChatRuntime & Actions) {
   useEffect(() => {
     if (!requestedSession || list.phase !== 'ready' || workspaces.phase !== 'ready') return
     // DSH 的会话控制器在投影就绪后才能 retain 已有会话，冷启动入口也走同一边界。
-    started.current = true
     props.openHistory(requestedSession)
     requestSession(undefined)
   }, [requestedSession, list.phase, workspaces.phase])
-  useEffect(() => {
-    if (list.phase !== 'ready' || workspaces.phase !== 'ready' || started.current) return
-    if (parseProductLink(window.location.hash)) {
-      started.current = true
-      return
-    }
-    if (selected && list.byId[selected]?.blank) {
-      started.current = true
-      return
-    }
-    if (selected || historyRows(list, workspaces.archivedSessionIds).length) {
-      started.current = true
-      props.start()
-    }
-    // 空安装由 DSH 初始化默认会话，避免抢占正在进行的导航。
-  }, [list.phase, workspaces.phase, selected])
+  // DSH owns the persisted selection and its asynchronous restoration. Starting
+  // a new session here would replace it and supersede the pending navigation.
   return (
     <div className={css.root} data-huohuo-navigation="1.4-r1">
       <GlobalCompanion panel={panel} select={props.select} />
       <header ref={header} className={css.top} data-fit={menu.fit}>
         <div ref={measure} className={css.measure} aria-hidden="true">
           <Navigation panel={panel} select={props.select} variant="measure" />
-          {panel === null && (
-            <span className={css.presence} data-measure-presence>
-              {quiet ? '显示对话火火' : '隐藏对话火火'}
-            </span>
-          )}
+          <span className={css.presence} data-measure-presence>
+            {quiet ? '显示对话火火' : '隐藏对话火火'}
+          </span>
           <span className={css.measureSettings} />
         </div>
         <a

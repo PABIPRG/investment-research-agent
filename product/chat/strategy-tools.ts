@@ -28,14 +28,50 @@ const assetPool = {
 const fields = {
   name: text, kind: { type: 'string', enum: ['ma_cross','momentum','rsi_reversal','breakout','bollinger','volume_breakout'] },
   params: { type: 'object', properties: Object.fromEntries(['fast','slow','n','oversold','overbought','k','vol_mult'].map(x=>[x,{type:'number'}])), additionalProperties:false },
-  securities: { type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{code:{type:'string',pattern:'^[0-9]{6}$'},name:text},required:['code','name'],additionalProperties:false} },
+  securities: { type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{code:{type:'string',pattern:'^[0-9]{6}$'},name:text,security:{type:'object',properties:{entity_id:text,instrument_key:text,identity_version:text},required:['entity_id','instrument_key','identity_version'],additionalProperties:false}},required:['code','name'],additionalProperties:false} },
   asset_pool:assetPool,
+  costs:{type:'object',properties:{commission_bps:{type:'number',minimum:0,maximum:100},slippage_bps:{type:'number',minimum:0,maximum:100},sell_tax_bps:{type:'number',minimum:0,maximum:100}},required:['commission_bps','slippage_bps','sell_tax_bps'],additionalProperties:false},
   source_evidence_ids:{type:'array',maxItems:5,items:text},rationale:text,direction:{type:'string',enum:['利好','利空','其他']},strategy_id:text,
   scope:{type:'string',enum:['pool']},state_version:text,revision:{type:'integer',minimum:0},start_date:text,end_date:text,preview_token:text,
   paper_trade:{type:'boolean'},signal_notifications:{type:'boolean'},evolution_notifications:{type:'boolean'},auto_apply_evolution:{type:'boolean'},
   suggestion_id:text,enabled:{type:'boolean'},daily_time:{type:'string',pattern:'^(1[6-9]|2[0-3]):[0-5][0-9]$'},
-  strategy_ids:{type:'array',maxItems:100,items:text},actions:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:['backtest','shadow','evolve']}},
+  strategy_ids:{type:'array',maxItems:100,items:text},actions:{type:'array',minItems:1,maxItems:20,items:{type:'string',enum:['backtest','shadow','evolve']}},
   retest_days:{type:'integer',minimum:1,maximum:365},lookback_days:{type:'integer',minimum:40,maximum:1095},event_candidates:{type:'boolean'},archive_recall:{type:'boolean'},
+}
+/** Chat carries reviewable facts; day-level paths remain in the authoritative UI/API result. */
+export function strategyChatView(value:any):any {
+  if(Array.isArray(value))return value.map(strategyChatView)
+  if(!value||typeof value!=='object')return value
+  if(value.gross&&value.net){
+    const summary=(r:any)=>r?Object.fromEntries(['n_evaluated','win_rate_pct','avg_simulated_return_pct','portfolio'].filter(k=>k in r).map(k=>[k,r[k]])):r
+    const parts=(v:any)=>Object.fromEntries(['in','out'].map(k=>[k,{summary:summary(v[k].summary),fees:v[k].fees}]))
+    return {...Object.fromEntries(['definition_version','rule_semantics_version','engine_version','cost_model_version','data_contract_version','rule_semantics','reason','verification_status','thresholds_pass','costs','cost_note','data_mode','price_note','sample_split','benchmark','initial_capital'].filter(k=>k in value).map(k=>[k,value[k]])),
+      in_sample:summary(value.in_sample),out_of_sample:summary(value.out_of_sample),gross:parts(value.gross),net:parts(value.net),
+      buy_and_hold:{gross:parts(value.buy_and_hold.gross),net:parts(value.buy_and_hold.net),method:value.buy_and_hold.method},
+      cost_sensitivity:value.cost_sensitivity,
+      sources:value.sources?.map((s:any)=>Object.fromEntries(['instrument_key','source','source_symbol','price_type','adjustment','volume_unit','volume_note','fetched_at','actual_window','bars','sha256','gaps','data_mode','snapshot_note'].filter(k=>k in s).map(k=>[k,s[k]]))),
+      detail_note:'逐日曲线与逐笔成交保存在本实例完整结果；聊天返回聚合与来源，可在策略详情核对。'}
+  }
+  const result:any={}
+  for(const [key,item] of Object.entries(value)){
+    if(['equity_curve','curve','per_symbol','records'].includes(key))continue
+    result[key]=strategyChatView(item)
+  }
+  if(result.backtest&&result.strategy?.backtest)result.strategy={...result.strategy,backtest:{reason:result.backtest.reason,engine_version:result.backtest.engine_version}}
+  if(result.id&&result.action&&result.result?.backtest){
+    const r=result.result.backtest
+    result.result={backtest:Object.fromEntries(['reason','engine_version','verification_status','data_mode','costs'].map(k=>[k,r[k]])),full_result_ref:{run_id:result.id,note:'完整结果按strategy_id查询或打开策略详情'}}
+  }
+  if(result.backtest&&result.run?.result?.backtest)result.run={...result.run,result:{full_result_ref:{run_id:result.run.id}}}
+  return result
+}
+export function boundedStrategyChatView(value:any):any {
+  const result=strategyChatView(value)
+  if(Buffer.byteLength(JSON.stringify(result))<=18000)return result
+  if(result.strategies)return {strategies:result.strategies.slice(0,5).map((s:any)=>({...Object.fromEntries(['id','name','revision','definition_version','status','verification_status'].map(k=>[k,s[k]])),securities:s.securities?.map((x:any)=>({code:x.code,name:x.name,instrument_key:x.instrument_key,entity_id:x.entity_id,identity_version:x.identity_version}))})),
+    strategy_count:result.strategies.length,truncated:true,runs:result.runs?.slice(0,5).map((r:any)=>Object.fromEntries(['id','strategy_id','action','status','error'].map(k=>[k,r[k]]))),
+    guidance:'当前记录较多，先用strategy_id限定查询，再核对完整聚合与来源；完整明细在策略详情。'}
+  return result
 }
 const strategyPayload = {
   type:'object',properties:fields,additionalProperties:false,
@@ -54,8 +90,8 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
   if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!base.port||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!token)throw Error('策略 API 配置无效')
   return strategyToolNames.map(name=>({
     name,description:name==='read_strategy_records'
-      ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。向用户报告下次执行时使用 automation.next_at_local 和 automation.timezone；next_at 是机器时间戳，不要自行换算出另一个时刻。空记录不代表策略无效。'
-      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。',
+      ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。空记录不代表策略无效。'
+      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环或停止策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。 固定篮子另支持完整security身份的股票型ETF及v2费用；动态资产池保持A股legacy无费用口径，不接受ETF。固定v2首次默认5/0/0bps，手动省略costs及后台重测继承已保存费用；显式改费须预览确认，gross/net/同标的持有分列。历史前缀修订拒绝重写；ETF环境未知不召回、ETF事件来源未核验时拒绝。',
     parameters:name==='read_strategy_records'
       ? {type:'object',properties:{strategy_id:text,request_key:text},required:[],additionalProperties:false}
       : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion','signal_policy']},payload:strategyPayload},required:['action','payload'],additionalProperties:false},
@@ -75,13 +111,13 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
         return value
       }
       try {
-        if(read)return losslessJson(await request('query',input))
+        if(read)return losslessJson(boundedStrategyChatView(await request('query',input)))
         if(!ask)throw Error('原生确认未装配，未执行策略变更')
         const preview=await request('prepare',{session_id:session,request_key:key,...input})
         const answer=await ask([{id:'strategy-confirm',header:'确认策略操作',question:preview.summary,
           options:[{label:'确认执行',description:'按此预览执行；不进行真实交易。'},{label:'暂不执行',description:'保留讨论，不修改策略或发起计算。'}]}],exec)
         if(!strategyConfirmed(answer)||exec.signal.aborted)return {status:'cancelled',guidance:'用户未确认，未提交策略操作。'}
-        return losslessJson(await request('commit',{session_id:session,preview_id:preview.preview_id,request_key:key},110000))
+        return losslessJson(strategyChatView(await request('commit',{session_id:session,preview_id:preview.preview_id,request_key:key},110000)))
       }catch(e){return {status:'unconfirmed',error:e instanceof Error?e.message:'策略连接中断',request_key:key,
         guidance:'提交结果未知时先用 read_strategy_records 查询运行回执，不得自动更换请求标识重放。'} }
     },

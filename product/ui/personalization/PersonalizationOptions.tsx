@@ -123,7 +123,7 @@ export function PersonalizationOptions({
           </div>
           <p>
             {data.review.data_note ||
-              `有效信号 ${data.review.overview.signal_count} 个，覆盖 ${data.review.overview.active_days} 天；可信度 ${data.review.overview.confidence}`}
+              `已收集 ${data.review.overview.signal_count} 条有效偏好记录（跨 ${data.review.overview.active_days} 天），参考稳定度：${data.review.overview.confidence}`}
           </p>
           {data.review.overview.signal_count > 0 && (
             <dl className={ui.metrics}>

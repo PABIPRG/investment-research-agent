@@ -14,11 +14,13 @@ export function SecurityPicker({
   onChange,
   locked = false,
   disabled = false,
+  stocksOnly = false,
 }: {
   value?: Security
   onChange: (value?: Security) => void
   locked?: boolean
   disabled?: boolean
+  stocksOnly?: boolean
 }) {
   const [query, setQuery] = useState(value?.name || ''),
     [revision, setRevision] = useState(0),
@@ -63,8 +65,26 @@ export function SecurityPicker({
     }
   }, [query, revision, open, value, locked])
   const select = (item: Security) => {
+    if (stocksOnly && item.kind && item.kind !== 'stock') {
+      setMessage('当前策略验证仅支持股票。')
+      return
+    }
+    if (
+      item.kind === 'index' ||
+      (item.kind === 'fund' && !item.instrument_key) ||
+      item.usable_for_confirmation === false ||
+      (item.expires_at != null && item.expires_at * 1000 <= Date.now())
+    ) {
+      setMessage(
+        item.kind === 'index'
+          ? '指数可用于研究，不能记录为持仓或成交。'
+          : '证券交易身份未核实或已过期，请重新搜索。',
+      )
+      return
+    }
     onChange(item)
     setQuery(item.name)
+    setMessage('')
     setActive(-1)
     setOpen(false)
     input.current?.focus()
@@ -98,7 +118,7 @@ export function SecurityPicker({
           disabled={disabled}
           maxLength={100}
           value={query}
-          placeholder="搜索并选择沪深 A 股"
+          placeholder="搜索股票、基金或指数"
           onFocus={() => setOpen(true)}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -142,6 +162,7 @@ export function SecurityPicker({
                   <button
                     type="button"
                     className={css.resultRetry}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setRevision((n) => n + 1)}
                   >
                     重试
@@ -151,11 +172,25 @@ export function SecurityPicker({
             )}
             <ul id={`${id}-results`} role="listbox" aria-label="证券搜索结果">
               {rows.map((row, i) => (
-                <li key={row.code} id={`${id}-${i}`} role="option" aria-selected={i === active}>
-                  <button type="button" onClick={() => select(row)}>
+                <li
+                  key={`${row.entity_id || row.code}:${row.exchange || ''}`}
+                  id={`${id}-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                >
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => select(row)}
+                  >
                     <strong>{row.name}</strong>
                     <span>
-                      {row.code} · {row.market || row.exchange}
+                      {row.code} · {row.type} · {row.market || row.exchange}
+                      {row.kind === 'index'
+                        ? ' · 仅供研究'
+                        : row.kind === 'fund' && !row.instrument_key
+                          ? ' · 暂不可选为持仓'
+                          : ''}
                     </span>
                   </button>
                 </li>
@@ -168,7 +203,7 @@ export function SecurityPicker({
         <div className={css.selected}>
           <strong>{value.name}</strong>
           <span>
-            {value.code} · {value.market || value.exchange || '已选择'}
+            {value.code} · {value.type} · {value.market || value.exchange || '已选择'}
           </span>
         </div>
       ) : null}

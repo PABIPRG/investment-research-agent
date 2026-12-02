@@ -1,6 +1,6 @@
 # Skill 与 Tool 能力目录及聊天接入
 
-更新：2026-11-04。适用产品：`@huohuo/research-agent` 1.0.0 候选；设计基线：V1.4。本轮在 `a439583` 基线上实现聊天业务操作，不代表截图实例版本、数据源在线、真实模型验收或公开发布。后续增删能力必须同时更新本目录、对应注册源和入口说明。
+更新：2026-12-01。适用产品：`@pab-iprg/huohuo-dsh` 本地候选；设计基线：V1.4。以下目录对应当前注册源；历史实施记录保留各自日期，不代表 npm 已发布内容、截图实例版本、数据源在线或真实模型验收。后续增删能力必须同时更新本目录、对应注册源和入口说明。
 
 ## 1. 使用入口与状态口径
 
@@ -42,6 +42,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 结构化研究审查（2） | `review_research_decision`、`read_research_reviews` | 九视角研究与多空/风险审查方法接入 DSH；程序绑定当前已确认画像、事实版本、同会话主体证据并校准原建议。保留原始与有效建议和未知，不自动跟踪或交易 |
 | 单次研究任务（7） | `submit_quote_research`、`list_research`、`get_research`、`research_events`、`research_evidence`、`cancel_research`、`retry_research` | 提交、分页及按状态读取历史任务/详情/事件/证据、显式取消或重试；queued 不等于完成 |
 | 实体与委托（7） | `resolve_research_scope`、`search_securities`、`confirm_research_entities`、`create_mandate`、`list_mandates`、`get_mandate`、`manage_mandate` | 解析、候选搜索、保存真实选择、委托生命周期；确认对象不自动授予持续研究或通知许可 |
+
 | 低吸与做T（2） | `create_t_trade_reminder`、`manage_t_trade_reminder` | 低吸到价后按用户设定涨幅建立一次做T观察，只发应用内提醒，不交易、不改持仓；观察至下一交易日收盘，来源委托失效或窗口结束自动结束；A股 T+1 与无底仓限制在确认和回执中说明；读取状态复用 `get_mandate` 的 t_trade |
 | 投资事实/集合（5） | `read_investment_facts`、`preview_investment_change`、`commit_investment_change`、`read_investment_collection`、`bind_mandate_investment_collection` | 同一台账的查询、预览、真实确认保存与集合关联；read_investment_facts(include_account=true)与首页共用账户行情投影，含来源时间/空值/缺口；版本冲突及提交未知不当成功 |
 | 风险偏好（3） | `assess_risk_preference`、`parse_risk_preferences`、`preview_risk_adjustment` | 三题／八题、自然语言待核对答案、滑块调整和画像预算；程序计分并确认保存，原始推断与有效画像分别保留 |
@@ -56,6 +57,8 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
 | 研究成果交付（2） | `create_research_file`、`read_research_file` | CSV、JSON、基础 XLSX；本会话工具证据、当前用户已完成研究的成功结果投影或模型整理，配套来源说明；后台证据须属于当前成功尝试且已被结果采纳；只生成受控副本并通过 DSH 卡片下载，不开放任意文件或公式；安装/真实模型验证状态见成果交付记录 |
 | 后台研究（另计 1） | `read_security_snapshot` | 只读取本次执行绑定的研究范围；不能理解为后台拥有聊天的全部工具 |
+
+证券搜索复用股票/基金来源与已登记指数词典（含 000001/HSTECH），返回独立分类、交易绑定、逐源证据与候选有效期；complete 仅指声明来源成功，不指全市场。原生确认绑定主体、会话、快照与真实回答。投资事实保存完整绑定，用户数量/成本不被来源覆盖；旧格式可读不提升策略资格。股票型 ETF 的 v2 回测、独立费用影子和演进已接原接口；真实放量、ETF 事件和跨境环境仍受下文门禁限制，无新增 Tool/Skill。
 
 业务 Tool 装配见 `product/chat/tools.ts`，实体确认见 `product/chat/entity-tools.ts`，委托见 `product/chat/mandate-tools.ts`，低吸做T见 `product/chat/t-trade-tools.ts`，投资事实见 `product/chat/investment-tools.ts`，通知见 `notification-tools.ts`，页面入口见 `navigation-tools.ts`；最终由 `product/chat/guard.ts` 限制可调用范围。
 
@@ -81,7 +84,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `event_timeline_lookup` | 事件时间线：优先盯盘服务事件流，服务不可用时回退个股新闻。 | 已注册；依赖实例/来源 |
 | `financials_lookup` | 财务数据：A 股财务摘要指标，按报告期返回最近若干期。 | 已注册；依赖实例/来源 |
 | `fund_holdings_lookup` | 基金持仓：基金季度持仓；当年为空时回退上一年。 | 已注册；依赖实例/来源 |
-| `fund_lookup` | 基金查询：全市场基金名录检索（代码/简称）。 | 已注册；依赖实例/来源 |
+| `fund_lookup` | 基金查询：全市场基金名录检索（代码/简称），与证券搜索共享东方财富目录缓存。 | 已注册；依赖实例/来源 |
 | `fund_performance_lookup` | 基金表现：已核实交易所的 ETF 用新浪历史价格，其他基金用单位净值走势；市场未知不猜测。 | 已注册；依赖实例/来源 |
 | `index_constituents_lookup` | 指数成分：指数成分股，新浪失败时回退中证指数。 | 已注册；依赖实例/来源 |
 | `index_lookup` | 指数查询：指数实时快照与实体信息。 | 已注册；依赖实例/来源 |
@@ -317,3 +320,12 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 后台验证默认开启，工作日北京时间 17:00 运行回测、影子验证和演进预案，回测间隔 7 天，样本 365 天。无策略时等待，后台设置入口始终可用。`read_strategy_records` 与页面读取同一 `automation`，`default_enrollment` 是只读的默认纳入标识。已确认保存的策略在同一事务内加入默认计划；用户保存明确范围或关闭后保留该选择。`manage_strategy` 的 schedule 使用既有参数，空实例可以先保存等待计划；新闻候选及归档召回仍需明确范围。正式计划与任务继续由委托核心持有。
 
 新策略默认开启 `paper_trade`、`signal_notifications`、`evolution_notifications` 与 `auto_apply_evolution`。影子验证产生新的下一交易日开盘模拟成交后，程序幂等写入独立策略虚拟持仓和买卖信号；提醒总开关及当前渠道有效时，应用内与其他已启用渠道各接收一次。后台生成有效单策略演进结果后，程序核验预案版本、时效、当前状态和用户预授权，原子应用 `promote`、`demote`、`retire` 或 `mutate`，再写应用内结果通知；全池预案仍由用户确认。资产池策略通过 `asset_pool:{top_n,rebalance_days,ranking_days,weighting:"equal"}` 定义候选范围内的技术规则过滤、动量排名、定期换股和等权再平衡；固定策略仍限 1–3 只，资产池限 2–20 只，自进化子代沿用同一数量边界。自进化通知固定只走 `app` 通道，不发送任何外部渠道，也不占软消息自适应配额。历史策略缺 `auto_apply_evolution` 时保持关闭。`signal_policy` 可经原生确认调整四项开关。策略、进化与委托提醒共用统一去重、状态、优先级审计、重试、unknown 和回执规则；策略成交固定高优先级并明确绕过硬性自适应，不占软消息学习配额。策略虚拟持仓与演进状态不属于投资事实，不自动修改券商或用户持仓，不执行交易；历史信号不会在升级后补发。
+
+
+## 固定 ETF 与动态 A 股资产池的兼容边界
+
+固定篮子支持1–3只已确认沪深A股/股票型场内ETF，使用v2身份、单边费用和独立连续影子轨迹。首次默认5/0/0bps；后续手动省略costs与后台重测继承最后成功费用，页面表单同样继承，显式改费须预览确认。正常增量行情和滚动回测不重置轨迹，历史前缀修订仍拒绝重写。
+
+动态资产池保留2–20只A股及asset-pool-v1原无费用口径；本轮不支持ETF动态排名换仓，不把历史无费用结果改称v2。固定v2与资产池均沿原执行策略控制研究持仓、信号通知和预授权演进；旧策略缺少授权字段时关闭，不因升级补开。v2实际费用成交通过适配写入原strategy_positions/strategy_signals，不修改真实投资事实；只有当前实际观测日的新成交才具备通知资格，不回放历史成交提醒。新段与旧段净值不拼接，来源/身份门禁保留。真实外发与长期前瞻另行验收。
+
+证券身份、ETF事件、量单位、跨境环境限制及完整证据见[证券闭环记录](设计基线/证券闭环/README.md)。

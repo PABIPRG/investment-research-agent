@@ -36,12 +36,17 @@ class EntityConfirmation:
             identities={c['entity_id'] for c in matches}
             if len(identities)==1:
                 receipt=max(matches,key=lambda c:c['expires_at'])
+                binding=result.get('entity_details',{}).get(receipt['entity_id'],{})
+                if (binding.get('identity_version') and receipt.get('identity_version') and
+                    binding['identity_version']!=receipt['identity_version']):continue
+                if binding.get('usable_for_confirmation') is False:continue
                 subject['confirmation']=receipt
                 for m in members:m['confirmation']=receipt
         result['requires_confirmation']=any(not s.get('confirmation') for s in result['discussion_subjects']) or not result['discussion_subjects']
         result['inferred_scope_status']=result['status']
         if result['requires_confirmation']:result['status']='pending_clarification'
-        sid=str(uuid.uuid4());version=digest(result);expires=min(self.repo.clock()+TTL,result.get('source_expires_at') or self.repo.clock()+TTL)
+        sid=str(uuid.uuid4());version=digest(result);expires=self.repo.clock()+TTL
+        if result.get('identity_schema_version')!='2':expires=min(expires,result.get('source_expires_at') or expires)
         expires=min([expires]+[m['confirmation']['expires_at'] for m in result['mentions'] if m.get('confirmation')])
         result.update(snapshot_id=sid,version=version,expires_at=expires)
         with self.repo.connection(True) as db:db.execute('INSERT INTO entity_snapshots VALUES(?,?,?,?,?,?)',(sid,principal,session,version,canonical(result),expires))
@@ -52,7 +57,7 @@ class EntityConfirmation:
             row=db.execute('SELECT * FROM entity_snapshots WHERE id=? AND principal=? AND session=?',(sid,principal,session)).fetchone()
             if not row or row['version']!=version or row['expires_at']<=self.repo.clock():raise Invalid('候选已过期或不属于当前对话，请重新查询')
             result=json.loads(row['payload'])
-            if result['provider_status']!='ok':raise Invalid('目录不可用，不能确认过期候选，请重试')
+            if result['provider_status']!='ok' and not any(d.get('usable_for_confirmation') for d in result.get('entity_details',{}).values()):raise Invalid('目录不可用，不能确认过期候选，请重试')
             for m in result['mentions']:
                 if m.get('confirmation'):
                     self.validate(principal,session,m['confirmation']['confirmation_id'],m['confirmation']['entity_id'])
@@ -72,6 +77,9 @@ class EntityConfirmation:
                 gid=key if key in subjects else member_groups.get(key)
                 candidate=next((c for c in subjects.get(gid,{}).get('candidates',[]) if c['entity_id']==eid),None)
                 if not candidate:raise Invalid('选择不属于候选版本')
+                binding=snapshot.get('entity_details',{}).get(eid,{})
+                if binding.get('usable_for_confirmation') is False or (binding.get('expires_at') is not None and binding['expires_at']<=self.repo.clock()):
+                    raise Invalid('所选候选来源不可用或已过期，请重新查询')
                 if gid in normalized and normalized[gid]!=eid:raise Invalid('同一讨论对象不能选择不同身份')
                 normalized[gid]=eid
             # 两个原先有歧义的组若被用户明确选为同一标准实体，也只保存一份回执。
@@ -114,6 +122,8 @@ class EntityConfirmation:
                 if grouped:item.update(subject_id=gid,mention_ids=subject['mention_ids'],mention_texts=sorted(aliases),confirmation_protocol='discussion_subjects_v1')
                 details=snapshot.get('entity_details',{}).get(eid,{})
                 item.update(identifiers=details.get('identifiers',{}),attributes=details.get('attributes',{}),source_evidence=details.get('source_evidence'))
+                item.update(instrument_key=details.get('instrument_key'),identity_version=details.get('identity_version'))
+                item['expires_at']=min(snapshot['expires_at'],details.get('expires_at') or snapshot['expires_at'])
                 if eid.startswith(('SEC:CN:A:','CO:CN:A:')):
                     code=eid.split(':')[-1]
                     item['execution_entity_id']='SEC:CN:A:'+code
@@ -123,7 +133,7 @@ class EntityConfirmation:
                     code=item['identifiers'].get('fund_code')
                     item.update(execution_entity_id='FUND:CN:'+code,exchange=item['identifiers']['exchange'],operations=['quote_snapshot'])
                 else:item['operations']=[]
-                db.execute('INSERT INTO entity_confirmations VALUES(?,?,?,?,?,?,?,?,?,1)',(cid,principal,session,sid,gid,eid,canonical(item),source_call,snapshot['expires_at']))
+                db.execute('INSERT INTO entity_confirmations VALUES(?,?,?,?,?,?,?,?,?,1)',(cid,principal,session,sid,gid,eid,canonical(item),source_call,item['expires_at']))
                 selected.append(item)
             return {'confirmations':selected,'mandate_created':False,'guidance':'已确认讨论对象；尚未授权或创建持续委托。'}
     def validate(self,principal,session,cid,eid,operation=None):

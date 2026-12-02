@@ -154,7 +154,7 @@ export function DataSourcesSection() {
             onChange={(e) => setTerms(e.target.checked)}
             disabled={busy}
           />
-          我已核对第三方资料使用条件，确认本次用途获准
+          我已知晓并同意遵守该第三方资料的使用条款
         </label>
         <div className={local.actions}>
           <button
@@ -168,7 +168,7 @@ export function DataSourcesSection() {
           </button>
           {state?.available && (
             <button disabled={busy} onClick={() => prepare('delete')}>
-              删除本地种子
+              删除本地产业链数据包
             </button>
           )}
         </div>

@@ -46,8 +46,9 @@ def run(service, principal, jid, token):
             tasks.complete(principal,jid,token,receipt); _close_batch(service,docs,job)
             return receipt
         if action=='events':
-            from .event_sources import scope as event_scope
-            payload['securities']=event_scope(docs,policy)
+            from .event_sources import scope as event_scope,gaps
+            payload['securities']=event_scope(docs,policy,allow_partial=True)
+            payload['event_gaps']=gaps(docs,policy)
         if action=='backtest': payload.update(start_date=(service.today()-timedelta(days=policy['lookback_days'])).isoformat(),end_date=service.today().isoformat())
     def authorize(): tasks.bound(principal,jid,token)
     def complete(receipt):

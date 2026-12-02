@@ -121,15 +121,19 @@ class StrategyTasks:
 
     def complete(self, principal, jid, token, receipt, input_hash=None):
         row = self.bound(principal,jid,token); scope = json.loads(row['scope'])
+        from ..strategies.calculations import completion_reference
+        stored_receipt=completion_reference(receipt)
         run = receipt.get('run',{})
         failed = receipt.get('status')=='failed' or run.get('status')=='failed'
         result = {'status':'failed','error':receipt.get('error') or run.get('error') or '策略任务失败'} if failed else {
             'status':'succeeded','execution_id':row['id'],'scope':scope,'summary':receipt.get('note') or '策略研究任务已保存；候选采纳遵守用户确认，预授权的自进化结果可由程序自动应用',
-            'evidence_ids':[self.repo.save_evidence(row['attempt_id'],token,{'status':'ok','scope':scope,'strategy_receipt':receipt})['evidence_id']]}
-        result['strategy_receipt'] = receipt
+            'evidence_ids':[self.repo.save_evidence(row['attempt_id'],token,{'status':'ok','scope':scope,'strategy_receipt':stored_receipt})['evidence_id']]}
+        result['strategy_receipt'] = stored_receipt
         if input_hash: result['strategy_input_hash'] = input_hash
         self.repo.finish(row['attempt_id'],token,result,_strategy_validated=True)
         self.core.receive_results(self.store._connect())
+        if stored_receipt is not receipt:
+            receipt.clear();receipt.update(stored_receipt)
         return receipt
 
     def views(self, principal, candidates=False):
@@ -139,6 +143,7 @@ class StrategyTasks:
             payload=json.loads(row['checkpoint_json']); state={'queued':'pending','succeeded':'completed'}.get(row['execution_status'],row['execution_status'])
             receipt=(json.loads(row['result']) if row['result'] else {}).get('strategy_receipt',{})
             error=row['last_error'] or receipt.get('error') or receipt.get('run',{}).get('error')
+            if receipt.get('event_gaps'):error=receipt.get('note')
             if receipt.get('run',{}).get('status')=='skipped':state='skipped'
             result.append(dict(id=row['job_id'],**payload,action=row['action'].split('.')[1],status=state,run_id=row['run_id'],execution_id=row['execution_id'],mandate_id=row['mandate_id'],updated_at=datetime.fromisoformat(row['updated_at']).timestamp(),error=error))
         # 未迁成活动任务的旧记录只作为历史展示，不伪造 attempt 或重新执行。

@@ -9,12 +9,12 @@ export function bootInjections(): IndexInjection[] {
       text: `#huohuo-boot{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#fff;color:#243451;font:14px/1.6 system-ui,sans-serif}
 #huohuo-boot .huohuo-boot-card{width:min(360px,calc(100vw - 48px));text-align:center}
 #huohuo-boot h1{margin:0 0 28px;font-size:clamp(21px,2.6vw,30px);font-weight:600;white-space:nowrap}
-#huohuo-boot progress{display:block;width:100%;height:6px;margin:18px 0 12px;border:0;border-radius:6px;overflow:hidden;accent-color:#5871cc;background:#edf0f8}
-#huohuo-boot progress::-webkit-progress-bar{background:#edf0f8;border-radius:6px}
-#huohuo-boot progress::-webkit-progress-value{background:#5871cc;border-radius:6px}
+#huohuo-boot progress{display:block;width:100%;height:6px;margin:18px 0 12px;border:0;border-radius:999px;overflow:hidden;accent-color:#5871cc;background:#edf0f8}
+#huohuo-boot progress::-webkit-progress-bar{background:#edf0f8;border-radius:999px}
+#huohuo-boot progress::-webkit-progress-value{background:#5871cc;border-radius:999px}
 #huohuo-boot [data-boot-detail],#huohuo-boot [data-boot-hint]{color:#69758d;font-size:13px}
 #huohuo-boot [data-boot-hint]{margin:18px 0 0}
-#huohuo-boot button{margin-top:18px;padding:7px 16px;border:1px solid #c6d1ed;border-radius:18px;background:#fff;color:#314d9d;font:inherit;cursor:pointer}
+#huohuo-boot button{margin-top:18px;padding:7px 16px;border:1px solid #c6d1ed;border-radius:999px;background:#fff;color:#314d9d;font:inherit;cursor:pointer}
 #huohuo-boot button:focus{outline:none}
 #huohuo-boot button:focus-visible{background:#edf0f8;text-decoration:underline;text-underline-offset:.2em}
 body:has(#huohuo-boot) [data-dsh-boot]{visibility:hidden}

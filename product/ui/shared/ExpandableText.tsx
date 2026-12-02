@@ -7,11 +7,13 @@ export function ExpandableText({
   label,
   lines = 2,
   tone = 'body',
+  title,
 }: {
   text: string
   label: string
-  lines?: 1 | 2
+  lines?: 1 | 2 | 3
   tone?: 'body' | 'muted' | 'strong'
+  title?: string
 }) {
   const preview = useRef<HTMLSpanElement>(null)
   const [clipped, setClipped] = useState(false),
@@ -37,7 +39,7 @@ export function ExpandableText({
           ref={preview}
           className={css.preview}
           data-lines={lines}
-          title={clipped ? text : undefined}
+          title={title || (clipped ? text : undefined)}
         >
           {text}
         </span>

@@ -13,8 +13,8 @@
 }
 .attentionLabel span {
   font-size: 12px;
-  border-radius: 4px;
-  padding: 1px 6px;
+  border-radius: var(--hh-radius-pill, 999px);
+  padding: 1px 8px;
   background: var(--hh-soft);
 }
 .rows {
@@ -34,7 +34,7 @@
   padding: 16px;
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
-  border-radius: 12px;
+  border-radius: var(--hh-radius-md, 12px);
 }
 .copy {
   min-width: 0;
@@ -126,6 +126,7 @@
   grid-column: 1 / -1;
   padding: 12px;
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-surface);
 }
 .confirm .actions {
@@ -138,6 +139,7 @@
 .warning {
   color: var(--hh-warning);
   background: var(--hh-warning-bg);
+  border-radius: var(--hh-radius-sm, 8px);
   padding: 10px;
   font-size: 13px;
   line-height: 1.6;

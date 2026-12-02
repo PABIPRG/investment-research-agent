@@ -1,14 +1,12 @@
 .page {
   height: 100%;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 24px 28px;
   background: var(--hh-surface);
   color: var(--hh-ink);
   font-size: 1rem;
   line-height: 1.5;
-}
-.page h1 {
-  margin: 0 0 4px;
 }
 .page p {
   margin: 6px 0;
@@ -21,6 +19,7 @@
 .success {
   padding: 10px 12px;
   margin: 12px 0;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
 }
 .raw {
@@ -28,20 +27,18 @@
   overflow-wrap: anywhere;
 }
 .page table td:not([colspan]) button {
-  border: 0;
-  background: none;
-  color: var(--hh-accent);
-  padding: 3px 6px;
   margin: 0;
-  min-height: 32px;
-  white-space: nowrap;
+  min-height: 28px;
+}
+.page table td:not([colspan]) button:first-child {
+  margin-left: -8px;
 }
 @media (max-width: 600px) {
   .page {
     padding: 16px 12px;
   }
   .page table td:not([colspan]) button {
-    min-height: 40px;
+    min-height: 36px;
   }
 }
 .page button {
@@ -109,15 +106,19 @@
   border-left: 1px solid var(--hh-line);
 }
 .kpiStrip dt {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
   color: var(--hh-muted);
   font-size: 0.8571rem;
   line-height: 1.4;
   margin-bottom: 4px;
 }
 .kpiLabelRow {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
+}
+.kpiLabelRow button {
+  align-self: center;
 }
 .kpiStrip dd {
   margin: 0;

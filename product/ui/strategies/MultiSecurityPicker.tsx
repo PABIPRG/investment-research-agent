@@ -7,11 +7,13 @@ export function MultiSecurityPicker({
   onChange,
   maximum,
   disabled = false,
+  stocksOnly = false,
 }: {
   value: Security[]
   onChange: (value: Security[]) => void
   maximum: number
   disabled?: boolean
+  stocksOnly?: boolean
 }) {
   const add = (security?: Security) => {
     if (!security || value.some((item) => item.code === security.code) || value.length >= maximum)
@@ -51,9 +53,14 @@ export function MultiSecurityPicker({
           value={undefined}
           onChange={add}
           disabled={disabled}
+          stocksOnly={stocksOnly}
         />
       )}
-      <p className={css.hint}>沪深 A 股，不能重复。固定篮子最多 3 只；动态资产池最多 20 只。</p>
+      <p className={css.hint}>
+        {stocksOnly
+          ? '动态资产池仅支持沪深 A 股，最多 20 只。'
+          : '固定篮子支持沪深 A 股和股票型 ETF，最多 3 只。'}
+      </p>
     </div>
   )
 }

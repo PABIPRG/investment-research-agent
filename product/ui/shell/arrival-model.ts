@@ -30,10 +30,10 @@ export function arrivalStatus(item: MandateView) {
             : '按已确认价格条件跟进',
       detail:
         p.reason === 'position_target_consumed'
-          ? '本代次不再重复触发；实际投递请回查联系记录，需要再次跟进时明确重新布防。'
+          ? '本次目标已触发，不会重复提醒；发送情况可查看提醒记录，如需继续监测请重新开启。'
           : p.reason
-            ? '请查看计划状态、成本与有效期；当前不会取得新的发送资格。'
-            : `激活成本 ${p.basis_cost} 元，目标 ${p.resolved_price} 元。程序比较价格，不额外调用研究模型。`,
+            ? '请查看计划状态、成本与有效期；当前不会发送新提醒。'
+            : `基准成本 ${p.basis_cost} 元，目标价 ${p.resolved_price} 元。系统自动盯价，不消耗研究模型额度。`,
       action: '查看风险计划与联系记录',
     }
   }
@@ -90,8 +90,8 @@ export function arrivalStatus(item: MandateView) {
         title: pending === 'running' ? '正在按约处理这项委托' : '已排队，等待按约处理',
         detail:
           pending === 'running'
-            ? '后台已领取任务，完成后可查看结果与联系记录。'
-            : '任务已保存，等待后台领取；还没有开始执行。',
+            ? '火火正在处理这项任务，完成后可查看结果与提醒记录。'
+            : '任务已排队，稍后开始处理。',
         action: '查看执行进展',
       }
     return {
@@ -110,19 +110,19 @@ export function arrivalStatus(item: MandateView) {
     return {
       priority: 4,
       title: '正在等待第一份研究结果',
-      detail: '还没有可用研究基准，你暂时不用操作。',
+      detail: '首次研究还没完成，你暂时不用操作。',
       action: '查看进展',
     }
   if (!item.monitoring?.enabled)
     return {
       priority: 5,
       title: '研究记录已保留',
-      detail: '当前范围尚未接入持续资料发现；不会自动发现新的材料。',
+      detail: '当前范围不会自动发现新资料；如需更新可在对话中发起。',
       action: '查看已有研究',
     }
   return {
     priority: 5,
-    title: '已有研究基准，继续按约跟进',
+    title: '已完成首次研究，继续按约跟进',
     detail: '可以查看已留存的研究与联系约定。',
     action: '查看研究记录',
   }
