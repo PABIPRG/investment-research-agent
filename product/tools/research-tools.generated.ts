@@ -1064,20 +1064,20 @@ export const researchToolCatalog = [
     "parameters": {
       "additionalProperties": false,
       "properties": {
-        "confirmation_id": {
-          "description": "当前对话用户已选择的实体确认回执 ID；不能使用其他会话回执",
-          "maxLength": 200,
-          "minLength": 1,
-          "type": "string"
-        },
         "limit": {
           "maximum": 1000,
           "minimum": 1,
           "type": "integer"
+        },
+        "name": {
+          "description": "名称或检索词",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
         }
       },
       "required": [
-        "confirmation_id"
+        "name"
       ],
       "type": "object"
     },

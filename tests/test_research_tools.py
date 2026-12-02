@@ -31,6 +31,11 @@ class ResearchToolTests(unittest.TestCase):
    self.assertEqual(entry['availability'],TOOL_REGISTRY[entry['name']].availability)
    self.assertNotIn('authorized',entry['parameters']['properties'])
    self.assertNotIn('session_id',entry['parameters']['properties'])
+  macro=next(x for x in entries if x['name']=='macro_series_lookup')
+  self.assertNotIn('confirmation_id',macro['parameters']['properties'])
+  self.assertEqual(macro['parameters']['required'],['name'])
+  validate_args('macro_series_lookup',{'name':'CPI','limit':12})
+  with self.assertRaises(Invalid):validate_args('macro_series_lookup',{'limit':12})
  def test_validation_rejects_identity_override_and_bad_types(self):
   for args in [{'confirmation_id':'x','code':'000001'},{'confirmation_id':'x','limit':True},{'confirmation_id':'x','days':0},{'confirmation_id':'x','start_date':'2026-02-30'},{'confirmation_id':'x','authorized':True}]:
    with self.assertRaises(Invalid):validate_args('quote_history',args)

@@ -83,7 +83,7 @@ PARAMS = {
     'style_performance_lookup': WINDOW, 'style_constituents_lookup': 'limit',
     'industry_performance_lookup': WINDOW, 'theme_constituents_lookup': 'pages limit',
     'convertible_bond_lookup': 'code name', 'bond_terms_lookup': '',
-    'macro_series_lookup': 'limit', 'macro_event_search': 'keyword days limit',
+    'macro_series_lookup': 'name limit', 'macro_event_search': 'keyword days limit',
     'commodity_price_lookup': WINDOW, 'supply_demand_lookup': '', 'inventory_lookup': 'limit',
     'policy_search': 'keyword days limit', 'official_document_search': 'keyword doc_type page limit sort',
     'regional_policy_search': 'keyword days limit',
@@ -114,6 +114,7 @@ GLOBAL = {'macro_event_search', 'policy_search', 'official_document_search', 're
           'sector_ranking_lookup', 'sector_fund_flow_lookup', 'market_overview_lookup',
           'hot_stock_rank_lookup', 'limit_pool_lookup', 'market_news_lookup', 'etf_ranking_lookup',
           'performance_forecast_lookup', 'market_valuation_lookup',
+          'macro_series_lookup',
           'performance_express_lookup',
           'overseas_quote_lookup', 'forex_rate_lookup', 'bond_yield_curve_lookup'}
 
@@ -129,6 +130,8 @@ def catalog():
             required.append('confirmation_id')
         if key in {'macro_event_search','policy_search','official_document_search','regional_policy_search'}:
             required.append('keyword')
+        if key == 'macro_series_lookup':
+            required.append('name')
         if key=='research_report_document_lookup':required.append('report_id')
         description = f'{tool.name}：{tool.description} 返回真实状态、来源、时间及证据编号。'
         if tool.requires_authorization or key=='event_monitor_setup':
