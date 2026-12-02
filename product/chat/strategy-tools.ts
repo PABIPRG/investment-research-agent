@@ -3,6 +3,13 @@ import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 export const strategyToolNames = ['read_strategy_records', 'manage_strategy']
 export type StrategyQuestion = (questions: unknown[], exec: ToolRunContext) => Promise<any>
 const text = { type: 'string', minLength: 1, maxLength: 1000 }
+export function losslessJson(value: unknown): unknown {
+  if (typeof value === 'number') return Number.isFinite(value) ? (Object.is(value, -0) ? 0 : value) : null
+  if (Array.isArray(value)) return value.map(losslessJson)
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, losslessJson(item)]))
+  return value
+}
 const ruleParams = {
   ma_cross:{fast:{type:'number'},slow:{type:'number'}},
   momentum:{n:{type:'number'}},breakout:{n:{type:'number'}},
@@ -68,13 +75,13 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
         return value
       }
       try {
-        if(read)return await request('query',input)
+        if(read)return losslessJson(await request('query',input))
         if(!ask)throw Error('原生确认未装配，未执行策略变更')
         const preview=await request('prepare',{session_id:session,request_key:key,...input})
         const answer=await ask([{id:'strategy-confirm',header:'确认策略操作',question:preview.summary,
           options:[{label:'确认执行',description:'按此预览执行；不进行真实交易。'},{label:'暂不执行',description:'保留讨论，不修改策略或发起计算。'}]}],exec)
         if(!strategyConfirmed(answer)||exec.signal.aborted)return {status:'cancelled',guidance:'用户未确认，未提交策略操作。'}
-        return await request('commit',{session_id:session,preview_id:preview.preview_id,request_key:key},110000)
+        return losslessJson(await request('commit',{session_id:session,preview_id:preview.preview_id,request_key:key},110000))
       }catch(e){return {status:'unconfirmed',error:e instanceof Error?e.message:'策略连接中断',request_key:key,
         guidance:'提交结果未知时先用 read_strategy_records 查询运行回执，不得自动更换请求标识重放。'} }
     },
