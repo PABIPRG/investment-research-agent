@@ -69,6 +69,7 @@
   align-items: flex-start;
   gap: 8px;
   min-height: 40px;
+  cursor: pointer;
 }
 .actions {
   display: flex;

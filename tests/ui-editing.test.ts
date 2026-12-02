@@ -15,6 +15,12 @@ import { arrivalItem, arrivalStatus } from '../product/ui/shell/arrival-model.js
 import type { Config } from '../product/ui/notifications/model.js'
 import type { MandateView } from '../product/ui/mandates/model.js'
 import { identityLabel, quantityUnit } from '../product/ui/investment/types.js'
+import {
+  filterQuickItems,
+  isNonStockItem,
+  resolveQuickCandidate,
+  toQuickItems,
+} from '../product/ui/strategies/portfolio-quick-pick.js'
 test('已核实证券展示类型与市场，未核实不展示身份待核实', () => {
   assert.equal(
     identityLabel({ identity_status: 'verified', asset_type: 'fund', exchange: 'SSE' }),
@@ -192,4 +198,50 @@ test('完整证券引用贯穿新建与行内编辑，不提交来源类型作�
   assert.equal(editing.security?.instrument_key, security.instrument_key)
   editing.quantity = '10'; editing.price = '2'
   assert.deepEqual((previewCommand({ kind: 'trade' }, editing, 'test').payload as any).security, ref)
+})
+
+test('证券篮子快捷选择：从持仓/自选去重投影并按策略范围核验候选身份', () => {
+  const items = toQuickItems([
+    { ticker: '513180', name: '恒生科技ETF华夏', asset_type: 'fund', instrument_key: 'SSE:513180' },
+    { ticker: '513180', name: '重复条目' },
+    { ticker: '600519', display_name: '贵州茅台', asset_type: 'stock', instrument_key: 'SSE:600519' },
+    { ticker: '000001' },
+  ])
+  assert.deepEqual(
+    items.map((x) => [x.ticker, x.label]),
+    [
+      ['513180', '恒生科技ETF华夏'],
+      ['600519', '贵州茅台'],
+      ['000001', '000001'],
+    ],
+  )
+  assert.equal(isNonStockItem(items[0]), true)
+  assert.equal(isNonStockItem(items[1]), false)
+  assert.equal(isNonStockItem({ ticker: '159740' }), true)
+  assert.equal(isNonStockItem({ ticker: '600519' }), false)
+
+  const etf = {
+    code: '513180',
+    name: '恒生科技ETF华夏',
+    kind: 'fund' as const,
+    entity_id: 'FUND:513180',
+    instrument_key: 'SSE:513180',
+    identity_version: 'v1',
+    usable_for_confirmation: true,
+  }
+  const okResult = { status: 'ok' as const, usable_for_confirmation: true, candidates: [etf] }
+  assert.deepEqual(resolveQuickCandidate(items[0], okResult, false).security, etf)
+  assert.match(resolveQuickCandidate(items[0], okResult, true).error || '', /动态资产池/)
+
+  const staleResult = { status: 'stale' as const, usable_for_confirmation: false, candidates: [etf] }
+  assert.equal(resolveQuickCandidate(items[0], staleResult, false).security, undefined)
+  assert.ok(resolveQuickCandidate(items[0], staleResult, false).error)
+  assert.deepEqual(
+    filterQuickItems(items, '茅台').map((x) => x.ticker),
+    ['600519'],
+  )
+  assert.deepEqual(
+    filterQuickItems(items, '5131').map((x) => x.ticker),
+    ['513180'],
+  )
 })

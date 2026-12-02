@@ -74,7 +74,7 @@ export function ActivityHistory({
           </button>
         ))}
       </div>
-      <ReadStatus loading={!ready} hasData={entries.length > 0} label="正在读取历史记录…" />
+      <ReadStatus loading={!ready} hasData={entries.length > 0} label="正在读取历史记录…" compact />
       {(!complete || error) && ready && (
         <p className={css.warning} role="status">
           部分记录还没加载完，下面先显示已获取的内容。

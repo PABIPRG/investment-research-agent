@@ -121,3 +121,64 @@
   font-size: 1.1429rem;
   line-height: 1.5;
 }
+.choiceBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+}
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+.choiceList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choiceBox :is(.choiceGrid, .choiceList) label {
+  min-height: 0;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.choiceBox p {
+  padding-top: 10px;
+  border-top: 1px solid var(--hh-line);
+}
+@media (max-width: 600px) {
+  .choiceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+.previewConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.previewSummary {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+  font-size: 0.9286rem;
+  line-height: 1.65;
+  color: var(--hh-ink);
+}
+.previewActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hh-line);
+}
+.busyStatus {
+  margin: 12px 0 0;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}

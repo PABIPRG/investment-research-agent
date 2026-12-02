@@ -3,11 +3,12 @@ import { FailureRecovery } from './FailureRecovery.js'
 import { time } from '../model.js'
 import { statuses, sourceReason } from './model.js'
 import { detailProgress, detailScope, type RecoveryCommand } from './detail-model.js'
-import { nextTrigger } from './triggers.js'
-import { TriggerSummary } from './TriggerFilter.js'
+import { mandateHooks, nextTrigger } from './triggers.js'
 import { AgreementForm } from './AgreementForm.js'
+import { InfoTip } from '../shared/InfoTip.js'
 import type { MandateController } from './useMandates.js'
 import css from './Detail.module.css'
+
 export function MandateOverview({
   model,
   disabled,
@@ -30,6 +31,10 @@ export function MandateOverview({
   const current = model.current!
   const progress = detailProgress(current)
   const state = current.mandate.status
+  const hooks = mandateHooks(current)
+  const hookTip = hooks.length
+    ? `${hooks.map((h) => `${h.label}：${h.description}`).join('；')}。暂停或结束后不再继续跟进。`
+    : '暂未接入自动跟进，已保存的委托和研究记录仍保留。暂停或结束后不再继续跟进。'
   const next =
     state === 'pending_requirements'
       ? '补充完整后才能继续跟进'
@@ -41,37 +46,42 @@ export function MandateOverview({
             ? '需先完成一次首次研究；成功后，再按保存的条件继续跟进。'
             : nextTrigger(current)
   return (
-    <>
-      <section className={css.agreement} aria-label="已保存的委托约定">
+    <div className={css.tabStack}>
+      <section className={css.heroCard} aria-label="已保存的委托约定">
         <div className={css.heading}>
           <div>
-            <p className={css.eyebrow}>已保存的约定 · 第 {current.mandate.current_revision} 版</p>
+            <div className={css.pillRow}>
+              <span className={css.metaPill}>第 {current.mandate.current_revision} 版约定</span>
+              <span className={css.status} data-state={state}>
+                {statuses[state] || '状态待核对'}
+              </span>
+              {current.revision.scope.metric && (
+                <span className={css.metaPill}>指标：{current.revision.scope.metric}</span>
+              )}
+              {current.revision.scope.period &&
+                !['pre', 'post'].includes(current.revision.scope.period) && (
+                  <span className={css.metaPill}>
+                    报告期：
+                    {current.revision.scope.period.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')}
+                  </span>
+                )}
+            </div>
             <h3 ref={model.heading} tabIndex={-1}>
               {detailScope(current)}
             </h3>
           </div>
-          <span className={css.status} data-state={state}>
-            {statuses[state] || '状态待核对'}
-          </span>
         </div>
-        {(current.revision.scope.metric ||
-          (current.revision.scope.period &&
-            !['pre', 'post'].includes(current.revision.scope.period))) && (
-          <p className={css.note}>
-            {current.revision.scope.metric && `关注指标：${current.revision.scope.metric}`}
-            {current.revision.scope.metric && current.revision.scope.period && ' · '}
-            {current.revision.scope.period &&
-              !['pre', 'post'].includes(current.revision.scope.period) &&
-              `报告期：${current.revision.scope.period.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')}`}
+        <div className={css.ruleBox}>
+          <div className={css.ruleHead}>
+            <span className={css.ruleLabel}>执行与联系规则</span>
+            <a className={css.ruleLink} href="/#huohuo-view=notifications">
+              管理提醒方式 →
+            </a>
+          </div>
+          <p className={css.rule}>
+            {current.contact_rule_description || '执行与联系安排请核对原始约定。'}
           </p>
-        )}
-        <p className={css.eyebrow}>执行与联系</p>
-        <p className={css.rule}>
-          {current.contact_rule_description || '执行与联系安排请核对原始约定。'}
-        </p>
-        <p className={css.note}>
-          提醒使用全局设置 · <a href="/#huohuo-view=notifications">查看提醒方式</a>
-        </p>
+        </div>
         <details className={`${css.disclosure} ${css.original}`}>
           <summary>你交代的完整内容</summary>
           <div className={css.fullText}>
@@ -95,10 +105,21 @@ export function MandateOverview({
       </section>
       {!model.editing && (
         <>
-          <section className={css.progress} aria-label="当前约定的最近进展">
-            <p className={css.eyebrow}>最近进展 · 当前约定</p>
-            <h3>{state === 'pending_requirements' ? '需要补充研究范围' : progress.title}</h3>
-            <p>
+          <section
+            className={css.progressCard}
+            data-tone={state === 'pending_requirements' ? 'warn' : 'accent'}
+            aria-label="当前约定的最近进展"
+          >
+            <div className={css.sectionHead}>
+              <h3>最近进展</h3>
+              {progress.latest && (
+                <span className={css.metaPill}>更新于 {time(progress.latest.updated_at)}</span>
+              )}
+            </div>
+            <p className={css.progressTitle}>
+              {state === 'pending_requirements' ? '需要补充研究范围' : progress.title}
+            </p>
+            <p className={css.bodyText}>
               {state === 'pending_requirements'
                 ? '请先核对已保存的研究范围和联系约定。'
                 : progress.detail}
@@ -108,12 +129,9 @@ export function MandateOverview({
                 持仓风险约定：{progress.risk.title}。{progress.risk.detail}
               </p>
             )}
-            {progress.latest && (
-              <p className={css.note}>记录更新于 {time(progress.latest.updated_at)}</p>
-            )}
             {progress.previous && (
               <p className={css.note}>
-                最近的历史执行：
+                最近历史执行：
                 {progress.previous.mandate_revision
                   ? `第 ${progress.previous.mandate_revision} 版约定`
                   : '约定版本未记录'}{' '}
@@ -146,16 +164,20 @@ export function MandateOverview({
             )}
           </section>
           <FailureRecovery model={model} disabled={disabled} recover={recover} />
-          <section className={css.next} aria-label="后续安排">
-            <h3>接下来</h3>
-            <p>{next}</p>
-            <details className={css.disclosure}>
-              <summary>查看具体跟进条件</summary>
-              <TriggerSummary item={current} />
-            </details>
+          <section className={css.sectionCard} aria-label="后续安排">
+            <div className={css.sectionHead}>
+              <h3 className={css.inlineHead}>
+                接下来
+                <InfoTip label="什么时候会继续跟进" text={hookTip} align="start" placement="top" />
+              </h3>
+              {hooks.length > 0 && (
+                <span className={css.metaPill}>{hooks.map((h) => h.label).join(' · ')}</span>
+              )}
+            </div>
+            <p className={css.bodyText}>{next}</p>
           </section>
         </>
       )}
-    </>
+    </div>
   )
 }

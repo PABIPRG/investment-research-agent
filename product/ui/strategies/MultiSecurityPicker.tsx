@@ -1,5 +1,6 @@
 import { SecurityPicker } from '../investment/SecurityPicker.js'
 import type { Security } from '../investment/types.js'
+import { PortfolioQuickPick } from './PortfolioQuickPick.js'
 import css from './MultiSecurityPicker.module.css'
 
 export function MultiSecurityPicker({
@@ -20,6 +21,7 @@ export function MultiSecurityPicker({
       return
     onChange([...value, security])
   }
+  const remove = (code: string) => onChange(value.filter((item) => item.code !== code))
   return (
     <div className={css.multiPicker} aria-label="证券篮子">
       <div className={css.pickerHead}>
@@ -39,7 +41,7 @@ export function MultiSecurityPicker({
                 type="button"
                 aria-label={`移除${security.name}`}
                 disabled={disabled}
-                onClick={() => onChange(value.filter((item) => item.code !== security.code))}
+                onClick={() => remove(security.code)}
               >
                 移除
               </button>
@@ -47,6 +49,14 @@ export function MultiSecurityPicker({
           ))}
         </ul>
       )}
+      <PortfolioQuickPick
+        selected={value}
+        maximum={maximum}
+        disabled={disabled}
+        stocksOnly={stocksOnly}
+        onAdd={add}
+        onRemove={remove}
+      />
       {value.length < maximum && (
         <SecurityPicker
           key={`security-${value.length}-${value.map((item) => item.code).join('.')}`}

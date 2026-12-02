@@ -89,8 +89,10 @@ export function decisionPresentation(current: MandateView, d: ContactDecision) {
     d.condition_result === 'unmet'
       ? '本次无需回复。'
       : d.condition_result === 'met'
-        ? '可查看本次内容与依据；如需理解影响，可问火火。'
-        : '请先查看本次资料缺口；需要解释时可问火火。'
+        ? '已满足提醒条件，可核对下方依据后决定是否操作；如需解读影响，可直接问火火。'
+        : d.condition_result === 'error'
+          ? '本次条件检查未能完成，可直接带这条记录问火火，帮你查明原因或重新核对。'
+          : '本次获取到的行情或资料还不完整，暂时无法确认是否触发；可直接带这条记录问火火，帮你查明原因。'
   if (['scheduled_delivery', 'due_reminder'].includes(d.reason_code))
     next = '可查看本次提醒内容；需要调整时间或范围时，可修改约定。'
   if (

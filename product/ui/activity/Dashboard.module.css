@@ -57,7 +57,14 @@
   min-width: 0;
 }
 .feedHead {
-  margin-bottom: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hh-line);
+  margin-bottom: 0;
+}
+.loadMore {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hh-line);
 }
 .refresh button {
   display: inline-flex;

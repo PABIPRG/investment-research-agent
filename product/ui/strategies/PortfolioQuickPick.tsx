@@ -1,0 +1,188 @@
+import { useEffect, useState } from 'react'
+import { useInvestment } from '../investment/useInvestment.js'
+import type { SearchResult } from '../investment/search-model.js'
+import type { Security } from '../investment/types.js'
+import { errorText, request } from '../shared/api.js'
+import { SearchInput } from '../shared/SearchInput.js'
+import {
+  filterQuickItems,
+  isNonStockItem,
+  resolveQuickCandidate,
+  toQuickItems,
+  type PortfolioQuickItem,
+} from './portfolio-quick-pick.js'
+import css from './MultiSecurityPicker.module.css'
+
+export function PortfolioQuickPick({
+  selected,
+  maximum,
+  disabled,
+  stocksOnly,
+  onAdd,
+  onRemove,
+}: {
+  selected: readonly Security[]
+  maximum: number
+  disabled: boolean
+  stocksOnly: boolean
+  onAdd: (security: Security) => void
+  onRemove: (code: string) => void
+}) {
+  const { facts, loading, error, refresh } = useInvestment()
+  const holdings = toQuickItems((facts?.holdings ?? []).filter((row) => row.quantity > 0))
+  const watchlist = toQuickItems(facts?.watchlist ?? [])
+  const [source, setSource] = useState<'holdings' | 'watchlist'>('holdings')
+  const [userPickedSource, setUserPickedSource] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  const [pendingCode, setPendingCode] = useState<string>()
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    if (userPickedSource || !facts) return
+    if (holdings.length === 0 && watchlist.length > 0) setSource('watchlist')
+  }, [facts, holdings.length, watchlist.length, userPickedSource])
+
+  const selectedCodes = new Set(selected.map((item) => item.code))
+  const atLimit = selected.length >= maximum
+  const items = source === 'holdings' ? holdings : watchlist
+  const visibleItems = filterQuickItems(items, keyword)
+
+  const toggle = async (item: PortfolioQuickItem) => {
+    setNotice('')
+    if (selectedCodes.has(item.ticker)) {
+      onRemove(item.ticker)
+      return
+    }
+    if (atLimit || pendingCode) return
+    if (stocksOnly && isNonStockItem(item)) {
+      setNotice(`${item.label}（${item.ticker}）为基金或非 A 股标的，动态资产池仅支持沪深 A 股。`)
+      return
+    }
+    setPendingCode(item.ticker)
+    try {
+      const result = await request<SearchResult>('security-search', { query: item.ticker })
+      const resolved = resolveQuickCandidate(item, result, stocksOnly)
+      if (resolved.security) onAdd(resolved.security)
+      else if (resolved.error) setNotice(resolved.error)
+    } catch (e) {
+      setNotice(errorText(e))
+    } finally {
+      setPendingCode(undefined)
+    }
+  }
+
+  return (
+    <div className={css.quickBox} aria-label="从持仓或自选快捷选择">
+      <div className={css.quickHead}>
+        <span className={css.quickTitle}>快捷选择</span>
+        <div className={css.quickTabs} role="tablist" aria-label="持仓或自选来源">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={source === 'holdings'}
+            disabled={disabled}
+            onClick={() => {
+              setUserPickedSource(true)
+              setSource('holdings')
+              setKeyword('')
+              setNotice('')
+            }}
+          >
+            我的持仓{facts ? ` (${holdings.length})` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={source === 'watchlist'}
+            disabled={disabled}
+            onClick={() => {
+              setUserPickedSource(true)
+              setSource('watchlist')
+              setKeyword('')
+              setNotice('')
+            }}
+          >
+            我的自选{facts ? ` (${watchlist.length})` : ''}
+          </button>
+        </div>
+      </div>
+      {items.length > 0 && (
+        <SearchInput
+          compact
+          value={keyword}
+          disabled={disabled}
+          aria-label={source === 'holdings' ? '筛选我的持仓' : '筛选我的自选'}
+          placeholder={`筛选 ${items.length} 只${source === 'holdings' ? '持仓' : '自选'}（名称或代码）`}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+      )}
+      {loading && !facts ? (
+        <p className={css.quickEmpty} role="status">
+          正在读取持仓与自选…
+        </p>
+      ) : error && !facts ? (
+        <p className={css.quickStatus} role="status">
+          <span>持仓与自选暂时无法读取，可直接使用下方搜索。</span>
+          <button type="button" className={css.quickRetry} onClick={refresh} disabled={disabled}>
+            重试
+          </button>
+        </p>
+      ) : items.length === 0 ? (
+        <p className={css.quickEmpty}>
+          {source === 'holdings'
+            ? '暂无已录入持仓，可切换自选或在下方搜索添加。'
+            : '暂无已录入自选，可切换持仓或在下方搜索添加。'}
+        </p>
+      ) : visibleItems.length === 0 ? (
+        <p className={css.quickEmpty}>
+          当前{source === 'holdings' ? '持仓' : '自选'}中未匹配到「{keyword.trim()}
+          」，可在下方搜索全市场证券。
+        </p>
+      ) : (
+        <div
+          className={css.quickList}
+          role="group"
+          aria-label={source === 'holdings' ? '持仓证券' : '自选证券'}
+        >
+          {visibleItems.map((item) => {
+            const picked = selectedCodes.has(item.ticker)
+            const blocked = stocksOnly && !picked && isNonStockItem(item)
+            const busyItem = pendingCode === item.ticker
+            return (
+              <button
+                key={item.ticker}
+                type="button"
+                className={css.quickChip}
+                aria-pressed={picked}
+                disabled={
+                  disabled || Boolean(pendingCode && !busyItem) || (!picked && (atLimit || blocked))
+                }
+                title={
+                  blocked
+                    ? '动态资产池仅支持沪深 A 股'
+                    : picked
+                      ? `点击移除 ${item.label}`
+                      : `加入 ${item.label}（${item.ticker}）`
+                }
+                onClick={() => void toggle(item)}
+              >
+                {picked && (
+                  <span className={css.quickCheck} aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+                <strong>{item.label}</strong>
+                <span>{busyItem ? '核验中…' : item.ticker}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {notice && (
+        <p className={css.quickNotice} role="status">
+          {notice}
+        </p>
+      )}
+    </div>
+  )
+}
