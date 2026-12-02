@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 from typing import Any
 
 from ...errors import SourceUnavailable
@@ -38,6 +39,48 @@ def _macro_key(call: ToolCall) -> str | None:
     return None
 
 
+def _macro_period_key(value: Any) -> tuple[int, int, int] | None:
+    """Normalize common daily/monthly macro period labels for ordering."""
+
+    if isinstance(value, datetime):
+        return value.year, value.month, value.day
+    if isinstance(value, date):
+        return value.year, value.month, value.day
+    digits = re.sub(r"\D", "", str(value or ""))
+    if len(digits) < 6:
+        return None
+    try:
+        year, month = int(digits[:4]), int(digits[4:6])
+        day = int(digits[6:8]) if len(digits) >= 8 else 1
+    except ValueError:
+        return None
+    if not (1900 <= year <= 2200 and 1 <= month <= 12 and 1 <= day <= 31):
+        return None
+    return year, month, day
+
+
+def _latest_macro_records(frame: Any, limit: int) -> list[dict[str, Any]]:
+    """Return the newest observations regardless of source row direction."""
+
+    records = records_from_frame(frame, latest_first=False)
+    if not records:
+        return []
+    period_keys = [
+        key for key in records[0]
+        if any(hint in key.lower() for hint in ("date", "month", "period", "日期", "月份", "时间"))
+    ]
+    for key in period_keys:
+        parsed = sum(_macro_period_key(item.get(key)) is not None for item in records)
+        if parsed < 2:
+            continue
+        records.sort(
+            key=lambda item: _macro_period_key(item.get(key)) or (0, 0, 0),
+            reverse=True,
+        )
+        return records[:limit]
+    return records[:limit]
+
+
 def macro_series_lookup(call: ToolCall):
     macro_id = _macro_key(call)
     if macro_id is None:
@@ -50,7 +93,7 @@ def macro_series_lookup(call: ToolCall):
         return unavailable(call, UNSUPPORTED_REASONS[macro_id], source="akshare")
     function, kwargs, display = MACRO_SERIES[macro_id]
     frame = call.ctx.call_akshare(function, **kwargs)
-    records = records_from_frame(frame, limit=int(call.params.get("limit") or 60))
+    records = _latest_macro_records(frame, int(call.params.get("limit") or 60))
     if not records:
         return empty(call, reason=f"{display} 没有返回序列。", source=f"akshare.{function}")
     return ok(
