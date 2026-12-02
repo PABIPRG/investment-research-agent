@@ -130,7 +130,7 @@
   width: min(880px, calc(100vw - 32px));
   max-height: 85dvh;
   border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-lg, 24px);
+  border-radius: var(--hh-radius-md, 16px);
   background: var(--hh-surface);
   color: var(--hh-ink);
   box-shadow: 0 20px 80px #16234835;
@@ -146,6 +146,9 @@
 .dialog[data-compact] {
   width: min(560px, calc(100vw - 32px));
 }
+.dialog[data-stable-height] {
+  height: min(700px, 85dvh);
+}
 .dialog::backdrop {
   background: #1b274855;
 }
@@ -158,26 +161,38 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 24px;
+  padding: 18px 24px;
   background: var(--hh-surface);
   border-bottom: 1px solid var(--hh-line);
 }
 .dialog > header > button {
   flex: none;
   white-space: nowrap;
+  min-height: 32px;
+  padding: 4px 14px;
+  font-size: 0.9286rem;
 }
 .dialog h2 {
   min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
-  font-size: 1.2857rem;
+  font-size: 1.2143rem;
   line-height: 1.4;
+  font-weight: 600;
 }
 .dialogBody {
-  padding: 20px 24px;
+  flex: 1 1 auto;
+  padding: 20px 24px 24px;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
+}
+.dialogBody > :first-child {
+  margin-top: 0;
+}
+.dialogBody > :last-child {
+  margin-bottom: 0;
 }
 .dialogBody > section {
   padding: 0;

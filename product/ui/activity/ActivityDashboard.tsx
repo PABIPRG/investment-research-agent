@@ -193,12 +193,15 @@ export function ActivityDashboard(props: ActivityProps) {
                     }
                     hasData={visible.length > 0}
                     label="正在加载研究结果与提醒…"
+                    compact
                   />
                   <ChangeList groups={shownRecent} visit={props.visit} />
                   {recentGroups.length > recentLimit && (
-                    <button onClick={() => setRecentLimit((n) => n + 5)}>
-                      查看更多变化（还有 {recentGroups.length - recentLimit} 项）
-                    </button>
+                    <div className={css.loadMore}>
+                      <button onClick={() => setRecentLimit((n) => n + 5)}>
+                        查看更多变化（还有 {recentGroups.length - recentLimit} 项）
+                      </button>
+                    </div>
                   )}
                   {!visible.length &&
                     notifications.loaded &&

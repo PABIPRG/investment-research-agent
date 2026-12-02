@@ -194,8 +194,11 @@ export type Edit = {
 }
 export const pct = (value: number | null | undefined) =>
   value == null ? '—' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}%`
-export const instant = (value: number | string) =>
-  new Date(typeof value === 'number' ? value * 1000 : value).toLocaleString('zh-CN')
+export const instant = (value: number | string | null | undefined) => {
+  if (value == null || value === '') return '—'
+  const d = new Date(typeof value === 'number' ? value * 1000 : value)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
+}
 export function previewState(value: any) {
   return (
     (

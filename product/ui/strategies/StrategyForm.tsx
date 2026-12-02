@@ -5,6 +5,7 @@ import type { Security } from '../investment/types.js'
 import { defaults, paramLabels, ruleLabels } from './model.js'
 import { MultiSecurityPicker } from './MultiSecurityPicker.js'
 import form from '../Form.module.css'
+import local from './Strategy.module.css'
 export function StrategyForm({ submit, busy }: { submit: (payload: any) => void; busy: boolean }) {
   const [securities, setSecurities] = useState<Security[]>([]),
     [poolEnabled, setPoolEnabled] = useState(false),
@@ -194,26 +195,35 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             placeholder="希望用什么规则验证什么判断？"
           />
         </label>
-        <label>
-          <input name="paper_trade" type="checkbox" defaultChecked />
-          自动更新策略研究持仓
-        </label>
-        <label>
-          <input name="signal_notifications" type="checkbox" defaultChecked />
-          买卖信号按当前提醒渠道通知
-        </label>
-        <label>
-          <input name="evolution_notifications" type="checkbox" defaultChecked />
-          自进化结果保留为应用内通知
-        </label>
-        <label>
-          <input name="auto_apply_evolution" type="checkbox" defaultChecked />
-          自动应用自进化结果
-        </label>
-        <p className={form.hint}>
-          新策略默认在生成自进化结果后自动升级、降级、退休或衍生候选。自进化通知只在应用内保留，不发送企微、Server
-          酱或邮件；策略买卖信号仍按已启用渠道发送。只修改策略研究状态，不修改真实持仓或券商账户。
-        </p>
+        <div className={local.choiceBox}>
+          <div className={local.choiceGrid}>
+            <label className={form.choice}>
+              <input name="paper_trade" type="checkbox" defaultChecked disabled={busy} />
+              <span>自动更新策略研究持仓</span>
+            </label>
+            <label className={form.choice}>
+              <input name="signal_notifications" type="checkbox" defaultChecked disabled={busy} />
+              <span>买卖信号按当前提醒渠道通知</span>
+            </label>
+            <label className={form.choice}>
+              <input
+                name="evolution_notifications"
+                type="checkbox"
+                defaultChecked
+                disabled={busy}
+              />
+              <span>自进化结果保留为应用内通知</span>
+            </label>
+            <label className={form.choice}>
+              <input name="auto_apply_evolution" type="checkbox" defaultChecked disabled={busy} />
+              <span>自动应用自进化结果</span>
+            </label>
+          </div>
+          <p className={form.hint}>
+            新策略默认在生成自进化结果后自动升级、降级、退休或衍生候选。自进化通知只在应用内保留，不发送企微、Server
+            酱或邮件；策略买卖信号仍按已启用渠道发送。只修改策略研究状态，不修改真实持仓或券商账户。
+          </p>
+        </div>
       </FieldGroup>
       <div className={form.actions}>
         <button data-variant="primary" disabled={busy || !ready} type="submit">

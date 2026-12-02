@@ -8,6 +8,7 @@ import { SignalPolicyForm } from './SignalPolicyForm.js'
 import { actionLabels, type Edit } from './model.js'
 import css from '../Business.module.css'
 import form from '../Form.module.css'
+import local from './Strategy.module.css'
 export function CommandDialog({
   edit,
   close,
@@ -173,10 +174,9 @@ export function CommandDialog({
         />
       )}
       {preview && (
-        <>
-          <p>{preview.summary}</p>
-
-          <div className={css.tools}>
+        <div className={local.previewConfirm}>
+          <p className={local.previewSummary}>{preview.summary}</p>
+          <div className={local.previewActions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
               确认执行
             </button>
@@ -184,10 +184,10 @@ export function CommandDialog({
               暂不执行
             </button>
           </div>
-        </>
+        </div>
       )}
       {busy && (
-        <p role="status">
+        <p className={local.busyStatus} role="status">
           {preview ? '正在执行。可以关闭后从运行记录查看进度。' : '正在准备预览…'}
         </p>
       )}

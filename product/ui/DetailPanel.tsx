@@ -7,6 +7,7 @@ export function DetailPanel({
   close,
   children,
   compact = false,
+  stableHeight = false,
   deferReminders = false,
   footer,
 }: {
@@ -15,6 +16,7 @@ export function DetailPanel({
   children: ReactNode
   footer?: ReactNode
   compact?: boolean
+  stableHeight?: boolean
   deferReminders?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -34,6 +36,7 @@ export function DetailPanel({
       ref={ref}
       className={`${css.dialog} ${controls.controls}`}
       data-compact={compact || undefined}
+      data-stable-height={stableHeight || undefined}
       data-defer-reminders={deferReminders || undefined}
       aria-label={title}
       onCancel={(e) => {
