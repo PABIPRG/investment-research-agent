@@ -19,6 +19,7 @@ import { BackgroundPanel } from './BackgroundPanel.js'
 import { RunHistory } from './RunHistory.js'
 import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
@@ -184,7 +185,17 @@ export function StrategyPage() {
                         (r: any) => r.strategy_id === s.id,
                       )
                       return (
-                        <tr key={s.id}>
+                        <tr
+                          key={s.id}
+                          data-huohuo-context={serializeEntityContext({
+                            kind: 'strategy',
+                            id: s.id,
+                            name: s.name,
+                            revision: s.revision,
+                            status: s.status,
+                            securities: s.securities.map((x) => `${x.code} ${x.name}`),
+                          })}
+                        >
                           <td>
                             <ExpandableText
                               text={s.name}

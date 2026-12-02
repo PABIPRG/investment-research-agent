@@ -89,6 +89,7 @@ export function installSelectionSource(ctx: DshUiContext, agentPreset = 'huohuo'
           source?: string
           text?: string
           pageTitle?: string
+          context?: unknown
         }
         if (data?.type !== 'ask' || typeof data.text !== 'string') return
         if (typeof data.requestId === 'string') {
@@ -98,6 +99,10 @@ export function installSelectionSource(ctx: DshUiContext, agentPreset = 'huohuo'
           source: data.source === 'evidence' ? 'evidence' : 'page',
           text: data.text,
           pageTitle: typeof data.pageTitle === 'string' ? data.pageTitle : undefined,
+          context:
+            data.context && typeof data.context === 'object'
+              ? (data.context as import('../../selection-reference.js').SelectionContextMetadata)
+              : undefined,
         })
         if (!mention) return
         void startWithMention(mention)

@@ -4,6 +4,7 @@ import panel from '../shared/Panel.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import { recordedName, securityName } from '../business-model.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import type { MandateView } from '../mandates/model.js'
 import { date, type EditTarget, type Facts, type Position, type Trade } from './types.js'
 const watchlistCols: ColKind[] = ['entity', 'wide', 'metric', 'compact']
@@ -53,7 +54,14 @@ export function WatchlistTable({
               </tr>
             )}
             {watchlist.map((p) => (
-              <tr key={p.ticker}>
+              <tr
+                key={p.ticker}
+                data-huohuo-context={serializeEntityContext({
+                  kind: 'security',
+                  code: p.ticker,
+                  name: securityName(p.ticker, p.name),
+                })}
+              >
                 <td>
                   <ExpandableText
                     text={securityName(p.ticker, p.name)}

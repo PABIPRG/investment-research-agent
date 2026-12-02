@@ -4,6 +4,7 @@ import {
   selectionAskReadyEventName,
   selectionPreviewEventName,
 } from '../references/selection-context.js'
+import { extractSelectionContext } from './context-extract.js'
 import {
   computePopoverPosition,
   extractSelection,
@@ -108,7 +109,7 @@ export function mountSelectionPopover(): () => void {
         pendingBadge.dataset.fallbackOpen = 'true'
       }
     }, 120)
-    pendingFailSafeTimer = window.setTimeout(hidePending, 8000)
+    pendingFailSafeTimer = window.setTimeout(hidePending, 20000)
   }
 
   const clearTimers = () => {
@@ -218,10 +219,11 @@ export function mountSelectionPopover(): () => void {
       snapshot.anchorNode,
       document.documentElement.dataset.huohuoPanel ?? null,
     )
+    const context = extractSelectionContext(snapshot.anchorNode, snapshot.text)
     hide()
     window.getSelection()?.removeAllRanges()
     schedulePending()
-    if (!askSelection({ source, text: snapshot.text, pageTitle })) hidePending()
+    if (!askSelection({ source, text: snapshot.text, pageTitle, context })) hidePending()
   })
 
   const onPointerDown = (event: PointerEvent) => {

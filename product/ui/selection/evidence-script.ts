@@ -118,6 +118,11 @@ const evidenceSelectionScript = `(() => {
 
   const sendToHuohuo = (text) => {
     const pageTitle = document.body.dataset.evidenceTitle || document.title || '资料出处';
+    let entity;
+    try {
+      if (document.body.dataset.evidenceContext) entity = JSON.parse(document.body.dataset.evidenceContext);
+    } catch {}
+    const context = entity ? { section: pageTitle, entity } : undefined;
     const requestId = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
       : String(Date.now()) + '-' + Math.random().toString(16).slice(2);
@@ -128,6 +133,7 @@ const evidenceSelectionScript = `(() => {
           source: 'evidence',
           pageTitle,
           text,
+          ...(context ? { context } : {}),
         }));
       } catch {}
       window.location.assign('/');
@@ -151,7 +157,7 @@ const evidenceSelectionScript = `(() => {
         notify('已发送到火火新对话，可切回主页面输入问题。');
       }
     };
-    ch.postMessage({ type: 'ask', requestId, source: 'evidence', pageTitle, text });
+    ch.postMessage({ type: 'ask', requestId, source: 'evidence', pageTitle, text, ...(context ? { context } : {}) });
   };
 
   bar.addEventListener('pointerdown', (e) => e.preventDefault());

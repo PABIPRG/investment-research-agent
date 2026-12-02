@@ -138,6 +138,40 @@
   flex: 1 1 auto;
 }
 
+.previewContext {
+  margin: 0 18px 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hh-soft, #eef2f8);
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.previewContextTitle {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: var(--hh-muted, #5c6b82);
+}
+
+.previewMeta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 10px;
+}
+
+.previewMeta dt {
+  color: var(--hh-muted, #5c6b82);
+}
+
+.previewMeta dd {
+  margin: 0;
+  color: var(--hh-ink, #17253e);
+  overflow-wrap: anywhere;
+}
+
 .previewFoot {
   display: flex;
   align-items: center;

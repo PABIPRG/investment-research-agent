@@ -1,4 +1,5 @@
 import { DetailPanel } from '../DetailPanel.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import {
   actionLabels,
   participation,
@@ -36,7 +37,18 @@ export function StrategyDetails({
     s.status === 'candidate' || !s.backtest?.out_of_sample ? 'backtest' : 'shadow'
 
   return (
-    <DetailPanel title={`${s.name} · 验证记录`} close={close}>
+    <DetailPanel
+      title={`${s.name} · 验证记录`}
+      close={close}
+      selectionContext={serializeEntityContext({
+        kind: 'strategy',
+        id: s.id,
+        name: s.name,
+        revision: s.revision,
+        status: s.status,
+        securities: s.securities.map((x) => `${x.code} ${x.name}`),
+      })}
+    >
       <div className={local.stack}>
         <section className={local.hero} aria-label="策略概览与核心指标">
           <div className={local.heroTop}>
