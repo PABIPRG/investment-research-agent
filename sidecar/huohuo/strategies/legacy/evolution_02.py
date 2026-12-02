@@ -45,7 +45,8 @@ def _shadow_series(store: JsonStore) -> tuple[list[dict], int]:
         except (TypeError, ValueError):
             continue
         if ov > 0:
-            days.append({'date': d, 'overall_nav': ov, 'strategies': rec.get('strategies') or {}})
+            strategies={sid:s for sid,s in (rec.get('strategies') or {}).items() if _current_snapshot(store,sid,s)}
+            if strategies:days.append({'date':d,'overall_nav':sum(s['nav'] for s in strategies.values())/len(strategies),'strategies':strategies})
     return (days, len(days))
 
 def _strategy_record(store: JsonStore, strategy_id: str) -> dict:
@@ -69,6 +70,7 @@ def _scoped_shadow_series(store: JsonStore, strategy_id: str | None) -> tuple[li
         strategy = (day.get('strategies') or {}).get(strategy_id)
         if not isinstance(strategy, dict):
             continue
+        if not _current_snapshot(store,strategy_id,strategy):continue
         try:
             nav = float(strategy.get('nav') or 0)
         except (TypeError, ValueError):
@@ -173,3 +175,11 @@ def _mutate_params(kind: str, base: dict | None, branch: int) -> dict:
         vm = _pick_variant([1.2, 1.5, 2.0, 2.5], float(base.get('vol_mult', 1.5)), branch)
         return {'n': n, 'vol_mult': vm}
     return {'n': _pick_variant([5, 10, 20], int(base.get('n', 10)), branch)}
+
+
+def _current_snapshot(store,sid,snapshot):
+    strategy=store.get('strategies',sid) or {}
+    if strategy.get('definition_version')!=2:return True
+    meta=store.get('shadows','meta:'+sid) or {}
+    return bool(meta.get('trajectory_id') and snapshot.get('trajectory_id')==meta['trajectory_id'] and
+        snapshot.get('engine_version')==strategy.get('engine_version'))

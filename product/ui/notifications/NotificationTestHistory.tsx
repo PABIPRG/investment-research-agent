@@ -20,7 +20,9 @@ export function NotificationTestHistory({
   const rows = snapshot.data?.items
   return (
     <details className={css.section}>
-      <summary>测试提醒记录 · {rows?.length ?? '—'} 条</summary>
+      <summary>
+        测试提醒记录 · {snapshot.loading && !rows ? '加载中…' : `${rows?.length ?? '—'} 条`}
+      </summary>
 
       <ReadStatus
         loading={snapshot.loading}

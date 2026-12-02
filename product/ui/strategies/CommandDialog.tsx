@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { DatePicker } from '../shared/DatePicker.js'
 import { request, errorText } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
 import { StrategyForm } from './StrategyForm.js'
+import { SignalPolicyForm } from './SignalPolicyForm.js'
 import { actionLabels, type Edit } from './model.js'
 import css from '../Business.module.css'
 import form from '../Form.module.css'
+import local from './Strategy.module.css'
 export function CommandDialog({
   edit,
   close,
@@ -38,7 +41,7 @@ export function CommandDialog({
   }
   useEffect(() => {
     if (edit.payload) void prepare(edit.payload)
-    else if (!['create', 'backtest', 'schedule'].includes(edit.action))
+    else if (!['create', 'backtest', 'schedule', 'signal_policy'].includes(edit.action))
       void prepare({
         ...(edit.strategy
           ? { strategy_id: edit.strategy.id, revision: edit.strategy.revision }
@@ -92,6 +95,15 @@ export function CommandDialog({
               revision: edit.strategy!.revision,
               start_date: data.get('start'),
               end_date: data.get('end'),
+              ...(edit.strategy?.definition_version === 2
+                ? {
+                    costs: {
+                      commission_bps: Number(data.get('commission')),
+                      slippage_bps: Number(data.get('slippage')),
+                      sell_tax_bps: Number(data.get('tax')),
+                    },
+                  }
+                : {}),
             })
           }}
         >
@@ -100,8 +112,7 @@ export function CommandDialog({
           </p>
           <label>
             开始日期
-            <input
-              type="date"
+            <DatePicker
               name="start"
               required
               defaultValue={new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)}
@@ -110,8 +121,7 @@ export function CommandDialog({
           </label>
           <label>
             结束日期
-            <input
-              type="date"
+            <DatePicker
               name="end"
               max={yesterday}
               required
@@ -119,7 +129,36 @@ export function CommandDialog({
               disabled={busy}
             />
           </label>
-          <p className={css.note}>40–1095 个自然日。模拟不含费用、滑点和涨跌停成交约束。</p>
+          {edit.strategy?.definition_version === 2 && (
+            <div className={form.grid}>
+              {[
+                [
+                  'commission',
+                  '单边佣金（bps）',
+                  edit.strategy?.backtest?.costs?.commission_bps ?? 5,
+                ],
+                ['slippage', '单边滑点（bps）', edit.strategy?.backtest?.costs?.slippage_bps ?? 0],
+                ['tax', '卖出税假设（bps）', edit.strategy?.backtest?.costs?.sell_tax_bps ?? 0],
+              ].map(([id, label, value]) => (
+                <label key={id}>
+                  {label}
+                  <input
+                    name={String(id)}
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    required
+                    defaultValue={value}
+                    disabled={busy}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <p className={css.note}>
+            40–1095个自然日。费用为研究假设；同标的买入持有使用相同费率，另列0/5/10bps。未完整模拟撮合、T+1及涨跌停。
+          </p>
           <div className={form.actions}>
             <button data-variant="primary" type="submit" disabled={busy}>
               预览回测范围
@@ -127,11 +166,17 @@ export function CommandDialog({
           </div>
         </form>
       )}
+      {!preview && edit.action === 'signal_policy' && edit.strategy && (
+        <SignalPolicyForm
+          strategy={edit.strategy}
+          busy={busy}
+          submit={(payload) => void prepare(payload)}
+        />
+      )}
       {preview && (
-        <>
-          <p>{preview.summary}</p>
-
-          <div className={css.tools}>
+        <div className={local.previewConfirm}>
+          <p className={local.previewSummary}>{preview.summary}</p>
+          <div className={local.previewActions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
               确认执行
             </button>
@@ -139,10 +184,10 @@ export function CommandDialog({
               暂不执行
             </button>
           </div>
-        </>
+        </div>
       )}
       {busy && (
-        <p role="status">
+        <p className={local.busyStatus} role="status">
           {preview ? '正在执行。可以关闭后从运行记录查看进度。' : '正在准备预览…'}
         </p>
       )}

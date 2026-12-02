@@ -65,11 +65,13 @@ export function ReminderCard({
         >
           {item.kind === 'test'
             ? '查看测试记录'
-            : item.kind === 'attention'
-              ? item.session_id
-                ? '查看并回答'
-                : '查看记录'
-              : '查看这次提醒'}
+            : item.kind === 'strategy' || item.kind === 'evolution'
+              ? '查看策略与模拟持仓'
+              : item.kind === 'attention'
+                ? item.session_id
+                  ? '查看并回答'
+                  : '查看记录'
+                : '查看这次提醒'}
         </button>
         <button type="button" onClick={respond}>
           收起

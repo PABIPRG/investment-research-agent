@@ -76,7 +76,7 @@ export function useTransfer(api: TransferRequest = defaultApi) {
     setError('')
     try {
       if (!value.name.toLowerCase().endsWith('.json') || value.size > 20 * 1024 * 1024)
-        throw Error('请选择不超过 20 MiB 的 JSON 文件。')
+        throw Error('请选择不超过 20 MB 的 JSON 文件。')
       const result = await api({
         operation: 'upload',
         request_key: crypto.randomUUID(),

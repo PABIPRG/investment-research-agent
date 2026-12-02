@@ -1,6 +1,8 @@
 import { productFetch } from '../transport.js'
 import { primeDraftReferences } from '../references/context.js'
+import { primeSelectionReferences } from '../references/selection-context.js'
 import page from '../shared/Page.module.css'
+import controls from '../shared/Controls.module.css'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { companionMotion } from '../companion-state.js'
 import type { ChatRuntime } from '../dsh-face.js'
@@ -19,7 +21,7 @@ import { ViewTabs } from './ViewTabs.js'
 import { useConversationFeedback } from './useConversationFeedback.js'
 import { useCompanionDock } from './useCompanionDock.js'
 import { useQuiet } from './useQuiet.js'
-import { beginWelcomeTransition } from './welcome-transition.js'
+import { beginWelcomeTransition, isConversationIntroSuppressed } from './welcome-transition.js'
 import { conversationActivity } from './companion-feedback.js'
 import { useQuestionShortcut } from './useQuestionShortcut.js'
 import { useDeliverableProseGuard } from '../deliverables/useDeliverableProseGuard.js'
@@ -50,7 +52,10 @@ export function Conversation(props: ChatRuntime & Actions) {
     ),
   )
   useEffect(() => {
-    if (input?.draft) primeDraftReferences(input.draft)
+    if (input?.draft) {
+      primeDraftReferences(input.draft)
+      primeSelectionReferences(input.draft)
+    }
   }, [input?.draft])
   const activityPhase = props.useTrajectory(conversationActivity)
   useEffect(() => {
@@ -71,10 +76,12 @@ export function Conversation(props: ChatRuntime & Actions) {
       !isHistoryTransition(props.sessionId)
     ) {
       introPlayed = true
-      setIntro(true)
+      if (!isConversationIntroSuppressed() && !input?.draft?.trim()) {
+        setIntro(true)
+      }
     }
     if (!blank) setIntro(false)
-  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank])
+  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
   const [activity, setActivity] = useState<MandateView[]>([]),
     [loadError, setLoadError] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -153,6 +160,8 @@ export function Conversation(props: ChatRuntime & Actions) {
           )}
           <div className={css.chatActions}>
             <button
+              type="button"
+              data-variant="primary"
               onClick={() => {
                 const dock = root.current?.querySelector<HTMLElement>('[data-huohuo-companion]')
                 if (
@@ -174,6 +183,7 @@ export function Conversation(props: ChatRuntime & Actions) {
         <div className={css.chatBody} data-huohuo-chat-body>
           {needsWorkspace && (
             <form
+              className={controls.controls}
               role="region"
               aria-label="准备对话工作区"
               onSubmit={(event) => {

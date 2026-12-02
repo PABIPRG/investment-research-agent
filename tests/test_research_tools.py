@@ -31,6 +31,11 @@ class ResearchToolTests(unittest.TestCase):
    self.assertEqual(entry['availability'],TOOL_REGISTRY[entry['name']].availability)
    self.assertNotIn('authorized',entry['parameters']['properties'])
    self.assertNotIn('session_id',entry['parameters']['properties'])
+  macro=next(x for x in entries if x['name']=='macro_series_lookup')
+  self.assertNotIn('confirmation_id',macro['parameters']['properties'])
+  self.assertEqual(macro['parameters']['required'],['name'])
+  validate_args('macro_series_lookup',{'name':'CPI','limit':12})
+  with self.assertRaises(Invalid):validate_args('macro_series_lookup',{'limit':12})
  def test_validation_rejects_identity_override_and_bad_types(self):
   for args in [{'confirmation_id':'x','code':'000001'},{'confirmation_id':'x','limit':True},{'confirmation_id':'x','days':0},{'confirmation_id':'x','start_date':'2026-02-30'},{'confirmation_id':'x','authorized':True}]:
    with self.assertRaises(Invalid):validate_args('quote_history',args)
@@ -45,6 +50,7 @@ class ResearchToolTests(unittest.TestCase):
   cid=self.confirm();seen=[]
   def handler(call):
    seen.append(call.entities[0].entity_id)
+   self.assertEqual(call.entities[0].identifiers.get('exchange'),'SSE')
    return ToolResult(tool_id=call.tool_id,status='ok',data={'records':[{'value':1}]},source='fixture')
   with patch.dict(HANDLERS,{'quote_history':handler}):
    result=self.bridge.run('alice','chat','c1','quote_history',{'confirmation_id':cid})
@@ -67,7 +73,8 @@ class ResearchToolTests(unittest.TestCase):
   self.assertEqual(r['status'],'unavailable');self.assertEqual(self.bridge.evidence('alice','chat',r['evidence_id']),r)
  def test_company_cannot_be_used_as_stock(self):
   cid=self.confirm('CO:CN:A:600519')
-  with self.assertRaises(Invalid):self.bridge.run('alice','chat','c','quote_history',{'confirmation_id':cid})
+  with self.assertRaisesRegex(Invalid,'需要A股股票；当前确认的是上市公司'):
+   self.bridge.run('alice','chat','c','quote_history',{'confirmation_id':cid})
  def test_legacy_service_is_not_probed(self):
   self.assertEqual(self.bridge.run('alice','chat','c','strategy_pool_lookup',{})['status'],'unavailable')
 

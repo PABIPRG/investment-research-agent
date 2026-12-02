@@ -3,6 +3,7 @@ import { installAnswerEvidence } from './dsh/AnswerEvidence.js'
 import { researchToolNames } from '../tools/research-tools.js'
 import { LoginSection } from './notification-entry/LoginSection.js'
 import { installComposerAdapter } from './dsh/composer-adapter.js'
+import { mountSelectionPopover } from './selection/SelectionPopover.js'
 import { TransferSection } from './transfer/TransferSection.js'
 import { DataSourcesSection } from './data-sources/DataSourcesSection.js'
 import { installProductNavigation } from './navigation.js'
@@ -51,7 +52,8 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
       ),
     )
     installShell(ctx, options.agentPreset)
-    installComposerAdapter(ctx)
+    installComposerAdapter(ctx, options.agentPreset ?? 'huohuo')
+    ctx.effect(mountSelectionPopover, '火火全局划词操作')
     ctx.slots.inject('settings.section', () =>
       ctx.slots.register(
         { name: 'settings.section', id: 'huohuo-transfer', order: 14, label: '旧数据导入' },
@@ -86,6 +88,10 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
       ),
     )
     const visit = (mandate: string, decision: string, execution?: string) => {
+      if (!mandate) {
+        ctx.layout.selectPanel('huohuo-evolution')
+        return
+      }
       sessionStorage.setItem('huohuo-return', JSON.stringify({ mandate, decision, execution }))
       ctx.layout.selectPanel('huohuo-research')
     }

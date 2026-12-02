@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import css from '../Form.module.css'
 import { errorText, request } from '../shared/api.js'
-import { searchMessage, selectableSecurities, type SearchResult } from './search-model.js'
+import {
+  canRetrySearch,
+  searchMessage,
+  selectableSecurities,
+  type SearchResult,
+} from './search-model.js'
 import type { Security } from './types.js'
 import { ManualSecurity } from './ManualSecurity.js'
 export function SecurityPicker({
@@ -9,18 +14,21 @@ export function SecurityPicker({
   onChange,
   locked = false,
   disabled = false,
+  stocksOnly = false,
 }: {
   value?: Security
   onChange: (value?: Security) => void
   locked?: boolean
   disabled?: boolean
+  stocksOnly?: boolean
 }) {
   const [query, setQuery] = useState(value?.name || ''),
     [revision, setRevision] = useState(0),
     [open, setOpen] = useState(false)
   const [rows, setRows] = useState<Security[]>([]),
     [loading, setLoading] = useState(false),
-    [message, setMessage] = useState('')
+    [message, setMessage] = useState(''),
+    [retryable, setRetryable] = useState(false)
   const [active, setActive] = useState(-1)
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -30,6 +38,7 @@ export function SecurityPicker({
     setRows([])
     setLoading(true)
     setMessage('')
+    setRetryable(false)
     setActive(-1)
     const timer = setTimeout(() => {
       void request<SearchResult>('security-search', { query: query.trim() }, abort.signal)
@@ -37,10 +46,14 @@ export function SecurityPicker({
           if (!abort.signal.aborted) {
             setRows(selectableSecurities(data))
             setMessage(searchMessage(data))
+            setRetryable(canRetrySearch(data))
           }
         })
         .catch((e) => {
-          if (!abort.signal.aborted) setMessage(errorText(e))
+          if (!abort.signal.aborted) {
+            setMessage(errorText(e))
+            setRetryable(true)
+          }
         })
         .finally(() => {
           if (!abort.signal.aborted) setLoading(false)
@@ -52,8 +65,26 @@ export function SecurityPicker({
     }
   }, [query, revision, open, value, locked])
   const select = (item: Security) => {
+    if (stocksOnly && item.kind && item.kind !== 'stock') {
+      setMessage('当前策略验证仅支持股票。')
+      return
+    }
+    if (
+      item.kind === 'index' ||
+      (item.kind === 'fund' && !item.instrument_key) ||
+      item.usable_for_confirmation === false ||
+      (item.expires_at != null && item.expires_at * 1000 <= Date.now())
+    ) {
+      setMessage(
+        item.kind === 'index'
+          ? '指数可用于研究，不能记录为持仓或成交。'
+          : '证券交易身份未核实或已过期，请重新搜索。',
+      )
+      return
+    }
     onChange(item)
     setQuery(item.name)
+    setMessage('')
     setActive(-1)
     setOpen(false)
     input.current?.focus()
@@ -74,80 +105,108 @@ export function SecurityPicker({
       }}
     >
       <label htmlFor={id}>证券名称或代码</label>
-      <input
-        id={id}
-        ref={input}
-        role="combobox"
-        aria-expanded={open && !value}
-        aria-controls={`${id}-results`}
-        aria-autocomplete="list"
-        aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
-        autoComplete="off"
-        disabled={disabled}
-        maxLength={100}
-        value={query}
-        placeholder="搜索并选择沪深 A 股"
-        onFocus={() => setOpen(true)}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          onChange(undefined)
-          setRows([])
-          setMessage('')
-          setOpen(true)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && open) {
-            e.preventDefault()
-            e.stopPropagation()
-            setOpen(false)
-          }
-          if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            setActive((i) => Math.min(i + 1, rows.length - 1))
-          }
-          if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            setActive((i) => Math.max(i - 1, 0))
-          }
-          if (e.key === 'Enter' && open && !value) {
-            e.preventDefault()
-            if (rows[active]) select(rows[active])
-          }
-        }}
-      />
+      <div className={css.pickerField}>
+        <input
+          id={id}
+          ref={input}
+          role="combobox"
+          aria-expanded={open && !value}
+          aria-controls={`${id}-results`}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
+          autoComplete="off"
+          disabled={disabled}
+          maxLength={100}
+          value={query}
+          placeholder="搜索股票、基金或指数"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            onChange(undefined)
+            setRows([])
+            setMessage('')
+            setRetryable(false)
+            setOpen(true)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && open) {
+              e.preventDefault()
+              e.stopPropagation()
+              setOpen(false)
+            }
+            if (e.key === 'ArrowDown' && rows.length > 0) {
+              e.preventDefault()
+              setActive((i) => Math.min(i + 1, rows.length - 1))
+            }
+            if (e.key === 'ArrowUp' && rows.length > 0) {
+              e.preventDefault()
+              setActive((i) => Math.max(i - 1, 0))
+            }
+            if (e.key === 'Enter' && open && !value && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (rows[active]) select(rows[active])
+            }
+          }}
+        />
+        {open && !value && query.trim() && (
+          <div className={css.results}>
+            {loading && (
+              <div className={css.resultStatus} role="status">
+                <span>正在搜索…</span>
+              </div>
+            )}
+            {message && (
+              <div className={css.resultStatus} role="status">
+                <span>{message}</span>
+                {retryable && (
+                  <button
+                    type="button"
+                    className={css.resultRetry}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setRevision((n) => n + 1)}
+                  >
+                    重试
+                  </button>
+                )}
+              </div>
+            )}
+            <ul id={`${id}-results`} role="listbox" aria-label="证券搜索结果">
+              {rows.map((row, i) => (
+                <li
+                  key={`${row.entity_id || row.code}:${row.exchange || ''}`}
+                  id={`${id}-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                >
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => select(row)}
+                  >
+                    <strong>{row.name}</strong>
+                    <span>
+                      {row.code} · {row.type} · {row.market || row.exchange}
+                      {row.kind === 'index'
+                        ? ' · 仅供研究'
+                        : row.kind === 'fund' && !row.instrument_key
+                          ? ' · 暂不可选为持仓'
+                          : ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
       {value ? (
         <div className={css.selected}>
           <strong>{value.name}</strong>
           <span>
-            {value.code} · {value.market || value.exchange || '已选择'}
+            {value.code} · {value.type} · {value.market || value.exchange || '已选择'}
           </span>
         </div>
       ) : null}
-      {open && !value && query.trim() && (
-        <div className={css.results}>
-          {loading && <p role="status">正在搜索…</p>}
-          {message && (
-            <p role="status">
-              {message}{' '}
-              <button type="button" onClick={() => setRevision((n) => n + 1)}>
-                重试
-              </button>
-            </p>
-          )}
-          <ul id={`${id}-results`} role="listbox" aria-label="证券搜索结果">
-            {rows.map((row, i) => (
-              <li key={row.code} id={`${id}-${i}`} role="option" aria-selected={i === active}>
-                <button type="button" onClick={() => select(row)}>
-                  <strong>{row.name}</strong>
-                  <span>
-                    {row.code} · {row.market || row.exchange}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       {!value && <ManualSecurity select={select} disabled={disabled} />}
     </div>
   )

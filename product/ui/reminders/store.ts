@@ -124,7 +124,7 @@ export async function refreshReminders() {
 }
 export function respondReminder(id: string) {
   const row = state.pending.find((r) => r.id === id)
-  if (row?.persistent && row.kind === 'mandate')
+  if (row?.persistent && ['mandate', 'strategy', 'evolution'].includes(row.kind))
     void productFetch('api/huohuo/app-notification-command', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

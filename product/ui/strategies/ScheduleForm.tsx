@@ -3,6 +3,7 @@ import type { Strategy, StrategySchedule } from './model.js'
 import form from '../Form.module.css'
 import css from '../Business.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
+import { TimePicker } from '../shared/TimePicker.js'
 export function ScheduleForm({
   initial,
   strategies,
@@ -37,7 +38,7 @@ export function ScheduleForm({
         />
         启用后台验证
       </label>
-      <p className={css.note}>关闭后取消待执行任务，并停止接收在途结果。</p>
+      <p className={css.note}>关闭后会取消未开始的任务，正在进行的任务结果也不会再写入。</p>
       {value.enabled && (
         <>
           <FieldGroup title="验证范围">
@@ -68,7 +69,7 @@ export function ScheduleForm({
                 [
                   ['backtest', '定期回测'],
                   ['shadow', '更新影子验证'],
-                  ['evolve', '生成演进预案'],
+                  ['evolve', '生成并执行演进结果'],
                 ] as const
               ).map(([key, name]) => (
                 <label className={form.choice} key={key}>
@@ -93,14 +94,13 @@ export function ScheduleForm({
             <div className={form.grid}>
               <label>
                 工作日执行时间（北京时间）
-                <input
-                  type="time"
+                <TimePicker
                   required
                   min="16:00"
                   max="23:59"
                   value={value.daily_time}
                   disabled={busy}
-                  onChange={(e) => change('daily_time', e.target.value)}
+                  onChange={(next) => change('daily_time', next)}
                 />
               </label>
               <label>

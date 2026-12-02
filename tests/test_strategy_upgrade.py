@@ -10,7 +10,12 @@ from huohuo.mandates import Mandates
 from huohuo.contracts import canonical
 from huohuo.strategies.service import Strategies
 from huohuo.strategies.schedule import DEFAULT
-from huohuo.strategies.validation import definition
+from huohuo.execution import digest
+from huohuo.strategies.legacy import genome
+def definition(payload):
+    # Frozen v1 fixture: migration tests must not create a v2 record with today's validator.
+    semantic={'kind':payload['kind'],'params':payload['params'],'symbols':[s['code'] for s in payload['securities']],'direction':payload['direction']}
+    return {**payload,**semantic,'id':'STR_'+digest(semantic)[:24],'gene':genome.gene_for(semantic['kind'],semantic['params'],semantic['symbols'],semantic['direction'])}
 from huohuo.research_partner.adapters import sqlite_store
 
 

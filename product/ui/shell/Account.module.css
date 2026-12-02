@@ -10,6 +10,7 @@
   gap: 2px 16px;
   background: var(--hh-paper);
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-md, 12px);
   color: var(--hh-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -24,9 +25,18 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
-.accountTitle button {
+.titleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.accountTitle .eyeBtn {
+  margin-left: 0;
+  color: var(--hh-muted);
+}
+.accountTitle .refreshBtn {
   margin-left: auto;
   padding: 2px 6px;
   min-height: 28px;
@@ -44,10 +54,6 @@
 }
 .accountTitle small {
   font-size: 0.8571rem;
-  margin-left: auto;
-}
-.accountTitle small:not(:empty) + button {
-  margin-left: 0;
 }
 .accountMetric {
   min-width: 0;

@@ -7,7 +7,12 @@ export interface ChatRuntime {
   sessionId?: string
   useSession: Selector<{ openState: string; blank: boolean } | undefined>
   useInput: Selector<
-    | { draft: string; phase?: string; draftRev?: number; occurrences?: readonly { ref: string }[] }
+    | {
+        draft: string
+        phase?: string
+        draftRev?: number
+        occurrences?: readonly { ref: string; offset?: number; length?: number }[]
+      }
     | undefined
   >
   useSessionStatus: Selector<

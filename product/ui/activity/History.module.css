@@ -3,7 +3,9 @@
   scroll-margin-top: 64px;
 }
 .filters {
-  margin-bottom: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hh-line);
+  margin-bottom: 0;
 }
 .entry {
   border-bottom: 1px solid var(--hh-line);
@@ -46,6 +48,7 @@
   padding: 10px 12px;
   color: var(--hh-warning);
   background: var(--hh-warning-bg);
+  border-radius: var(--hh-radius-sm, 8px);
   font-size: 13px;
   line-height: 1.6;
 }

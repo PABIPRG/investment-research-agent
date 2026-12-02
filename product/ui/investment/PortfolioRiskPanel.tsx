@@ -1,11 +1,13 @@
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
-import business from '../Business.module.css'
+import { InfoTip } from '../shared/InfoTip.js'
+import panel from '../shared/Panel.module.css'
 import { useState } from 'react'
 import { request, errorText } from '../shared/api.js'
 import { InvestmentSection as FieldGroup } from './InvestmentSection.js'
 import ui from './Sections.module.css'
+import cards from './RiskCards.module.css'
 import { PersonalizationConfirm } from '../personalization/PersonalizationConfirm.js'
 import type { PersonalPreview } from '../personalization/model.js'
 import { date, fmt } from './types.js'
@@ -117,7 +119,7 @@ export function PortfolioRiskPanel({
             {!data.profile_is_explicit && (
               <div className={ui.notice}>
                 <p>
-                  你还没有确认风险偏好。下方预算按默认示例档估算，超预算提示只供参考，不代表你的实际承受范围。
+                  你还没填写风险偏好。下方先按默认稳健标准试算，仅供参考，不代表你的实际承受能力。
                 </p>
                 {openRisk && (
                   <button type="button" onClick={openRisk}>
@@ -128,7 +130,7 @@ export function PortfolioRiskPanel({
             )}
             <dl className={ui.metrics}>
               <div>
-                <dt>{data.profile_is_explicit ? '当前确认画像' : '默认示例画像'}</dt>
+                <dt>{data.profile_is_explicit ? '当前风险画像' : '默认参考画像'}</dt>
                 <dd>{data.portfolio.profile_label}</dd>
               </div>
               <div>
@@ -146,7 +148,7 @@ export function PortfolioRiskPanel({
             </dl>
             {data.portfolio.holdings_status === 'not_recorded' ? (
               <p className={ui.muted}>
-                持仓尚未录入，不能据此判断空仓或风险达标。
+                尚未记录持仓，无法据此判断是否空仓或风险达标。
                 {data.portfolio.summary.data_note ? ` ${data.portfolio.summary.data_note}` : ''}
               </p>
             ) : (
@@ -187,59 +189,93 @@ export function PortfolioRiskPanel({
         )}
       </FieldGroup>
       {data && (
-        <FieldGroup title="聚合风险预警">
-          {data.alerts.degraded && <p>事件来源为已保存快照，未保证实时或全市场完整覆盖。</p>}
-          {!data.learning_enabled && <p>{learningOff}</p>}
-          {!data.alerts.items.length && <p className={ui.empty}>暂无风险预警。</p>}
-          {data.alerts.items.map((item) => {
-            const sample = !data.profile_is_explicit && budgetSources.has(item.source)
-            return (
-              <article key={item.id} className={ui.record}>
-                <small>
-                  {sources[item.source] || item.source} ·{' '}
-                  <span className={ui.severity} data-severity={sample ? 'sample' : item.severity}>
-                    {sample ? '示例估算' : `${item.severity}风险`}
-                  </span>{' '}
-                  · {Number.isNaN(new Date(item.ts).getTime()) ? '时间待核对' : date(item.ts)}
-                </small>
-                <h3>{item.title}</h3>
-                {item.source === 'position_plan' ? (
-                  <details>
-                    <summary>查看触发依据</summary>
-                    <p>{item.detail}</p>
-                  </details>
-                ) : (
-                  <p>{item.detail}</p>
-                )}
-                <div className={business.tools}>
-                  <button
-                    disabled={busy || !data.learning_enabled}
-                    title={data.learning_enabled ? undefined : learningOff}
-                    aria-pressed={item.feedback?.current === 'useful'}
-                    onClick={() => void feedback(item.id, 'useful')}
-                  >
-                    值得关注
-                  </button>
-                  <button
-                    disabled={busy || !data.learning_enabled}
-                    title={data.learning_enabled ? undefined : learningOff}
-                    aria-pressed={item.feedback?.current === 'useless'}
-                    onClick={() => void feedback(item.id, 'useless')}
-                  >
-                    减少此类
-                  </button>
-                  {item.feedback?.current && (
-                    <button disabled={busy} onClick={() => void feedback(item.id, 'neutral')}>
-                      撤销反馈
-                    </button>
-                  )}
-                  {item.mandate_id && visit && (
-                    <button onClick={() => visit(item.mandate_id!)}>查看联系与证据</button>
-                  )}
-                </div>
-              </article>
-            )
-          })}
+        <FieldGroup
+          title="风险提醒"
+          titleTip={
+            data.alerts.degraded ? '基于已保存的历史记录整理，不保证实时或覆盖全市场。' : undefined
+          }
+          titleExtra={
+            data.alerts.items.length > 0 ? (
+              <span className={ui.countTag}>{data.alerts.items.length} 条</span>
+            ) : undefined
+          }
+          actions={
+            !data.learning_enabled ? (
+              <span className={cards.learningPill}>
+                <span>本机学习暂停中</span>
+                <InfoTip text={learningOff} label="本机学习状态说明" align="end" />
+              </span>
+            ) : undefined
+          }
+        >
+          {!data.alerts.items.length ? (
+            <p className={ui.empty}>暂无风险提醒。</p>
+          ) : (
+            <div className={cards.alertGrid}>
+              {data.alerts.items.map((item) => {
+                const sample = !data.profile_is_explicit && budgetSources.has(item.source)
+                const tone = sample
+                  ? 'muted'
+                  : item.severity === '高'
+                    ? 'danger'
+                    : item.severity === '中'
+                      ? 'warn'
+                      : 'muted'
+                return (
+                  <article key={item.id} className={cards.alertCard}>
+                    <div className={cards.alertMeta}>
+                      <div className={cards.alertBadges}>
+                        <span className={panel.badge} data-tone={tone}>
+                          {sample ? '参考试算' : `${item.severity}风险`}
+                        </span>
+                        <span className={cards.alertSource}>
+                          {sources[item.source] || item.source}
+                        </span>
+                      </div>
+                      <time className={cards.alertTime}>
+                        {Number.isNaN(new Date(item.ts).getTime()) ? '时间未知' : date(item.ts)}
+                      </time>
+                    </div>
+                    <h4 className={cards.alertTitle}>{item.title}</h4>
+                    {item.source === 'position_plan' ? (
+                      <details className={cards.alertDetails}>
+                        <summary>查看触发依据</summary>
+                        <p>{item.detail}</p>
+                      </details>
+                    ) : (
+                      <p className={cards.alertDetail}>{item.detail}</p>
+                    )}
+                    <div className={cards.alertActions}>
+                      <button
+                        disabled={busy || !data.learning_enabled}
+                        title={data.learning_enabled ? undefined : learningOff}
+                        aria-pressed={item.feedback?.current === 'useful'}
+                        onClick={() => void feedback(item.id, 'useful')}
+                      >
+                        值得关注
+                      </button>
+                      <button
+                        disabled={busy || !data.learning_enabled}
+                        title={data.learning_enabled ? undefined : learningOff}
+                        aria-pressed={item.feedback?.current === 'useless'}
+                        onClick={() => void feedback(item.id, 'useless')}
+                      >
+                        减少此类
+                      </button>
+                      {item.feedback?.current && (
+                        <button disabled={busy} onClick={() => void feedback(item.id, 'neutral')}>
+                          撤销反馈
+                        </button>
+                      )}
+                      {item.mandate_id && visit && (
+                        <button onClick={() => visit(item.mandate_id!)}>查看联系与证据</button>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
         </FieldGroup>
       )}
       {preview && (

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { TimePicker } from '../shared/TimePicker.js'
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import page from '../shared/Page.module.css'
@@ -144,9 +145,7 @@ export function NotificationEditor({
             <label className={notifyCss.switchCard} data-checked={draft.enabled}>
               <span className={notifyCss.switchCopy}>
                 <strong>允许火火按已确认约定发送提醒</strong>
-                <span>
-                  关闭后阻止尚未开始的发送，已交给渠道的消息无法撤回；各项委托约定仍保留。
-                </span>
+                <span>关闭后不再发送新提醒，已发出的消息无法撤回；各项委托约定仍保留。</span>
               </span>
               <input
                 type="checkbox"
@@ -180,20 +179,18 @@ export function NotificationEditor({
                   <div className={css.grid}>
                     <label>
                       <span className={notifyCss.fieldLabel}>开始时间</span>
-                      <input
-                        type="time"
+                      <TimePicker
                         required
                         value={draft.start}
-                        onChange={(e) => change({ start: e.target.value })}
+                        onChange={(next) => change({ start: next })}
                       />
                     </label>
                     <label>
                       <span className={notifyCss.fieldLabel}>结束时间</span>
-                      <input
-                        type="time"
+                      <TimePicker
                         required
                         value={draft.end}
-                        onChange={(e) => change({ end: e.target.value })}
+                        onChange={(next) => change({ end: next })}
                       />
                     </label>
                   </div>

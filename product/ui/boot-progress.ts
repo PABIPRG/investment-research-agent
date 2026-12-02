@@ -37,7 +37,7 @@ export function installBootProgress(): void {
         ? '火火界面与功能'
         : ids.some((id) => /conversation|editor|composer/.test(id))
           ? '对话与编辑器组件'
-          : 'DSH 基础组件'
+          : '基础运行组件'
       add(batch.url, name)
     }
     for (const el of document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>(

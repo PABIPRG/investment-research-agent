@@ -15,8 +15,12 @@ import { NotificationEditor } from './notifications/NotificationEditor.js'
 import css from './Query.module.css'
 import { request } from './shared/api.js'
 type Receipt = {
+  kind?: 'mandate' | 'strategy_signal' | 'evolution_preview' | 'evolution_applied'
   decision_id: string
   mandate_id: string
+  signal_id?: string
+  strategy_id?: string
+  preview_token?: string
   channel: string
   status: string
   decision_detail: string
@@ -79,6 +83,7 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-general">
             <div className={panel.head}>
               <h2 id="notify-general">提醒总设置</h2>
+              <p>对委托提醒和策略买卖信号生效。</p>
             </div>
             <div className={panel.row}>
               <div>

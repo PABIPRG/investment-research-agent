@@ -6,6 +6,7 @@ from .models import EntityInstance
 from .resolution import DirectoryRepository
 from .security_search import search as search_securities
 from .registry.tools import TOOL_REGISTRY
+from .registry.entity_types import get_entity_type
 from .tool_contracts import validate_args
 from .toolbox.context import ToolContext, ToolUnavailable
 from .toolbox.contracts import ToolRequest
@@ -58,12 +59,17 @@ class ResearchToolBridge:
             self.confirmations.validate(principal,session,cid,current['entity_id'])
             definition=TOOL_REGISTRY[tool_id]
             if definition.supported_entity_types and current['entity_type_code'] not in definition.supported_entity_types:
-                raise Invalid('工具不支持已确认的实体类型')
+                supported='、'.join(get_entity_type(code).type_name for code in definition.supported_entity_types)
+                actual=get_entity_type(current['entity_type_code']).type_name
+                raise Invalid(
+                    f'{definition.name or tool_id}需要{supported}；当前确认的是{actual}。'
+                    '请重新选择所需对象类型后再试。'
+                )
             entity=repository.get(current['entity_id'])
-            if entity is None:
+            if entity is None or current.get('identifiers'):
                 identifiers=dict(current.get('identifiers',{}))
                 if current['entity_id'].startswith(('SEC:CN:A:','CO:CN:A:')):
-                    identifiers={'security_code':current['entity_id'].rsplit(':',1)[-1],'company_code':current['entity_id'].rsplit(':',1)[-1]}
+                    identifiers={**identifiers,'security_code':current['entity_id'].rsplit(':',1)[-1],'company_code':current['entity_id'].rsplit(':',1)[-1]}
                 entity=EntityInstance(entity_id=current['entity_id'],entity_type_code=current['entity_type_code'],
                                       canonical_name=current['label'],identifiers=identifiers,attributes=current.get('attributes',{}),source='本会话用户确认的目录候选')
                 repository.upsert_entities([entity], source_version="confirmed")

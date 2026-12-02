@@ -4,13 +4,13 @@
 from __future__ import annotations
 from .evolution_shared import EvolutionPreviewConflict, EvolutionStrategyNotFound, JsonStore, _CLOSED_LOOP_RUNTIME_KEY, _CURRENT_PREVIEW_KEY, _EVOLUTION_LOCK, _MUTABLE_KINDS, _PREVIEW_COLLECTION, _PREVIEW_TTL_SECONDS, _STRATEGY_ID_PATTERN, _str2md5, datetime, hashlib, json, re, secrets, settings, threading, time
 
-def _mutate_symbols(symbols, branch: int) -> list[str]:
+def _mutate_symbols(symbols, branch: int, max_symbols: int=3) -> list[str]:
     syms = [str(x) for x in symbols or [] if str(x)]
     if not syms:
         return []
     if branch == 0 or len(syms) <= 1:
-        return list(syms)
-    return syms[:min(2, len(syms))]
+        return list(syms)[:max_symbols]
+    return syms[:min(2, len(syms), max_symbols)]
 
 def _family_migrate(kind: str, branch: int) -> tuple[str | None, dict | None, str]:
     """生态位族内迁移（P2）：把打法换到同族另一 kind（带该 kind 的变异默认参数）。
@@ -28,7 +28,8 @@ def _family_migrate(kind: str, branch: int) -> tuple[str | None, dict | None, st
     note = f'生态位内换打法 {kind}→{alt}（{genome.family_of(kind)} 族备选）'
     return (alt, params, note)
 
-def _pool_migrated_symbols(store: JsonStore, rec: dict, parent_symbols, branch: int) -> list[str] | None:
+def _pool_migrated_symbols(store: JsonStore, rec: dict, parent_symbols, branch: int,
+                           max_symbols: int=3) -> list[str] | None:
     """跨同类事件池换/扩标的（P2 泛化验证）：从 gene.scope.pool_ref 定位的同类事件历史候选池取票。
 
     母体无 gene.scope.pool_ref、或账本无同类历史候选 → 返回 None，调用方保留 v1 截短逻辑。
@@ -42,16 +43,17 @@ def _pool_migrated_symbols(store: JsonStore, rec: dict, parent_symbols, branch: 
     if not event_type:
         return None
     parent = [str(s) for s in parent_symbols or [] if str(s)]
-    keep = list(parent[:min(2, len(parent))])
+    keep = list(parent[:min(2, len(parent), max_symbols)])
     try:
         from .ledger import symbol_pool
-        pool = symbol_pool(store, event_type=event_type, direction=direction, max_symbols=int(settings.evolve_pool_max_new_symbols), exclude=parent)
+        pool = symbol_pool(store, event_type=event_type, direction=direction,
+                           max_symbols=max_symbols, exclude=parent)
     except Exception:
         return None
     if not pool:
         return None
     combined = list(dict.fromkeys(keep + [str(s) for s in pool]))
-    return combined[:max(len(keep), len(combined))]
+    return combined[:max(1, int(max_symbols))]
 
 def _series_by_sid_map(store: JsonStore) -> dict[str, dict[str, float]]:
     """每 active 策略影子净值序列 → {sid: {date: nav}}，供停滞/相关性判据。"""
@@ -104,12 +106,18 @@ def _emit_crossover(actions: list[dict], rec_a: dict, rec_b: dict, child_id: str
     """把亲本 A(因子结构) × B(标的池) 重组成一条带双亲谱系的子代 action。"""
     from . import recombine as _rc
     try:
-        child = _rc.crossover(rec_a.get('kind'), rec_a.get('params') or {}, rec_b.get('symbols'), rec_a.get('direction'), parent_a=str(rec_a.get('id') or rec_a.get('sid')), parent_b=str(rec_b.get('id') or rec_b.get('sid')))
+        symbol_cap = 20 if isinstance(rec_b.get('asset_pool'), dict) else 3
+        child = _rc.crossover(rec_a.get('kind'), rec_a.get('params') or {}, rec_b.get('symbols'), rec_a.get('direction'),
+                              parent_a=str(rec_a.get('id') or rec_a.get('sid')),
+                              parent_b=str(rec_b.get('id') or rec_b.get('sid')), symbol_cap=symbol_cap)
     except Exception:
         return None
     if not child:
         return None
-    action = {'type': 'mutate', 'parent': str(rec_a.get('id') or rec_a.get('sid')), 'parent_b': str(rec_b.get('id') or rec_b.get('sid')), 'sid': child_id, 'kind': child['kind'], 'direction': child['direction'], 'symbols': child['symbols'], 'params': child['params'], 'name': f"{rec_a.get('name') or '亲本A'} × {rec_b.get('name') or '亲本B'} · 重组", 'attribution_note': f"有性繁殖重组：{child['kind']} 因子（亲本A {child['parent_a']}）× 标的池（亲本B {child['parent_b']}，{len(child['symbols'])} 票）", 'reason': f"由“{rec_a.get('name') or '亲本A'}”与“{rec_b.get('name') or '亲本B'}”交叉重组，新候选需重新回测验证"}
+    asset_pool = dict(rec_b['asset_pool']) if isinstance(rec_b.get('asset_pool'), dict) else None
+    if asset_pool:
+        asset_pool['top_n'] = min(int(asset_pool['top_n']), len(child['symbols']))
+    action = {'type': 'mutate', 'parent': str(rec_a.get('id') or rec_a.get('sid')), 'parent_b': str(rec_b.get('id') or rec_b.get('sid')), 'sid': child_id, 'kind': child['kind'], 'direction': child['direction'], 'symbols': child['symbols'], 'params': child['params'], 'asset_pool': asset_pool, 'name': f"{rec_a.get('name') or '亲本A'} × {rec_b.get('name') or '亲本B'} · 重组", 'attribution_note': f"有性繁殖重组：{child['kind']} 因子（亲本A {child['parent_a']}）× 标的池（亲本B {child['parent_b']}，{len(child['symbols'])} 票）", 'reason': f"由“{rec_a.get('name') or '亲本A'}”与“{rec_b.get('name') or '亲本B'}”交叉重组，新候选需重新回测验证"}
     actions.append(action)
     return action
 

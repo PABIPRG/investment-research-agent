@@ -1,5 +1,7 @@
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import { TradeRevisionValues } from './TradeRevisionValues.js'
 import { money, recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
@@ -12,6 +14,7 @@ import {
   type Position,
   type Trade,
 } from './types.js'
+const revisionCols: ColKind[] = ['entity', 'metric', 'medium', 'wide']
 export function RevisionHistory({
   facts,
   query,
@@ -37,7 +40,8 @@ export function RevisionHistory({
   return (
     <section aria-label="修订历史">
       <div className={`${business.tableWrap} ${panel.bleed}`}>
-        <table className={business.table}>
+        <table className={business.table} style={{ minWidth: tableMinWidth(revisionCols) }}>
+          <TableCols cols={revisionCols} />
           <thead>
             <tr>
               {['对象', '变更', '前后值', '原因 / 来源'].map((label) => (
@@ -56,7 +60,12 @@ export function RevisionHistory({
             {[...facts.corrections].reverse().map((x, i) => (
               <tr key={'c' + i}>
                 <td>
-                  <strong>{securityName(x.ticker, x.name)}</strong>
+                  <ExpandableText
+                    text={securityName(x.ticker, x.name)}
+                    label="证券名称"
+                    lines={1}
+                    tone="strong"
+                  />
                   <small>{x.ticker}</small>
                 </td>
                 <td>
@@ -70,7 +79,7 @@ export function RevisionHistory({
                   </small>
                 </td>
                 <td>
-                  {x.reason}
+                  <ExpandableText text={x.reason || '未填写原因'} label="校正原因" lines={2} />
                   <small>用户记录</small>
                 </td>
               </tr>
@@ -78,7 +87,11 @@ export function RevisionHistory({
             {[...facts.revisions].reverse().map((x, i) => (
               <tr key={'r' + i}>
                 <td>
-                  {recordedName(facts, x.previous?.ticker || '')}
+                  <ExpandableText
+                    text={recordedName(facts, x.previous?.ticker || '')}
+                    label="证券名称"
+                    lines={1}
+                  />
                   <small>{x.previous?.ticker}</small>
                 </td>
                 <td>
@@ -91,7 +104,9 @@ export function RevisionHistory({
                     <TradeRevisionValues before={x.previous} after={x.amended} />
                   </details>
                 </td>
-                <td>{x.reason || '未填写原因'}</td>
+                <td>
+                  <ExpandableText text={x.reason || '未填写原因'} label="修订原因" lines={2} />
+                </td>
               </tr>
             ))}
           </tbody>

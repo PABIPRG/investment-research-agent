@@ -55,7 +55,7 @@
   color: var(--hh-muted);
 }
 
-.switchInput {
+.editorForm .switchInput {
   position: relative;
   flex: none;
   appearance: none;
@@ -63,14 +63,15 @@
   width: 40px !important;
   height: 22px !important;
   margin: 0 !important;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--hh-muted) 38%, var(--hh-line));
-  border: 1px solid transparent;
+  border-radius: var(--hh-radius-pill, 999px) !important;
+  background: color-mix(in srgb, var(--hh-muted) 38%, var(--hh-line)) !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
   cursor: pointer;
   transition: background-color 160ms ease;
 }
 
-.switchInput::after {
+.editorForm .switchInput::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -83,15 +84,16 @@
   transition: transform 160ms ease;
 }
 
-.switchInput:checked {
-  background: var(--hh-accent);
+.editorForm .switchInput:checked {
+  background: var(--hh-accent) !important;
+  background-image: none !important;
 }
 
-.switchInput:checked::after {
+.editorForm .switchInput:checked::after {
   transform: translateX(18px);
 }
 
-.switchInput:focus-visible {
+.editorForm .switchInput:focus-visible {
   outline: 2px solid var(--hh-accent);
   outline-offset: 2px;
 }

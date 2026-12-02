@@ -1,7 +1,12 @@
+import { identityLabel } from './types.js'
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
+import { ExpandableText } from '../shared/ExpandableText.js'
+import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import { money, recordedName } from '../business-model.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import type { MandateView } from '../mandates/model.js'
+import { MASK, useHideAmount } from './useHideAmount.js'
 import {
   quantityUnit,
   date,
@@ -11,6 +16,7 @@ import {
   type Position,
   type Trade,
 } from './types.js'
+const tradeCols: ColKind[] = ['wide', 'short', 'wide', 'wide', 'status', 'short', 'compact']
 export function TradesTable({
   facts,
   query,
@@ -26,6 +32,7 @@ export function TradesTable({
   relationError?: boolean
   visit?: (mandate: string) => void
 }) {
+  const [hidden] = useHideAmount()
   const search = (x: { ticker: string; name?: string }) =>
     `${x.ticker} ${x.name || ''}`.toLowerCase().includes(query.trim().toLowerCase())
   const holdings = facts.holdings.filter(search),
@@ -41,7 +48,11 @@ export function TradesTable({
   return (
     <section aria-label="操作记录">
       <div className={`${business.tableWrap} ${panel.bleed}`}>
-        <table className={`${business.table} ${business.stickyActions}`}>
+        <table
+          className={`${business.table} ${business.stickyActions}`}
+          style={{ minWidth: tableMinWidth(tradeCols) }}
+        >
+          <TableCols cols={tradeCols} />
           <thead>
             <tr>
               {['证券', '方向', '数量 / 价格', '发生 / 录入时间', '影响', '修订', '操作'].map(
@@ -60,17 +71,30 @@ export function TradesTable({
               </tr>
             )}
             {[...trades].reverse().map((t) => (
-              <tr key={t.request_id}>
+              <tr
+                key={t.request_id}
+                data-huohuo-context={serializeEntityContext({
+                  kind: 'security',
+                  code: t.ticker,
+                  name: recordedName(facts, t.ticker),
+                })}
+              >
                 <td>
-                  <strong>{recordedName(facts, t.ticker)}</strong>
-                  <small>{t.ticker}</small>
+                  <ExpandableText
+                    text={recordedName(facts, t.ticker)}
+                    label="证券名称"
+                    lines={1}
+                    tone="strong"
+                  />
+                  <small>
+                    {t.ticker}
+                    {identityLabel(t) ? ` · ${identityLabel(t)}` : ''}
+                  </small>
                 </td>
                 <td>{t.voided ? '已撤销' : t.side === 'buy' ? '买入' : '卖出'}</td>
                 <td>
-                  {fmt(t.quantity)} {quantityUnit(t)}
-                  <small>
-                    {money(t.price)} 元 · 费用 {money(t.fees)} 元
-                  </small>
+                  {hidden ? MASK : `${fmt(t.quantity)} ${quantityUnit(t)}`}
+                  <small>{hidden ? MASK : `${money(t.price)} 元 · 费用 ${money(t.fees)} 元`}</small>
                 </td>
                 <td>
                   {date(t.traded_at)}

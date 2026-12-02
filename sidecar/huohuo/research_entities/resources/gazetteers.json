@@ -104,6 +104,8 @@
     {"entity_id": "STYLE:MOMENTUM", "entity_type_code": "ENTITY_05_02", "canonical_name": "动量", "aliases": []},
     {"entity_id": "STYLE:QUALITY", "entity_type_code": "ENTITY_05_02", "canonical_name": "质量风格", "aliases": []},
 
+    {"entity_id": "INDEX:SSE:000001", "entity_type_code": "ENTITY_01_03", "canonical_name": "上证指数", "aliases": ["上证综指"], "identifiers": {"index_code": "000001", "provider": "SSE", "exchange": "SSE"}},
+    {"entity_id": "INDEX:HSI:HSTECH", "entity_type_code": "ENTITY_01_03", "canonical_name": "恒生科技指数", "aliases": ["HSTECH"], "identifiers": {"index_code": "HSTECH", "provider": "HSI"}, "attributes": {"currency": "HKD", "return_type": "price", "source_url": "https://www.hsi.com.hk/en-hk/indexes/all-indexes/index-details/?seriesCode=hstech"}},
     {"entity_id": "INDEX:CSI300", "entity_type_code": "ENTITY_01_03", "canonical_name": "沪深300", "aliases": ["沪深300指数"], "identifiers": {"index_code": "000300", "exchange": "CSI"}},
     {"entity_id": "INDEX:CSI500", "entity_type_code": "ENTITY_01_03", "canonical_name": "中证500", "aliases": ["中证500指数"], "identifiers": {"index_code": "000905", "exchange": "CSI"}},
     {"entity_id": "INDEX:CSI1000", "entity_type_code": "ENTITY_01_03", "canonical_name": "中证1000", "aliases": ["中证1000指数"], "identifiers": {"index_code": "000852", "exchange": "CSI"}},
@@ -113,9 +115,9 @@
     {"entity_id": "INDEX:BSE50", "entity_type_code": "ENTITY_01_03", "canonical_name": "北证50", "aliases": [], "identifiers": {"index_code": "899050", "exchange": "BSE"}},
     {"entity_id": "INDEX:CSI_ALL_SHARE", "entity_type_code": "ENTITY_01_03", "canonical_name": "中证全指", "aliases": [], "identifiers": {"index_code": "000985", "exchange": "CSI"}},
 
-    {"entity_id": "FUND:CSI300ETF:510300", "entity_type_code": "ENTITY_01_02", "canonical_name": "沪深300ETF", "aliases": [], "identifiers": {"fund_code": "510300", "exchange": "SSE", "tracked_index": "000300"}},
-    {"entity_id": "FUND:CSI300ETF:159919", "entity_type_code": "ENTITY_01_02", "canonical_name": "沪深300ETF", "aliases": [], "identifiers": {"fund_code": "159919", "exchange": "SZSE", "tracked_index": "000300"}},
-    {"entity_id": "FUND:STAR50ETF:588000", "entity_type_code": "ENTITY_01_02", "canonical_name": "科创50ETF", "aliases": [], "identifiers": {"fund_code": "588000", "exchange": "SSE", "tracked_index": "000688"}},
+    {"entity_id": "FUND:CSI300ETF:510300", "entity_type_code": "ENTITY_01_02", "canonical_name": "沪深300ETF", "aliases": [], "identifiers": {"fund_code": "510300", "exchange": "SSE", "tracked_index": "000300"}, "attributes": {"fund_structure": "etf"}},
+    {"entity_id": "FUND:CSI300ETF:159919", "entity_type_code": "ENTITY_01_02", "canonical_name": "沪深300ETF", "aliases": [], "identifiers": {"fund_code": "159919", "exchange": "SZSE", "tracked_index": "000300"}, "attributes": {"fund_structure": "etf"}},
+    {"entity_id": "FUND:STAR50ETF:588000", "entity_type_code": "ENTITY_01_02", "canonical_name": "科创50ETF", "aliases": [], "identifiers": {"fund_code": "588000", "exchange": "SSE", "tracked_index": "000688"}, "attributes": {"fund_structure": "etf"}},
 
     {"entity_id": "MACRO:CPI", "entity_type_code": "ENTITY_06_01", "canonical_name": "CPI", "aliases": ["居民消费价格指数"], "attributes": {"frequency": "monthly", "unit": "%"}},
     {"entity_id": "MACRO:PPI", "entity_type_code": "ENTITY_06_01", "canonical_name": "PPI", "aliases": ["工业生产者出厂价格指数"], "attributes": {"frequency": "monthly", "unit": "%"}},

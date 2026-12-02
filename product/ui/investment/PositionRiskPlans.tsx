@@ -1,7 +1,7 @@
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
-import business from '../Business.module.css'
+import { InfoTip } from '../shared/InfoTip.js'
 import panel from '../shared/Panel.module.css'
 import { recordedName } from '../business-model.js'
 import { useEffect, useState } from 'react'
@@ -12,6 +12,7 @@ import { PortfolioRiskPanel } from './PortfolioRiskPanel.js'
 import { riskStatus, targetNames, type RiskEdit, type TargetKind } from './position-risk-model.js'
 import { fmt, type Facts } from './types.js'
 import ui from './Sections.module.css'
+import cards from './RiskCards.module.css'
 export function PositionRiskPlans({
   facts,
   visit,
@@ -102,28 +103,59 @@ export function PositionRiskPlans({
         <FieldGroup
           key={plan.ticker}
           title={`${recordedName(facts, plan.ticker)}（${plan.ticker}）`}
-          hint={`${plan.source === 'override' ? '使用单仓覆盖' : '继承全局'} · ${riskStatus[plan.status] || plan.status}`}
+          titleExtra={
+            <span className={cards.planMeta}>
+              <span className={cards.planSource}>
+                {plan.source === 'override' ? '单仓覆盖' : '继承全局'}
+              </span>
+              <span
+                className={panel.badge}
+                data-tone={
+                  plan.status === 'active'
+                    ? 'active'
+                    : ['paused', 'ended', 'inactive'].includes(plan.status)
+                      ? 'muted'
+                      : 'warn'
+                }
+              >
+                {riskStatus[plan.status] || plan.status}
+              </span>
+            </span>
+          }
+          actions={
+            <>
+              <button onClick={() => setEdit({ operation: 'override', ticker: plan.ticker })}>
+                设置单仓覆盖
+              </button>
+              {plan.source === 'override' && (
+                <button
+                  onClick={() => setEdit({ operation: 'remove_override', ticker: plan.ticker })}
+                >
+                  删除覆盖，继承全局
+                </button>
+              )}
+            </>
+          }
         >
           {plan.basis_changed && (
-            <p role="status">
-              当前成本与激活快照不同，原阈值保持不变；需要按新成本更新时，请明确重新布防。
-            </p>
+            <div className={ui.notice} role="status">
+              <p>持仓成本已有变动，原目标价保持不变；如需按新成本重新计算，请点击重新开启。</p>
+            </div>
           )}
           {plan.errors?.map((message, i) => (
-            <p role="status" key={i}>
-              {message}
-            </p>
+            <div className={ui.notice} role="status" key={i}>
+              <p>{message}</p>
+            </div>
           ))}
-          <div className={ui.targets}>
+          <div className={cards.targets}>
             {(['take_profit', 'stop_loss'] as TargetKind[]).map((kind) => {
               const target = plan.targets[kind]
               return (
-                <div key={kind}>
-                  <strong>{targetNames[kind]}</strong>
-                  {target ? (
-                    <>
-                      <p className={ui.targetValue}>{fmt(target.resolved_price)} 元</p>
-                      <div className={panel.statusLine}>
+                <div key={kind} className={cards.targetCard}>
+                  <div className={cards.targetHead}>
+                    <div className={cards.targetTitleGroup}>
+                      <strong>{targetNames[kind]}</strong>
+                      {target && (
                         <span
                           className={panel.badge}
                           data-tone={
@@ -136,18 +168,30 @@ export function PositionRiskPlans({
                         >
                           {riskStatus[target.status] || target.status}
                         </span>
-                        <span className={ui.muted}>激活成本 {fmt(target.basis_cost)} 元</span>
+                      )}
+                    </div>
+                    {target && (
+                      <InfoTip
+                        text={`当前为第 ${target.generation} 版目标；重新开启后，旧目标将失效。`}
+                        label={`${targetNames[kind]}生效信息`}
+                        align="end"
+                      />
+                    )}
+                  </div>
+                  {target ? (
+                    <>
+                      <div className={cards.targetMetric}>
+                        <span className={cards.targetValue}>{fmt(target.resolved_price)} 元</span>
+                        <span className={cards.targetBasis}>
+                          基准成本 {fmt(target.basis_cost)} 元
+                        </span>
                       </div>
-                      <details>
-                        <summary>查看激活信息</summary>
-                        <p>当前目标第 {target.generation} 代；重新布防会撤销旧代次资格。</p>
-                      </details>
-                      <div className={business.tools}>
+                      <div className={cards.targetActions}>
                         <button
                           onClick={() => setEdit({ operation: 'rearm', ticker: plan.ticker, kind })}
                           disabled={plan.status !== 'active'}
                         >
-                          重新布防{targetNames[kind]}
+                          重新开启{targetNames[kind]}
                         </button>
                         {visit && (
                           <button onClick={() => visit(target.mandate_id)}>查看对应委托</button>
@@ -155,23 +199,11 @@ export function PositionRiskPlans({
                       </div>
                     </>
                   ) : (
-                    <p>尚未激活此目标。</p>
+                    <p className={ui.muted}>尚未激活此目标。</p>
                   )}
                 </div>
               )
             })}
-          </div>
-          <div className={business.tools}>
-            <button onClick={() => setEdit({ operation: 'override', ticker: plan.ticker })}>
-              设置单仓覆盖
-            </button>
-            {plan.source === 'override' && (
-              <button
-                onClick={() => setEdit({ operation: 'remove_override', ticker: plan.ticker })}
-              >
-                删除覆盖，继承全局
-              </button>
-            )}
           </div>
         </FieldGroup>
       ))}

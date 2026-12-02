@@ -45,7 +45,7 @@
   color: var(--hh-accent);
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   padding: 7px 14px;
   min-height: 36px;
   cursor: pointer;
@@ -78,9 +78,10 @@
   white-space: pre-wrap;
   font: inherit;
   color: var(--hh-muted);
-  padding: 10px;
+  padding: 10px 12px;
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   width: 100%;
   max-width: 60em;
   box-sizing: border-box;
@@ -95,11 +96,12 @@
   margin: 0 0 16px;
   padding: 18px 20px;
   border: 1px solid var(--hh-line);
-  border-radius: 12px;
+  border-radius: var(--hh-radius-md, 12px);
   background: var(--hh-surface);
+  animation: skeletonAppear 140ms 80ms both;
 }
 .loading[data-compact] {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -109,8 +111,10 @@
   display: flex;
   align-items: center;
   gap: 9px;
+  margin: 0 0 8px;
   color: var(--hh-muted);
   font-size: 0.8571rem;
+  line-height: 1.5;
 }
 .dot {
   width: 6px;
@@ -123,13 +127,17 @@
   display: grid;
   grid-template-columns: 1.6fr 1fr 1fr 0.7fr;
   gap: 24px;
-  padding: 26px 12px;
+  padding: 20px 12px;
   border-bottom: 1px solid var(--hh-paper);
+}
+.row:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
 }
 .row span {
   height: 9px;
   width: 75%;
-  border-radius: 3px;
+  border-radius: var(--hh-radius-pill, 999px);
   background: color-mix(in srgb, var(--hh-soft) 65%, var(--hh-line));
   animation: breathe 2.4s ease-in-out infinite;
 }
@@ -144,7 +152,10 @@
 }
 .loading[data-compact] .row {
   grid-template-columns: 2fr 1fr;
-  padding: 16px 0;
+  padding: 14px 0;
+}
+.loading[data-compact] .row:last-child {
+  padding-bottom: 2px;
 }
 .loading[data-compact] .row span:nth-child(n + 3) {
   display: none;
@@ -176,8 +187,26 @@
     align-items: flex-start;
   }
 }
+.valueSkeleton {
+  display: inline-block;
+  height: 1em;
+  vertical-align: -0.14em;
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-soft);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeletonAppear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .row span {
+  .loading,
+  .row span,
+  .valueSkeleton {
     animation: none;
   }
 }

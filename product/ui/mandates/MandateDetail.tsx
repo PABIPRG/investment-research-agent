@@ -1,20 +1,15 @@
 import { parseProductLink } from '../navigation.js'
-import { sourceName } from '../shared/evidence-display.js'
-import { time } from '../model.js'
-import { HistoryPage } from './HistoryPage.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { useEffect, useRef, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
-import { InvestmentContext } from '../InvestmentContext.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import css from '../Query.module.css'
 import { mandateName } from '../business-model.js'
-import { detailProgress, sameRecovery, type RecoveryCommand } from './detail-model.js'
+import { sameRecovery, type RecoveryCommand } from './detail-model.js'
 import { MandateOverview } from './MandateOverview.js'
+import { MandateDetailSections } from './MandateDetailSections.js'
 import detail from './Detail.module.css'
 import { semanticCondition } from './ContactRuleEditor.js'
-import { MandateDecisions } from './MandateDecisions.js'
-import { ResearchHistory } from './ResearchHistory.js'
-import { MandateEvidence } from './MandateEvidence.js'
 import type { MandateController } from './useMandates.js'
 export function MandateDetail({ model }: { model: MandateController }) {
   const [confirm, setConfirm] = useState<'pause' | 'end' | RecoveryCommand>()
@@ -58,7 +53,6 @@ export function MandateDetail({ model }: { model: MandateController }) {
       model.locateReturn()
   }, [section, model.returnExecution, model.returnDecision, model.locateReturn])
   if (!current) return null
-  const state = detailProgress(current)
   const recovering = typeof confirm === 'object'
   const changed = recovering && !sameRecovery(current, confirm)
   const name = mandateName(current),
@@ -88,7 +82,16 @@ export function MandateDetail({ model }: { model: MandateController }) {
   return (
     <DetailPanel
       deferReminders
+      stableHeight
       title={`${subject} · 委托详情`}
+      selectionContext={serializeEntityContext({
+        kind: 'mandate',
+        id: current.mandate.mandate_id,
+        name,
+        revision: current.mandate.current_revision,
+        status: current.mandate.status,
+        code,
+      })}
       close={() => {
         if (!busy) {
           model.setSelected(undefined)
@@ -163,10 +166,10 @@ export function MandateDetail({ model }: { model: MandateController }) {
                   {changed
                     ? '委托或失败记录已更新。请取消，核对最新记录后重新确认。'
                     : recovering
-                      ? '将创建新的执行；需要模型的研究可能产生调用。补做使用当前可用资料，不补造原时点数据；原失败记录保留。'
+                      ? '将重新发起一次研究（可能消耗模型额度）。补做会使用当前最新资料，不会补造当时的数据，原失败记录也会保留。'
                       : confirm === 'end'
                         ? '结束后不可恢复，已保存记录和证据仍保留。'
-                        : '暂停后阻止新的研究与发送资格，已有在途消息无法撤回。'}
+                        : '暂停后不再发起新研究或发送新提醒；已发出的提醒无法撤回。'}
                 </p>
                 <div className={detail.management}>
                   <button
@@ -221,69 +224,8 @@ export function MandateDetail({ model }: { model: MandateController }) {
         </nav>
         {section === 'overview' ? (
           <MandateOverview model={model} disabled={disabled || !!confirm} recover={setConfirm} />
-        ) : section === 'research' || section === 'notifications' ? null : (
-          <p className={detail.note}>
-            当前约定：第 {current.mandate.current_revision} 版 · 历史记录保留各自的约定版本。
-          </p>
-        )}
-        {section === 'research' && (
-          <section className={detail.history} aria-label="研究记录分区">
-            <h3>每次研究的结果与依据</h3>
-            <HistoryPage
-              current={current}
-              section="research"
-              target={model.returnExecution}
-              locate={model.locateReturn}
-            >
-              {(data) => <ResearchHistory current={data} returnExecution={model.returnExecution} />}
-            </HistoryPage>
-          </section>
-        )}
-        {section === 'notifications' && (
-          <section className={detail.history} aria-label="提醒记录分区">
-            <h3>本次变化与提醒结果</h3>
-            <HistoryPage
-              current={current}
-              section="notifications"
-              target={model.returnDecision}
-              locate={model.locateReturn}
-            >
-              {(data) => <MandateDecisions current={data} returnDecision={model.returnDecision} />}
-            </HistoryPage>
-            <details>
-              <summary>资料检查记录</summary>
-              <HistoryPage current={current} section="sources">
-                {(data) => (
-                  <ul>
-                    {data.sources?.map((row) => (
-                      <li key={row.event_id}>
-                        {sourceName(row.source)} · {time(row.observed_at)}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </HistoryPage>
-            </details>
-          </section>
-        )}
-        {section === 'evidence' && (
-          <section className={detail.history} aria-label="参考资料分区">
-            <h3>留存的参考资料</h3>
-            <HistoryPage current={current} section="evidence">
-              {(data) => <MandateEvidence current={data} />}
-            </HistoryPage>
-            <details>
-              <summary>研究时参考的持仓与自选</summary>
-              <HistoryPage current={current} section="facts">
-                {(data) => (
-                  <InvestmentContext
-                    current={data}
-                    updated={() => model.setRefresh((n) => n + 1)}
-                  />
-                )}
-              </HistoryPage>
-            </details>
-          </section>
+        ) : (
+          <MandateDetailSections section={section} model={model} />
         )}
       </section>
     </DetailPanel>

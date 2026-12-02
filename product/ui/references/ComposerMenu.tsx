@@ -1,5 +1,11 @@
 import { parseMentions } from '../../mandate-reference.js'
+import { parseSelectionMentions } from '../../selection-reference.js'
 import { primeDraftReferences, sourceName } from './context.js'
+import {
+  notifySelectionDraftReady,
+  primeSelectionReferences,
+  selectionSourceName,
+} from './selection-context.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComposerMenuProps } from './types.js'
 import { listenPicker } from './picker-events.js'
@@ -31,24 +37,48 @@ export function ComposerMenu({
       }),
     [sessionId],
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!input || input.phase !== 'plain') return
-    const row = parseMentions(input.draft).find(
+    const mandate = parseMentions(input.draft).find(
       (row) => !input.occurrences?.some((item) => item.ref === row.mention),
     )
+    const selection = mandate
+      ? undefined
+      : parseSelectionMentions(input.draft).find(
+          (row) => !input.occurrences?.some((item) => item.ref === row.mention),
+        )
+    const row = mandate ?? selection
     if (!row) return
     const revision = input.draftRev ?? inputActions.captureInsertion?.().draftRev
     if (revision === undefined) return
-    const start = input.draft.indexOf(row.mention)
-    insertReference(
+    const clipboardStart = input.draft.indexOf(row.mention)
+    if (clipboardStart < 0) return
+    let delta = 0
+    for (const occ of input.occurrences ?? []) {
+      if (
+        typeof occ.offset === 'number' &&
+        typeof occ.length === 'number' &&
+        occ.offset + occ.length <= clipboardStart
+      ) {
+        delta += occ.length - 1
+      }
+    }
+    const start = clipboardStart - delta
+    if (selection) primeSelectionReferences(selection.mention)
+    const inserted = insertReference(
       {
         kind: 'reference',
+        source: selection ? selectionSourceName : undefined,
         reference: row.mention,
         label: row.label,
       },
       { start, end: start + row.mention.length, draftRev: revision },
     )
-  }, [input?.draft, input?.draftRev, input?.occurrences, insertReference])
+    if (inserted && selection) {
+      focusInput()
+      notifySelectionDraftReady()
+    }
+  }, [input?.draft, input?.draftRev, input?.occurrences, insertReference, focusInput])
   useLayoutEffect(() => {
     const anchor = root.current
     const popover = anchor?.querySelector<HTMLElement>('[role=menu], [role=dialog]')

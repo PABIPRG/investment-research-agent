@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...errors import SourceUnavailable
+from ...fund_directory import PROVIDER as FUND_PROVIDER
 from ..context import ToolUnavailable, records_from_frame
 from ..contracts import ToolCall
 from ..helpers import (
@@ -76,24 +77,25 @@ def fund_lookup(call: ToolCall):
     code = param_code(call) or (entity_code(first_entity(call, "ENTITY_01_02")))
     name = param_name(call)
     if not code and not name:
-        return empty(call, reason="基金查询需要代码或名称。", source="akshare.fund_name_em")
-    frame = call.ctx.call_akshare("fund_name_em")
-    if frame is None or not len(frame):
-        return empty(call, reason="基金名录为空。", source="akshare.fund_name_em")
-    found = frame
-    if code and "基金代码" in frame.columns:
-        found = frame[frame["基金代码"].astype(str).str.zfill(6) == code]
-    if name and (not code or not len(found)) and "基金简称" in frame.columns:
-        found = frame[frame["基金简称"].astype(str).str.contains(name, na=False, regex=False)]
-    if not len(found):
+        return empty(call, reason="基金查询需要代码或名称。", source=FUND_PROVIDER)
+    from ...security_search import fund_catalog
+    from ...security_identity import fund_records
+    catalog = fund_catalog()
+    if catalog['status'] != 'ok':
+        return unavailable(call, "基金名录暂不可用或已过期，请重试。", source=FUND_PROVIDER)
+    found = [r for r in catalog['rows'] if str(r.get('基金代码', '')).zfill(6) == code] if code else []
+    if name and (not code or not found):
+        found = [r for r in catalog['rows'] if name in str(r.get('基金简称', ''))]
+    if not found:
         return empty(
-            call, reason=f"基金名录中没有匹配项：{code or name}", source="akshare.fund_name_em"
+            call, reason=f"基金名录中没有匹配项：{code or name}", source=FUND_PROVIDER
         )
     return ok(
         call,
-        records=records_from_frame(found, latest_first=False, limit=int(call.params.get("limit") or 20)),
-        data={"code": code, "name": name},
-        source="akshare.fund_name_em",
+        records=found[:int(call.params.get("limit") or 20)],
+        data={"code": code, "name": name, "identities": fund_records(found[:int(call.params.get("limit") or 20)]),
+              "source_fetched_at": catalog['fetched_at'], "source_expires_at": catalog['expires_at']},
+        source=FUND_PROVIDER,
     )
 
 
@@ -136,8 +138,8 @@ def fund_performance_lookup(call: ToolCall):
     market = entity.identifiers.get('exchange') if entity is not None else None
     # 市场来自已确认的基金资料，不能用股票前缀解析器推断基金交易所。
     symbol = {'SSE': 'sh', 'SZSE': 'sz'}.get(market, '') + code if market in ('SSE', 'SZSE') else None
-    is_etf = entity is not None and entity.entity_type_code == 'ENTITY_01_02' and 'ETF' in entity.canonical_name.upper() and symbol is not None
-    if entity is not None and 'ETF' in entity.canonical_name.upper() and symbol is None:
+    is_etf = entity is not None and entity.entity_type_code == 'ENTITY_01_02' and entity.attributes.get('fund_structure') == 'etf' and symbol is not None
+    if entity is not None and entity.attributes.get('fund_structure') == 'etf' and symbol is None:
         warnings.append('基金资料没有已核实的交易所字段；本次读取单位净值，不代表场内成交行情。')
     if is_etf:
         source = "akshare.fund_etf_hist_sina"
@@ -154,7 +156,7 @@ def fund_performance_lookup(call: ToolCall):
                     <= end[:4] + "-" + end[4:6] + "-" + end[6:]
                 ]
         except SourceUnavailable as exc:
-            warnings.append(f"ETF 历史净值不可用，改用基金净值：{exc}")
+            warnings.append(f"ETF 场内历史不可用，本次纯研究展示改用单位净值（不能用于持仓估值或策略）：{exc}")
 
     if not records:
         source = "akshare.fund_open_fund_info_em"
@@ -177,13 +179,18 @@ def fund_performance_lookup(call: ToolCall):
         records = records[: int(call.params.get("limit") or 500)]
     if not records:
         return empty(call, reason=f"{code} 没有净值序列。", source=source)
-    stale = staleness_warning(call, records, label="基金净值")
+    price_type = 'exchange_ohlcv' if source == 'akshare.fund_etf_hist_sina' else 'fund_nav'
+    if price_type == 'fund_nav':
+        warnings.append('单位净值仅供基金研究展示，不是场内成交价或IOPV，不能用于持仓估值或策略。')
+    stale = staleness_warning(call, records, label='场内历史' if price_type == 'exchange_ohlcv' else '基金净值')
     if stale:
         warnings.append(stale)
     return ok(
         call,
         records=records,
-        data={"code": code, "start_date": start, "end_date": end, "summary": series_summary(records)},
+        data={"code": code, "start_date": start, "end_date": end, "summary": series_summary(records),
+              "price_type": price_type, "usage": "research_only", "currency": entity.attributes.get("currency", "unknown") if entity else "unknown",
+              "instrument_key": f"{market}:{code}" if symbol else None},
         source=source,
         warnings=warnings,
     )
@@ -193,19 +200,29 @@ def fund_performance_lookup(call: ToolCall):
 
 
 def index_lookup(call: ToolCall):
+    from ...security_identity import index_records
     identity = _index_identity(call)
     entity = first_entity(call, "ENTITY_01_03", "ENTITY_05_03")
     code = identity[0] if identity else param_code(call)
     name = identity[2] if identity else param_name(call)
     if not code and not name:
         return empty(call, reason="指数查询需要代码或名称。", source="akshare.stock_zh_index_spot_sina")
-
-    frame = call.ctx.call_akshare("stock_zh_index_spot_sina")
+    identities = [r for r in index_records() if (r['code'].casefold() == code.casefold() if code else
+                  any(name.casefold() in n.casefold() for n in [r['name'], *r['aliases']]))]
+    if identities and all(r['identifiers'].get('provider') == 'HSI' for r in identities):
+        return ok(call, data={'identities': identities, 'quote_found': False},
+                  source='research_entities.repository', warnings=['已识别指数；当前未接通该指数实时行情与历史序列。'])
+    try:
+        frame = call.ctx.call_akshare("stock_zh_index_spot_sina")
+    except SourceUnavailable:
+        if not identities:raise
+        return ok(call, data={'identities': identities, 'quote_found': False},
+                  source='research_entities.repository', warnings=['已识别指数；实时行情来源暂不可用。'])
     found = frame
     if frame is not None and len(frame):
         if code and "代码" in frame.columns:
             found = frame[frame["代码"].astype(str).str.contains(code, na=False)]
-        if not len(found) and name and "名称" in frame.columns:
+        if (not code or not len(found)) and name and "名称" in frame.columns:
             found = frame[frame["名称"].astype(str).str.contains(name, na=False, regex=False)]
     if found is None or not len(found):
         if entity is None:
@@ -226,6 +243,7 @@ def index_lookup(call: ToolCall):
         data={
             "entity": entity.model_dump(mode="json") if entity else None,
             "csindex_code": identity[0] if identity else None,
+            "identities": identities,
         },
         source="akshare.stock_zh_index_spot_sina",
     )

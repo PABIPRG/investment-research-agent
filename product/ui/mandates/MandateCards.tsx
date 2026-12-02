@@ -4,6 +4,7 @@ import { channelLabels } from '../notifications/model.js'
 import { sourceReason, statuses } from './model.js'
 import { detailProgress } from './detail-model.js'
 import type { MandateController } from './useMandates.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import css from './Cards.module.css'
 export function MandateCards({ model }: { model: MandateController }) {
   const { items, filter, error, setSelected } = model
@@ -26,10 +27,10 @@ export function MandateCards({ model }: { model: MandateController }) {
           x.execution_mode === 'program_price'
             ? '价格跟进'
             : x.requires_comparison_baseline === false
-              ? '无需研究基准'
+              ? '无需首次研究'
               : x.baseline
-                ? '已有研究基准'
-                : '待建立基准'
+                ? '已完成首次研究'
+                : '待完成首次研究'
         const source =
           x.source_check?.status && x.source_check.status !== 'ok'
             ? sourceReason(x.source_check.detail)
@@ -42,6 +43,14 @@ export function MandateCards({ model }: { model: MandateController }) {
             role="listitem"
             key={x.mandate.mandate_id}
             data-attention={attention === 'none' ? undefined : attention}
+            data-huohuo-context={serializeEntityContext({
+              kind: 'mandate',
+              id: x.mandate.mandate_id,
+              name: mandateName(x),
+              revision: x.mandate.current_revision,
+              status: x.mandate.status,
+              code: x.revision.scope.entity_id.split(':').at(-1),
+            })}
           >
             <header className={css.heading}>
               <div>

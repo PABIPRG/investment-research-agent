@@ -3,7 +3,7 @@
   margin: 0 0 16px;
   padding: 18px 20px;
   border: 1px solid var(--hh-line);
-  border-radius: 12px;
+  border-radius: var(--hh-radius-md, 12px);
   background: var(--hh-surface);
 }
 .head {
@@ -69,12 +69,19 @@
 .panel .bleed {
   max-width: none;
   margin: 0 -20px -18px;
+  border-radius: 0 0 calc(var(--hh-radius-md, 12px) - 1px) calc(var(--hh-radius-md, 12px) - 1px);
+}
+.bleed thead th {
+  border-top: 1px solid var(--hh-line);
 }
 .bleed tr:last-child td {
   border-bottom: 0;
 }
 .bleed :is(th, td):first-child {
   padding-left: 20px;
+}
+.bleed :is(th, td):last-child {
+  padding-right: 20px;
 }
 /* Stacked disclosures inside one panel, divided by a single rule. */
 .stack > details {
@@ -92,7 +99,7 @@
   align-items: center;
   gap: 6px;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   font-size: 0.8571rem;
   line-height: 1.5;
   font-weight: 600;
@@ -140,5 +147,8 @@
   }
   .bleed :is(th, td):first-child {
     padding-left: 16px;
+  }
+  .bleed :is(th, td):last-child {
+    padding-right: 16px;
   }
 }

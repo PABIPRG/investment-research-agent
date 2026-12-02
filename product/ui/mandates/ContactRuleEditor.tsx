@@ -1,4 +1,5 @@
 import { Select } from '../shared/Select.js'
+import { TimePicker } from '../shared/TimePicker.js'
 import css from '../Query.module.css'
 export type RuleCondition =
   | { type: 'semantic'; claim: 'notable_change' }
@@ -201,11 +202,10 @@ export function ContactRuleEditor({
         <div className={css.actions}>
           <label>
             每日时间（北京时间）
-            <input
+            <TimePicker
               required
-              type="time"
               value={value.time || '15:30'}
-              onChange={(e) => change({ ...value, time: e.target.value })}
+              onChange={(time) => change({ ...value, time })}
             />
           </label>
           <label className={css.checkLabel}>
@@ -214,7 +214,7 @@ export function ContactRuleEditor({
               checked={value.trading_days_only || false}
               onChange={(e) => change({ ...value, trading_days_only: e.target.checked })}
             />
-            仅交易日（日历未知时等待）
+            仅交易日提醒（节假日不确定时暂缓）
           </label>
         </div>
       )}
@@ -226,10 +226,10 @@ export function ContactRuleEditor({
               value={value.notify_on || 'transition'}
               onChange={(e) => change({ ...value, notify_on: e.target.value })}
             >
-              <option value="transition">从不满足变为满足时</option>
+              <option value="transition">刚达到条件时提醒</option>
               <option value="first_entry">仅首次满足</option>
               <option value="reentry">再次满足时</option>
-              <option value="level">满足期间按间隔提醒</option>
+              <option value="level">持续满足时按间隔提醒</option>
             </Select>
           </label>
           <label>

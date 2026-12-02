@@ -19,6 +19,10 @@ def archive_record(store: JsonStore, record: dict, *, reason: str, regime_profil
     evolve = record.get('evolve')
     evolve = evolve if isinstance(evolve, dict) else {}
     entry = {'sid': sid, 'name': record.get('name'), 'family': record.get('gene', {}).get('factor', {}).get('family') if isinstance(record.get('gene'), dict) else record.get('kind'), 'kind': record.get('kind'), 'params': record.get('params'), 'gene': record.get('gene'), 'symbols': record.get('symbols'), 'direction': record.get('direction'), 'source': record.get('source'), 'mutated_from': record.get('mutated_from'), 'generation': record.get('generation'), 'direction': record.get('direction'), 'fitness': dict(evolve.get('fitness') or {}), 'overfit_flag': evolve.get('overfit_flag'), 'verification_status': record.get('verification_status'), 'regime_profile': dict(regime_profile or {}), 'archive_reason': str(reason), 'archived_at': _now()}
+    from copy import deepcopy
+    for key in ('securities','definition_version','rule_semantics_version','engine_version','cost_model_version','data_contract_version','source_refs','source_evidence_ids','revision'):
+        if key in record:entry[key]=deepcopy(record[key])
+    entry['benchmark']=deepcopy((record.get('backtest') or {}).get('benchmark'))
     store.set(_GENE_ARCHIVE_COLLECTION, sid, entry)
     return sid
 
@@ -77,13 +81,13 @@ def reactivate_archived(store: JsonStore, regime: str | None, *, limit: int=3, r
         gene = m.get('gene') if isinstance(m.get('gene'), dict) else None
         if gene is None:
             from . import genome
-            gene = genome.gene_for(kind, params, symbols, direction)
+            gene = genome.gene_for(kind, params, symbols, direction, asset_pool=m.get('asset_pool'))
         gen = int(m.get('generation') or 0) + 1
         digest = hashlib.md5(f'{orig_sid}:{regime}:{ts}'.encode('utf-8')).hexdigest()[:10]
         new_sid = f'revive-{digest}'
         if new_sid in existing:
             continue
-        rec = {'id': new_sid, 'name': f'复活·{name[:20]}', 'kind': kind, 'direction': direction, 'symbols': symbols, 'params': params, 'gene': gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'revival', 'revive_reason': str(revive_reason), 'mutated_from': orig_sid, 'generation': gen, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f'存档复活（regime={regime} 切回擅长档，待回测验证）'}, 'created_at': ts}
+        rec = {'id': new_sid, 'name': f'复活·{name[:20]}', 'kind': kind, 'direction': direction, 'symbols': symbols, 'params': params, 'asset_pool': m.get('asset_pool'), 'gene': gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'revival', 'revive_reason': str(revive_reason), 'mutated_from': orig_sid, 'generation': gen, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f'存档复活（regime={regime} 切回擅长档，待回测验证）'}, 'created_at': ts}
         store.set('strategies', new_sid, rec)
         created.append(new_sid)
     return created

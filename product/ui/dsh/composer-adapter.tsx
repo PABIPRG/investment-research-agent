@@ -4,12 +4,14 @@ import type { ComposerMenuProps, MandateOption, SelectionSpan } from '../referen
 import { ComposerMenu } from '../references/ComposerMenu.js'
 import { sourceName } from '../references/context.js'
 import { installMandateSource } from './mandate-source.js'
+import { installSelectionSource } from './selection-source.js'
 import { installSentReferences } from './SentReference.js'
 import { openNativeFiles } from './rc2-composer.js'
 import './ComposerCompatibility.module.css'
 
-export function installComposerAdapter(ctx: DshUiContext) {
-  installMandateSource(ctx)
+export function installComposerAdapter(ctx: DshUiContext, agentPreset = 'huohuo') {
+  installMandateSource(ctx, agentPreset)
+  installSelectionSource(ctx, agentPreset)
   installSentReferences(ctx)
   type Injected = Omit<ComposerMenuProps, 'useInput' | 'inputActions'>
   ctx.slots.inject('conversation.input.left', () =>
@@ -31,7 +33,7 @@ export function installComposerAdapter(ctx: DshUiContext) {
             return binding
               ? ctx.conversation.input.for(binding.ctx).insertReference(
                   {
-                    source: sourceName,
+                    source: option.source ?? sourceName,
                     ref: option.reference,
                     label: option.label,
                     clipboardText: option.reference,

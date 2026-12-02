@@ -28,6 +28,7 @@ export const actionLabels: Record<string, string> = {
   evolve: '生成进化预案',
   apply: '应用预案',
   retire: '停止验证',
+  signal_policy: '调整信号闭环',
 }
 export const runLabels: Record<string, string> = {
   pending: '排队中',
@@ -61,15 +62,72 @@ export type Strategy = {
   name: string
   kind: string
   params: Record<string, number>
-  securities: { code: string; name: string }[]
+  definition_version?: number
+  rule_semantics?: string
+  rule_semantics_version?: string
+  engine_version?: string
+  cost_model_version?: string
+  data_contract_version?: string
+  securities: {
+    code: string
+    name: string
+    instrument_key?: string
+    attributes?: Record<string, any>
+  }[]
   symbols: string[]
   rationale?: string
+  asset_pool?: {
+    top_n: number
+    rebalance_days: number
+    ranking_days: number
+    weighting: 'equal'
+  }
   status: string
   evolve?: { state?: string }
   verification_status: string
   backtest: any
+  execution_policy?: {
+    paper_trade: boolean
+    signal_notifications: boolean
+    evolution_notifications: boolean
+    auto_apply_evolution: boolean
+  }
   updated_at: string
 }
+export type StrategyPosition = {
+  strategy_id: string
+  symbol: string
+  name: string
+  status: 'holding' | 'flat'
+  quantity: number
+  avg_cost: number | null
+  last_price: number | null
+  market_value: number
+  cash: number
+  equity: number
+  signal_intent: number
+  updated_day: string
+}
+export type StrategySignal = {
+  id: string
+  strategy_id: string
+  strategy_revision: number
+  symbol: string
+  name: string
+  side: 'buy' | 'sell'
+  signal_date: string
+  trade_date: string
+  price: number
+  quantity: number
+  before_quantity: number
+  after_quantity: number
+  realized_pnl: number | null
+  notification_state: string
+  notifications: { channel: string; status: string; detail: string }[]
+  created_at: number
+}
+export const heldPositionCount = (positions?: Pick<StrategyPosition, 'status'>[]) =>
+  positions?.filter((position) => position.status === 'holding').length ?? 0
 export type Run = {
   subjects?: string[]
   id: string
@@ -91,6 +149,8 @@ export type StrategyView = {
   state_version: string
   runs: Run[]
   model_note: string
+  strategy_positions?: StrategyPosition[]
+  strategy_signals?: StrategySignal[]
   shadow_series?: any[]
   automation?: StrategySchedule & {
     next_at?: number
@@ -136,8 +196,11 @@ export type Edit = {
 }
 export const pct = (value: number | null | undefined) =>
   value == null ? '—' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}%`
-export const instant = (value: number | string) =>
-  new Date(typeof value === 'number' ? value * 1000 : value).toLocaleString('zh-CN')
+export const instant = (value: number | string | null | undefined) => {
+  if (value == null || value === '') return '—'
+  const d = new Date(typeof value === 'number' ? value * 1000 : value)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
+}
 export function previewState(value: any) {
   return (
     (
@@ -157,8 +220,17 @@ export function resultNotice(result: any, action: string) {
     return result.run.result?.skipped || '本次按市场环境跳过，未写入模拟收益。'
   if (result.run.status !== 'completed')
     return `${actionLabels[action]}未完成：${result.run.error || '请查看运行记录。'} 已保存的策略与结果保持不变。`
+  if (result.evolution_auto_apply?.applied) {
+    const count = result.evolution_auto_apply.action_count
+    return `自进化已完成：程序核验后自动应用 ${count} 项动作，结果通知已写入统一投递队列。`
+  }
   if (result.evolution && !result.evolution.actions?.length)
     return result.evolution.data_note || '本次检查已完成，当前没有需要确认的调整动作。'
   if (result.backtest) return result.backtest.reason + '；可以查看样本内外结果与行情依据。'
+  const strategySignals = result.signal_loop?.signals ?? []
+  if (action === 'shadow' && strategySignals.length) {
+    const side = strategySignals[0].side === 'buy' ? '买入' : '卖出'
+    return `影子验证已保存；本次形成 ${strategySignals.length} 条${side}模拟信号，策略研究持仓和通知记录已更新。`
+  }
   return actionLabels[action] + '已完成，可查看记录与依据。'
 }

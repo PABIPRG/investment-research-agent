@@ -1,20 +1,24 @@
 import { ReadFeedback } from '../shared/ReadFeedback.js'
-import { useState } from 'react'
-import { accountAmount, accountNote } from '../investment/account-model.js'
+import { ValueSkeleton } from '../shared/ValueSkeleton.js'
+import { accountAmount, accountNote, shortQuoteTime } from '../investment/account-model.js'
+import { EyeToggle } from '../investment/EyeToggle.js'
 import { useAccount } from '../investment/useAccount.js'
+import { MASK, useHideAmount } from '../investment/useHideAmount.js'
 import css from './Account.module.css'
 import type { Actions } from './types.js'
 export function Account({ select }: Pick<Actions, 'select'>) {
   const { account, error, failure, loading, refreshing, refresh } = useAccount()
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return localStorage.getItem('huohuo.hide-account') === 'true'
-    } catch {
-      return false
-    }
-  })
+  const [hidden] = useHideAmount()
   const amount = (key: 'market_value' | 'daily_pnl' | 'holding_cost') =>
-    error || !account ? '—' : accountAmount(account[key], hidden, error)
+    hidden ? (
+      MASK
+    ) : loading && !account ? (
+      <ValueSkeleton width="64px" label="正在加载金额" />
+    ) : error || !account ? (
+      '—'
+    ) : (
+      accountAmount(account[key], false, error)
+    )
   const noteText = !account
     ? accountNote(account, error)
     : account.holdings_status === 'not_recorded' ||
@@ -29,19 +33,16 @@ export function Account({ select }: Pick<Actions, 'select'>) {
   return (
     <section className={css.account} aria-label="我的账户">
       <div className={css.accountTitle}>
-        <strong>我的账户</strong>
+        <span className={css.titleGroup}>
+          <strong>我的账户</strong>
+          <EyeToggle className={css.eyeBtn} />
+        </span>
         <button
-          aria-pressed={hidden}
-          onClick={() => {
-            setHidden(!hidden)
-            try {
-              localStorage.setItem('huohuo.hide-account', String(!hidden))
-            } catch {}
-          }}
+          className={css.refreshBtn}
+          onClick={refresh}
+          disabled={loading || refreshing}
+          aria-label="刷新账户行情"
         >
-          {hidden ? '显示金额' : '隐藏金额'}
-        </button>
-        <button onClick={refresh} disabled={loading || refreshing} aria-label="刷新账户行情">
           刷新
         </button>
         <small>{!error && account?.holdings_status === 'not_recorded' ? '尚未添加持仓' : ''}</small>
@@ -72,9 +73,8 @@ export function Account({ select }: Pick<Actions, 'select'>) {
                       s.source,
                   ),
                 ),
-              ).join(' / ')}{' '}
-              报价时间{' '}
-              {new Date(account.sources.map((s) => s.as_of).sort()[0]).toLocaleString('zh-CN')}
+              ).join('/')}{' '}
+              {shortQuoteTime(account.sources.map((s) => s.as_of).sort()[0])}
             </span>
           )}
         </small>
@@ -92,8 +92,9 @@ export function Account({ select }: Pick<Actions, 'select'>) {
       )}
       <div className={css.accountLink}>
         <button onClick={() => select('huohuo-investment')}>
-          {error || !account ? '—' : account.holdings_count} 只持仓 ·{' '}
-          {error || !account ? '—' : account.watchlist_count} 只自选 →
+          {loading && !account
+            ? '正在加载持仓与自选…'
+            : `${error || !account ? '—' : account.holdings_count} 只持仓 · ${error || !account ? '—' : account.watchlist_count} 只自选 →`}
         </button>
       </div>
     </section>

@@ -2,7 +2,7 @@
   color: var(--hh-ink);
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
-  border-radius: 16px;
+  border-radius: var(--hh-radius-lg, 24px);
   padding: 28px;
   width: min(480px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
@@ -21,7 +21,7 @@
 .metrics dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .indeterminate {
   height: 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
   overflow: hidden;
   background: var(--hh-line);
 }

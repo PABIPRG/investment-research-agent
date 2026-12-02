@@ -12,6 +12,11 @@ class StrategyApi(unittest.TestCase):
       'principal':'alice','instance_id':'strategy-api-tests','user_token':'test-user','worker_token':'test-worker'})
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
   self.client=build_opener(ProxyHandler({}))
+  from huohuo.research_entities.security_search import search,reset_cache
+  reset_cache()
+  for code in ('600519','000001'):
+      search(code,loader=lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
+
  def tearDown(self):
   self.server.shutdown();self.server.server_close();self.thread.join();self.server.mandates.store.close();self.tmp.cleanup()
  def call(self,path,body=None,token='test-user',attempt=None):

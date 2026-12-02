@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from types import SimpleNamespace
 
-DEFAULTS = json.loads(Path(__file__).with_name('defaults.json').read_text())
+DEFAULTS = json.loads(Path(__file__).with_name('defaults.json').read_text(encoding='utf-8'))
 _current = ContextVar('strategy_runtime')
 class Policy:
     def __getattr__(self, key): return getattr(_current.get()[0], key)

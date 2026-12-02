@@ -111,6 +111,7 @@ const overlay = join(instance, 'controlled.patch.yml')
 await writePrivate(overlay, `- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: llm-deepseek\n  disabled: true\n- id: llm-deepseek-account\n  disabled: true\n- id: llm-pi-ai\n  disabled: true\n- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: huohuo-plugin-uat-model\n      name: ${JSON.stringify(fixtureModel)}\n      config:\n        excludedSkills: [huohuo-deliverables]\n${audit ? `    - id: huohuo-plugin-runtime-audit\n      name: ${JSON.stringify(auditModule)}\n` : ''}`)
 const env = { PATH: process.env.PATH, HOME: join(instance, 'home'), TMPDIR: join(instance, 'tmp'),
   LANG: process.env.LANG ?? 'en_US.UTF-8', DSH_HOME: dshHome, DSH_TELEMETRY_DISABLED: '1',
+  PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8',
   HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: '127.0.0.1,localhost',
   http_proxy: 'http://127.0.0.1:1', https_proxy: 'http://127.0.0.1:1', no_proxy: '127.0.0.1,localhost',
   HUOHUO_SKILLS_PROOF: proof, HUOHUO_PLUGIN_UAT_AUDIT: join(instance, 'runtime-audit.json'),

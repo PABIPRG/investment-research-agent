@@ -18,17 +18,16 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
     cooldown = settings.evolve_mutate_cooldown_days * 86400
     _nav_series = _series_by_sid_map(store)
     valid_days = {sid:len(points) for sid,points in _nav_series.items()}
-    _cur_regime = None
-    if bool(getattr(settings, 'evolve_hibernate_enabled', False)):
-        from . import regime as _rg
-        _rr = _rg.latest_regime(store)
-        _cur_regime = (_rr or {}).get('regime') if isinstance(_rr, dict) else None
     per_strategy: list[dict] = []
     for s in attr['strategies']:
         sid = s['strategy_id']
         rec = strats.get(sid) or {}
         if not isinstance(rec, dict):
             continue
+        from .. import market
+        _market=market.latest(store,rec,time.strftime('%Y-%m-%d'))
+        _cur_regime=_market.get('regime') if _market.get('date')==time.strftime('%Y-%m-%d') else None
+        if _cur_regime=='unknown':_cur_regime=None
         ev = rec.get('evolve') or {}
         nav = s['nav']
         winr = s['closed_win_rate_pct']
@@ -110,9 +109,10 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                             child_kind, child_params, a_note = (alt_kind, alt_params, fam_note)
                             migrated_family = True
                     params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b)
-                    symbols = _mutate_symbols(rec.get('symbols'), b)
-                    if migration_on and b >= from_branch:
-                        pool_syms = _pool_migrated_symbols(store, rec, rec.get('symbols'), b)
+                    max_symbols = 20 if isinstance(rec.get('asset_pool'), dict) else 3
+                    symbols = _mutate_symbols(rec.get('symbols'), b, max_symbols)
+                    if migration_on and b >= from_branch and rec.get('definition_version',1)<2:
+                        pool_syms = _pool_migrated_symbols(store, rec, rec.get('symbols'), b, max_symbols)
                         if pool_syms:
                             symbols = pool_syms
                             a_note = (a_note + '；' if a_note else '') + f'跨同类事件池换标的（历史候选 {len(symbols)} 票）'
@@ -127,7 +127,10 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     nsid = _child_id(sid, child_kind, params, b)
                     if nsid in strats:
                         continue
-                    actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
+                    asset_pool = dict(rec['asset_pool']) if isinstance(rec.get('asset_pool'), dict) else None
+                    if asset_pool:
+                        asset_pool['top_n'] = min(int(asset_pool['top_n']), len(symbols))
+                    actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'asset_pool': asset_pool, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
             if any((a.get('type') == 'mutate' and a.get('parent') == sid for a in actions)):
                 entry.update(behavior='升级+变异')
             per_strategy.append(entry)
