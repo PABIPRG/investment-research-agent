@@ -13,6 +13,7 @@ import {
 import { prepareSelectionReferences } from '../product/chat/selection-reference.js'
 import { computePopoverPosition } from '../product/ui/selection/detect.js'
 import { installSelectionSource } from '../product/ui/dsh/selection-source.js'
+import { isConversationIntroSuppressed } from '../product/ui/shell/welcome-transition.js'
 import { askSelection, selectionSourceName } from '../product/ui/references/selection-context.js'
 import { evidencePage } from '../product/ui/evidence-page.js'
 import {
@@ -156,14 +157,16 @@ test('摘录输入源不污染手动 @ 候选，点击问火火默认新开对�
     const ok = askSelection({ source: 'investment', text: '贵州茅台当前持仓成本 1450 元' })
     assert.equal(ok, true)
     await new Promise((r) => setTimeout(r, 10))
-    assert.equal(selectedPanel, null)
+    // 不应提前切换回旧对话页，由 startSession 在新会话就绪后原子切回
+    assert.equal(selectedPanel, 'huohuo-investment')
+    assert.equal(isConversationIntroSuppressed(), true)
     assert.ok(started)
     const call = started as {
       workspaceId: string | undefined
       options: { agentPreset: string; prompt: string; clearPreviousDraft: boolean }
     }
     assert.equal(call.options.agentPreset, 'huohuo-dsh')
-    assert.equal(call.options.clearPreviousDraft, false)
+    assert.equal(call.options.clearPreviousDraft, true)
     assert.equal(parseSelectionMentions(call.options.prompt).length, 1)
     assert.equal(
       await source.codec!.serialize(call.options.prompt, new AbortController().signal),

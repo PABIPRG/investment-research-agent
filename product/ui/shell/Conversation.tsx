@@ -21,7 +21,7 @@ import { ViewTabs } from './ViewTabs.js'
 import { useConversationFeedback } from './useConversationFeedback.js'
 import { useCompanionDock } from './useCompanionDock.js'
 import { useQuiet } from './useQuiet.js'
-import { beginWelcomeTransition } from './welcome-transition.js'
+import { beginWelcomeTransition, isConversationIntroSuppressed } from './welcome-transition.js'
 import { conversationActivity } from './companion-feedback.js'
 import { useQuestionShortcut } from './useQuestionShortcut.js'
 import { useDeliverableProseGuard } from '../deliverables/useDeliverableProseGuard.js'
@@ -76,10 +76,12 @@ export function Conversation(props: ChatRuntime & Actions) {
       !isHistoryTransition(props.sessionId)
     ) {
       introPlayed = true
-      setIntro(true)
+      if (!isConversationIntroSuppressed() && !input?.draft?.trim()) {
+        setIntro(true)
+      }
     }
     if (!blank) setIntro(false)
-  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank])
+  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
   const [activity, setActivity] = useState<MandateView[]>([]),
     [loadError, setLoadError] = useState(false)
   const root = useRef<HTMLDivElement>(null)
