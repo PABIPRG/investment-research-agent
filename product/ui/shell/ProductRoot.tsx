@@ -27,6 +27,12 @@ export function ProductRoot(props: ChatRuntime & Actions) {
     () => parseProductLink(window.location.hash)?.session,
   )
   useEffect(() => {
+    document.documentElement.dataset.huohuoPanel = panel ?? 'chat'
+    return () => {
+      delete document.documentElement.dataset.huohuoPanel
+    }
+  }, [panel])
+  useEffect(() => {
     const navigate = (event: Event) => requestSession((event as CustomEvent<string>).detail)
     window.addEventListener('huohuo-session-view', navigate)
     return () => window.removeEventListener('huohuo-session-view', navigate)

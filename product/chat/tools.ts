@@ -3,6 +3,7 @@ import { connectedTool, type ResolveChatConnection } from './connection.js'
 import { citationLinks } from '../source-evidence.js'
 import { optionalProductOrigin } from './public-url.js'
 import { installMandateReferences } from './mandate-reference.js'
+import { installSelectionReferences } from './selection-reference.js'
 import { createTransferTools, transferToolNames } from './transfer-tools.js'
 import { createIndustryChainTools, industryChainToolNames } from './industry-chain-tools.js'
 import type { Context } from '@deepseek-ai/cordis'
@@ -122,6 +123,7 @@ export async function installChatCapabilities(
   } = {},
 ): Promise<void> {
   installMandateReferences(ctx, resolve)
+  installSelectionReferences(ctx)
   const ask = nativeEntityQuestion(ctx),
     recorder = deliveryRecorder(ctx)
   // Templates only supply existing schemas; the dummy target is never called.

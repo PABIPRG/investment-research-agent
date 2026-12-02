@@ -1,5 +1,6 @@
 import { productFetch } from '../transport.js'
 import { primeDraftReferences } from '../references/context.js'
+import { primeSelectionReferences } from '../references/selection-context.js'
 import page from '../shared/Page.module.css'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { companionMotion } from '../companion-state.js'
@@ -50,7 +51,10 @@ export function Conversation(props: ChatRuntime & Actions) {
     ),
   )
   useEffect(() => {
-    if (input?.draft) primeDraftReferences(input.draft)
+    if (input?.draft) {
+      primeDraftReferences(input.draft)
+      primeSelectionReferences(input.draft)
+    }
   }, [input?.draft])
   const activityPhase = props.useTrajectory(conversationActivity)
   useEffect(() => {
