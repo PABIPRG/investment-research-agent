@@ -8,6 +8,7 @@ export function DetailPanel({
   children,
   compact = false,
   deferReminders = false,
+  selectionContext,
   footer,
 }: {
   title: string
@@ -16,6 +17,7 @@ export function DetailPanel({
   footer?: ReactNode
   compact?: boolean
   deferReminders?: boolean
+  selectionContext?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -35,6 +37,7 @@ export function DetailPanel({
       className={`${css.dialog} ${controls.controls}`}
       data-compact={compact || undefined}
       data-defer-reminders={deferReminders || undefined}
+      data-huohuo-context={selectionContext}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()

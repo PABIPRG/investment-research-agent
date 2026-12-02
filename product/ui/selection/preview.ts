@@ -67,6 +67,51 @@ export function openSelectionPreview(target: SelectionReference): void {
   body.textContent = target.text
   box.append(body)
 
+  if (target.context) {
+    const ctx = target.context
+    const panel = document.createElement('div')
+    panel.className = css.previewContext
+    const label = document.createElement('p')
+    label.className = css.previewContextTitle
+    label.textContent = '随附给火火的页面上下文'
+    panel.append(label)
+
+    const list = document.createElement('dl')
+    list.className = css.previewMeta
+    const addRow = (key: string, value?: string) => {
+      if (!value) return
+      const dt = document.createElement('dt')
+      dt.textContent = key
+      const dd = document.createElement('dd')
+      dd.textContent = value
+      list.append(dt, dd)
+    }
+    if (ctx.entity) {
+      const kindMap = { strategy: '策略', mandate: '委托', security: '证券', evidence: '留存资料' }
+      const parts = [
+        kindMap[ctx.entity.kind],
+        ctx.entity.name,
+        ctx.entity.code,
+        ctx.entity.id,
+        ctx.entity.revision !== undefined ? `版本 ${ctx.entity.revision}` : undefined,
+      ].filter(Boolean)
+      addRow('关联对象', parts.join(' · '))
+      if (ctx.entity.securities?.length) addRow('关联标的', ctx.entity.securities.join('、'))
+      if (ctx.entity.provider) addRow('资料来源', ctx.entity.provider)
+      if (ctx.entity.tool) addRow('火火工具', ctx.entity.tool)
+    }
+    if (ctx.section && ctx.section !== target.pageTitle) addRow('所在区块', ctx.section)
+    if (ctx.column) addRow('所在列', ctx.column)
+    if (ctx.row) {
+      for (const [k, v] of Object.entries(ctx.row)) addRow(k, v)
+    }
+    if (ctx.surrounding) addRow('紧邻语境', ctx.surrounding)
+    if (list.childElementCount) {
+      panel.append(list)
+      box.append(panel)
+    }
+  }
+
   const foot = document.createElement('div')
   foot.className = css.previewFoot
   const copy = document.createElement('button')

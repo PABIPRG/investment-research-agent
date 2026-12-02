@@ -5,6 +5,7 @@ import { HistoryPage } from './HistoryPage.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { useEffect, useRef, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import { InvestmentContext } from '../InvestmentContext.js'
 import css from '../Query.module.css'
 import { mandateName } from '../business-model.js'
@@ -89,6 +90,14 @@ export function MandateDetail({ model }: { model: MandateController }) {
     <DetailPanel
       deferReminders
       title={`${subject} · 委托详情`}
+      selectionContext={serializeEntityContext({
+        kind: 'mandate',
+        id: current.mandate.mandate_id,
+        name,
+        revision: current.mandate.current_revision,
+        status: current.mandate.status,
+        code,
+      })}
       close={() => {
         if (!busy) {
           model.setSelected(undefined)

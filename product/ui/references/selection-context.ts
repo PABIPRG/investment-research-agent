@@ -71,6 +71,7 @@ export function consumePendingSelectionAsk(): SelectionQuoteInput | null {
       source?: unknown
       text?: unknown
       pageTitle?: unknown
+      context?: unknown
     }
     if (
       typeof parsed?.createdAt !== 'number' ||
@@ -86,6 +87,10 @@ export function consumePendingSelectionAsk(): SelectionQuoteInput | null {
           : 'evidence',
       text: parsed.text,
       pageTitle: typeof parsed.pageTitle === 'string' ? parsed.pageTitle : undefined,
+      context:
+        parsed.context && typeof parsed.context === 'object'
+          ? (parsed.context as SelectionQuoteInput['context'])
+          : undefined,
     }
   } catch {
     return null

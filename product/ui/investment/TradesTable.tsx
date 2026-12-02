@@ -1,6 +1,7 @@
 import business from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import { money, recordedName } from '../business-model.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import type { MandateView } from '../mandates/model.js'
 import {
   quantityUnit,
@@ -60,7 +61,14 @@ export function TradesTable({
               </tr>
             )}
             {[...trades].reverse().map((t) => (
-              <tr key={t.request_id}>
+              <tr
+                key={t.request_id}
+                data-huohuo-context={serializeEntityContext({
+                  kind: 'security',
+                  code: t.ticker,
+                  name: recordedName(facts, t.ticker),
+                })}
+              >
                 <td>
                   <strong>{recordedName(facts, t.ticker)}</strong>
                   <small>{t.ticker}</small>

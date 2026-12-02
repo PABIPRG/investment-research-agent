@@ -1,4 +1,5 @@
 import { DetailPanel } from '../DetailPanel.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import {
   pct,
   verification,
@@ -31,7 +32,18 @@ export function StrategyDetails({
   const runs = view.runs.filter((r) => r.strategy_id === s.id || r.subjects?.includes(s.id))
   const ownPreview = preview.strategy_id === s.id
   return (
-    <DetailPanel title={`${s.name} · 验证记录`} close={close}>
+    <DetailPanel
+      title={`${s.name} · 验证记录`}
+      close={close}
+      selectionContext={serializeEntityContext({
+        kind: 'strategy',
+        id: s.id,
+        name: s.name,
+        revision: s.revision,
+        status: s.status,
+        securities: s.securities.map((x) => `${x.code} ${x.name}`),
+      })}
+    >
       <p>
         {s.securities.map((x) => x.name).join('、')} · {ruleLabels[s.kind]} ·{' '}
         {participation[s.status]} · {verification[s.verification_status]}

@@ -6,6 +6,7 @@ import { holdingCost, money, recordedName, securityName } from '../business-mode
 import type { MandateView } from '../mandates/model.js'
 import { accountAmount } from './account-model.js'
 import { useAccount } from './useAccount.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import {
   quantityUnit,
   date,
@@ -133,7 +134,14 @@ export function HoldingsTable({
               </tr>
             )}
             {holdings.map((p) => (
-              <tr key={p.ticker}>
+              <tr
+                key={p.ticker}
+                data-huohuo-context={serializeEntityContext({
+                  kind: 'security',
+                  code: p.ticker,
+                  name: securityName(p.ticker, p.display_name, p.name),
+                })}
+              >
                 <td>
                   <strong
                     title={
