@@ -4,6 +4,7 @@ import panel from '../shared/Panel.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import { money, recordedName } from '../business-model.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import type { MandateView } from '../mandates/model.js'
 import { MASK, useHideAmount } from './useHideAmount.js'
 import {
@@ -70,7 +71,14 @@ export function TradesTable({
               </tr>
             )}
             {[...trades].reverse().map((t) => (
-              <tr key={t.request_id}>
+              <tr
+                key={t.request_id}
+                data-huohuo-context={serializeEntityContext({
+                  kind: 'security',
+                  code: t.ticker,
+                  name: recordedName(facts, t.ticker),
+                })}
+              >
                 <td>
                   <ExpandableText
                     text={recordedName(facts, t.ticker)}

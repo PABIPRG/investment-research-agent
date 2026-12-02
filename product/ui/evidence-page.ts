@@ -47,11 +47,18 @@ const styles = `
   .hh-sel-toast[hidden]{display:none}
 `
 
-export function evidencePage(status: number, title: string, body = '', type = '资料出处') {
+export function evidencePage(
+  status: number,
+  title: string,
+  body = '',
+  type = '资料出处',
+  evidenceContext?: string,
+) {
   const scriptTag =
     status === 200 ? `<script src="${evidenceSelectionScriptPath}" defer></script>` : ''
+  const contextAttr = evidenceContext ? ` data-evidence-context="${escape(evidenceContext)}"` : ''
   return new Response(
-    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)} | 火火</title><style>${styles}</style></head><body data-evidence-title="${escape(title)}"><main><article><header><p>火火 / ${escape(type)}</p><h1>${escape(title)}</h1></header>${body}</article></main>${scriptTag}</body></html>`,
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)} | 火火</title><style>${styles}</style></head><body data-evidence-title="${escape(title)}"${contextAttr}><main><article><header><p>火火 / ${escape(type)}</p><h1>${escape(title)}</h1></header>${body}</article></main>${scriptTag}</body></html>`,
     {
       status,
       headers: {
@@ -179,6 +186,14 @@ export function renderEvidence(
     ['原文位置', record.location],
     ['证据编号', id],
   ])
+  const evidenceProvider = provenance.provider ?? record.publisher
+  const evidenceContext = JSON.stringify({
+    kind: 'evidence',
+    id,
+    name: title,
+    ...(evidenceProvider ? { provider: evidenceProvider } : {}),
+    ...(provenance.tool ? { tool: provenance.tool } : {}),
+  })
   return evidencePage(
     200,
     title,
@@ -191,5 +206,6 @@ export function renderEvidence(
     <details><summary>查看记录详情</summary><dl>${details}</dl>${notes}<pre>${escape(JSON.stringify(record.value, null, 2))}</pre></details>
   `,
     type,
+    evidenceContext,
   )
 }

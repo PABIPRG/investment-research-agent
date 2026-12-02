@@ -8,6 +8,7 @@ import {
 
 export const selectionSourceName = '摘录'
 export const selectionAskEventName = 'huohuo-ask-selection'
+export const selectionAskReadyEventName = 'huohuo-ask-selection-ready'
 export const selectionPreviewEventName = 'huohuo-selection-preview'
 export const selectionAskChannelName = 'huohuo-selection-ask'
 export const pendingSelectionStorageKey = 'huohuo-pending-selection-ask'
@@ -52,6 +53,10 @@ export function askSelection(input: SelectionQuoteInput): boolean {
   return true
 }
 
+export function notifySelectionDraftReady(): void {
+  window.dispatchEvent(new CustomEvent(selectionAskReadyEventName))
+}
+
 export function previewSelection(target: SelectionReference): void {
   window.dispatchEvent(new CustomEvent(selectionPreviewEventName, { detail: target }))
 }
@@ -66,6 +71,7 @@ export function consumePendingSelectionAsk(): SelectionQuoteInput | null {
       source?: unknown
       text?: unknown
       pageTitle?: unknown
+      context?: unknown
     }
     if (
       typeof parsed?.createdAt !== 'number' ||
@@ -81,6 +87,10 @@ export function consumePendingSelectionAsk(): SelectionQuoteInput | null {
           : 'evidence',
       text: parsed.text,
       pageTitle: typeof parsed.pageTitle === 'string' ? parsed.pageTitle : undefined,
+      context:
+        parsed.context && typeof parsed.context === 'object'
+          ? (parsed.context as SelectionQuoteInput['context'])
+          : undefined,
     }
   } catch {
     return null

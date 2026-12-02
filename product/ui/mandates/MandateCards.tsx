@@ -4,6 +4,7 @@ import { channelLabels } from '../notifications/model.js'
 import { sourceReason, statuses } from './model.js'
 import { detailProgress } from './detail-model.js'
 import type { MandateController } from './useMandates.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import css from './Cards.module.css'
 export function MandateCards({ model }: { model: MandateController }) {
   const { items, filter, error, setSelected } = model
@@ -42,6 +43,14 @@ export function MandateCards({ model }: { model: MandateController }) {
             role="listitem"
             key={x.mandate.mandate_id}
             data-attention={attention === 'none' ? undefined : attention}
+            data-huohuo-context={serializeEntityContext({
+              kind: 'mandate',
+              id: x.mandate.mandate_id,
+              name: mandateName(x),
+              revision: x.mandate.current_revision,
+              status: x.mandate.status,
+              code: x.revision.scope.entity_id.split(':').at(-1),
+            })}
           >
             <header className={css.heading}>
               <div>

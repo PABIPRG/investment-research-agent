@@ -4,6 +4,7 @@ import {
   buildSelectionMention,
   consumePendingSelectionAsk,
   listenSelectionLexicon,
+  notifySelectionDraftReady,
   previewSelection,
   primeSelectionReferences,
   selectionAskChannelName,
@@ -11,6 +12,7 @@ import {
   selectionLexicon,
   selectionSourceName,
 } from '../references/selection-context.js'
+import { suppressConversationIntro } from '../shell/welcome-transition.js'
 
 export function installSelectionSource(ctx: DshUiContext, agentPreset = 'huohuo') {
   ctx.effect(
@@ -55,15 +57,19 @@ export function installSelectionSource(ctx: DshUiContext, agentPreset = 'huohuo'
     const startWithMention = async (mention: string) => {
       if (parseSelectionMentions(mention).length !== 1) return
       primeSelectionReferences(mention)
-      ctx.layout.selectPanel(null)
+      suppressConversationIntro()
       const workspace = ctx.workspaces.list.getSnapshot().items.length
         ? undefined
         : await ctx.workspaces.initializeDefault(AbortSignal.timeout(10000)).catch(() => undefined)
-      ctx.uiWorkspace.startSession(workspace?.workspaceId, {
-        agentPreset,
-        prompt: mention,
-        clearPreviousDraft: false,
-      })
+      try {
+        ctx.uiWorkspace.startSession(workspace?.workspaceId, {
+          agentPreset,
+          prompt: mention,
+          clearPreviousDraft: true,
+        })
+      } catch {
+        notifySelectionDraftReady()
+      }
     }
 
     const onAsk = (event: Event) => {
@@ -83,6 +89,7 @@ export function installSelectionSource(ctx: DshUiContext, agentPreset = 'huohuo'
           source?: string
           text?: string
           pageTitle?: string
+          context?: unknown
         }
         if (data?.type !== 'ask' || typeof data.text !== 'string') return
         if (typeof data.requestId === 'string') {
@@ -92,6 +99,10 @@ export function installSelectionSource(ctx: DshUiContext, agentPreset = 'huohuo'
           source: data.source === 'evidence' ? 'evidence' : 'page',
           text: data.text,
           pageTitle: typeof data.pageTitle === 'string' ? data.pageTitle : undefined,
+          context:
+            data.context && typeof data.context === 'object'
+              ? (data.context as import('../../selection-reference.js').SelectionContextMetadata)
+              : undefined,
         })
         if (!mention) return
         void startWithMention(mention)

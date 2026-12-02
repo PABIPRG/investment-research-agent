@@ -9,6 +9,7 @@ export function DetailPanel({
   compact = false,
   stableHeight = false,
   deferReminders = false,
+  selectionContext,
   footer,
 }: {
   title: string
@@ -18,6 +19,7 @@ export function DetailPanel({
   compact?: boolean
   stableHeight?: boolean
   deferReminders?: boolean
+  selectionContext?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -38,6 +40,7 @@ export function DetailPanel({
       data-compact={compact || undefined}
       data-stable-height={stableHeight || undefined}
       data-defer-reminders={deferReminders || undefined}
+      data-huohuo-context={selectionContext}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()

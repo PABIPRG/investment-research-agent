@@ -1,5 +1,10 @@
 import { selectionQuoteMaxLength, type SelectionReference } from '../../selection-reference.js'
-import { askSelection, selectionPreviewEventName } from '../references/selection-context.js'
+import {
+  askSelection,
+  selectionAskReadyEventName,
+  selectionPreviewEventName,
+} from '../references/selection-context.js'
+import { extractSelectionContext } from './context-extract.js'
 import {
   computePopoverPosition,
   extractSelection,
@@ -45,11 +50,67 @@ export function mountSelectionPopover(): () => void {
   bar.append(copyBtn, divider, askBtn)
   document.body.append(bar)
 
+  const pendingBadge = document.createElement('p')
+  pendingBadge.className = css.pending
+  pendingBadge.setAttribute('role', 'status')
+  pendingBadge.setAttribute('data-huohuo-selection-pending', '')
+  pendingBadge.setAttribute('data-huohuo-selection-ignore', '')
+  pendingBadge.textContent = '正在打开火火新对话…'
+  const usePendingPopover = supportsManualPopover(pendingBadge)
+  if (usePendingPopover) pendingBadge.setAttribute('popover', 'manual')
+  else pendingBadge.hidden = true
+  document.body.append(pendingBadge)
+
   let current: SelectionSnapshot | null = null
   let open = false
+  let pendingOpen = false
   let pointerSelecting = false
   let rafId = 0
   let copyTimer = 0
+  let pendingShowTimer = 0
+  let pendingFailSafeTimer = 0
+
+  const hidePending = () => {
+    if (pendingShowTimer) {
+      window.clearTimeout(pendingShowTimer)
+      pendingShowTimer = 0
+    }
+    if (pendingFailSafeTimer) {
+      window.clearTimeout(pendingFailSafeTimer)
+      pendingFailSafeTimer = 0
+    }
+    if (!pendingOpen) return
+    pendingOpen = false
+    if (usePendingPopover) {
+      try {
+        pendingBadge.hidePopover()
+      } catch {
+        /* Ignore already closed popover. */
+      }
+    } else {
+      delete pendingBadge.dataset.fallbackOpen
+      pendingBadge.hidden = true
+    }
+  }
+
+  const schedulePending = () => {
+    hidePending()
+    pendingShowTimer = window.setTimeout(() => {
+      pendingShowTimer = 0
+      pendingOpen = true
+      if (usePendingPopover) {
+        try {
+          pendingBadge.showPopover()
+        } catch {
+          pendingBadge.dataset.fallbackOpen = 'true'
+        }
+      } else {
+        pendingBadge.hidden = false
+        pendingBadge.dataset.fallbackOpen = 'true'
+      }
+    }, 120)
+    pendingFailSafeTimer = window.setTimeout(hidePending, 20000)
+  }
 
   const clearTimers = () => {
     if (rafId) {
@@ -158,9 +219,11 @@ export function mountSelectionPopover(): () => void {
       snapshot.anchorNode,
       document.documentElement.dataset.huohuoPanel ?? null,
     )
+    const context = extractSelectionContext(snapshot.anchorNode, snapshot.text)
     hide()
     window.getSelection()?.removeAllRanges()
-    askSelection({ source, text: snapshot.text, pageTitle })
+    schedulePending()
+    if (!askSelection({ source, text: snapshot.text, pageTitle, context })) hidePending()
   })
 
   const onPointerDown = (event: PointerEvent) => {
@@ -210,9 +273,11 @@ export function mountSelectionPopover(): () => void {
   window.addEventListener('scroll', onViewportChange, true)
   window.addEventListener('resize', onViewportChange)
   window.addEventListener(selectionPreviewEventName, onPreview)
+  window.addEventListener(selectionAskReadyEventName, hidePending)
 
   return () => {
     hide()
+    hidePending()
     bar.removeEventListener('pointerdown', preventSelectionLoss)
     bar.removeEventListener('mousedown', preventSelectionLoss)
     document.removeEventListener('pointerdown', onPointerDown, true)
@@ -222,6 +287,8 @@ export function mountSelectionPopover(): () => void {
     window.removeEventListener('scroll', onViewportChange, true)
     window.removeEventListener('resize', onViewportChange)
     window.removeEventListener(selectionPreviewEventName, onPreview)
+    window.removeEventListener(selectionAskReadyEventName, hidePending)
     bar.remove()
+    pendingBadge.remove()
   }
 }

@@ -3,6 +3,7 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -70,6 +71,7 @@ export function Select({
   const [active, setActive] = useState(-1)
   const rootRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLUListElement>(null)
   const listId = useId()
 
   const currentValue = controlled ? String(value) : innerValue
@@ -85,14 +87,65 @@ export function Select({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    const trigger = triggerRef.current
+    if (!open || !menu || !trigger) return
+    const usePopover = typeof menu.showPopover === 'function'
+    if (usePopover) {
+      menu.setAttribute('popover', 'manual')
+      try {
+        menu.showPopover()
+      } catch {
+        /* Ignore already open popover. */
+      }
+    }
+    const place = (event?: Event) => {
+      if (event?.target === menu) return
+      const rect = trigger.getBoundingClientRect()
+      if (rect.width === 0 && rect.height === 0) {
+        setOpen(false)
+        return
+      }
+      const gap = 6
+      const margin = 12
+      const spaceBelow = window.innerHeight - rect.bottom - margin - gap
+      const spaceAbove = rect.top - margin - gap
+      const needed = Math.min(options.length * 36 + 10, 260)
+      const up = spaceBelow < needed && spaceAbove > spaceBelow
+      setDropUp(up)
+      const width = Math.min(rect.width, window.innerWidth - 16)
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+      const maxHeight = Math.max(120, Math.min(260, up ? spaceAbove : spaceBelow))
+      menu.style.left = `${Math.round(left)}px`
+      menu.style.width = `${Math.round(width)}px`
+      menu.style.maxHeight = `${Math.round(maxHeight)}px`
+      if (up) {
+        menu.style.top = 'auto'
+        menu.style.bottom = `${Math.round(window.innerHeight - rect.top + gap)}px`
+      } else {
+        menu.style.bottom = 'auto'
+        menu.style.top = `${Math.round(rect.bottom + gap)}px`
+      }
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+      if (usePopover) {
+        try {
+          menu.hidePopover()
+        } catch {
+          /* Ignore already closed popover. */
+        }
+      }
+    }
+  }, [open, options.length])
+
   const openMenu = () => {
     if (disabled) return
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect) {
-      const spaceBelow = window.innerHeight - rect.bottom
-      const needed = Math.min(options.length * 36 + 16, 248)
-      setDropUp(spaceBelow < needed && rect.top > spaceBelow)
-    }
     const next =
       selectedIndex >= 0 && !options[selectedIndex]?.disabled
         ? selectedIndex
@@ -190,6 +243,7 @@ export function Select({
       )}
       {open && (
         <ul
+          ref={menuRef}
           id={listId}
           role="listbox"
           className={css.selectMenu}

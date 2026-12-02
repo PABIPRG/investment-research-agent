@@ -1,7 +1,11 @@
 import { parseMentions } from '../../mandate-reference.js'
 import { parseSelectionMentions } from '../../selection-reference.js'
 import { primeDraftReferences, sourceName } from './context.js'
-import { primeSelectionReferences, selectionSourceName } from './selection-context.js'
+import {
+  notifySelectionDraftReady,
+  primeSelectionReferences,
+  selectionSourceName,
+} from './selection-context.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComposerMenuProps } from './types.js'
 import { listenPicker } from './picker-events.js'
@@ -33,7 +37,7 @@ export function ComposerMenu({
       }),
     [sessionId],
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!input || input.phase !== 'plain') return
     const mandate = parseMentions(input.draft).find(
       (row) => !input.occurrences?.some((item) => item.ref === row.mention),
@@ -70,7 +74,10 @@ export function ComposerMenu({
       },
       { start, end: start + row.mention.length, draftRev: revision },
     )
-    if (inserted && selection) focusInput()
+    if (inserted && selection) {
+      focusInput()
+      notifySelectionDraftReady()
+    }
   }, [input?.draft, input?.draftRev, input?.occurrences, insertReference, focusInput])
   useLayoutEffect(() => {
     const anchor = root.current

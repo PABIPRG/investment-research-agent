@@ -8,6 +8,7 @@ import type { MandateView } from '../mandates/model.js'
 import { accountAmount } from './account-model.js'
 import { EyeToggle } from './EyeToggle.js'
 import { useAccount } from './useAccount.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
 import { MASK, useHideAmount } from './useHideAmount.js'
 import { ValueSkeleton } from '../shared/ValueSkeleton.js'
 import { ExpandableText } from '../shared/ExpandableText.js'
@@ -159,7 +160,14 @@ export function HoldingsTable({
                 </tr>
               )}
               {holdings.map((p) => (
-                <tr key={p.ticker}>
+                <tr
+                  key={p.ticker}
+                  data-huohuo-context={serializeEntityContext({
+                    kind: 'security',
+                    code: p.ticker,
+                    name: securityName(p.ticker, p.display_name, p.name),
+                  })}
+                >
                   <td>
                     <ExpandableText
                       text={securityName(p.ticker, p.display_name, p.name)}
