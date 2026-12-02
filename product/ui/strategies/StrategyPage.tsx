@@ -11,6 +11,7 @@ import {
   ruleLabels,
   runLabels,
   pct,
+  heldPositionCount,
   type StrategyView,
   type Edit,
 } from './model.js'
@@ -49,6 +50,7 @@ export function StrategyPage() {
   const strategy = view?.strategies.find((s) => s.id === selected)
   const hasStrategies = !!view?.strategies.length
   const active = view?.strategies.filter((s) => s.status === 'active').length ?? 0
+  const holdingPositions = heldPositionCount(view?.strategy_positions)
   const openEdit = (e: Edit) => {
     setSelected(undefined)
     setEdit(e)
@@ -107,7 +109,7 @@ export function StrategyPage() {
                 影子组合收益 <b>{pct(view.attribution.overall?.return_pct)}</b>
               </span>
               <span>
-                策略持仓 <b>{view.strategy_positions?.length ?? 0}</b>
+                策略持仓 <b>{holdingPositions}</b>
               </span>
               <span>
                 买卖信号 <b>{view.strategy_signals?.length ?? 0}</b>

@@ -25,11 +25,6 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
         securities.every((s) => s.kind !== 'fund' && s.kind !== 'index')))
   const updateSecurities = (next: Security[]) => {
     setSecurities(next)
-    if (poolEnabled)
-      setPool((current) => ({
-        ...current,
-        top_n: Math.min(current.top_n, Math.max(1, next.length)),
-      }))
   }
   return (
     <form
@@ -102,7 +97,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
               <input
                 type="number"
                 min={1}
-                max={Math.min(10, Math.max(1, securities.length))}
+                max={10}
                 required
                 value={pool.top_n}
                 disabled={busy}

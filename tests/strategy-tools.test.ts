@@ -1,11 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createStrategyTools,strategyConfirmed,strategyChatView} from '../product/chat/strategy-tools.js'
+import {createStrategyTools,losslessJson,strategyConfirmed,strategyChatView} from '../product/chat/strategy-tools.js'
 import {createStrategyBridge} from '../product/ui/strategies/bridge.js'
+import {heldPositionCount} from '../product/ui/strategies/model.js'
 const approved={answers:[{id:'strategy-confirm',selected:['确认执行']}]}
 test('策略确认只接受原生单选；自由回答/跳过/伪造不提交',()=>{
  assert.equal(strategyConfirmed(approved),true)
  for(const a of [null,{}, {answers:[]},{answers:[{id:'strategy-confirm',custom:'确认执行',selected:['确认执行']}]},{answers:[{id:'strategy-confirm',selected:['确认执行','暂不执行']}]},{answers:[{id:'wrong',selected:['确认执行']}]}])assert.equal(strategyConfirmed(a),false)
+})
+test('策略工具回执规范化为无损 JSON',()=>{
+  assert.deepEqual(losslessJson({zero:-0,missing:Number.NaN,infinite:Infinity,rows:[{value:-0}]}),{zero:0,missing:null,infinite:null,rows:[{value:0}]})
+})
+test('策略持仓摘要只计算实际持有，不把空仓监控行算成持仓',()=>{
+  assert.equal(heldPositionCount([{status:'flat'},{status:'holding'}]),1)
+  assert.equal(heldPositionCount([]),0)
+  assert.equal(heldPositionCount(),0)
 })
 test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确开关与操作',()=>{
  const tools=createStrategyTools('http://127.0.0.1:18840','fixture')
