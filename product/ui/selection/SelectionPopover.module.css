@@ -176,3 +176,33 @@
   filter: brightness(1.08);
   color: #ffffff;
 }
+
+.pending {
+  position: fixed;
+  inset: auto auto 24px 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--hh-line, #dbe2ec);
+  border-radius: 999px;
+  background: var(--hh-ink, #17253e);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+  z-index: 2147483647;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pending:not(:popover-open) {
+  display: none;
+}
+
+.pending[data-fallback-open='true'] {
+  display: block;
+}
+
+.pending[hidden] {
+  display: none;
+}
