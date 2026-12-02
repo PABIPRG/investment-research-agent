@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createStrategyTools,losslessJson,strategyConfirmed} from '../product/chat/strategy-tools.js'
 import {createStrategyBridge} from '../product/ui/strategies/bridge.js'
+import {heldPositionCount} from '../product/ui/strategies/model.js'
 const approved={answers:[{id:'strategy-confirm',selected:['确认执行']}]}
 test('策略确认只接受原生单选；自由回答/跳过/伪造不提交',()=>{
  assert.equal(strategyConfirmed(approved),true)
@@ -9,6 +10,11 @@ test('策略确认只接受原生单选；自由回答/跳过/伪造不提交',(
 })
 test('策略工具回执规范化为无损 JSON',()=>{
   assert.deepEqual(losslessJson({zero:-0,missing:Number.NaN,infinite:Infinity,rows:[{value:-0}]}),{zero:0,missing:null,infinite:null,rows:[{value:0}]})
+})
+test('策略持仓摘要只计算实际持有，不把空仓监控行算成持仓',()=>{
+  assert.equal(heldPositionCount([{status:'flat'},{status:'holding'}]),1)
+  assert.equal(heldPositionCount([]),0)
+  assert.equal(heldPositionCount(),0)
 })
 test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确开关与操作',()=>{
  const tools=createStrategyTools('http://127.0.0.1:18840','fixture')

@@ -115,6 +115,8 @@ export type StrategySignal = {
   notifications: { channel: string; status: string; detail: string }[]
   created_at: number
 }
+export const heldPositionCount = (positions?: Pick<StrategyPosition, 'status'>[]) =>
+  positions?.filter((position) => position.status === 'holding').length ?? 0
 export type Run = {
   subjects?: string[]
   id: string
