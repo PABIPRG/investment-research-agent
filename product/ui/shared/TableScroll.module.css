@@ -1,0 +1,109 @@
+/* 业务表格横向滚动容器：宽屏无溢出时零额外控件；溢出时固定首末列、边缘投影，并在底部提供直观的左右滚动按钮。 */
+.root {
+  max-width: 100%;
+}
+.scroller {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hh-line) transparent;
+}
+.root[data-sticky-actions] :is(th, td:not([colspan])):last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--hh-surface);
+  transition: box-shadow 120ms ease;
+}
+.root[data-sticky-actions] th:last-child,
+.root[data-sticky-actions] tbody tr:hover td:last-child {
+  background: var(--hh-paper);
+}
+.root[data-sticky-actions][data-more-right] :is(th, td:not([colspan])):last-child {
+  box-shadow:
+    -1px 0 0 var(--hh-line),
+    -10px 0 12px -10px color-mix(in srgb, var(--hh-ink) 22%, transparent);
+}
+@media (min-width: 601px) {
+  .root[data-sticky-first] :is(th, td:not([colspan])):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--hh-surface);
+    transition: box-shadow 120ms ease;
+  }
+  .root[data-sticky-first] th:first-child,
+  .root[data-sticky-first] tbody tr:hover td:first-child {
+    background: var(--hh-paper);
+  }
+  .root[data-sticky-first][data-more-left] :is(th, td:not([colspan])):first-child {
+    box-shadow:
+      1px 0 0 var(--hh-line),
+      10px 0 12px -10px color-mix(in srgb, var(--hh-ink) 22%, transparent);
+  }
+}
+@media (max-width: 600px) {
+  .root[data-sticky-actions] td:last-child button {
+    display: block;
+    margin-left: -8px;
+  }
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 20px;
+  border-top: 1px solid var(--hh-line);
+  background: var(--hh-paper);
+}
+.hint {
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+  line-height: 1.4;
+}
+.nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bar button.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-pill, 999px);
+  corner-shape: round;
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  cursor: pointer;
+}
+.bar button.step:hover:not(:disabled) {
+  border-color: var(--hh-accent);
+  color: var(--hh-accent);
+}
+.bar button.step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.bar button.step svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 600px) {
+  .bar {
+    padding: 6px 16px;
+  }
+  .bar button.step {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+}

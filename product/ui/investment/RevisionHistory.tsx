@@ -1,4 +1,5 @@
 import business from '../Business.module.css'
+import { TableScroll } from '../shared/TableScroll.js'
 import panel from '../shared/Panel.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
@@ -39,7 +40,7 @@ export function RevisionHistory({
     edit({ kind, position, trade })
   return (
     <section aria-label="修订历史">
-      <div className={`${business.tableWrap} ${panel.bleed}`}>
+      <TableScroll className={panel.bleed}>
         <table className={business.table} style={{ minWidth: tableMinWidth(revisionCols) }}>
           <TableCols cols={revisionCols} />
           <thead>
@@ -111,7 +112,7 @@ export function RevisionHistory({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
   )
 }

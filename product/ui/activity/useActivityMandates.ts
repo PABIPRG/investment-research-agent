@@ -6,6 +6,7 @@ import {
   loadMoreActivity,
   activityItems,
   hasMoreActivity,
+  hasMoreRecentActivity,
 } from './read-mandates.js'
 /** Reuse product read isolation: background polling keeps controls and snapshots stable. */
 export function useActivityMandates() {
@@ -50,6 +51,7 @@ export function useActivityMandates() {
       snapshot.data.next_cursor == null &&
       !hasMoreActivity(snapshot.data),
     hasMore: hasMoreActivity(snapshot.data),
+    hasMoreRecent: (now: number) => hasMoreRecentActivity(snapshot.data, now),
     moreLoading,
     moreFailure,
     loadMore,

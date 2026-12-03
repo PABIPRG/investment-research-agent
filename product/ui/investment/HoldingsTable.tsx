@@ -1,6 +1,7 @@
 import { identityLabel } from './types.js'
 import type { ReactNode } from 'react'
 import business from '../Business.module.css'
+import { TableScroll } from '../shared/TableScroll.js'
 import panel from '../shared/Panel.module.css'
 import css from '../Investment.module.css'
 import { holdingCost, money, recordedName, securityName } from '../business-model.js'
@@ -13,6 +14,7 @@ import { MASK, useHideAmount } from './useHideAmount.js'
 import { ValueSkeleton } from '../shared/ValueSkeleton.js'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
+import { ResearchLinks } from './ResearchLinks.js'
 import {
   quantityUnit,
   date,
@@ -23,11 +25,11 @@ import {
   type Trade,
 } from './types.js'
 const holdingCols: ColKind[] = [
-  'wide',
-  'metric',
+  'medium',
   'compact',
-  'compact',
-  'compact',
+  'narrow',
+  'narrow',
+  'status',
   'metric',
   'wide',
   'actions',
@@ -115,11 +117,8 @@ export function HoldingsTable({
       </div>
       <div className={panel.panel}>
         {toolbar}
-        <div className={`${business.tableWrap} ${panel.bleed}`}>
-          <table
-            className={`${business.table} ${business.stickyActions}`}
-            style={{ minWidth: tableMinWidth(holdingCols) }}
-          >
+        <TableScroll className={panel.bleed} stickyFirst stickyActions>
+          <table className={business.table} style={{ minWidth: tableMinWidth(holdingCols, 168) }}>
             <TableCols cols={holdingCols} />
             <thead>
               <tr>
@@ -207,15 +206,7 @@ export function HoldingsTable({
                     ) : relationError ? (
                       '关联暂未读取'
                     ) : tracking(p.ticker).length ? (
-                      tracking(p.ticker).map((m, i) => (
-                        <button
-                          title={m.revision.goal}
-                          key={m.mandate.mandate_id}
-                          onClick={() => visit?.(m.mandate.mandate_id)}
-                        >
-                          查看委托{i ? ` ${i + 1}` : ''}
-                        </button>
-                      ))
+                      <ResearchLinks mandates={tracking(p.ticker)} visit={visit} />
                     ) : referencing.length ? (
                       <>
                         未单独跟踪
@@ -237,7 +228,7 @@ export function HoldingsTable({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         <details className={css.note}>
           <summary>说明</summary>
           直接修改持仓不会记为成交。暂无行情时显示“—”，持仓成本不代表当前市值或收益。

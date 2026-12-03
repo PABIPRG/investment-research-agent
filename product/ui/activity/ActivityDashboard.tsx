@@ -17,6 +17,7 @@ import { ActivityHistory } from './ActivityHistory.js'
 import { ActivityPanels } from './ActivityPanels.js'
 import { ViewSwitch } from '../shared/ViewSwitch.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
+import { ShowMore } from '../shared/ShowMore.js'
 import page from '../shared/Page.module.css'
 import panel from '../shared/Panel.module.css'
 import controls from '../shared/Controls.module.css'
@@ -43,10 +44,9 @@ export function ActivityDashboard(props: ActivityProps) {
     mandates = useActivityMandates(),
     conversations = useConversationProgress(props, refresh)
   const attention = useAttention()
-  const changes = splitChanges(
-    dashboardEvents(mandates.items, notifications.items),
-    Date.now() / 1000,
-  )
+  const now = Date.now() / 1000
+  const changes = splitChanges(dashboardEvents(mandates.items, notifications.items), now)
+  const moreRecent = mandates.hasMoreRecent(now)
   const groups = splitConversations(conversations.rows)
   const visible = changes.recent.filter((r) => filter === 'all' || r.kind === filter)
   const recentGroups = groupChanges(visible),
@@ -54,7 +54,7 @@ export function ActivityDashboard(props: ActivityProps) {
   const known =
     mandates.at > 0 &&
     !mandates.error &&
-    mandates.complete &&
+    mandates.listComplete &&
     conversations.ready &&
     conversations.complete &&
     !conversations.error
@@ -197,11 +197,12 @@ export function ActivityDashboard(props: ActivityProps) {
                   />
                   <ChangeList groups={shownRecent} visit={props.visit} />
                   {recentGroups.length > recentLimit && (
-                    <div className={css.loadMore}>
-                      <button onClick={() => setRecentLimit((n) => n + 5)}>
-                        查看更多变化（还有 {recentGroups.length - recentLimit} 项）
-                      </button>
-                    </div>
+                    <ShowMore
+                      label="查看更多变化"
+                      onMore={() => setRecentLimit((n) => n + 5)}
+                      remaining={recentGroups.length - recentLimit}
+                      unit="项"
+                    />
                   )}
                   {!visible.length &&
                     notifications.loaded &&
@@ -211,7 +212,7 @@ export function ActivityDashboard(props: ActivityProps) {
                       <div className={css.empty}>
                         <span aria-hidden="true">✓</span>
                         <h3>
-                          {!mandates.complete
+                          {moreRecent || !mandates.listComplete
                             ? '已读取范围内，最近 48 小时暂无此类新变化'
                             : filter === 'all'
                               ? '最近 48 小时暂无新变化'
@@ -221,6 +222,30 @@ export function ActivityDashboard(props: ActivityProps) {
                           <button onClick={() => setFilter('all')}>查看全部变化</button>
                         )}
                       </div>
+                    )}
+                  {recentGroups.length <= recentLimit &&
+                    filter !== 'reminder' &&
+                    mandates.moreFailure && (
+                      <ReadFeedback
+                        error={mandates.moreFailure.title}
+                        failure={mandates.moreFailure}
+                        subject="更早的研究记录"
+                        hasData={true}
+                        retry={() => void mandates.loadMore()}
+                        retrying={mandates.moreLoading}
+                      />
+                    )}
+                  {recentGroups.length <= recentLimit &&
+                    filter !== 'reminder' &&
+                    moreRecent &&
+                    !mandates.moreFailure && (
+                      <ShowMore
+                        label="加载更早的研究记录"
+                        loadingLabel="正在加载更早的研究记录…"
+                        loading={mandates.moreLoading}
+                        disabled={mandates.loading || mandates.refreshing}
+                        onMore={() => void mandates.loadMore()}
+                      />
                     )}
                 </section>
                 <FollowupProgress
@@ -247,30 +272,16 @@ export function ActivityDashboard(props: ActivityProps) {
               error={!!notifications.error || !!mandates.error || conversations.error}
               visit={props.visit}
               openConversation={props.openConversation}
+              older={{
+                available: mandates.hasMore,
+                loading: mandates.moreLoading,
+                disabled: mandates.loading || mandates.refreshing,
+                failure: mandates.moreFailure,
+                load: () => void mandates.loadMore(),
+              }}
             />
           }
         />
-        {mandates.moreFailure && (
-          <ReadFeedback
-            error={mandates.moreFailure.title}
-            failure={mandates.moreFailure}
-            subject="更早的研究记录"
-            hasData={true}
-            retry={() => void mandates.loadMore()}
-            retrying={mandates.moreLoading}
-          />
-        )}
-        {mandates.hasMore && (
-          <div>
-            <p>还有更早的研究记录尚未读取，可分批查看；完整资料保留在委托详情中。</p>
-            <button
-              disabled={mandates.loading || mandates.refreshing}
-              onClick={() => void mandates.loadMore()}
-            >
-              {mandates.moreLoading ? '正在读取更早的研究记录…' : '读取更早的研究记录'}
-            </button>
-          </div>
-        )}
       </div>
     </main>
   )
