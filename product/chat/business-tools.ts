@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 export type Ask = (questions: unknown[], exec: ToolRunContext) => Promise<any>
 export const textField = {type:'string',minLength:1,maxLength:2000}
 export const versionField = {type:'integer',minimum:0}
-export const channelsField = {type:'array',minItems:1,maxItems:4,uniqueItems:true,items:{type:'string',enum:['app','wecom','serverchan','email']}}
+export const channelsField = {type:'array',minItems:1,maxItems:5,uniqueItems:true,items:{type:'string',enum:['app','wecom','serverchan','email','webpush']}}
 export const cancelled = {ok:true,saved:false,confirmed:false,guidance:'未确认，未保存任何变更。'}
 export function requestKey(exec: ToolRunContext, purpose: string) {
   if (!exec.agent?.session.id || !exec.callId) throw new Error('缺少可信会话与调用身份')

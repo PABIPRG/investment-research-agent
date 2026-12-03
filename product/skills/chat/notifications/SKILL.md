@@ -5,6 +5,8 @@ description: 用户要求查询通知状态、调整提醒开关、静默时段�
 
 # 联系偏好与通知回访
 
+浏览器推送与应用内、企业微信、Server 酱、邮件并列。用 list_browser_push_devices 查询脱敏设备与 revision；用户明确移除某台设备时用 remove_browser_push_device 原生确认，不能撤回已提交的通知。浏览器首次授权与重新订阅只能由用户在「提醒方式 → 浏览器推送」点击，聊天不能替代浏览器权限或接收订阅密钥。已订阅渠道的总开关、静默与启停复用 update_notification_preferences。测试浏览器推送前查询设备，并把明确选定的设备 id 作为 prepare_notification_test 的 subscription_id；不默认测试所有设备。默认推送只有简短提示，点击后仍需通过 DSH 认证查看详情。
+
 先用 read_notification_settings 读取脱敏配置与 revision，list_notification_deliveries 读取真实投递记录。没有记录不表示条件未成立；需要理由用 get_mandate 查看联系决定。accepted 是渠道受理，unknown 是结果未知，应用内 delivered 不代表外部送达或用户已读，不自动重发。
 
 用户明确调整提醒开关、已配置渠道或静默时段时，用当前配置补齐保留项，通过 update_notification_preferences 展示前后值并取得原生确认。明确时区，跨午夜有效；开始结束相同意味着全天静默，不能默认为关闭。用户取消或跳过则不保存；冲突先刷新，提交结果未知先读配置核对，不盲目重试。

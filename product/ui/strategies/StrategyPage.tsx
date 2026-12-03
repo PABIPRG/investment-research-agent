@@ -2,6 +2,7 @@ import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useState } from 'react'
+import { useStrategyReturn } from './useStrategyReturn.js'
 import { request, errorText } from '../shared/api.js'
 import {
   actionLabels,
@@ -32,7 +33,7 @@ export function StrategyPage() {
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
-    [selected, setSelected] = useState<string>(),
+    [selected, setSelected] = useStrategyReturn(),
     [edit, setEdit] = useState<Edit>()
   const snapshot = useSnapshot<StrategyView>(
     `strategies:${revision}`,
@@ -269,7 +270,6 @@ export function StrategyPage() {
                 ))}
             </section>
           )}
-
           <RunHistory view={view} open={setSelected} />
           {strategy && (
             <StrategyDetails

@@ -48,6 +48,8 @@ const toolTitles: Record<string, string> = {
   read_investment_collection: '读取持仓与自选集合',
   bind_mandate_investment_collection: '关联委托与投资记录',
   read_notification_settings: '读取提醒配置',
+  list_browser_push_devices: '查询浏览器推送设备',
+  remove_browser_push_device: '移除浏览器推送设备',
   read_pending_reminders: '查看待处理事项',
   respond_pending_reminder: '处理提醒安排',
   list_notification_deliveries: '查询联系记录',

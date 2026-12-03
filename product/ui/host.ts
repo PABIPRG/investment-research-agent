@@ -7,6 +7,8 @@ import { answerEvidencePath, evidencePath } from '../source-evidence.js'
 import { createAnswerEvidence } from './answer-evidence-host.js'
 import { createBrowserLoginBridge, browserLoginPath } from './notification-entry/login-host.js'
 import { installNotificationEntry } from './notification-entry/host.js'
+import { installWebPushAssets } from './webpush/host.js'
+import { createWebPushBridge, webPushPaths } from './webpush/bridge.js'
 import { createTransferBridge, transferPath } from './transfer-bridge.js'
 import { createPersonalizationBridge, personalizationPath } from './personalization/bridge.js'
 import { createDataSourceBridge, dataSourcePaths } from './data-sources/bridge.js'
@@ -49,6 +51,14 @@ export function installProductHost(
     factory: (api: string, token: string) => (request: Request) => Promise<Response>,
   ) => createProductRequest(resolve, (value) => factory(value.api, value.token))
   installNotificationEntry(ctx, options.notificationAssets)
+  installWebPushAssets(ctx, options.notificationAssets, options.assets)
+  for (const path of webPushPaths)
+    ctx.connection.fetch.register({
+      path,
+      methods: [path.endsWith('-command') ? 'POST' : 'GET'],
+      requestBody: 'buffered',
+      fetch: connected((api, token) => createWebPushBridge(api, token)),
+    })
   ctx.connection.fetch.register({
     path: evidencePath,
     methods: ['GET'],

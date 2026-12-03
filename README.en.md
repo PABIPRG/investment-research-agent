@@ -37,6 +37,8 @@ Further reading in Chinese: [Strategy guide](docs/策略能力使用指南.md) �
 
 ## Background operation and data
 
+The current source candidate adds a Browser Push channel. In Notification Preferences, authorize each browser, manage devices, and test one selected device. Receiving notifications after closing the page requires Huohuo's backend to keep running and access to the browser's push network; iPhone/iPad users must enable it from a Home Screen web app. Push messages show a brief prompt; details remain behind the existing authentication flow. This change is not released. See [Web Push design and validation (Chinese)](docs/设计基线/WebPush/设计与验证.md) for delivery and platform validation limits.
+
 Enabled background tasks can continue after you close the browser, provided the computer stays awake and DSH keeps running. Exiting DSH stops background execution. On the next start, run `dsh web --host 127.0.0.1` and open the complete URL printed by that process.
 
 Business data stays on the device running DSH, in the Web Profile's `huohuo-data` directory. Keep the same `DSH_HOME` and Profile to continue using your records. Uninstalling the plugin preserves that data. Migration from the old standalone `~/.huohuo` installation is not yet supported. [Updates, rollback and data (Chinese)](packages/dsh-plugin/README.md)

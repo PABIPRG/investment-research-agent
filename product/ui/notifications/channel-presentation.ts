@@ -24,6 +24,11 @@ const CHANNEL_META: Record<ChannelKey, { label: string; kindLabel: string; descr
       kindLabel: '内置',
       description: '实时弹窗提醒，支持一键回访委托与证据',
     },
+    webpush: {
+      label: '浏览器推送',
+      kindLabel: 'Web Push',
+      description: '关闭页面后仍可接收，点击查看对应事项',
+    },
     wecom: {
       label: '企业微信',
       kindLabel: '群机器人',
@@ -60,6 +65,8 @@ export function channelPresentations(config: Config): ChannelPresentation[] {
     let detail: string | undefined
     if (key === 'app') {
       summary = '内置渠道 · 免额外凭据'
+    } else if (key === 'webpush') {
+      summary = configured ? `已订阅 ${ext?.device_count ?? 0} 台设备` : '尚未订阅设备'
     } else if (key === 'wecom') {
       summary = ext?.secret_saved?.key ? '机器人密钥已保存' : '尚未配置机器人密钥'
     } else if (key === 'serverchan') {
