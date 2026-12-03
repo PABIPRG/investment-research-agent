@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -53,4 +56,17 @@ test('failed or interrupted installation command cannot continue to plugin insta
   const f = await fixture(t)
   await assert.rejects(run(process.execPath, ['-e', 'process.exit(7)'], f.kit, isolatedEnvironment(f.root, f.options)), /7/)
   await assert.rejects(run(process.execPath, ['-e', 'process.kill(process.pid,"SIGINT")'], f.kit, isolatedEnvironment(f.root, f.options)), /SIGINT/)
+})
+
+test('退役连接式验收入口拒绝启动并给出单插件流程',async t=>{
+ const cwd=await mkdtemp(join(tmpdir(),'huohuo-retired-uat-'))
+ t.after(()=>rm(cwd,{recursive:true,force:true}))
+ const script=fileURLToPath(new URL('../scripts/serve-dsh-plugin-uat.mjs',import.meta.url))
+ await assert.rejects(promisify(execFile)(process.execPath,[script,'--audit'],{cwd,timeout:5000}),error=>{
+  assert.equal(error.code,1)
+  assert.match(error.stderr,/连接式验收入口已停用/)
+  assert.match(error.stderr,/单插件本地组合验证/)
+  return true
+ })
+ assert.deepEqual(await (await import('node:fs/promises')).readdir(cwd),[])
 })
