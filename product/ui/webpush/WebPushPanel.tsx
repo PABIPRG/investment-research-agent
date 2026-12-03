@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useId } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
-import { request, errorText } from '../shared/api.js'
+import notifyCss from '../notifications/Editor.module.css'
 import type { Config } from '../notifications/model.js'
 import { NotificationTestDialog } from '../notifications/NotificationTestDialog.js'
-import { WebPushError } from './WebPushError.js'
-import {
-  browserPushIssue,
-  browserSubscription,
-  endpointHash,
-  subscribeBrowser,
-  UnsupportedPushServiceError,
-  type PushDevice,
-  type PushSettings,
-} from './client.js'
-import form from '../Form.module.css'
 import panel from '../shared/Panel.module.css'
+import { useWebPush } from './useWebPush.js'
+import { WebPushDevices } from './WebPushDevices.js'
+import { WebPushError } from './WebPushError.js'
+import css from './WebPushPanel.module.css'
+
 export function WebPushPanel({
   config,
   close,
@@ -26,270 +20,180 @@ export function WebPushPanel({
   saved(config: Config): void
   changed(): void
 }) {
-  const [devices, setDevices] = useState<PushDevice[]>([]),
-    [current, setCurrent] = useState(''),
-    [label, setLabel] = useState('我的浏览器')
-  const [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState<string | Error>(''),
-    [notice, setNotice] = useState('')
-  const [removeId, setRemoveId] = useState(''),
-    [testId, setTestId] = useState('')
-  const [issue, setIssue] = useState(browserPushIssue),
-    [stage, setStage] = useState('')
-  const subscription = useRef<AbortController>(),
-    lifetime = useRef(new AbortController())
-  const cancel = () => {
-    subscription.current?.abort()
-    subscription.current = undefined
-    setBusy(false)
-    setLoading(false)
-    setStage('')
-    setNotice('已取消等待。若已开始保存，请刷新核对设备状态。')
-  }
+  const labelId = useId()
+  const state = useWebPush(config, saved)
   const exit = () => {
-    subscription.current?.abort()
+    state.abortSubscription()
     close()
   }
-  async function refresh(signal = lifetime.current.signal) {
-    setLoading(true)
-    setError('')
-    try {
-      const settings = await request<PushSettings>('webpush', undefined, signal)
-      signal.throwIfAborted()
-      setDevices(settings.devices)
-      const local = await browserSubscription(signal)
-      const hash = local ? await endpointHash(local.endpoint) : ''
-      signal.throwIfAborted()
-      setCurrent(hash)
-      setIssue(browserPushIssue())
-      const next = await request<Config>('notification-config', undefined, signal)
-      signal.throwIfAborted()
-      saved(next)
-    } catch (e) {
-      if (!signal.aborted) setError(errorText(e))
-    } finally {
-      if (!signal.aborted) setLoading(false)
-    }
-  }
-  useEffect(() => {
-    lifetime.current = new AbortController()
-    void refresh()
-    return () => {
-      lifetime.current.abort()
-      subscription.current?.abort()
-    }
-  }, [])
-  async function subscribe() {
-    const controller = new AbortController()
-    subscription.current = controller
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await subscribeBrowser(
-        label,
-        devices.some((device) => device.endpoint_hash === current && device.status === 'expired'),
-        { signal: controller.signal, onStage: setStage },
-      )
-      controller.signal.throwIfAborted()
-      setNotice('此浏览器已订阅。请确认浏览器推送渠道和提醒总开关已开启。')
-      await refresh(controller.signal)
-    } catch (e) {
-      if (!controller.signal.aborted && subscription.current === controller) {
-        setError(e instanceof UnsupportedPushServiceError ? e : errorText(e))
-        setIssue(browserPushIssue())
-      }
-    } finally {
-      if (subscription.current === controller) {
-        subscription.current = undefined
-        setBusy(false)
-        setStage('')
-      }
-    }
-  }
-  async function toggle() {
-    setBusy(true)
-    setError('')
-    setNotice('')
-    const channels = config.channels.includes('webpush')
-      ? config.channels.filter((key) => key !== 'webpush')
-      : [...config.channels, 'webpush']
-    if (!channels.length) channels.push('app')
-    try {
-      const next = await request<Config>('notification-config', {
-        expected_revision: config.revision,
-        enabled: config.enabled,
-        channels,
-        timezone: config.timezone,
-        quiet_hours: config.quiet_hours,
-        external: {},
-      })
-      saved(next)
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function remove(device: PushDevice) {
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await request('webpush-command', {
-        operation: 'remove',
-        id: device.id,
-        expected_revision: device.revision,
-      })
-      setRemoveId('')
-      if (device.endpoint_hash === current) {
-        try {
-          await (await browserSubscription())?.unsubscribe()
-        } catch {
-          setNotice('设备已从火火移除；浏览器本地订阅清理失败，可在网站设置中撤销通知权限。')
-        }
-      }
-      setNotice((previous) => previous || '设备已移除，不再向它提交新提醒；已在途的消息无法撤回。')
-      await refresh()
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const active = devices.filter((device) => device.status === 'active')
-  const registered = active.some((device) => device.endpoint_hash === current)
+
+  const active = state.devices.filter((device) => device.status === 'active')
+  const registered = active.some((device) => device.endpoint_hash === state.current)
   const enabled = config.channels.includes('webpush')
-  if (testId)
+  const toggleDisabled = state.busy || state.loading || (!enabled && !active.length)
+  const switchDesc = enabled
+    ? '已开启，关闭页面后仍可按提醒设置推送；点击通知可查看对应事项。'
+    : active.length
+      ? `已订阅 ${active.length} 台设备，开启后即可按全局提醒设置发送推送。`
+      : '请先在下方启用此浏览器或订阅至少一台设备，即可开启此渠道。'
+  const footerSummary = enabled
+    ? `已启用 · ${active.length} 台有效设备`
+    : active.length
+      ? `已订阅 ${active.length} 台设备 · 渠道未启用`
+      : '各项操作即时生效'
+
+  if (state.testId)
     return (
       <NotificationTestDialog
         channel="webpush"
-        subscriptionId={testId}
+        subscriptionId={state.testId}
         config={config}
         close={() => {
-          setTestId('')
-          void refresh()
+          state.setTestId('')
+          void state.refresh()
         }}
         changed={changed}
       />
     )
+
   return (
-    <DetailPanel compact title="浏览器推送" close={exit}>
-      <div className={form.form}>
-        {error && <WebPushError error={error} close={exit} />}
-        {notice && <p role="status">{notice}</p>}
-        {loading && <p role="status">正在核对设备订阅…</p>}
-        {stage && (
-          <p role="status">
-            {stage} <button onClick={cancel}>取消等待</button>
-          </p>
-        )}
-        <section className={form.group}>
-          <div className={panel.row}>
-            <h3>此浏览器</h3>
-            <span className={panel.badge} data-tone={registered && !issue ? 'active' : 'muted'}>
-              {registered ? (issue ? '订阅已保存 · 权限待处理' : '已订阅') : '未订阅'}
-            </span>
-          </div>
-          {issue && <p role="status">{issue}</p>}
-          {!registered && (
-            <label>
-              设备名称
-              <input
-                maxLength={80}
-                value={label}
-                disabled={busy}
-                onChange={(event) => setLabel(event.target.value)}
-              />
-            </label>
-          )}
-          <div className={form.actions}>
-            {!registered && (
-              <button
-                data-variant="primary"
-                disabled={busy || loading || !!issue}
-                onClick={() => void subscribe()}
-              >
-                {busy ? '正在启用…' : '启用此浏览器'}
-              </button>
-            )}
-            <button disabled={busy || loading} onClick={() => void refresh()}>
-              刷新状态
+    <DetailPanel
+      compact
+      title="浏览器推送"
+      close={exit}
+      footer={
+        <div className={notifyCss.footerBar}>
+          <span className={notifyCss.footerHint}>{footerSummary}</span>
+          <div className={notifyCss.footerActions}>
+            <button
+              type="button"
+              disabled={state.busy || state.loading}
+              onClick={() => void state.refresh()}
+            >
+              {state.loading ? '刷新中…' : '刷新状态'}
+            </button>
+            <button type="button" disabled={state.busy} onClick={exit}>
+              完成
             </button>
           </div>
-        </section>
-        <section className={form.group}>
-          <div className={panel.row}>
-            <h3>推送渠道</h3>
-            <span className={panel.badge} data-tone={enabled ? 'active' : 'muted'}>
-              {enabled ? '已启用' : '未启用'}
+        </div>
+      }
+    >
+      <div className={notifyCss.editorForm}>
+        {state.error && <WebPushError error={state.error} close={exit} />}
+        {state.stage && (
+          <div role="status" className={css.stageBanner}>
+            <span className={css.stageCopy}>
+              <span className={css.stageDot} aria-hidden="true" />
+              <span>{state.stage}</span>
+            </span>
+            <button type="button" className={css.stageCancel} onClick={state.cancel}>
+              取消等待
+            </button>
+          </div>
+        )}
+        {state.notice && (
+          <p role="status" className={notifyCss.noticeBanner}>
+            {state.notice}
+          </p>
+        )}
+
+        <label
+          className={notifyCss.switchCard}
+          data-checked={enabled}
+          data-disabled={toggleDisabled || undefined}
+        >
+          <span className={notifyCss.switchCopy}>
+            <strong>启用浏览器推送提醒</strong>
+            <span>{switchDesc}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className={notifyCss.switchInput}
+            checked={enabled}
+            disabled={toggleDisabled}
+            onChange={() => void state.toggle()}
+          />
+        </label>
+
+        {!config.enabled && (
+          <p role="status" className={notifyCss.noticeBanner} data-tone="warn">
+            提醒总开关当前关闭。开启本渠道后仍不会发送提醒，请在「提醒方式」开启总开关。
+          </p>
+        )}
+
+        <section className={css.section} aria-labelledby="hh-webpush-current">
+          <div className={css.sectionHead}>
+            <h3 id="hh-webpush-current">此浏览器</h3>
+            <span
+              className={panel.badge}
+              data-tone={registered ? (state.issue ? 'warn' : 'active') : 'muted'}
+            >
+              {registered ? (state.issue ? '订阅已保存 · 权限待处理' : '已订阅') : '未订阅'}
             </span>
           </div>
-          {!config.enabled && (
-            <p role="status">提醒总开关已关闭。请在「提醒方式」开启后接收提醒。</p>
+          {state.issue && (
+            <p role="status" className={notifyCss.noticeBanner} data-tone="warn">
+              {state.issue}
+            </p>
           )}
-          <button
-            disabled={busy || loading || (!enabled && !active.length)}
-            onClick={() => void toggle()}
-          >
-            {enabled ? '停用浏览器推送' : '启用浏览器推送渠道'}
-          </button>
-        </section>
-        <section className={form.group}>
-          <h3>接收设备 · {active.length}</h3>
-          {!loading && !devices.length && <p>尚无设备订阅。</p>}
-          {devices.map((device) => (
-            <article key={device.id} className={panel.stack}>
-              <div className={panel.row}>
-                <strong>
-                  {device.label}
-                  {device.endpoint_hash === current ? ' · 此浏览器' : ''}
-                </strong>
-                <span
-                  className={panel.badge}
-                  data-tone={device.status === 'active' ? 'active' : 'muted'}
+          {registered ? (
+            <p className={css.subscribedNote}>
+              {state.issue
+                ? '此浏览器已保存在接收列表中，但通知权限待处理。调整浏览器权限后请点击下方「刷新状态」。'
+                : '此浏览器已加入接收列表，可在下方设备列表中发送测试或移除。'}
+            </p>
+          ) : (
+            <div className={css.fieldStack}>
+              <label htmlFor={labelId} className={css.fieldLabel}>
+                <span>设备名称</span>
+                <span className={css.fieldSub}>用于在接收列表中区分当前浏览器</span>
+              </label>
+              <div className={css.subscribeRow}>
+                <input
+                  id={labelId}
+                  maxLength={80}
+                  value={state.label}
+                  placeholder="例如：我的浏览器"
+                  disabled={state.busy}
+                  onChange={(event) => state.setLabel(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !state.busy && !state.loading && !state.issue) {
+                      event.preventDefault()
+                      void state.subscribe()
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  data-variant="primary"
+                  className={css.subscribeBtn}
+                  disabled={state.busy || state.loading || !!state.issue}
+                  onClick={() => void state.subscribe()}
                 >
-                  {device.status === 'active'
-                    ? '已订阅'
-                    : device.status === 'expired'
-                      ? '订阅已失效'
-                      : '已移除'}
-                </span>
+                  {state.busy ? '正在启用…' : '启用此浏览器'}
+                </button>
               </div>
-              <span className={form.hint}>{device.origin}</span>
-              {device.status === 'active' && (
-                <div className={form.actions}>
-                  <button
-                    disabled={busy || !enabled || !config.enabled}
-                    onClick={() => setTestId(device.id)}
-                  >
-                    测试此设备
-                  </button>
-                  {removeId !== device.id ? (
-                    <button disabled={busy} onClick={() => setRemoveId(device.id)}>
-                      移除设备
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        data-variant="danger"
-                        disabled={busy}
-                        onClick={() => void remove(device)}
-                      >
-                        确认移除
-                      </button>
-                      <button disabled={busy} onClick={() => setRemoveId('')}>
-                        取消
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </article>
-          ))}
+            </div>
+          )}
         </section>
-        <p className={form.hint}>
+
+        <WebPushDevices
+          devices={state.devices}
+          activeCount={active.length}
+          currentHash={state.current}
+          loading={state.loading}
+          busy={state.busy}
+          channelEnabled={enabled}
+          globalEnabled={config.enabled}
+          removeId={state.removeId}
+          onTest={state.setTestId}
+          onSelectRemove={state.setRemoveId}
+          onConfirmRemove={(device) => void state.remove(device)}
+        />
+
+        <p className={css.footnote}>
           关闭页面后仍可接收。火火后台须保持运行，送达受设备、网络和系统通知设置影响。通知显示简短提示，点击后查看详情。
         </p>
       </div>
