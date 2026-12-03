@@ -46,6 +46,11 @@ test('公开入口不输出业务或凭据；保留 DSH Host 门禁与方法限�
     assert.equal(response.headers.get('set-cookie'), null)
     const body = await response.text()
     assert.match(body, /查看这次提醒/)
+    // Recovery must use the public login-aware entry, never a bare protected root.
+    for (const [view, label] of [['activity', '前往动态'], ['chat', '返回火火首页']]) {
+      assert.ok(body.includes(`href="/huohuo/open#huohuo-view=${view}">${label}</a>`))
+      assert.equal(reminderDestination(`#huohuo-view=${view}`), `/#huohuo-view=${view}`)
+    }
     assert.doesNotMatch(body, /MND_|DEC_|user_token|worker_token|\?token=/)
     assert.equal((await fetch(origin + '/huohuo/open', { method: 'POST' })).status, 405)
     const forbidden = await new Promise<number>(resolve => {
