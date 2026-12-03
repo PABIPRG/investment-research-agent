@@ -12,6 +12,7 @@ import { channelLabels, decisionText, deliveryLabels, type Config } from './noti
 import { NotificationTestDialog } from './notifications/NotificationTestDialog.js'
 import { NotificationTestHistory } from './notifications/NotificationTestHistory.js'
 import { NotificationEditor } from './notifications/NotificationEditor.js'
+import { WebPushPanel } from './webpush/WebPushPanel.js'
 import css from './Query.module.css'
 import { request } from './shared/api.js'
 type Receipt = {
@@ -27,6 +28,7 @@ type Receipt = {
   message_body?: string
   reason_code: string
   detail: string
+  device_results?: { id: string; label: string; status: string; detail: string }[]
 }
 export function NotificationsPage({
   visit,
@@ -133,7 +135,15 @@ export function NotificationsPage({
           </section>
         </>
       )}
-      {section && config && (
+      {section === 'webpush' && config && (
+        <WebPushPanel
+          changed={() => setTestRefresh((n) => n + 1)}
+          config={config}
+          close={() => setSection(undefined)}
+          saved={(next) => snapshot.replace((old) => (old ? { ...old, config: next } : old))}
+        />
+      )}
+      {section && section !== 'webpush' && config && (
         <NotificationEditor
           key={section}
           section={section}
@@ -173,6 +183,16 @@ export function NotificationsPage({
                   {channelLabels[row.channel]} · {deliveryLabels[row.status] || '状态待核对'}
                 </h3>
                 <p>{row.message_body || decisionText(row.decision_detail, row.reason_code)}</p>
+                {row.channel === 'webpush' && (
+                  <>
+                    <p>{row.detail}</p>
+                    {row.device_results?.map((device) => (
+                      <p key={device.id}>
+                        {device.label} · {deliveryLabels[device.status] || '状态待核对'}
+                      </p>
+                    ))}
+                  </>
+                )}
                 <button onClick={() => visit(row.mandate_id, row.decision_id)}>查看这次提醒</button>
               </article>
             ))}

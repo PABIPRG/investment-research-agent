@@ -52,6 +52,9 @@ jobs:
           lib/tests/mandate-confirmation-replay.test.js
           lib/tests/chat.test.js lib/tests/mandate-reference.test.js
           lib/tests/read-failure.test.js lib/tests/account-model.test.js
+          lib/tests/webpush-ui.test.js lib/tests/webpush-worker.test.js
+          lib/tests/webpush-client-cancel.test.js lib/tests/notification-testing-tools.test.js
+          lib/tests/notification-entry.test.js
           lib/tests/worker.test.js lib/tests/worker-finish.test.js lib/tests/price-worker.test.js
       - name: 测试业务侧车接口与任务租约
         env:
@@ -68,6 +71,8 @@ jobs:
           test_strategy_signal_loop
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools
+          test_webpush test_webpush_api test_notification_channels test_notification_tests
+          test_notification_testing_api test_notification_attention
       - name: 测试委托恢复与部分完成的研究简报
         env:
           PYTHONPATH: sidecar:tests

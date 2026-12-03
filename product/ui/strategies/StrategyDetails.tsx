@@ -1,4 +1,5 @@
 import { DetailPanel } from '../DetailPanel.js'
+import { useSignalReturn } from './useStrategyReturn.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import {
   actionLabels,
@@ -32,6 +33,10 @@ export function StrategyDetails({
   const runs = view.runs.filter((r) => r.strategy_id === s.id || r.subjects?.includes(s.id))
   const positions = (view.strategy_positions ?? []).filter((p) => p.strategy_id === s.id)
   const signals = (view.strategy_signals ?? []).filter((p) => p.strategy_id === s.id)
+  const returnedSignal = useSignalReturn(s.id)
+  const shownSignals = [...signals].sort(
+    (a, b) => Number(b.id === returnedSignal) - Number(a.id === returnedSignal),
+  )
   const ownPreview = preview.strategy_id === s.id
   const primaryAction =
     s.status === 'candidate' || !s.backtest?.out_of_sample ? 'backtest' : 'shadow'
@@ -189,8 +194,14 @@ export function StrategyDetails({
             <p className={local.emptyNote}>尚无已执行的模拟买卖信号。</p>
           ) : (
             <div className={local.signalList}>
-              {signals.slice(0, 20).map((signal) => (
-                <article className={local.signalRow} key={signal.id}>
+              {shownSignals.slice(0, 20).map((signal) => (
+                <article
+                  className={local.signalRow}
+                  key={signal.id}
+                  data-returned-signal={signal.id === returnedSignal || undefined}
+                  tabIndex={signal.id === returnedSignal ? -1 : undefined}
+                >
+                  {signal.id === returnedSignal && <span className={local.pill}>本次提醒</span>}
                   <p>
                     <strong>
                       {signal.side === 'buy' ? '买入' : '卖出'} {signal.name}

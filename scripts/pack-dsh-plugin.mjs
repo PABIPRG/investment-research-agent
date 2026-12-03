@@ -89,7 +89,7 @@ try {
   await cp(join(root, 'product/skills/chat'), join(stage, 'skills'), { recursive: true })
   await cp(join(root, 'product/ui/assets'), join(stage, 'assets'), { recursive: true })
   await mkdir(join(stage, 'notification-entry'))
-  for (const file of ['notification-entry.js', 'notification-entry.css'])
+  for (const file of ['notification-entry.js', 'notification-entry.css', 'webpush-sw.js'])
     await copyFile(join(root, 'ui', file), join(stage, 'notification-entry', file))
   await copyLicenseFiles(stage)
   const files = {}, migrations = {}

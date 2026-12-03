@@ -49,7 +49,7 @@ export function createMandateTools(address:string,token:string,ask?:Ask,webOrigi
         if(!await confirmBusiness(ask,exec,`重新执行这项委托的研究？\n研究目标：${current.revision.goal}\n当前情况：${current.failure_handling.reason}\n操作：${args.action==='retry_failed'?'按当前资料补做一次，不补造原时点资料':'重新建立研究基准'}\n创建新的执行并保留原失败；需要模型的研究可能产生调用，仍按当前联系约定核验。`))return cancelled
       }
       if(name==='manage_mandate'&&args.action==='revise'&&args.definition&&('reminder_time' in args.definition||'contact_rule' in args.definition)){
-        const labels:Record<string,string>={app:'应用内',wecom:'企业微信',serverchan:'Server 酱',email:'邮件'}
+        const labels:Record<string,string>={app:'应用内',wecom:'企业微信',serverchan:'Server 酱',email:'邮件',webpush:'浏览器推送'}
         const d=args.definition
         if(!await confirmBusiness(ask,exec,`修改委托约定？\n目标：${d.goal}\n执行规则：${describeContactRule(d.contact_rule)}\n联系备注：${d.contact_note}\n旧版提醒时间：${d.contact_rule?'以本次执行规则为准':d.reminder_time===null?'关闭':d.reminder_time===undefined?'保持原值':d.reminder_time+'（北京时间，每日）'}\n提醒方式：使用全局配置\n保存后按新约定跟进，旧约定下尚未开始的执行不再进行；提醒渠道统一在提醒方式中调整，已在途请求无法撤回。`))return cancelled
       }

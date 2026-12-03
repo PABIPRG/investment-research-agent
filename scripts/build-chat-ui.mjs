@@ -24,3 +24,6 @@ console.log('已构建火火客户端插件（使用 DSH 共享 React）')
 // Public, credential-free entry loads before the authenticated DSH shell.
 await build({ absWorkingDir: root, entryPoints: ['product/ui/notification-entry/client.ts'], bundle: true,
   format: 'iife', platform: 'browser', target: 'es2022', outfile: 'ui/notification-entry.js', legalComments: 'inline' })
+
+await build({ absWorkingDir: root, entryPoints: ['product/ui/webpush/sw.ts'], bundle: true,
+  format: 'iife', platform: 'browser', target: 'es2022', outfile: 'ui/webpush-sw.js', legalComments: 'inline' })

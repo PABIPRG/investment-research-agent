@@ -6,11 +6,13 @@ import { testStatuses, type NotificationTest } from './test-model.js'
 import form from '../Form.module.css'
 export function NotificationTestDialog({
   channel,
+  subscriptionId,
   config,
   close,
   changed,
 }: {
   channel: string
+  subscriptionId?: string
   config: Config
   close: () => void
   changed: () => void
@@ -28,6 +30,7 @@ export function NotificationTestDialog({
       {
         operation: 'prepare',
         channel,
+        ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
         expected_revision: revision.current,
         request_key: key.current,
       },
@@ -43,7 +46,7 @@ export function NotificationTestDialog({
         if (!abort.signal.aborted) setBusy(false)
       })
     return () => abort.abort()
-  }, [channel])
+  }, [channel, subscriptionId])
   const send = async () => {
     if (!receipt || attempted.current) return
     attempted.current = true

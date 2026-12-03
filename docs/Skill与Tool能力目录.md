@@ -33,7 +33,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 聊天 Skill 从 `product/skills/chat/` 加载，允许名单在 `product/chat/policy.ts`；guard 校验名称与参数，默认 home/cwd 扫描关闭。后台 Skill 由 `product/tools/index.ts` 注册。后台的名称保留了报价历史命名，具体范围以可信 operation 为准。
 
-## 3. 当前 Tool：聊天 116 个，后台另有 1 个
+## 3. 当前 Tool：聊天 118 个，后台另有 1 个
 
 聊天组成：63 个资料研究工具、2 个结构化研究审查工具，其余为任务、实体/委托、低吸做T、投资事实/集合/偏好、持仓风险、个性化、通知、页面、策略、产业链、导入和原生交互。总数由注册源检查，不能当作全部通过真实数据验收的数量。
 
@@ -52,7 +52,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 市场资料（1） | `query_market` | 行情、扫描、日线技术指标、新闻、盘前/盘后资料包；简报按同次执行截止时间组合技术指标和个股定向新闻，分项保留部分成功、窗口不足与超时；盘前核查前一交易日收盘起的市场快讯、个股新闻和巨潮公告，记录分页与时间精度缺口；新闻为标题线索，影响待核实；盘后可用腾讯报价补缺失的量比或换手率，记录指标各自的来源与时间；东财报价重定向仅在固定目标、路径与参数核验通过后用于盘后收盘参考，延迟报价不进入盘中价格触发；来源异常自动兜底，成功结果不展示限流或切源过程；HTTP 状态与失败分类仅留内部日志；news/brief 可显式 include_slow 扩展全市场来源，逐源报告失败；只读结果留存证据，不自动创建监控 |
 | `manage_industry_chain` | 管理实例产业链资料与研报增量 | 状态只读；下载、刷新、删除与增量需原生确认；增量绑定本会话证据 |
 | 策略业务（2） | `read_strategy_records`、`manage_strategy` | 保存、回测、影子、预案、策略虚拟持仓与买卖通知；原生确认、版本及幂等由程序验证，不修改真实持仓或执行交易 |
-| 通知（9） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder` | 全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
+| 通知（11） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder`、`list_browser_push_devices`、`remove_browser_push_device` | 浏览器设备查询/移除复用通知领域，首次授权只在浏览器完成。全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
 | 页面入口（1） | `open_product_view` | 返回对话、委托、投资、提醒、动态、策略的受控链接，可定位所属委托；设置返回原生菜单路径，当前平台没有公开打开 API |
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
 | 研究成果交付（2） | `create_research_file`、`read_research_file` | CSV、JSON、基础 XLSX；本会话工具证据、当前用户已完成研究的成功结果投影或模型整理，配套来源说明；后台证据须属于当前成功尝试且已被结果采纳；只生成受控副本并通过 DSH 卡片下载，不开放任意文件或公式；安装/真实模型验证状态见成果交付记录 |

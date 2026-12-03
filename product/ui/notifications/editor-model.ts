@@ -1,8 +1,15 @@
 import { normalizeEmailSecurity } from './email-presets.js'
 import { fields, secretFields, type Config } from './model.js'
 
-export type EditSection = 'general' | 'schedule' | 'app' | 'wecom' | 'serverchan' | 'email'
-export type ChannelKey = 'app' | 'wecom' | 'serverchan' | 'email'
+export type EditSection =
+  | 'general'
+  | 'schedule'
+  | 'app'
+  | 'wecom'
+  | 'serverchan'
+  | 'email'
+  | 'webpush'
+export type ChannelKey = 'app' | 'wecom' | 'serverchan' | 'email' | 'webpush'
 
 export type NotificationDraft = {
   enabled: boolean
@@ -91,7 +98,8 @@ export function notificationPatch(config: Config, section: EditSection, draft: N
           ? { start: draft.start, end: draft.end }
           : null
         : config.quiet_hours,
-    external: channel && section !== 'app' ? { [section]: externalPayload } : {},
+    external:
+      channel && section !== 'app' && section !== 'webpush' ? { [section]: externalPayload } : {},
   }
 }
 
