@@ -4,6 +4,7 @@ import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
+import { TableScroll } from '../shared/TableScroll.js'
 const runCols: ColKind[] = ['metric', 'entity', 'wide', 'medium']
 export function outcome(r: Run) {
   if (r.error) return r.error
@@ -41,7 +42,7 @@ export function RunHistory({ view, open }: { view: StrategyView; open: (id: stri
   return (
     <details className={`${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
-      <div className={`${css.tableWrap} ${panel.bleed}`}>
+      <TableScroll className={panel.bleed}>
         <table className={css.table} style={{ minWidth: tableMinWidth(runCols) }}>
           <TableCols cols={runCols} />
           <thead>
@@ -96,7 +97,7 @@ export function RunHistory({ view, open }: { view: StrategyView; open: (id: stri
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </details>
   )
 }

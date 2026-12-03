@@ -132,10 +132,6 @@
 .confirm .actions {
   margin-top: 8px;
 }
-.attention button.more {
-  color: var(--hh-accent);
-  margin-top: 12px;
-}
 .warning {
   color: var(--hh-warning);
   background: var(--hh-warning-bg);

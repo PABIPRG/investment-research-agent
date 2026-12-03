@@ -1,5 +1,6 @@
 import { identityLabel } from './types.js'
 import business from '../Business.module.css'
+import { TableScroll } from '../shared/TableScroll.js'
 import panel from '../shared/Panel.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
@@ -32,11 +33,8 @@ export function WatchlistTable({
     edit({ kind, position, trade })
   return (
     <section aria-label="自选明细">
-      <div className={`${business.tableWrap} ${panel.bleed}`}>
-        <table
-          className={`${business.table} ${business.stickyActions}`}
-          style={{ minWidth: tableMinWidth(watchlistCols) }}
-        >
+      <TableScroll className={panel.bleed} stickyFirst stickyActions>
+        <table className={business.table} style={{ minWidth: tableMinWidth(watchlistCols) }}>
           <TableCols cols={watchlistCols} />
           <thead>
             <tr>
@@ -92,7 +90,7 @@ export function WatchlistTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
   )
 }

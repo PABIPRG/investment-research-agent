@@ -4,6 +4,7 @@ import type { ChangeGroup } from './group-changes.js'
 import { channelLabels, deliveryLabels } from '../notifications/model.js'
 import type { Change } from './dashboard-model.js'
 import css from './Changes.module.css'
+import { ShowMore } from '../shared/ShowMore.js'
 
 function receiptView(channel: string, status: string, detail?: string) {
   const name = channelLabels[channel] || '联系渠道'
@@ -108,9 +109,11 @@ function Group({
               </article>
             ))}
             {group.rows.length > limit && (
-              <button type="button" onClick={() => setLimit((n) => n + 5)}>
-                查看更多记录（还有 {group.rows.length - limit} 条）
-              </button>
+              <ShowMore
+                label="查看更多记录"
+                onMore={() => setLimit((n) => n + 5)}
+                remaining={group.rows.length - limit}
+              />
             )}
           </div>
         </details>

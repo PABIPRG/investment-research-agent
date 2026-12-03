@@ -70,6 +70,12 @@
   max-width: none;
   margin: 0 -20px -18px;
   border-radius: 0 0 calc(var(--hh-radius-md, 12px) - 1px) calc(var(--hh-radius-md, 12px) - 1px);
+  overflow: hidden;
+}
+.panel .bleed:not(:last-child) {
+  margin-bottom: 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--hh-line);
 }
 .bleed thead th {
   border-top: 1px solid var(--hh-line);
@@ -144,6 +150,9 @@
   }
   .panel .bleed {
     margin: 0 -16px -16px;
+  }
+  .panel .bleed:not(:last-child) {
+    margin-bottom: 12px;
   }
   .bleed :is(th, td):first-child {
     padding-left: 16px;
