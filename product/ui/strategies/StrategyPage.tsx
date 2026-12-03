@@ -269,7 +269,6 @@ export function StrategyPage() {
                 ))}
             </section>
           )}
-
           <RunHistory view={view} open={setSelected} />
           {strategy && (
             <StrategyDetails
