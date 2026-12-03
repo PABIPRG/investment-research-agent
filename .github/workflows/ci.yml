@@ -38,6 +38,10 @@ jobs:
           npm run plugin:pack
       - name: 测试安装入口与源码导出保护
         run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs tests/verify-npm-release.test.mjs tests/github-release.test.mjs tests/server-update.test.mjs
+      - name: 验证精选源码导出与发布脚本
+        run: |
+          npm run handoff
+          node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
       - name: 测试安装、浏览器桥接与后台任务
         run: >
           node --test
@@ -66,7 +70,7 @@ jobs:
           test_unified_worker_api test_strategy_upgrade test_installer_migrations
           test_security_identity_search test_security_investment test_security_strategy test_security_background test_security_main_integration
           test_fund_directory test_fund_search test_security_search
-          test_strategy_signal_loop
+          test_strategy_signal_loop test_email_transport
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools
       - name: 测试委托恢复与部分完成的研究简报

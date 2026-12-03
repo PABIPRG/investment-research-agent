@@ -5,13 +5,13 @@ import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {assertPristineExport,privateSourcePattern} from './export-handoff-guard.mjs'
+import {assertPristineExport,assertExportModuleDependencies,privateSourcePattern} from './export-handoff-guard.mjs'
 import {resolvePython} from '../runtime/python.mjs'
 const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url))
 const out=join(root,'artifacts/handoff'),dest=join(out,'investment-research-agent')
 const roots=['distribution','product','runtime','sidecar','tests','third-party','design/huohuo','.github']
 const publicDocs=['README.en.md','docs/对外介绍与投稿清单.md','docs/运行验证状态.md','docs/依赖安全修复验证.md']
-const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs',
+const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs','scripts/verify-npm-release.mjs','scripts/create-github-release.mjs',
   'scripts/serve-dsh-plugin-uat.mjs','packages/dsh-plugin/package.json','packages/dsh-plugin/cordis.patch.yml','packages/dsh-plugin/README.md','docs/DSH插件首版设计与验收.md','scripts/check-runtime-compatibility.mjs','.gitignore','.prettierrc.json','scripts/check-capabilities.mjs','scripts/check-ui-source.mjs','AGENTS.md','README.md','package.json','npm-shrinkwrap.json','tsconfig.json',
  'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
  'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
@@ -41,6 +41,7 @@ for(const path of [...new Set(files)].sort()){
  if(/\.(?:md|ts|tsx|mjs|py|json|yml|mmd|svg)$/.test(path)&&(privateSourcePattern.test(data.toString())||fixedReplayTimePattern.test(data.toString())))throw Error('开发者路径或内部敏感记录泄漏 '+path)
  manifest.push({path,sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length})
 }
+await assertExportModuleDependencies(root,manifest.map(item=>item.path))
 await mkdir(out,{recursive:true})
 let exists=true;try{await lstat(dest)}catch(e){if(e.code!=='ENOENT')throw e;exists=false}
 if(exists){await assertPristineExport(dest);await rm(dest,{recursive:true})}
