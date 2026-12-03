@@ -6,15 +6,17 @@ import { useState } from 'react'
 import business from './Business.module.css'
 import panel from './shared/Panel.module.css'
 import type { EditSection } from './notifications/editor-model.js'
+import { notificationDraft, notificationPatch } from './notifications/editor-model.js'
 import { ChannelCards } from './notifications/ChannelCards.js'
 import notifyCss from './notifications/Channels.module.css'
+import { GeneralSettings } from './notifications/GeneralSettings.js'
 import { channelLabels, decisionText, deliveryLabels, type Config } from './notifications/model.js'
 import { NotificationTestDialog } from './notifications/NotificationTestDialog.js'
 import { NotificationTestHistory } from './notifications/NotificationTestHistory.js'
 import { NotificationEditor } from './notifications/NotificationEditor.js'
 import { WebPushPanel } from './webpush/WebPushPanel.js'
 import css from './Query.module.css'
-import { request } from './shared/api.js'
+import { errorText, request } from './shared/api.js'
 type Receipt = {
   kind?: 'mandate' | 'strategy_signal' | 'evolution_preview' | 'evolution_applied'
   decision_id: string
@@ -39,7 +41,9 @@ export function NotificationsPage({
     [revision, setRevision] = useState(0),
     [notice, setNotice] = useState(''),
     [testChannel, setTestChannel] = useState<string>(),
-    [testRefresh, setTestRefresh] = useState(0)
+    [testRefresh, setTestRefresh] = useState(0),
+    [toggling, setToggling] = useState(false),
+    [toggleError, setToggleError] = useState('')
   const snapshot = useSnapshot<{ config: Config; rows: Receipt[] }>(
     `notifications:${revision}`,
     async (signal) => {
@@ -49,12 +53,32 @@ export function NotificationsPage({
       ])
       return { config, rows: result.items }
     },
-    { paused: !!section || !!testChannel, pollMs: () => 60000 },
+    { paused: !!section || !!testChannel || toggling, pollMs: () => 60000 },
   )
   const config = snapshot.data?.config,
     rows = snapshot.data?.rows ?? [],
     loading = snapshot.loading,
     error = snapshot.error
+
+  const toggleMaster = async (enabled: boolean) => {
+    if (!config || toggling) return
+    setToggling(true)
+    setToggleError('')
+    setNotice('')
+    try {
+      const draft = { ...notificationDraft(config, 'general'), enabled }
+      const next = await request<Config>(
+        'notification-config',
+        notificationPatch(config, 'general', draft),
+      )
+      snapshot.replace((old) => (old ? { ...old, config: next } : old))
+      setNotice(next.enabled ? '已开启提醒总开关。' : '已关闭提醒总开关，不再发送新提醒。')
+    } catch (e) {
+      setToggleError(errorText(e))
+    } finally {
+      setToggling(false)
+    }
+  }
   return (
     <main className={`${page.surface} ${business.page}`}>
       <header className={`${page.header} ${business.header}`}>
@@ -87,30 +111,14 @@ export function NotificationsPage({
               <h2 id="notify-general">提醒总设置</h2>
               <p>对委托提醒和策略买卖信号生效。</p>
             </div>
-            <div className={panel.row}>
-              <div>
-                <span>提醒</span>
-                <span className={panel.badge} data-tone={config.enabled ? 'active' : 'muted'}>
-                  {config.enabled ? '已开启' : '已关闭'}
-                </span>
-              </div>
-              <button disabled={!!error} onClick={() => setSection('general')}>
-                调整总开关
-              </button>
-            </div>
-            <div className={panel.row}>
-              <div>
-                <span>静默时间</span>
-                <b>
-                  {config.quiet_hours
-                    ? `${config.quiet_hours.start}–${config.quiet_hours.end}`
-                    : '未设置'}
-                </b>
-              </div>
-              <button disabled={!!error} onClick={() => setSection('schedule')}>
-                调整时间
-              </button>
-            </div>
+            <GeneralSettings
+              config={config}
+              disabled={loading || !!error}
+              toggling={toggling}
+              toggleError={toggleError}
+              onToggleEnabled={(next) => void toggleMaster(next)}
+              onEditSchedule={() => setSection('schedule')}
+            />
           </section>
           <section className={panel.panel} aria-labelledby="notify-channels">
             <div className={panel.head}>
