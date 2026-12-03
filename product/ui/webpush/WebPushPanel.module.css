@@ -1,0 +1,176 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--hh-line);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionHead h3 {
+  margin: 0;
+  font-size: 0.9643rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--hh-ink);
+}
+
+.fieldStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8571rem;
+  font-weight: 500;
+  color: var(--hh-ink);
+}
+
+.fieldSub {
+  font-size: 0.7857rem;
+  font-weight: 400;
+  color: var(--hh-muted);
+}
+
+.subscribeRow {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+.subscribeRow input {
+  flex: 1 1 auto;
+}
+
+.subscribeBtn {
+  flex: none;
+  min-height: 40px !important;
+  padding: 8px 18px !important;
+  white-space: nowrap;
+}
+
+.subscribedNote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--hh-accent) 24%, var(--hh-line));
+  background: color-mix(in srgb, var(--hh-soft) 28%, var(--hh-surface));
+  font-size: 0.8571rem;
+  line-height: 1.5;
+  color: var(--hh-ink);
+}
+
+.stageBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--hh-accent) 30%, var(--hh-line));
+  background: color-mix(in srgb, var(--hh-soft) 45%, var(--hh-surface));
+  color: var(--hh-ink);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}
+
+.stageCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stageDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hh-accent);
+  flex: none;
+}
+
+.stageCancel {
+  flex: none;
+  min-height: 28px !important;
+  padding: 3px 10px !important;
+  font-size: 0.7857rem !important;
+  white-space: nowrap;
+}
+
+.errorBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--hh-danger) 38%, transparent);
+  background: color-mix(in srgb, var(--hh-danger) 7%, var(--hh-surface));
+  color: var(--hh-ink);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}
+
+.errorBox strong {
+  color: var(--hh-danger);
+  font-weight: 600;
+}
+
+.errorBox p {
+  margin: 0;
+}
+
+.errorActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.errorActions button {
+  min-height: 30px !important;
+  padding: 4px 12px !important;
+  font-size: 0.8571rem !important;
+}
+
+.errorBox details {
+  font-size: 0.7857rem;
+  color: var(--hh-muted);
+}
+
+.errorBox summary {
+  cursor: pointer;
+}
+
+.footnote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hh-paper);
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+  line-height: 1.55;
+}
+
+@media (max-width: 480px) {
+  .subscribeRow {
+    flex-direction: column;
+  }
+  .subscribeBtn {
+    width: 100%;
+  }
+}

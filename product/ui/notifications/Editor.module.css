@@ -36,6 +36,11 @@
   background: color-mix(in srgb, var(--hh-soft) 32%, var(--hh-surface));
 }
 
+.switchCard[data-disabled='true'] {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
 .switchCopy {
   display: flex;
   flex-direction: column;
@@ -98,7 +103,12 @@
   outline-offset: 2px;
 }
 
+.editorForm .switchInput:disabled {
+  cursor: not-allowed;
+}
+
 .noticeBanner {
+  margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
   font-size: 0.8571rem;
