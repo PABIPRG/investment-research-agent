@@ -7,14 +7,18 @@ const html = `<!doctype html>
 <title>查看提醒 · 火火</title><link rel="stylesheet" href="/huohuo/open.css"><script src="/huohuo/open.js" defer></script></head>
 <body><main><p class="brand">火火 · 投研伙伴</p><h1>查看这次提醒</h1>
 <p id="status" role="status" aria-live="polite">正在确认访问状态…</p>
+<nav id="recovery" hidden aria-label="继续使用火火">
+<a class="primary" href="/huohuo/open#huohuo-view=activity">前往动态</a>
+<a href="/huohuo/open#huohuo-view=chat">返回火火首页</a>
+</nav>
 <section id="guidance" hidden aria-label="在常用浏览器查看">
-<h2>在常用浏览器中查看提醒</h2>
+<h2>在常用浏览器中打开火火</h2>
 <p>请通过右上角菜单，选择「在浏览器中打开」，使用平时已登录火火的浏览器。</p>
-<p>也可以复制这次提醒的链接，到常用浏览器粘贴打开。</p>
+<p>也可以复制访问链接，到常用浏览器粘贴打开。</p>
 <button id="copy" type="button">复制这次提醒的链接</button>
 <button id="retry" type="button">重新检查登录状态</button>
 <p id="copy-status" role="status" aria-live="polite"></p>
-<div id="manual-copy" hidden><label for="reminder-url">这次提醒的链接</label>
+<div id="manual-copy" hidden><label id="copy-label" for="reminder-url">这次提醒的链接</label>
 <textarea id="reminder-url" readonly rows="3" spellcheck="false"></textarea>
 <p>请选中上方链接，使用系统的复制菜单。</p></div>
 </section>
@@ -22,7 +26,7 @@ const html = `<!doctype html>
 <p>如果另一浏览器已经登录火火，可在「设置 → 访问与登录」获取登录链接，在自己的新浏览器中打开，再回到本页重新检查登录状态。</p>
 <p>如果所有浏览器都未登录，请向部署火火的人索取当前登录链接。</p>
 <form id="auth" hidden><label for="credential">已有登录链接</label>
-<p id="help">可在这里粘贴当前火火地址的完整登录链接。登录后自动返回这次提醒。</p>
+<p id="help">可在这里粘贴当前火火地址的完整登录链接。登录后自动继续访问。</p>
 <input id="credential" name="credential" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="help" required maxlength="2048">
 <button type="submit">登录并查看提醒</button></form>
 </details>

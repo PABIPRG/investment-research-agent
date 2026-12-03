@@ -45,6 +45,7 @@ jobs:
           lib/tests/resident-service.test.js lib/tests/server-pairing.test.js lib/tests/dsh-plugin-pair.test.js
           lib/tests/bootstrap-maintenance.test.js lib/tests/resource-recovery.test.js
           lib/tests/security-bridge.test.js lib/tests/investment-bridge.test.js
+          lib/tests/notification-entry.test.js lib/tests/browser-login.test.js lib/tests/navigation.test.js
           lib/tests/dsh-plugin.test.js lib/tests/source-evidence.test.js
           lib/tests/product-connection.test.js lib/tests/deliverables.test.js
           lib/tests/capabilities.test.js lib/tests/brand-assets.test.js
