@@ -1,10 +1,12 @@
+import { useText } from '../i18n/useText.js'
 import css from './EyeToggle.module.css'
 import { useHideAmount } from './useHideAmount.js'
 
 /** Shared eye icon toggle synced with global amount-privacy state. */
 export function EyeToggle({ className }: { className?: string }) {
+  const t = useText()
   const [hidden, setHidden] = useHideAmount()
-  const label = hidden ? '显示金额' : '隐藏金额'
+  const label = hidden ? t('account.showAmounts') : t('account.hideAmounts')
   return (
     <button
       type="button"

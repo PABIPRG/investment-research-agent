@@ -1,3 +1,4 @@
+import { useText } from '../i18n/useText.js'
 import { parseMentions } from '../../mandate-reference.js'
 import { parseSelectionMentions } from '../../selection-reference.js'
 import { primeDraftReferences, sourceName } from './context.js'
@@ -21,6 +22,7 @@ export function ComposerMenu({
   openFiles,
   sessionId,
 }: ComposerMenuProps) {
+  const t = useText()
   const input = useInput((s) => s),
     [open, setOpen] = useState<'actions' | 'mandates' | null>(null),
     [error, setError] = useState(''),
@@ -147,7 +149,7 @@ export function ComposerMenu({
       }}
     >
       <button
-        aria-label="添加引用或资料"
+        aria-label={t('composer.add')}
         type="button"
         aria-haspopup={open === 'mandates' ? 'dialog' : 'menu'}
         aria-expanded={!!open}
@@ -167,7 +169,7 @@ export function ComposerMenu({
         <div
           className={css.menu}
           role="menu"
-          aria-label="添加到这次对话"
+          aria-label={t('composer.menu')}
           onKeyDown={(e) => {
             if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
               e.preventDefault()
@@ -189,7 +191,7 @@ export function ComposerMenu({
               setOpen('mandates')
             }}
           >
-            <span>引用委托</span>
+            <span>{t('composer.task')}</span>
             <small>@</small>
           </button>
           <button
@@ -198,11 +200,11 @@ export function ComposerMenu({
             onClick={() => {
               if (root.current && openFiles(root.current)) {
                 setOpen(null)
-              } else setError('当前暂不能添加资料，请稍后重试。')
+              } else setError(t('composer.error'))
             }}
           >
-            <span>添加资料</span>
-            <small>图片、文件</small>
+            <span>{t('composer.files')}</span>
+            <small>{t('composer.fileTypes')}</small>
           </button>
           {error && <p role="alert">{error}</p>}
         </div>

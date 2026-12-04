@@ -1,3 +1,4 @@
+import { text, type UiText } from '../i18n/runtime.js'
 import { money } from '../business-model.js'
 export type AccountMetric = {
   value: number | null
@@ -28,10 +29,9 @@ export type AccountView = {
   warnings: string[]
   scope_note: string
 }
-function friendlyReason(reason: string): string {
+function friendlyReason(reason: string, t: UiText): string {
   if (!reason) return ''
-  if (reason.includes('手工校正') && reason.includes('昨收基准'))
-    return '今日调过持仓，明日恢复日盈亏'
+  if (reason.includes('手工校正') && reason.includes('昨收基准')) return t('account.adjusted')
   return reason
 }
 export function shortQuoteTime(iso: string): string {
@@ -53,21 +53,27 @@ export function accountAmount(metric: AccountMetric | undefined, hidden: boolean
   if (metric.value == null || !Number.isFinite(metric.value)) return '—'
   return hidden ? '••••' : money(metric.value)
 }
-export function accountNote(account?: AccountView, error = '') {
+export function accountNote(account?: AccountView, error = '', t: UiText = text) {
   if (error) return error
-  if (!account) return '正在加载账户…'
+  if (!account) return t('account.loading')
   const notes: string[] = []
-  if (account.holdings_status === 'not_recorded') notes.push('还没有记录持仓')
+  if (account.holdings_status === 'not_recorded') notes.push(t('account.notRecorded'))
   if (account.coverage && account.coverage.status !== 'complete')
     notes.push(
-      `场内报价覆盖 ${account.coverage.covered_count}/${account.coverage.requested_count}，账户总值${account.coverage.status === 'partial' ? '不完整' : '未知'}`,
+      t('account.partial', {
+        covered: account.coverage.covered_count,
+        requested: account.coverage.requested_count,
+        status:
+          account.coverage.status === 'partial' ? t('account.incomplete') : t('account.unknown'),
+      }),
     )
-  if (account.market_value.status === 'stale') notes.push('市值为旧行情参考')
-  if (account.market_value.value == null) notes.push(friendlyReason(account.market_value.reason))
-  if (account.holding_cost.value == null) notes.push('部分持仓未填成本')
-  if (account.daily_pnl.value == null) notes.push(friendlyReason(account.daily_pnl.reason))
-  else if (account.daily_pnl.status === 'stale') notes.push('日盈亏为旧行情参考')
+  if (account.market_value.status === 'stale') notes.push(t('account.staleMarket'))
+  if (account.market_value.value == null) notes.push(friendlyReason(account.market_value.reason, t))
+  if (account.holding_cost.value == null) notes.push(t('account.missingCost'))
+  if (account.daily_pnl.value == null) notes.push(friendlyReason(account.daily_pnl.reason, t))
+  else if (account.daily_pnl.status === 'stale') notes.push(t('account.stalePnl'))
   const clean = notes.filter(Boolean)
-  if (!clean.length) clean.push(account.holdings_count ? '按已记录持仓与最新行情估算' : '持仓为空')
+  if (!clean.length)
+    clean.push(account.holdings_count ? t('account.estimated') : t('account.noHoldings'))
   return clean.join(' · ')
 }
