@@ -1,3 +1,4 @@
+import { useText } from '../i18n/useText.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useEffect, useRef } from 'react'
 import type { ChatRuntime } from '../dsh-face.js'
@@ -7,6 +8,7 @@ import css from './History.module.css'
 import type { Actions } from './types.js'
 import { beginHistoryTransition, captureCompanionOrigin } from './history-transition.js'
 export function History(props: ChatRuntime & Actions & { close: () => void }) {
+  const t = useText()
   const dialog = useRef<HTMLDialogElement>(null),
     list = props.useSessions((s) => s),
     workspaces = props.useWorkspaces((s) => s),
@@ -42,27 +44,27 @@ export function History(props: ChatRuntime & Actions & { close: () => void }) {
     >
       <div>
         <header>
-          <h2 id="history-title">历史对话</h2>
-          <button onClick={props.close} aria-label="关闭历史对话">
-            关闭
+          <h2 id="history-title">{t('chat.history')}</h2>
+          <button onClick={props.close} aria-label={t('history.close')}>
+            {t('common.close')}
           </button>
         </header>
         {connection !== 'connected' ? (
           <p role="alert">
-            暂时连不上历史对话，请再试一次。
-            <button onClick={props.reconnect}>再试一次</button>
+            {t('history.error')}
+            <button onClick={props.reconnect}>{t('common.retry')}</button>
           </p>
         ) : null}
         <ReadStatus
           loading={list.phase === 'pending' || workspaces.phase === 'pending'}
           hasData={rows.length > 0}
-          label="正在加载历史对话…"
+          label={t('history.loading')}
           compact
         />
         {list.phase === 'ready' &&
           workspaces.phase === 'ready' &&
           connection === 'connected' &&
-          !rows.length && <p>暂无历史对话。</p>}
+          !rows.length && <p>{t('history.empty')}</p>}
         {!!rows.length && (
           <ul>
             {rows.map((row) => (
@@ -84,7 +86,7 @@ export function History(props: ChatRuntime & Actions & { close: () => void }) {
                 >
                   <strong>{row.label}</strong>
                   <small>
-                    {row.running ? '进行中 · ' : ''}
+                    {row.running ? t('history.running') : ''}
                     {time(new Date(row.updatedAt).toISOString())}
                   </small>
                 </button>

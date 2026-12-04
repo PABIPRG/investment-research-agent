@@ -1,3 +1,4 @@
+import { useText } from '../i18n/useText.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { detailProgress } from '../mandates/detail-model.js'
 import { ExpandableText } from '../shared/ExpandableText.js'
@@ -20,7 +21,8 @@ export function Arrival({
   items: MandateView[]
   error: boolean
 }) {
-  const current = arrivalItem(items)
+  const t = useText()
+  const current = arrivalItem(items, t)
   const latest = current && detailProgress(current.item).latest
   const failed = latest && ['failed', 'interrupted'].includes(latest.status)
   const visit = () => {
@@ -33,21 +35,19 @@ export function Arrival({
   }
   return (
     <div className={css.arrival} data-huohuo-arrival>
-      <div className={css.task} role="region" aria-label="当前跟进摘要" tabIndex={0}>
+      <div className={css.task} role="region" aria-label={t('home.summary')} tabIndex={0}>
         <ExpandableText
-          text={current ? `${mandateName(current.item)} · 当前跟进` : '有些事，交给我慢慢跟。'}
-          label="跟进对象"
+          text={
+            current ? t('home.current', { name: mandateName(current.item) }) : t('home.tagline')
+          }
+          label={t('home.object')}
           lines={1}
           tone="muted"
         />
-        <h2 title={error ? '暂时没有读到跟进情况' : current?.state.title}>
-          {error ? '暂时没有读到跟进情况' : current?.state.title || '今天，先看哪件事？'}
+        <h2 title={error ? t('home.error') : current?.state.title}>
+          {error ? t('home.error') : current?.state.title || t('home.title')}
         </h2>
-        <p>
-          {error
-            ? '你仍可以直接提问，已有委托不会因此消失。'
-            : current?.state.detail || '可以聊一个投资问题，也可以先整理自己的想法。'}
-        </p>
+        <p>{error ? t('home.errorDetail') : current?.state.detail || t('home.detail')}</p>
         {current && !error ? (
           <>
             {failed && (
@@ -57,15 +57,19 @@ export function Arrival({
               />
             )}
             <button data-variant={failed ? undefined : 'primary'} onClick={visit}>
-              {failed ? '查看记录' : current.state.action} →
+              {failed ? t('home.records') : current.state.action} →
             </button>
             <div className={css.goal}>
-              <ExpandableText text={current.item.revision.goal} label="研究目标" tone="muted" />
+              <ExpandableText
+                text={current.item.revision.goal}
+                label={t('home.goal')}
+                tone="muted"
+              />
             </div>
           </>
         ) : (
           <div className={css.quick}>
-            {['帮我理一理研究思路', '先看看我的持仓'].map((text) => (
+            {[t('home.quickResearch'), t('home.quickHoldings')].map((text) => (
               <button
                 key={text}
                 disabled={!input || !!input.draft}

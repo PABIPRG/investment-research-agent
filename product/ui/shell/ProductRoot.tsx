@@ -1,22 +1,30 @@
+import { useText } from '../i18n/useText.js'
 import { GlobalCompanion } from '../reminders/GlobalCompanion.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ChatRuntime } from '../dsh-face.js'
-import css from './Root.module.css'
+import { BrandMark } from './Brand.js'
+import rootCss from './Root.module.css'
+import sidebarCss from './Sidebar.module.css'
 import type { Actions } from './types.js'
 import { HeaderMark } from './HeaderMark.js'
 import { Navigation } from './Navigation.js'
 import { MobileNavigation } from './MobileNavigation.js'
-import { useHeaderFit, useNavigationMenu } from './useNavigationMenu.js'
+import { useNavigationMenu, useNarrowViewport, useSidebarCollapse } from './useNavigationMenu.js'
 import { useQuiet } from './useQuiet.js'
 
 import { EnvironmentNotice } from './EnvironmentNotice.js'
+import { useNavigationPosition } from './useNavigationPosition.js'
+import { navigationMode } from './navigation-preference.js'
+import { PanelToggleIcon, PresenceIcon } from './NavIcons.js'
 import { parseProductLink } from '../navigation.js'
 export function ProductRoot(props: ChatRuntime & Actions) {
+  const t = useText()
   const { quiet, toggle } = useQuiet()
-  const header = useRef<HTMLElement>(null),
-    brand = useRef<HTMLAnchorElement>(null),
-    measure = useRef<HTMLDivElement>(null)
-  const menu = useNavigationMenu(useHeaderFit(header, brand, measure))
+  const narrow = useNarrowViewport()
+  const [collapsed, setCollapsed] = useSidebarCollapse()
+  const { position } = useNavigationPosition()
+  const mode = navigationMode(position, narrow, collapsed)
+  const menu = useNavigationMenu(narrow)
   const panel = props.usePanelInfo((s) => s.activePanelId),
     list = props.useSessions((s) => s),
     workspaces = props.useWorkspaces((s) => s)
@@ -30,6 +38,12 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       delete document.documentElement.dataset.huohuoPanel
     }
   }, [panel])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.huohuoSidebar = mode
+    return () => {
+      delete document.documentElement.dataset.huohuoSidebar
+    }
+  }, [mode])
   useEffect(() => {
     const navigate = (event: Event) => {
       props.homeEntry.cancel()
@@ -44,86 +58,103 @@ export function ProductRoot(props: ChatRuntime & Actions) {
     props.openHistory(requestedSession)
     requestSession(undefined)
   }, [requestedSession, list.phase, workspaces.phase])
-  // Ordinary entry waits for the host restoration in Conversation before opening home.
-  return (
-    <div className={css.root} data-huohuo-navigation="1.4-r1">
-      <GlobalCompanion panel={panel} select={props.select} />
-      <header ref={header} className={css.top} data-fit={menu.fit}>
-        <div ref={measure} className={css.measure} aria-hidden="true">
-          <Navigation panel={panel} select={props.select} variant="measure" />
-          <span className={css.presence} data-measure-presence>
-            {quiet ? '显示对话火火' : '隐藏对话火火'}
-          </span>
-          <span className={css.measureSettings} />
-        </div>
-        <a
-          ref={brand}
-          className={css.brand}
-          href="#"
-          aria-label="火火，回到首页"
-          onClick={(e) => {
-            e.preventDefault()
-            props.start()
-          }}
-        >
+  const renderBrand = (rail: boolean) => (
+    <a
+      className={rootCss.brand}
+      href="#"
+      aria-label={t('brand.home')}
+      title={rail ? t('brand.home') : undefined}
+      onClick={(e) => {
+        e.preventDefault()
+        props.start()
+      }}
+    >
+      {rail ? (
+        <BrandMark size={32} />
+      ) : (
+        <>
           <HeaderMark />
-          <span className={css.wordmark}>
-            <strong>火火</strong>
-            <small>投研智能体</small>
+          <span className={rootCss.wordmark}>
+            <strong>{t('brand.name')}</strong>
+            <small>{t('brand.tagline')}</small>
           </span>
-        </a>
-        {menu.compact ? (
-          <MobileNavigation
-            {...menu}
+        </>
+      )}
+    </a>
+  )
+  return (
+    <div className={rootCss.root} data-huohuo-navigation="1.4-r1">
+      <GlobalCompanion panel={panel} select={props.select} />
+      {mode === 'top' ? (
+        <>
+          <header className={rootCss.top}>
+            {renderBrand(false)}
+            {narrow ? (
+              <MobileNavigation
+                {...menu}
+                panel={panel}
+                select={props.select}
+                quiet={quiet}
+                toggle={toggle}
+                settings={props.renderSlot('sidebar.settings', { wide: true })}
+              />
+            ) : (
+              <>
+                <Navigation variant="top" panel={panel} select={props.select} />
+                {panel === null && (
+                  <button className={rootCss.presence} onClick={toggle}>
+                    <PresenceIcon quiet={quiet} />
+                    <span>{quiet ? t('nav.show') : t('nav.hide')}</span>
+                  </button>
+                )}
+                <div className={rootCss.settings}>
+                  {props.renderSlot('sidebar.settings', { wide: false })}
+                </div>
+              </>
+            )}
+          </header>
+          <EnvironmentNotice />
+        </>
+      ) : (
+        <aside className={sidebarCss.sidebar} data-collapsed={collapsed ? '' : undefined}>
+          <div className={sidebarCss.head}>
+            {renderBrand(collapsed)}
+            <button
+              className={sidebarCss.collapse}
+              onClick={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
+              aria-expanded={!collapsed}
+              title={collapsed ? t('nav.expand') : t('nav.collapse')}
+            >
+              <PanelToggleIcon collapsed={collapsed} />
+            </button>
+          </div>
+          {!collapsed && <EnvironmentNotice className={sidebarCss.notice} compact />}
+          <Navigation
+            className={sidebarCss.nav}
             panel={panel}
             select={props.select}
-            quiet={quiet}
-            toggle={toggle}
-            settings={props.renderSlot('sidebar.settings', { wide: true })}
+            variant="rail"
+            collapsed={collapsed}
           />
-        ) : (
-          <>
-            <Navigation panel={panel} select={props.select} />
+          <div className={sidebarCss.foot}>
             {panel === null && (
               <button
-                className={css.presence}
+                className={sidebarCss.presence}
                 onClick={toggle}
-                aria-label={quiet ? '显示对话火火' : '隐藏对话火火'}
-                title={menu.fit === 'tight' ? (quiet ? '显示对话火火' : '隐藏对话火火') : undefined}
+                aria-label={collapsed ? (quiet ? t('nav.show') : t('nav.hide')) : undefined}
+                title={collapsed ? (quiet ? t('nav.show') : t('nav.hide')) : undefined}
               >
-                {menu.fit === 'tight' ? (
-                  <PresenceIcon quiet={quiet} />
-                ) : quiet ? (
-                  '显示对话火火'
-                ) : (
-                  '隐藏对话火火'
-                )}
+                <PresenceIcon quiet={quiet} />
+                {!collapsed && <span>{quiet ? t('nav.show') : t('nav.hide')}</span>}
               </button>
             )}
-            <div className={css.settings}>
-              {props.renderSlot('sidebar.settings', { wide: false })}
+            <div className={sidebarCss.settings}>
+              {props.renderSlot('sidebar.settings', { wide: !collapsed })}
             </div>
-          </>
-        )}
-      </header>
-      <EnvironmentNotice />
-    </div>
-  )
-}
-
-function PresenceIcon({ quiet }: { quiet: boolean }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
-      <path
-        d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
-      {quiet && (
-        <path d="M4 4l16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </div>
+        </aside>
       )}
-    </svg>
+    </div>
   )
 }

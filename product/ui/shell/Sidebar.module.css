@@ -1,0 +1,232 @@
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--hh-paper);
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--hh-line);
+}
+.notice strong {
+  display: block;
+  font-weight: 600;
+  color: var(--hh-ink);
+}
+.notice p {
+  margin: 4px 0 0;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex: none;
+  min-height: 68px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--hh-line);
+}
+.collapse {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-surface);
+  color: var(--hh-muted);
+}
+.collapse:hover {
+  color: var(--hh-ink);
+  background: var(--hh-soft);
+}
+.collapse svg {
+  width: 20px;
+  height: 20px;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 0;
+}
+.nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--hh-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.nav button:hover {
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+}
+.nav button[aria-current='page'] {
+  background: var(--hh-soft);
+  color: var(--hh-accent);
+  font-weight: 650;
+}
+.navIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: auto;
+  border-radius: var(--hh-radius-pill, 999px);
+  background: var(--hh-accent);
+  color: var(--hh-on-accent);
+  font-size: 0.7143rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.dot {
+  display: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hh-accent);
+}
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--hh-line);
+}
+.presence {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--hh-ink);
+  text-align: left;
+}
+.presence svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.presence:hover {
+  background: var(--hh-paper);
+}
+.settings {
+  display: flex;
+  flex-direction: column;
+}
+/* Adapt the rc2 launcher to the same icon column as product navigation. */
+.settings :global(.VOzbGW_triggerRow) {
+  width: 100%;
+  margin: 0;
+}
+.settings :global(button[aria-haspopup='dialog']) {
+  min-height: 44px;
+  height: auto;
+  padding: 10px 12px;
+  gap: 12px;
+}
+.settings :global(button[aria-haspopup='dialog'] svg) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+/* Collapsed rail: 56px 图标竖条。 */
+.sidebar[data-collapsed] {
+  padding: 8px 10px;
+}
+.sidebar[data-collapsed] .head {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 4px 0 12px;
+}
+.sidebar[data-collapsed] .collapse {
+  width: 36px;
+  height: 36px;
+}
+.sidebar[data-collapsed] .nav {
+  gap: 8px;
+}
+.sidebar[data-collapsed] .nav button {
+  position: relative;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0 auto;
+}
+.sidebar[data-collapsed] .navLabel {
+  display: none;
+}
+.sidebar[data-collapsed] .nav .badge {
+  display: none;
+}
+.sidebar[data-collapsed] .nav .dot {
+  display: block;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.sidebar[data-collapsed] .foot {
+  align-items: center;
+}
+.sidebar[data-collapsed] .presence {
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.sidebar[data-collapsed] .settings {
+  align-items: center;
+}
+.sidebar[data-collapsed] .settings :global(button[aria-haspopup='dialog']) {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  gap: 0;
+}

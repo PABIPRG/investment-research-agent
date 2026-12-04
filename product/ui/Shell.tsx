@@ -5,12 +5,19 @@ import './shell/Dsh.module.css'
 import './shared/Focus.module.css'
 import { EnvironmentNotice } from './shell/EnvironmentNotice.js'
 import { TurnFailure, TurnProcess } from './shell/TurnFailure.js'
+import { NavigationPositionSetting } from './shell/NavigationPositionSetting.js'
 import { ProductRoot } from './shell/ProductRoot.js'
 import { mountRc2Composer } from './dsh/rc2-composer.js'
 export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
   ctx.layout.closeRightbar()
   const homeEntry = new HomeEntry(!window.location.hash)
   if (homeEntry.getSnapshot() === 'waiting') ctx.layout.selectPanel(null)
+  ctx.slots.inject('settings.general.item', () =>
+    ctx.slots.register(
+      { name: 'settings.general.item', id: 'huohuo-navigation-position', order: 12 },
+      NavigationPositionSetting,
+    ),
+  )
   for (const [key, component] of [
     ['turn-error', TurnFailure],
     ['turn-process', TurnProcess],

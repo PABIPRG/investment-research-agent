@@ -1,64 +1,74 @@
-import { useRef } from 'react'
-import { SlidingPill } from '../shared/SlidingPill.js'
+import { useText } from '../i18n/useText.js'
 import { useActivity } from '../activity/store.js'
-import css from './Root.module.css'
+import { NAV_ICONS } from './NavIcons.js'
+import rootCss from './Root.module.css'
+import sidebarCss from './Sidebar.module.css'
 import type { Actions } from './types.js'
 
 const NAV = [
-  [null, '对话'],
-  ['huohuo-research', '我的委托'],
-  ['huohuo-activity', '动态'],
-  ['huohuo-investment', '持仓与自选'],
-  ['huohuo-evolution', '验证与演进'],
-  ['huohuo-notifications', '提醒方式'],
+  [null, 'nav.chat'],
+  ['huohuo-research', 'nav.mandates'],
+  ['huohuo-activity', 'nav.activity'],
+  ['huohuo-investment', 'nav.investment'],
+  ['huohuo-evolution', 'nav.evolution'],
+  ['huohuo-notifications', 'nav.notifications'],
 ] as const
 
 export function Navigation({
   panel,
   select,
-  variant = 'horizontal',
+  variant = 'rail',
+  collapsed = false,
   className,
 }: {
   panel: string | null
   select: Actions['select']
-  variant?: 'horizontal' | 'drawer' | 'measure'
+  variant?: 'rail' | 'drawer' | 'top'
+  collapsed?: boolean
   className?: string
 }) {
-  const nav = useRef<HTMLElement>(null)
+  const t = useText()
   const activity = useActivity()
-  const measure = variant === 'measure'
+  const rail = variant === 'rail'
   return (
-    <nav
-      ref={nav}
-      className={className}
-      aria-label={measure ? undefined : variant === 'drawer' ? '页面导航' : '主导航'}
-      aria-hidden={measure || undefined}
-    >
-      {variant === 'horizontal' && <SlidingPill container={nav} selected={panel} />}
-      {NAV.map(([id, title]) => (
-        <button
-          key={title}
-          tabIndex={measure ? -1 : undefined}
-          aria-current={panel === id ? 'page' : undefined}
-          aria-label={
-            id === 'huohuo-activity' && activity.count > 0
-              ? `动态，${activity.count} 条新动态，本机查看记录`
-              : undefined
-          }
-          onClick={() => select(id)}
-        >
-          {title}
-          {id === 'huohuo-activity' && activity.count > 0 && (
-            <span
-              className={css.badge}
-              title={`本机有 ${activity.count} 条新动态${activity.error ? '；刷新失败，显示上次结果' : ''}`}
-              aria-hidden="true"
-            >
-              {activity.count > 99 ? '99+' : activity.count}
-            </span>
-          )}
-        </button>
-      ))}
+    <nav className={className} aria-label={variant === 'drawer' ? t('nav.pages') : t('nav.main')}>
+      {NAV.map(([id, key]) => {
+        const title = t(key)
+        const Icon = NAV_ICONS[id ?? '']
+        const count = activity.count
+        const activityHint =
+          id === 'huohuo-activity' && count > 0 ? t('nav.newActivity', { count }) : undefined
+        return (
+          <button
+            key={id ?? 'chat'}
+            aria-current={panel === id ? 'page' : undefined}
+            aria-label={rail && collapsed ? (activityHint ?? title) : activityHint}
+            title={title}
+            onClick={() => select(id)}
+          >
+            {rail && (
+              <span className={sidebarCss.navIcon} aria-hidden="true">
+                <Icon />
+              </span>
+            )}
+            <span className={rail ? sidebarCss.navLabel : undefined}>{title}</span>
+            {id === 'huohuo-activity' && count > 0 && (
+              <>
+                {rail && (
+                  <span className={sidebarCss.dot} aria-hidden="true" title={activityHint} />
+                )}
+                <span
+                  className={rail ? sidebarCss.badge : rootCss.badge}
+                  title={`${t('nav.activityCount', { count })}${activity.error ? t('nav.refreshFailed') : ''}`}
+                  aria-hidden="true"
+                >
+                  {count > 99 ? '99+' : count}
+                </span>
+              </>
+            )}
+          </button>
+        )
+      })}
     </nav>
   )
 }

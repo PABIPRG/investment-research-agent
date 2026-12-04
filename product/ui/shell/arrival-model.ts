@@ -1,3 +1,4 @@
+import { text, type UiText } from '../i18n/runtime.js'
 import { nextTrigger } from '../mandates/triggers.js'
 import type { MandateView } from '../mandates/model.js'
 import { sourceReason } from '../mandates/model.js'
@@ -10,13 +11,13 @@ export function canRetryBaseline(item: MandateView) {
     !item.executions.some((e) => ['running', 'queued'].includes(e.status))
   )
 }
-export function arrivalStatus(item: MandateView) {
+export function arrivalStatus(item: MandateView, t: UiText = text) {
   if (item.mandate.status === 'pending_requirements')
     return {
       priority: 0,
-      title: '这项委托还需要补充范围',
-      detail: '查看已保存的约定，核对缺少的信息。',
-      action: '查看待补充内容',
+      title: t('arrival.needsScope'),
+      detail: t('arrival.needsScopeDetail'),
+      action: t('arrival.scopeAction'),
     }
   if (item.position_risk) {
     const p = item.position_risk
@@ -24,36 +25,36 @@ export function arrivalStatus(item: MandateView) {
       priority: p.reason === 'position_target_consumed' ? 1 : 4,
       title:
         p.reason === 'position_target_consumed'
-          ? '持仓风险目标已触发'
+          ? t('arrival.riskTriggered')
           : p.reason
-            ? '持仓风险计划需要核对'
-            : '按已确认价格条件跟进',
+            ? t('arrival.riskCheck')
+            : t('arrival.priceTracking'),
       detail:
         p.reason === 'position_target_consumed'
-          ? '本次目标已触发，不会重复提醒；发送情况可查看提醒记录，如需继续监测请重新开启。'
+          ? t('arrival.riskDone')
           : p.reason
-            ? '请查看计划状态、成本与有效期；当前不会发送新提醒。'
-            : `基准成本 ${p.basis_cost} 元，目标价 ${p.resolved_price} 元。系统自动盯价，不消耗研究模型额度。`,
-      action: '查看风险计划与联系记录',
+            ? t('arrival.riskReview')
+            : t('arrival.riskPrices', { cost: p.basis_cost, price: p.resolved_price }),
+      action: t('arrival.riskAction'),
     }
   }
   if (item.executions[0]?.status === 'failed')
     return {
       priority: 1,
-      title: '这次研究没有完成',
+      title: t('arrival.failed'),
       detail:
-        (item.executions[0].result?.error || '本次执行没有完成，请展开研究记录核对原因。') +
+        (item.executions[0].result?.error || t('arrival.failedDetail')) +
         (item.executions.some((e) => e.status === 'succeeded')
-          ? ' 之前成功的结果与证据仍保留。'
-          : ' 已有记录与证据仍保留。'),
-      action: '查看研究情况',
+          ? t('arrival.previousKept')
+          : t('arrival.recordsKept')),
+      action: t('arrival.researchAction'),
     }
   if (item.source_check && item.source_check.status !== 'ok')
     return {
       priority: 2,
-      title: '资料核对遇到了问题',
+      title: t('arrival.sourceFailed'),
       detail: sourceReason(item.source_check.detail),
-      action: '查看资料缺口',
+      action: t('arrival.sourceAction'),
     }
   if (item.execution_mode === 'program_price') {
     const condition = item.decisions?.[0]?.condition_result
@@ -61,25 +62,25 @@ export function arrivalStatus(item: MandateView) {
       priority: condition === 'met' ? 1 : 4,
       title:
         condition === 'unmet'
-          ? '尚未到价，继续按约检查'
+          ? t('arrival.notAtPrice')
           : condition === 'met'
-            ? '价格条件已满足'
-            : '价格条件等待核对',
+            ? t('arrival.priceMet')
+            : t('arrival.priceUnknown'),
       detail:
         condition === 'unmet'
-          ? '最近一次有效报价未满足价格条件；后续由程序继续比较，不需要建立研究基准。'
+          ? t('arrival.priceUnmetDetail')
           : condition === 'met'
-            ? '程序已按来源报价核对条件，提醒是否送达请查看联系记录。'
-            : '有效报价到达后由程序核对条件；资料缺失或过期时保持未知，不视为未到价。',
-      action: '查看价格依据与联系记录',
+            ? t('arrival.priceMetDetail')
+            : t('arrival.priceUnknownDetail'),
+      action: t('arrival.priceAction'),
     }
   }
   if (item.decisions?.[0]?.condition_result === 'unknown')
     return {
       priority: 3,
-      title: '资料已整理，结论还需等待',
-      detail: '目前证据不足以判断变化；不需要你立即操作。',
-      action: '查看依据与缺口',
+      title: t('arrival.waitingEvidence'),
+      detail: t('arrival.waitingDetail'),
+      action: t('arrival.evidenceAction'),
     }
   const mode = item.revision?.contact_policy?.mode
   if (mode && ['due_reminder', 'scheduled_delivery', 'periodic_check'].includes(mode)) {
@@ -87,49 +88,46 @@ export function arrivalStatus(item: MandateView) {
     if (pending === 'running' || pending === 'queued')
       return {
         priority: 4,
-        title: pending === 'running' ? '正在按约处理这项委托' : '已排队，等待按约处理',
-        detail:
-          pending === 'running'
-            ? '火火正在处理这项任务，完成后可查看结果与提醒记录。'
-            : '任务已排队，稍后开始处理。',
-        action: '查看执行进展',
+        title: pending === 'running' ? t('arrival.running') : t('arrival.queued'),
+        detail: pending === 'running' ? t('arrival.runningDetail') : t('arrival.queuedDetail'),
+        action: t('arrival.progressAction'),
       }
     return {
       priority: 4,
       title:
         mode === 'due_reminder'
-          ? '等待下一次约定提醒'
+          ? t('arrival.nextReminder')
           : mode === 'scheduled_delivery'
-            ? '已安排定时资料'
-            : '等待下一次定时检查',
-      detail: nextTrigger(item),
-      action: '查看跟进安排',
+            ? t('arrival.scheduled')
+            : t('arrival.nextCheck'),
+      detail: nextTrigger(item, t),
+      action: t('arrival.scheduleAction'),
     }
   }
   if (!item.baseline)
     return {
       priority: 4,
-      title: '正在等待第一份研究结果',
-      detail: '首次研究还没完成，你暂时不用操作。',
-      action: '查看进展',
+      title: t('arrival.firstResult'),
+      detail: t('arrival.firstDetail'),
+      action: t('arrival.progress'),
     }
   if (!item.monitoring?.enabled)
     return {
       priority: 5,
-      title: '研究记录已保留',
-      detail: '当前范围不会自动发现新资料；如需更新可在对话中发起。',
-      action: '查看已有研究',
+      title: t('arrival.kept'),
+      detail: t('arrival.manualDetail'),
+      action: t('arrival.keptAction'),
     }
   return {
     priority: 5,
-    title: '已完成首次研究，继续按约跟进',
-    detail: '可以查看已留存的研究与联系约定。',
-    action: '查看研究记录',
+    title: t('arrival.following'),
+    detail: t('arrival.followingDetail'),
+    action: t('arrival.recordsAction'),
   }
 }
-export function arrivalItem(items: MandateView[]) {
+export function arrivalItem(items: MandateView[], t: UiText = text) {
   return items
     .filter((x) => !['paused', 'ended'].includes(x.mandate.status))
-    .map((item, index) => ({ item, index, state: arrivalStatus(item) }))
+    .map((item, index) => ({ item, index, state: arrivalStatus(item, t) }))
     .sort((a, b) => a.state.priority - b.state.priority || a.index - b.index)[0]
 }

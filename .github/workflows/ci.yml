@@ -59,6 +59,9 @@ jobs:
           lib/tests/mandate-confirmation-replay.test.js
           lib/tests/chat.test.js lib/tests/mandate-reference.test.js
           lib/tests/read-failure.test.js lib/tests/account-model.test.js
+          lib/tests/navigation-preference.test.js lib/tests/ui-locale.test.js
+          lib/tests/composer-adapter.test.js lib/tests/chat-failure.test.js
+          lib/tests/arrival-price.test.js lib/tests/mandate-triggers.test.js
           lib/tests/webpush-ui.test.js lib/tests/webpush-worker.test.js
           lib/tests/webpush-client-cancel.test.js lib/tests/notification-testing-tools.test.js
           lib/tests/notification-entry.test.js

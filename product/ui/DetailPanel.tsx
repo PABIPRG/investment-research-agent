@@ -1,3 +1,4 @@
+import { useText } from './i18n/useText.js'
 import controls from './shared/Controls.module.css'
 import { useEffect, useRef, type ReactNode } from 'react'
 import css from './Business.module.css'
@@ -21,6 +22,7 @@ export function DetailPanel({
   deferReminders?: boolean
   selectionContext?: string
 }) {
+  const t = useText()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
@@ -49,8 +51,8 @@ export function DetailPanel({
     >
       <header>
         <h2>{title}</h2>
-        <button type="button" onClick={close} aria-label={`关闭${title}`}>
-          关闭
+        <button type="button" onClick={close} aria-label={t('common.closeLabel', { title })}>
+          {t('common.close')}
         </button>
       </header>
       <div className={css.dialogBody} data-detail-body>

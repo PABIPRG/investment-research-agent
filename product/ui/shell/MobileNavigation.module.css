@@ -88,6 +88,14 @@
   color: var(--hh-ink);
   text-align: left;
 }
+.presence {
+  justify-content: flex-start;
+}
+.presence svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
 .navigation button[aria-current='page'] {
   background: var(--hh-soft);
   color: var(--hh-accent);
@@ -112,7 +120,17 @@
   width: 100%;
   min-height: 44px;
   padding: 10px 16px;
+  gap: 12px;
   color: var(--hh-ink);
+}
+.settings :global(.VOzbGW_triggerRow) {
+  width: 100%;
+  margin: 0;
+}
+.settings :global(button[aria-haspopup='dialog'] svg) {
+  flex: none;
+  width: 20px;
+  height: 20px;
 }
 @keyframes enter {
   from {

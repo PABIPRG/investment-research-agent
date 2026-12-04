@@ -1,7 +1,7 @@
+import { text, subscribeLocale } from '../i18n/runtime.js'
 /** Fixed 0.2.1-rc.2 compatibility. Remove when DSH exposes composer chrome/file APIs.
  * Never search the document globally or choose an ambiguous file input. */
 export const composerDshVersion = '0.2.1-rc.2'
-const productHint = '向火火提问，输入 @ 引用委托'
 export function nativeFileInput(anchor: HTMLElement): HTMLInputElement | undefined {
   const seat = anchor.closest('[data-composer-seat]')
   const files = seat?.querySelectorAll<HTMLInputElement>('input[type=file][hidden]')
@@ -17,21 +17,29 @@ export function mountRc2Composer(root: HTMLElement, translate: (key: string) => 
   const tagged = new Set<HTMLElement>()
   const placeholders = new Set<HTMLElement>()
   const editors = new Set<HTMLElement>()
+  const ownedHints = new Set<string>()
   const update = () => {
+    const productHint = text('chat.placeholder')
+    ownedHints.add(productHint)
     for (const element of tagged) delete element.dataset.huohuoNativeAdd
     tagged.clear()
     const hint = translate('placeholder.default')
     for (const placeholder of root.querySelectorAll<HTMLElement>('[data-composer-placeholder]')) {
-      if (placeholder.textContent !== hint) continue
-      placeholder.textContent = productHint
+      if (placeholder.textContent !== hint && !ownedHints.has(placeholder.textContent ?? ''))
+        continue
+      if (placeholder.textContent !== productHint) placeholder.textContent = productHint
       placeholders.add(placeholder)
     }
     for (const editor of root.querySelectorAll<HTMLElement>(
       '[contenteditable][data-placeholder]',
     )) {
-      if (editor.dataset.placeholder !== hint) continue
-      editor.dataset.placeholder = productHint
-      if (editor.getAttribute('aria-label') === hint) editor.setAttribute('aria-label', productHint)
+      if (editor.dataset.placeholder !== hint && !ownedHints.has(editor.dataset.placeholder ?? ''))
+        continue
+      if (editor.dataset.placeholder !== productHint) editor.dataset.placeholder = productHint
+      const label = editor.getAttribute('aria-label') ?? ''
+      if (label === hint || ownedHints.has(label)) {
+        if (label !== productHint) editor.setAttribute('aria-label', productHint)
+      }
       editors.add(editor)
     }
     // Only replace the native control beside the same, uniquely identified file intake.
@@ -58,16 +66,18 @@ export function mountRc2Composer(root: HTMLElement, translate: (key: string) => 
     attributes: true,
     attributeFilter: ['aria-label', 'data-placeholder'],
   })
+  const stopLocale = subscribeLocale(update)
   update()
   return () => {
+    stopLocale()
     observer.disconnect()
     for (const element of tagged) delete element.dataset.huohuoNativeAdd
     const original = translate('placeholder.default')
     for (const element of placeholders)
-      if (element.textContent === productHint) element.textContent = original
+      if (ownedHints.has(element.textContent ?? '')) element.textContent = original
     for (const element of editors) {
-      if (element.dataset.placeholder === productHint) element.dataset.placeholder = original
-      if (element.getAttribute('aria-label') === productHint)
+      if (ownedHints.has(element.dataset.placeholder ?? '')) element.dataset.placeholder = original
+      if (ownedHints.has(element.getAttribute('aria-label') ?? ''))
         element.setAttribute('aria-label', original)
     }
   }
