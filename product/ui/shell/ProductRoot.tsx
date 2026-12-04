@@ -25,12 +25,16 @@ export function ProductRoot(props: ChatRuntime & Actions) {
   )
   useEffect(() => {
     document.documentElement.dataset.huohuoPanel = panel ?? 'chat'
+    if (panel !== null) props.homeEntry.cancel()
     return () => {
       delete document.documentElement.dataset.huohuoPanel
     }
   }, [panel])
   useEffect(() => {
-    const navigate = (event: Event) => requestSession((event as CustomEvent<string>).detail)
+    const navigate = (event: Event) => {
+      props.homeEntry.cancel()
+      requestSession((event as CustomEvent<string>).detail)
+    }
     window.addEventListener('huohuo-session-view', navigate)
     return () => window.removeEventListener('huohuo-session-view', navigate)
   }, [])
@@ -40,8 +44,7 @@ export function ProductRoot(props: ChatRuntime & Actions) {
     props.openHistory(requestedSession)
     requestSession(undefined)
   }, [requestedSession, list.phase, workspaces.phase])
-  // DSH owns the persisted selection and its asynchronous restoration. Starting
-  // a new session here would replace it and supersede the pending navigation.
+  // Ordinary entry waits for the host restoration in Conversation before opening home.
   return (
     <div className={css.root} data-huohuo-navigation="1.4-r1">
       <GlobalCompanion panel={panel} select={props.select} />
@@ -57,10 +60,10 @@ export function ProductRoot(props: ChatRuntime & Actions) {
           ref={brand}
           className={css.brand}
           href="#"
-          aria-label="火火，回到对话"
+          aria-label="火火，回到首页"
           onClick={(e) => {
             e.preventDefault()
-            props.select(null)
+            props.start()
           }}
         >
           <HeaderMark />

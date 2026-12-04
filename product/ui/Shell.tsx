@@ -1,3 +1,4 @@
+import { HomeEntry } from './shell/home-entry.js'
 import type { DshUiContext } from './dsh-face.js'
 import { Conversation } from './shell/Conversation.js'
 import './shell/Dsh.module.css'
@@ -8,6 +9,8 @@ import { ProductRoot } from './shell/ProductRoot.js'
 import { mountRc2Composer } from './dsh/rc2-composer.js'
 export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
   ctx.layout.closeRightbar()
+  const homeEntry = new HomeEntry(!window.location.hash)
+  if (homeEntry.getSnapshot() === 'waiting') ctx.layout.selectPanel(null)
   for (const [key, component] of [
     ['turn-error', TurnFailure],
     ['turn-process', TurnProcess],
@@ -24,19 +27,34 @@ export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
   )
   const actions = () => ({
     agentPreset,
+    homeEntry,
+    home: async (sessionId?: string) => {
+      const items = ctx.workspaces.list.getSnapshot().items
+      const workspace =
+        items.find((item) => sessionId && item.sessionIds.includes(sessionId)) ?? items[0]
+      if (workspace)
+        await ctx.uiWorkspace.openWorkspace(workspace.workspaceId, undefined, { agentPreset })
+    },
     chooseWorkspace: async (path: string) => {
       const workspace = await ctx.workspaces.create({ path })
       ctx.uiWorkspace.startSession(workspace.workspaceId, { agentPreset })
     },
     mountComposer: (root: HTMLElement) => mountRc2Composer(root, ctx.locale.bind('conversation')),
     start: async () => {
+      homeEntry.cancel()
       const workspace = ctx.workspaces.list.getSnapshot().items.length
         ? undefined
         : await ctx.workspaces.initializeDefault(AbortSignal.timeout(10000))
       ctx.uiWorkspace.startSession(workspace?.workspaceId, { agentPreset })
     },
-    openHistory: (id: string) => ctx.uiWorkspace.openSession(id),
-    select: (id: string | null) => ctx.layout.selectPanel(id),
+    openHistory: (id: string) => {
+      homeEntry.cancel()
+      ctx.uiWorkspace.openSession(id)
+    },
+    select: (id: string | null) => {
+      homeEntry.cancel()
+      ctx.layout.selectPanel(id)
+    },
     reconnect: () => ctx.connection.reconnect(),
     hooks: { connectionState: ctx.connection.state },
   })

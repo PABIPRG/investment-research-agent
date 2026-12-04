@@ -1,6 +1,6 @@
 {
   "designVersion": "1.4",
-  "revision": "r6-authored-knock-return",
+  "revision": "r7-home-idle-poster",
   "threeRevision": "180",
   "origin": "保留既有 12 动作 GLB；采用已批准的放大镜扒栏图标和暖橙柔粉腮红，母版见 design/huohuo",
   "sha256": {
@@ -15,7 +15,8 @@
     "header-peek.png": "8bb965edcaf97317f489ad41c3fa6f7af76cd6adf6ea144d45067ea97fdf31c7",
     "renderer.js": "59208e9e108e2db7c5f1112a82e5373650a545f301ce20a746249abf9a7282ee",
     "knock-motion.js": "d93d8e18b923163932024811e147781bc25df9aef2084caddfb2e806b93afac4",
-    "interaction-motion.js": "b0dbcd8a281d4132d23cd7af821fc6b6456723820e5a671a6877a3d77f2c5733"
+    "interaction-motion.js": "b0dbcd8a281d4132d23cd7af821fc6b6456723820e5a671a6877a3d77f2c5733",
+    "idle-poster.png": "b193ee1a04a4071d4bae37873d9d0556aab1a9551e1e519b85c5309b90f11b60"
   },
   "brandSha256": {
     "brand.png": "d75fdd6758157d298c57eb0aa6a8bd1092aa2a18cfa8e58a4747511179dc70e6",

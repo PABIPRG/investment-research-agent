@@ -19,3 +19,5 @@ Three.js r180 及 GLTFLoader、BufferGeometryUtils、RoomEnvironment 为本地�
 2026-10-28 实时动作接线：优先读取DSH当前trajectory的partial尾块和runningCalls。推理与工具参数准备为thinking，工具实际start为working，正文text输出为speaking；原生pendingInteraction最高优先，结束后不从历史推理文本推测仍在运行。移除DOM笼统data-streaming对正文／推理的误分类。
 
 thinking和working复用现有8秒thinking_notes片段，分别从3.7秒咬笔前段和0.8秒笔记整理段起播，随后保留原片段的连贯循环；没有修改GLB或新增模型。相同clip的业务阶段切换仍更新起始时间与动作标签；不在每个token更新时重启动作。失败继续一次轻叹，普通完成回待命，不以动画宣称研究结论正确、发现机会或收益。
+
+2026-12-04：首页加载占位使用 `idle-poster.png`。它直接取自当前 `renderer.js` 在 240×280 CSS 像素、2 倍设备缩放、减少动画模式下生成的透明 PNG（648×756），保留同一镜头、材质和构图，不裁剪或放大角色。加载中和 WebGL 失败时复用该图，模型就绪后淡入替换；顶部图标的后备资源仍保持原样。
