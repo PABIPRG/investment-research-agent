@@ -214,6 +214,7 @@ export function installProductHost(
     ['brand.png', 'image/png'],
     ['favicon.ico', 'image/x-icon'],
     ['companion/fallback.png', 'image/png'],
+    ['companion/idle-poster.png', 'image/png'],
     ['companion/header-peek.png', 'image/png'],
     ['companion/huohuo-animated.glb', 'model/gltf-binary'],
     ...[

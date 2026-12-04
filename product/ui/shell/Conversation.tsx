@@ -3,7 +3,15 @@ import { primeDraftReferences } from '../references/context.js'
 import { primeSelectionReferences } from '../references/selection-context.js'
 import page from '../shared/Page.module.css'
 import controls from '../shared/Controls.module.css'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { companionMotion } from '../companion-state.js'
 import type { ChatRuntime } from '../dsh-face.js'
 import type { MandateView } from '../mandates/model.js'
@@ -33,7 +41,10 @@ function NativeViews(props: ChatRuntime) {
 const contentSlots = { views: NativeViews }
 let introPlayed = false
 export function Conversation(props: ChatRuntime & Actions) {
-  const needsWorkspace = props.useWorkspaces((s) => s.phase === 'ready' && s.items.length === 0)
+  const workspaces = props.useWorkspaces((s) => s)
+  const sessionsReady = props.useSessions((s) => s.phase === 'ready')
+  const needsWorkspace = workspaces.phase === 'ready' && workspaces.items.length === 0
+  const entry = useSyncExternalStore(props.homeEntry.subscribe, props.homeEntry.getSnapshot)
   const [workspaceError, setWorkspaceError] = useState('')
   const [workspacePath, setWorkspacePath] = useState('')
   const { quiet } = useQuiet(),
@@ -65,23 +76,54 @@ export function Conversation(props: ChatRuntime & Actions) {
     pending = !!status?.pendingInteraction
   const historyLoading =
     isHistoryTransition(props.sessionId) && (!session || session.openState === 'loading')
+  useEffect(() => {
+    if (
+      props.homeEntry.advance({
+        ready: sessionsReady && workspaces.phase === 'ready',
+        hasWorkspace: workspaces.items.length > 0,
+        sessionId: props.sessionId,
+        openState: session?.openState,
+        blank,
+      })
+    )
+      void props.home(props.sessionId).catch(props.homeEntry.fail)
+  }, [
+    entry,
+    sessionsReady,
+    workspaces.phase,
+    workspaces.items.length,
+    props.sessionId,
+    session?.openState,
+    blank,
+  ])
   const [intro, setIntro] = useState(false)
   useLayoutEffect(() => {
     if (
+      entry === 'ready' &&
       blank &&
-      Boolean(props.sessionId && session?.openState === 'open' && session.blank) &&
       !introPlayed &&
       !quiet &&
       view === 'chat' &&
       !isHistoryTransition(props.sessionId)
     ) {
       introPlayed = true
-      if (!isConversationIntroSuppressed() && !input?.draft?.trim()) {
+      // Decide once at entry. A late model must never replay the entrance over a usable page.
+      const modelReady = document.querySelector(
+        '[data-huohuo-global-companion] [data-companion-model="ready"]',
+      )
+      if (
+        props.sessionId &&
+        session?.openState === 'open' &&
+        modelReady &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        !isConversationIntroSuppressed() &&
+        !input?.draft?.trim()
+      ) {
         setIntro(true)
       }
     }
     if (!blank) setIntro(false)
-  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
+  }, [entry, blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
   const [activity, setActivity] = useState<MandateView[]>([]),
     [loadError, setLoadError] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -139,6 +181,7 @@ export function Conversation(props: ChatRuntime & Actions) {
         ref={root}
         className={`${page.surface} ${css.conversation}`}
         data-huohuo-conversation
+        data-huohuo-entry={entry}
         data-huohuo-session={props.sessionId}
         data-view={view}
         data-arrival={blank && view === 'chat'}
@@ -181,6 +224,13 @@ export function Conversation(props: ChatRuntime & Actions) {
           </div>
         </header>
         <div className={css.chatBody} data-huohuo-chat-body>
+          {entry === 'error' && (
+            <div role="alert">
+              首页暂时未能打开。
+              <button onClick={props.homeEntry.retry}>重试</button>
+              <button onClick={props.homeEntry.cancel}>留在当前对话</button>
+            </div>
+          )}
           {needsWorkspace && (
             <form
               className={controls.controls}

@@ -99,12 +99,19 @@ export interface DshUiContext {
   }
   layout: { selectPanel(id: string | null): void; toggleSidebar(): void; closeRightbar(): void }
   workspaces: {
-    list: { getSnapshot(): { items: readonly { workspaceId: string }[] } }
+    list: {
+      getSnapshot(): { items: readonly { workspaceId: string; sessionIds: readonly string[] }[] }
+    }
     initializeDefault(signal?: AbortSignal): Promise<{ workspaceId: string } | undefined>
     create(input: { path: string }): Promise<{ workspaceId: string }>
   }
   uiWorkspace: {
     pickDirectory(): Promise<string | null>
+    openWorkspace(
+      id: string,
+      beforeOpen?: (sessionId: string) => void,
+      options?: { agentPreset: string },
+    ): Promise<void>
     openSession(id: string): void
     startSession(
       id?: string,

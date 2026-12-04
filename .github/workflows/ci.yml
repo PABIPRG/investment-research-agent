@@ -53,6 +53,8 @@ jobs:
           lib/tests/dsh-plugin.test.js lib/tests/source-evidence.test.js
           lib/tests/product-connection.test.js lib/tests/deliverables.test.js
           lib/tests/capabilities.test.js lib/tests/brand-assets.test.js
+          lib/tests/home-entry.test.js lib/tests/chat-history.test.js
+          lib/tests/history-transition.test.js lib/tests/companion-dock.test.js lib/tests/knock-motion.test.js
           lib/tests/strategy-tools.test.js lib/tests/ui-editing.test.js
           lib/tests/mandate-confirmation-replay.test.js
           lib/tests/chat.test.js lib/tests/mandate-reference.test.js
