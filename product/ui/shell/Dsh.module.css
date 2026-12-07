@@ -33,12 +33,13 @@
   color: var(--hh-ink);
 }
 /* 左侧栏：宽 224px，收起为 56px 图标条；窄视口回退为顶部栏单列布局。 */
+/* 列宽不做过渡：动画期间聊天区会逐帧重排。切换只重排一次，观感交给侧栏内容的 transform/opacity。 */
 :global(html[data-huohuo-ui] .pI_x6G_frame) {
   --hh-sidebar-width: 224px;
   grid-template-columns: var(--hh-sidebar-width) minmax(0, 1fr) !important;
   grid-template-rows: minmax(0, 1fr) !important;
   background: var(--hh-canvas);
-  transition: grid-template-columns 200ms ease;
+  transition: none;
 }
 :global(html[data-huohuo-ui] .pI_x6G_sidebarCol) {
   grid-column: 1;
@@ -72,11 +73,6 @@
 :global(html[data-huohuo-ui][data-huohuo-sidebar='top'] .pI_x6G_centerCol) {
   grid-column: 1;
   grid-row: 2;
-}
-@media (prefers-reduced-motion: reduce) {
-  :global(html[data-huohuo-ui] .pI_x6G_frame) {
-    transition: none;
-  }
 }
 :global(html[data-huohuo-ui] .pI_x6G_centerCol > main) {
   max-width: none;

@@ -42,8 +42,8 @@
   width: 36px;
   height: 36px;
   padding: 0;
-  border: 1px solid var(--hh-line);
-  background: var(--hh-surface);
+  border: 0;
+  background: transparent;
   color: var(--hh-muted);
 }
 .collapse:hover {
@@ -53,6 +53,42 @@
 .collapse svg {
   width: 20px;
   height: 20px;
+}
+/* 收起态：形象本身就是展开控件，箭头在 hover 或键盘聚焦时才换出来。 */
+.railToggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hh-muted);
+}
+.railToggle img,
+.railHint {
+  transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.railHint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+.railToggle:hover,
+.railToggle:focus-visible {
+  color: var(--hh-ink);
+}
+.railToggle:hover img,
+.railToggle:focus-visible img {
+  opacity: 0;
+}
+.railToggle:hover .railHint,
+.railToggle:focus-visible .railHint {
+  opacity: 1;
 }
 .nav {
   display: flex;
@@ -172,6 +208,31 @@
   width: 20px;
   height: 20px;
 }
+/* 侧栏切换：列宽一次到位，内容只做 transform/opacity 过渡，切换时聊天区只重排一次。 */
+.sidebar:not([data-collapsed]) > * {
+  animation: hh-rail-wide 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sidebar[data-collapsed] > * {
+  animation: hh-rail-collapsed 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes hh-rail-wide {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@keyframes hh-rail-collapsed {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar:not([data-collapsed]) > *,
+  .sidebar[data-collapsed] > * {
+    animation: none;
+  }
+}
 /* Collapsed rail: 56px 图标竖条。 */
 .sidebar[data-collapsed] {
   padding: 8px 10px;
@@ -182,10 +243,6 @@
   justify-content: flex-start;
   gap: 12px;
   padding: 4px 0 12px;
-}
-.sidebar[data-collapsed] .collapse {
-  width: 36px;
-  height: 36px;
 }
 .sidebar[data-collapsed] .nav {
   gap: 8px;
