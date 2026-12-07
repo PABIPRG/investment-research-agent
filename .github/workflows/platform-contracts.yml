@@ -1,0 +1,54 @@
+name: 跨平台插件验证
+
+# Daily regression and package checks run on Linux in ci.yml.
+# Run this workflow when platform-specific code changes or before claiming compatibility.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: '需要验证的平台（手动运行会消耗对应系统的 Actions 额度）'
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - macos
+          - windows
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-contracts:
+    name: 插件契约检查（${{ matrix.os }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'macos' && '["macos-latest"]' || inputs.platform == 'windows' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: 配置 Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.15.0'
+      - name: 配置 Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - name: 安装 Node.js 依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 运行源码检查
+        run: npm run check
+      - name: 构建火火插件
+        run: npm run build
+      - name: 测试准备取消、实例归属与发行包边界
+        run: node --test lib/tests/dependency-reuse.test.js lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
+      - name: 测试宿主模型边界、后台归属与研究历史
+        run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
+      - name: 打包火火插件
+        run: npm run plugin:pack
