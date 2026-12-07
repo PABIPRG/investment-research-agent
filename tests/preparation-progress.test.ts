@@ -200,3 +200,22 @@ test('installed dependencies show completion instead of stale download activity 
   // A count alone is not installation success: pip can still fail after preparing files.
   assert.equal(preparationView(detail, 70000).activity, '正在下载')
 })
+
+test('preparation identifies first install, upgrade and ordinary startup, with separate installed-file and download-cache reuse', () => {
+  const detail = { startedAt: 1000, lastActivityAt: 1000, activity: 'downloading' as const, fileFromCache: true }
+  const initial = preparationView(detail, 2000, false, 49, { mode: 'install' })
+  assert.equal(initial.title, '首次安装火火')
+  assert.match(initial.notice, /首次安装/)
+  const upgrade = preparationView(detail, 2000, false, 4, { mode: 'upgrade', reused: 45 })
+  assert.equal(upgrade.title, '正在准备火火升级')
+  assert.match(upgrade.notice, /已复用 45 个依赖，需准备 4 个/)
+  assert.doesNotMatch(upgrade.notice, /首次/)
+  assert.equal(upgrade.activity, '正在读取下载缓存')
+  const finished = preparationView(detail, 3000, true, 4, { mode: 'upgrade', reused: 45 })
+  assert.equal(finished.notice, '已复用 45 个依赖。')
+  assert.equal(finished.activity, '本次依赖已准备完成（4/4）')
+  const startup = preparationView(undefined, 2000, false, undefined, { mode: 'startup' })
+  assert.equal(startup.title, '正在启动火火')
+  assert.match(startup.notice, /检查已有环境/)
+  assert.doesNotMatch(preparationView(undefined).notice, /首次/)
+})
