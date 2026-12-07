@@ -48,6 +48,7 @@ jobs:
           lib/tests/dsh-plugin.test.js lib/tests/source-evidence.test.js
           lib/tests/product-connection.test.js lib/tests/deliverables.test.js
           lib/tests/capabilities.test.js lib/tests/brand-assets.test.js
+          lib/tests/entity-tools.test.js lib/tests/entity-presentation.test.js lib/tests/research-tools.test.js
           lib/tests/strategy-tools.test.js lib/tests/ui-editing.test.js
           lib/tests/mandate-confirmation-replay.test.js
           lib/tests/chat.test.js lib/tests/mandate-reference.test.js
@@ -67,7 +68,7 @@ jobs:
           test_fund_directory test_fund_search test_security_search
           test_strategy_signal_loop
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
-          test_deliverables test_deliverables_research test_research_tools
+          test_deliverables test_deliverables_research test_research_tools test_entity_confirmation
       - name: 测试委托恢复与部分完成的研究简报
         env:
           PYTHONPATH: sidecar:tests

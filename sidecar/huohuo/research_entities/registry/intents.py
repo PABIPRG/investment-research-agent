@@ -193,6 +193,7 @@ INTENT_REGISTRY: dict[str, IntentDefinition] = {
         "QUOTE_CHECK", "行情查看",
         "查看当前或历史行情、价格位置。",
         keywords=(("股价", 0.8), ("行情", 0.8), ("报价", 0.8), ("现价", 0.7), ("涨跌", 0.6),
+                  ("历史低位", 0.8), ("历史高位", 0.8), ("创新低", 0.7), ("创新高", 0.7),
                   ("位置", 0.4), ("K线", 0.7), ("港股", 0.7), ("美股", 0.7),
                   ("分时", 0.6), ("分钟", 0.5)),
         preferred_entity_types=("ENTITY_01_01", "ENTITY_01_03"),
@@ -271,10 +272,17 @@ def classify_intents(query: str, *, max_intents: int = 3) -> list[IntentItem]:
     """
 
     text = query or ""
+    # “利润创新低”等明确财务指标不是价格位置；同时明确问股价时仍保留行情意图。
+    non_price_position = (
+        any(_contains(text, word) for word in ('收入','营收','利润','毛利率','净利率','ROE','ROA','现金流','负债率','回款'))
+        and not any(_contains(text, word) for word in ('股价','价格','行情','报价','现价','K线'))
+    )
     scores: dict[str, float] = {}
     for code, definition in INTENT_REGISTRY.items():
         score = 0.0
         for keyword, weight in definition.keywords:
+            if code == 'QUOTE_CHECK' and non_price_position and keyword in ('历史低位','历史高位','创新低','创新高'):
+                continue
             if _contains(text, keyword):
                 score += weight
         if score > 0:

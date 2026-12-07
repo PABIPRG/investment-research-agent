@@ -1,5 +1,6 @@
 import { matchesTrigger, nextTrigger } from './triggers.js'
 import { mandateName } from '../business-model.js'
+import { EntityTypeMark } from '../entities/EntityTypeMark.js'
 import { channelLabels } from '../notifications/model.js'
 import { sourceReason, statuses } from './model.js'
 import { detailProgress } from './detail-model.js'
@@ -54,7 +55,15 @@ export function MandateCards({ model }: { model: MandateController }) {
           >
             <header className={css.heading}>
               <div>
-                <h2>{mandateName(x)}</h2>
+                <h2>
+                  {x.revision.basis?.entity_confirmation?.entity_type_code ? (
+                    <EntityTypeMark code={x.revision.basis.entity_confirmation.entity_type_code}>
+                      {mandateName(x)}
+                    </EntityTypeMark>
+                  ) : (
+                    mandateName(x)
+                  )}
+                </h2>
                 <span className={css.code}>{x.revision.scope.entity_id.split(':').at(-1)}</span>
               </div>
               <span className={css.status} data-state={x.mandate.status}>

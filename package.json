@@ -57,8 +57,8 @@
     "dsh:demo": "node scripts/verify-single-plugin.mjs",
     "update:instance": "node scripts/retired-distribution.mjs",
     "dev:start": "node scripts/retired-distribution.mjs",
-    "tools:generate": "node scripts/generate-research-tools.mjs",
-    "tools:check": "node scripts/generate-research-tools.mjs --check",
+    "tools:generate": "node scripts/generate-research-tools.mjs && node scripts/generate-entity-presentation.mjs",
+    "tools:check": "node scripts/generate-research-tools.mjs --check && node scripts/generate-entity-presentation.mjs --check",
     "pack:release": "npm run check && npm run build && npm run plugin:pack",
     "smoke:skills": "node scripts/smoke-skills.mjs",
     "handoff": "node scripts/export-handoff.mjs",
@@ -88,6 +88,7 @@
     "@types/node": "24.7.2",
     "@types/react": "18.3.26",
     "esbuild": "0.25.11",
+    "lucide-static": "1.88.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3"
   },

@@ -92,6 +92,18 @@
   background: var(--hh-paper);
   color: var(--hh-muted);
 }
+/* Type leads the option; shortcut numbers stay available at the trailing edge. */
+.questions :global([data-huohuo-entity-type])::before {
+  content: '';
+  flex: 0 0 24px;
+  height: 24px;
+  margin-top: 1px;
+  background: var(--hh-entity-color, var(--hh-muted));
+  mask: var(--hh-entity-icon) center / 22px 22px no-repeat;
+}
+.questions :global([data-huohuo-entity-type] .Mbwy4a_number) {
+  order: 2;
+}
 .questions :global([data-question-key] button[aria-checked='true'] .Mbwy4a_number),
 .questions :global([data-question-key] .Mbwy4a_badge) {
   background: var(--hh-accent);

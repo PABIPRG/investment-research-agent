@@ -8,6 +8,7 @@ export const licenseFiles = [
   'LICENSE', 'LICENSING.md',
   'LICENSES/PolyForm-Noncommercial-1.0.0.md', 'LICENSES/Huohuo-Personal-Investment-1.0.0.md',
   'third-party/来源说明.md', 'third-party/DSH-LICENSE', 'third-party/dsh-trading-core-LICENSE',
+  'third-party/LUCIDE-LICENSE', 'third-party/lucide-icons.json',
 ]
 
 export async function copyLicenseFiles(destination) {

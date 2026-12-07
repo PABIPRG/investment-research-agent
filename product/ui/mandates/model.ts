@@ -75,7 +75,7 @@ export type MandateView = {
     basis: {
       contact_rule?: ContactRule
       contact_note?: string
-      entity_confirmation?: { label?: string }
+      entity_confirmation?: { label?: string; entity_type_code?: string }
     }
     contact_policy?: { mode?: string; reminder_time?: string; channels?: string[] }
   }

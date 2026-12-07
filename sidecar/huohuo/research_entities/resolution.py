@@ -80,7 +80,8 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
     for m in mentions:
         local=context
         # 同一句显式区分公司和股票时，按提及后的类型词保留两个身份。
-        suffix=query[m.end_offset:m.end_offset+2]
+        qualifier=re.match(r'^\s*(?:的\s*)?(股票|证券|公司)',query[m.end_offset:])
+        suffix=qualifier.group(1) if qualifier else None
         if suffix in ('股票','证券'):
             local=Context(['QUOTE_CHECK'],['ENTITY_01_01'],context.portfolio_members)
         elif suffix=='公司':
