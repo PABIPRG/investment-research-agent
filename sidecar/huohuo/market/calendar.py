@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .contracts import utc_now
 from .http import read
+from .process import utf8_process_env
 
 SOURCE_URL = "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt"
 
@@ -48,9 +49,10 @@ def fetch_calendar():
 
 
 def isolated_calendar():
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(Path(__file__).resolve().parents[2]))
+    env = utf8_process_env(PYTHONPATH=str(Path(__file__).resolve().parents[2]))
     result = subprocess.run([sys.executable, "-m", "huohuo.market.calendar"], capture_output=True,
-                            text=True, timeout=12, check=True, env=env)
+                            text=True, encoding="utf-8", errors="strict",
+                            timeout=12, check=True, env=env)
     if len(result.stdout) > 1_000_000:
         raise CalendarUnavailable("交易日历超过读取上限")
     return json.loads(result.stdout)

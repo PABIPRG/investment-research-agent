@@ -172,6 +172,19 @@ class MarketServiceTests(unittest.TestCase):
             isolated_provider({"operation": "news"}, timeout=0.00001)
         self.assertLess(time.monotonic() - started, 2)
 
+    def test_provider_subprocess_is_forced_to_utf8(self):
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout=json.dumps(quote_result()), stderr=""
+        )
+        with patch("huohuo.market.service.subprocess.run", return_value=completed) as run:
+            result = isolated_provider({"operation": "quotes", "codes": ["600519"]}, timeout=1)
+        self.assertEqual(result["status"], "ok")
+        kwargs = run.call_args.kwargs
+        self.assertEqual(kwargs["encoding"], "utf-8")
+        self.assertEqual(kwargs["errors"], "strict")
+        self.assertEqual(kwargs["env"]["PYTHONIOENCODING"], "utf-8:strict")
+        self.assertEqual(kwargs["env"]["PYTHONUTF8"], "1")
+
 
 def load_tests(loader, suite, pattern):
     # The existing CI market-data entry also owns brief composition regressions.
@@ -179,6 +192,7 @@ def load_tests(loader, suite, pattern):
         'test_brief_technical', 'test_brief_sections', 'test_brief_nested_sources',
         'test_market_extensions', 'test_market_brief_basis', 'test_market_news_calendar',
         'test_research_reminder_conclusion', 'test_market_integration',
+        'test_market_context',
     ):
         suite.addTests(loader.loadTestsFromName(module))
     return suite

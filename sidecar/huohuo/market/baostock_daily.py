@@ -10,6 +10,7 @@ import threading
 from datetime import datetime, timedelta
 
 from .contracts import CN, bounded_int, number, security_code
+from .process import utf8_process_env
 
 DEADLINE = 6
 BATCH_DEADLINE = 12
@@ -110,7 +111,9 @@ def fetch_daily(code, lookback, *, indices=False, adjustment="2"):
     request = {'code': code, 'lookback': bounded_int(lookback, 20, 250, 'lookback')}
     if indices or adjustment != '2': request.update(indices=indices, adjustment=adjustment)
     result = subprocess.run([sys.executable, '-m', 'huohuo.market.baostock_daily'],
-                            input=json.dumps(request), capture_output=True, text=True, timeout=DEADLINE + 1)
+                            input=json.dumps(request), capture_output=True, text=True,
+                            encoding='utf-8', errors='strict', timeout=DEADLINE + 1,
+                            env=utf8_process_env())
     if result.returncode or len(result.stdout) > 200_000:
         raise ValueError('Baostock isolated daily query unavailable')
     rows = json.loads(result.stdout)
@@ -130,7 +133,9 @@ def fetch_many(codes, lookback, *, indices=False, adjustment="2"):
                'indices': bool(indices)}
     if adjustment != '2': request['adjustment'] = adjustment
     result = subprocess.run([sys.executable, '-m', 'huohuo.market.baostock_daily'],
-                            input=json.dumps(request), capture_output=True, text=True, timeout=BATCH_DEADLINE + 1)
+                            input=json.dumps(request), capture_output=True, text=True,
+                            encoding='utf-8', errors='strict', timeout=BATCH_DEADLINE + 1,
+                            env=utf8_process_env())
     if result.returncode or len(result.stdout) > 1_000_000:
         raise ValueError('Baostock isolated batch query unavailable')
     rows = json.loads(result.stdout)

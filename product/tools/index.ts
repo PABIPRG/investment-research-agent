@@ -11,6 +11,24 @@ import { boundedManifest } from './bounded-operations.js'
 export const inject = ['tools', 'skills', 'systemPrompt', 'profileContext']
 export const toolName = 'read_security_snapshot'
 
+function boundedError(value: unknown, limit = 300) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, limit)
+    : ''
+}
+
+export function researchHttpError(status: number, value: unknown): Error {
+  const error = value && typeof value === 'object'
+    ? boundedError((value as Record<string, unknown>).error, 100)
+    : ''
+  const detail = value && typeof value === 'object'
+    ? boundedError((value as Record<string, unknown>).detail)
+    : ''
+  return new Error(
+    `HUOHUO_RESEARCH_HTTP_${status}${error ? `:${error}` : ''}${detail ? `: ${detail}` : ''}`,
+  )
+}
+
 export async function apply(ctx: Context): Promise<void> {
   const skillBody = await readFile(new URL('../../../product/skills/bounded-quote/SKILL.md', import.meta.url), 'utf8')
   const skill = { name: 'huohuo-bounded-quote', description: '本次绑定对象的单次报价研究',
@@ -41,7 +59,10 @@ export async function apply(ctx: Context): Promise<void> {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}',
         signal: AbortSignal.any([exec.signal, AbortSignal.timeout(25_000)]),
       })
-      if (!response.ok) throw new Error(`HUOHUO_RESEARCH_HTTP_${response.status}`)
+      if (!response.ok) {
+        const detail = await response.json().catch(() => undefined)
+        throw researchHttpError(response.status, detail)
+      }
       return await response.json()
     },
   }
