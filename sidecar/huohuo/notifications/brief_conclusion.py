@@ -103,6 +103,8 @@ def _body(doc, code, pre):
         lines.append('，'.join(facts) + '。')
     if missing:
         lines.append('缺少' + '、'.join(missing) + '。')
+    lines.extend(_breadth(data.get('breadth')))
+    lines.extend(_industry_context(data.get('industry_context')))
     lines.extend(_technical(data.get('technical', {}).get(code), doc['basis']['reference_date']))
     lines.extend(_news(data.get('directed_news', {}).get(code)))
     lines.extend(_coverage(data.get('news'), code))
@@ -184,6 +186,61 @@ def _technical(section, reference):
                    'volume_missing': '成交量资料不足', 'reference_date_missing': '缺少本次基准日日线'}
         for reason, names in grouped.items():
             lines.append(reasons.get(reason, '技术资料不足') + '：' + '、'.join(names) + '。')
+    return lines
+
+
+def _breadth(section):
+    if not section or section.get('status') != 'ok':
+        return [_unavailable(section, '市场涨跌家数与涨跌停候选') + '广度待核实。']
+    data = section.get('data') or {}
+    up, down, flat = (number(data.get(key)) for key in ('up_count', 'down_count', 'flat_count'))
+    up_candidates, down_candidates = (
+        number(data.get(key)) for key in ('limit_up_candidates', 'limit_down_candidates')
+    )
+    if None in (up, down, flat):
+        return ['市场广度返回不完整，涨跌家数待核实。']
+    text = f'市场广度：上涨 {int(up)} 家、下跌 {int(down)} 家、平盘 {int(flat)} 家'
+    if up_candidates is not None and down_candidates is not None:
+        text += f'；涨停候选 {int(up_candidates)} 家、跌停候选 {int(down_candidates)} 家'
+    text += '。涨跌停仅为阈值候选，非交易所最终确认。'
+    if section.get('complete') is not True:
+        text += '本次全市场快照未声明完整，存在遗漏。'
+    return [text]
+
+
+def _industry_context(section):
+    if not section or section.get('status') != 'ok':
+        return [_unavailable(section, '行业强弱与资金流') + '板块结构待核实。']
+    data = section.get('data') or {}
+    top = data.get('top_by_change') or []
+    bottom = data.get('bottom_by_change') or []
+    flow = data.get('top_by_net_flow') or []
+
+    def labels(rows, value):
+        output = []
+        for row in rows[:3]:
+            if not isinstance(row, dict):
+                continue
+            board = str(row.get('board') or '').strip()
+            metric = number(row.get(value))
+            if board and metric is not None:
+                output.append(f'{board} {metric:+.2f}' + ('%' if value == 'pct_change' else ''))
+        return output
+
+    lines = []
+    strong, weak = labels(top, 'pct_change'), labels(bottom, 'pct_change')
+    if strong:
+        lines.append('涨幅靠前行业：' + '、'.join(strong) + '。')
+    if weak:
+        lines.append('跌幅靠前行业：' + '、'.join(weak) + '。')
+    if flow:
+        lines.append(
+            '行业净额靠前（来源原值，单位未独立核验）：'
+            + '、'.join(labels(flow, 'net_flow_source_value'))
+            + '。'
+        )
+    if not lines:
+        lines.append('行业强弱和资金流来源返回空值，板块结构待核实。')
     return lines
 
 

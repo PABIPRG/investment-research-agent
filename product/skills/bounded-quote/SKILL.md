@@ -19,7 +19,7 @@ description: 按本次固定研究范围读取行情、新闻、技术、简报�
 
 能力清单 bounded-research-v1 支持 quote_snapshot、company_profile、financial_summary、market_quote、market_technical、news 和 market_brief。工具名称保留 read_security_snapshot 以兼容既有报价链路；具体行为只由可信 scope.operation 决定。财务摘要严格按 scope.period/metric 查询，source_abstract 不能自行解释为已核验单季或累计口径。unit=source_unspecified 时必须说明单位未知，不能计算阈值结果。公司资料仅引用实际返回字段。工具 status 非 ok 时返回 failed，不得补数。
 
-market_quote 是带来源时间的行情，market_technical 是程序计算的日线指标，news 是固定范围的新闻资料。market_brief 的 pre/post 分别为盘前/盘后资料包：保留每个来源的时间、收盘参考口径及缺口，再组织简短摘要，不能称作实时预测。数值联系条件由程序使用绑定证据计算，禁止自填或猜测 metrics 来触发提醒。
+market_quote 是带来源时间的行情，market_technical 是程序计算的日线指标，news 是固定范围的新闻资料。market_brief 的 pre/post 分别为盘前/盘后资料包：核心报价、四个指数、breadth、industry_context、technical 和 directed_news 各自保留状态、时间与缺口，再组织简短摘要，不能称作实时预测。breadth 的涨跌停是阈值候选；industry_context 的净额沿用来源单位且不独立核验，不得把它们写成交易所确认或精确全市场资金。数值联系条件由程序使用绑定证据计算，禁止自填或猜测 metrics 来触发提醒。
 
 market_quote 的价格、证券身份、单位和来源时间可用时，量比等其他字段缺失只表示这些指标未知，不能补数或宣称完整行情。已接受的纯价格条件委托由程序通过同一执行链完成，不需要模型输出；本Skill用于仍需语义解释的研究。
 
@@ -35,7 +35,7 @@ summary 和 judgement.reason 先用一句简短中文说明这次最值得关注
 
 研究上下文还带 contact_condition 时，若其 type 为 semantic 且 claim 不是 notable_change，必须为同一个 claim 增加 judgements[claim]，结构同上，只依据本次真实证据判断：有证据支持约定变化才 met，明确未出现才 unmet，资料不足、口径不明或无法核对一律 unknown。不得把备注或用户期望当成已满足，也不得为满足条件而补造证据；evidence_refs 必须是本次真实 evidence_id。
 
-盘前/盘后资料包的 brief_schema_version=2 按分项保存同次证据。status=ok 仅表示程序已核验核心收盘参考；technical 与 directed_news 按证券代码给出独立状态、实际截至日、复权口径、逐指标缺口与新闻窗口。complete=false 时仍可解释已核验部分，缺失、来源失败、超时和查询窗口内空结果分别说明。新闻线索仅有标题和原文链接时，正文及影响保持待核实；不以全市场快讯代替个股新闻。新闻只依据截至本次 news_cutoff 的资料；日线按 reference_date 截取并注明实际 through。报价是程序核验的对应交易日收盘参考，保留其来源时点，不宣称整包是执行瞬间的行情快照。候选标题未明确提及本股时，相关性保持待核实，不当作已确认个股消息。
+盘前/盘后资料包的 brief_schema_version=2 按分项保存同次证据。status=ok 仅表示程序已核验核心收盘参考；technical 与 directed_news 按证券代码给出独立状态、实际截至日、复权口径、逐指标缺口与新闻窗口，breadth 与 industry_context 给出各自来源、完整性、时间未知和单位限制。complete=false 时仍可解释已核验部分，缺失、来源失败、超时和查询窗口内空结果分别说明；新闻、行业或市场广度失败不能抹掉已经有效的个股与指数收盘参考。新闻线索仅有标题和原文链接时，正文及影响保持待核实；不以全市场快讯代替个股新闻。新闻只依据截至本次 news_cutoff 的资料；日线按 reference_date 截取并注明实际 through。报价是程序核验的对应交易日收盘参考，保留其来源时点，不宣称整包是执行瞬间的行情快照。候选标题未明确提及本股时，相关性保持待核实，不当作已确认个股消息。
 
 
 条件判断的 JSON 形状必须为以 claim 命名的对象；没有条件判断时省略 judgements，不能填 null、数组或把 judgement/reason 直接放在 judgements 下。示例：`"judgements":{"notable_change":{"judgement":"unknown","reason":"本次缺少可比基准","evidence_refs":["工具返回的真实 evidence_id"]}}`。未知只使用 unknown，不用中文枚举或空值。

@@ -4,7 +4,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { businessTool } from './business-tools.js'
 export const marketToolNames = ['query_market']
 export function createMarketTools(address: string, token: string, webOrigin?: string | (() => string | undefined)): ToolDefinition[] {
-  const tool = businessTool('query_market', '读取真实市场资料：行情/技术指标需已确认对象，news 可查询该对象新闻或全市场快讯，scan 查询市场榜单，brief 整理盘前/盘后资料包。保留来源时间、陈旧与缺失字段。只读查询不会建立监控或授权通知；持续跟进通过 create_mandate 确认范围和联系规则。', {
+  const tool = businessTool('query_market', '读取真实市场资料：行情/技术指标需已确认对象，news 可查询该对象新闻或全市场快讯，scan 查询市场榜单，brief 整理盘前/盘后资料包并附带可取得的涨跌家数、涨跌停阈值候选、行业强弱与行业资金原值。保留来源时间、陈旧、缺失与单位未核验字段。只读查询不会建立监控或授权通知；持续跟进通过 create_mandate 确认范围和联系规则。', {
     operation: { type: 'string', enum: ['quotes', 'technical', 'news', 'brief', 'scan'] },
     confirmation_id: { type: 'string', description: 'quotes/technical/brief 必填本会话有效实体确认。news 省略时是全市场快讯。' },
     kind: { type: 'string', enum: ['gainers', 'volume_ratio', 'limit', 'turnover', 'amount'] },

@@ -15,6 +15,7 @@ import requests
 from .contracts import CN, envelope, latest_time, security_code
 from .news import sina, cls, directed, item, sina_stock
 from .news_feeds import extended_sources
+from .process import utf8_process_env
 from .source_jobs import run_sources
 
 
@@ -111,7 +112,16 @@ def collect_pages(fetch, window, *, max_pages=20, seconds=12):
 
 def fetch_announcements(code, window):
     request={'code':security_code(code),'start':window['start'],'end':window['end']}
-    r=subprocess.run([sys.executable,'-m','huohuo.market.brief_materials'],input=json.dumps(request),capture_output=True,text=True,timeout=13)
+    r=subprocess.run(
+        [sys.executable,'-m','huohuo.market.brief_materials'],
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='strict',
+        timeout=13,
+        env=utf8_process_env(),
+    )
     if r.returncode or len(r.stdout)>500000: raise ValueError('公告来源失败或结果超限')
     rows=json.loads(r.stdout)
     if not isinstance(rows,list) or len(rows)>1000: raise ValueError('公告结果超限')

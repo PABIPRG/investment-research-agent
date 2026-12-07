@@ -11,6 +11,7 @@ from .quotes import INDICES, daily_close, fetch_quotes, is_previous_close
 from .scan import fetch_scan
 from .technical import fetch_technical
 from .source_jobs import run_sources
+from .market_context import fetch_breadth, fetch_industry_context
 
 from .brief_materials import PREMARKET_CUTOFF, fetch_materials
 
@@ -91,6 +92,10 @@ def _pre_close(section, codes, *, indices=False, reference_date=None):
 
 def _brief_source(request):
     kind = request['kind']
+    if kind == 'breadth':
+        return fetch_breadth(deadline=request.get('deadline'))
+    if kind == 'industry_context':
+        return fetch_industry_context(deadline=request.get('deadline'))
     if kind in {'quotes', 'indices'}:
         codes, indices = request['codes'], kind == 'indices'
         section = fetch_quotes(codes, indices=indices, closing_reference=not request['pre'],
@@ -154,13 +159,15 @@ def brief(request, *, closing_at=None, execution_at=None, window=None):
     pre = request['period'] == 'pre'
     at = datetime.fromisoformat(execution_at).astimezone(CN) if execution_at else datetime.now(CN)
     cutoff = min(at, datetime.combine(at.date(), PREMARKET_CUTOFF, tzinfo=CN)) if pre else at
-    deadline = clock.monotonic() + (14 if pre else 18)
+    deadline = clock.monotonic() + (18 if pre else 20)
     sections, technical, directed = {}, {}, {}
     jobs = deque([
         ('quotes', {'kind': 'quotes', 'codes': request['codes'], 'pre': pre, 'closing_at': closing_at}),
         ('indices', {'kind': 'indices', 'codes': list(INDICES), 'pre': pre, 'closing_at': closing_at}),
         ('news', {'kind': 'news', 'include_slow': request.get('include_slow', False), 'deadline': deadline,
                   'since': (cutoff - timedelta(days=3)).isoformat(), 'until': cutoff.isoformat()}),
+        ('breadth', {'kind': 'breadth', 'deadline': deadline}),
+        ('industry_context', {'kind': 'industry_context', 'deadline': deadline}),
     ])
     if window is not None:
         for key, payload in jobs:
@@ -198,6 +205,9 @@ def brief(request, *, closing_at=None, execution_at=None, window=None):
         for row in sections['quotes']['data'].get('items', []):
             if row['code'] in request['codes'] and row['code'] not in directed:
                 directed[row['code']] = _directed_materials(sections['news'], row['code'], row.get('name'))
+    for code in request['codes']:
+        technical.setdefault(code, _section_failure('technical', 'deadline'))
+        directed.setdefault(code, _section_failure('directed_news', 'deadline'))
     ready = [s for s in sections.values() if s['status'] in {'ok', 'empty'}]
     all_sections = [*sections.values(), *technical.values(), *directed.values()]
     warnings = [f'{name}：{warning}' for name, section in sections.items() for warning in section['warnings']]
