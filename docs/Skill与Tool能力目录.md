@@ -58,9 +58,9 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 研究成果交付（2） | `create_research_file`、`read_research_file` | CSV、JSON、基础 XLSX；本会话工具证据、当前用户已完成研究的成功结果投影或模型整理，配套来源说明；后台证据须属于当前成功尝试且已被结果采纳；只生成受控副本并通过 DSH 卡片下载，不开放任意文件或公式；安装/真实模型验证状态见成果交付记录 |
 | 后台研究（另计 1） | `read_security_snapshot` | 只读取本次执行绑定的研究范围；不能理解为后台拥有聊天的全部工具 |
 
-证券搜索复用股票/基金来源与已登记指数词典（含 000001/HSTECH），返回独立分类、交易绑定、逐源证据与候选有效期；complete 仅指声明来源成功，不指全市场。原生确认绑定主体、会话、快照与真实回答。投资事实保存完整绑定，用户数量/成本不被来源覆盖；旧格式可读不提升策略资格。股票型 ETF 的 v2 回测、独立费用影子和演进已接原接口；真实放量、ETF 事件和跨境环境仍受下文门禁限制，无新增 Tool/Skill。
+证券搜索复用股票/基金来源与已登记指数词典（含 000001/HSTECH），返回独立分类、交易绑定、逐源证据与候选有效期；complete 仅指声明来源成功，不指全市场。原生确认绑定主体、会话、快照与真实回答。同会话有效确认在读取旧快照时也实时复用，兼容参数 reconfirm 不强制重复提问；改选先解析明确的新对象或类型。选项前置明确类型文字，Web 根据程序生成的问题 ID 内的类型编码映射图标；6 个一级类别提供色系，20 个二级类型配置本地 Lucide 图形，旧问题保留兼容路径，其他原生客户端仍可读完整类型文字。委托列表与详情从已保存的确认回执读取类型并复用同一标记，不从执行用证券 ID 猜公司身份；缺少类型的历史记录不编造类型。展示覆盖不表示所有类型均有真实来源、工具或执行资格，公司与股票身份及工具权限保持独立。投资事实保存完整绑定，用户数量/成本不被来源覆盖；旧格式可读不提升策略资格。股票型 ETF 的 v2 回测、独立费用影子和演进已接原接口；真实放量、ETF 事件和跨境环境仍受下文门禁限制，无新增 Tool/Skill。
 
-业务 Tool 装配见 `product/chat/tools.ts`，实体确认见 `product/chat/entity-tools.ts`，委托见 `product/chat/mandate-tools.ts`，低吸做T见 `product/chat/t-trade-tools.ts`，投资事实见 `product/chat/investment-tools.ts`，通知见 `notification-tools.ts`，页面入口见 `navigation-tools.ts`；最终由 `product/chat/guard.ts` 限制可调用范围。
+业务 Tool 装配见 `product/chat/tools.ts`，实体确认见 `product/chat/entity-tools.ts`，委托见 `product/chat/mandate-tools.ts`，低吸做T见 `product/chat/t-trade-tools.ts`，投资事实见 `product/chat/investment-tools.ts`，通知见 `notification-tools.ts`，页面入口见 `navigation-tools.ts`；最终由 `product/chat/guard.ts` 限制可调用范围。实体确认的兼容与受控验收见[去重与类型辨识记录](实现记录/实体确认去重与类型辨识.md)。
 
 ### 63 个研究工具完整目录
 

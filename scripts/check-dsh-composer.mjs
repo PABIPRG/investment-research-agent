@@ -15,3 +15,5 @@ const webPatch = await readFile(new URL('node_modules/@deepseek-ai/dsh-web-app/c
 assert.match(webPatch, /id: ui-permission\s+name: '@deepseek-ai\/dsh-client-ui-permission-presets'/)
 const permissionHost = await readFile(new URL('node_modules/@deepseek-ai/dsh-client-ui-permission-presets/lib/index.js',root),'utf8')
 assert.match(permissionHost, /function apply\(\) \{\}/, '权限 UI 的 host 行为发生变化，禁用前需要复核')
+const questions = await readFile(new URL('node_modules/@deepseek-ai/dsh-client-ui-user-questions/lib/client.js',root),'utf8')
+for (const marker of ['"data-question-key": pending.key','"aria-labelledby": `question-${pending.key}-${String(index)}`','questions:','pendingInteraction']) assert.ok(questions.includes(marker),'DSH实体类型展示适配需复核：'+marker)

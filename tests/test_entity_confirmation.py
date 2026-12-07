@@ -6,7 +6,7 @@ from huohuo.mandates import Mandates
 from huohuo.contracts import Invalid
 from huohuo.research_entities.confirmation import EntityConfirmation
 
-ROWS=[{'code':'600519','name':'贵州茅台','aliases':['茅台']},{'code':'000001','name':'平安银行','aliases':['平安']},{'code':'601318','name':'中国平安','aliases':['平安']}]
+ROWS=[{'code':'600519','name':'贵州茅台','aliases':['茅台']},{'code':'000001','name':'平安银行','aliases':['平安']},{'code':'601318','name':'中国平安','aliases':['平安']},{'code':'002518','name':'科士达'}]
 class EntityConfirmationTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.now=1000
@@ -23,6 +23,29 @@ class EntityConfirmationTests(unittest.TestCase):
   r=self.resolve('比较茅台和平安银行');self.assertEqual(len(r['mentions']),2)
   self.assertEqual({c['entity_type_code'] for c in r['mentions'][0]['candidates']},{'ENTITY_01_01','ENTITY_02_01'})
   self.assertEqual(len(self.resolve('600519报价')['mentions']),1)
+ def test_price_position_and_possessive_stock_choose_security_once(self):
+  for query in ('我想关注下科士达的股票，现在它算是处于历史低位吧？','科士达现在处于历史低位吗','科士达是不是创新高了','科士达的股票怎么样'):
+   with self.subTest(query=query):
+    r=self.resolve(query)
+    self.assertEqual(len(r['discussion_subjects']),1)
+    self.assertEqual(r['discussion_subjects'][0]['primary_entity_id'],'SEC:CN:A:002518')
+  self.assertEqual(self.resolve('科士达的公司资料')['discussion_subjects'][0]['primary_entity_id'],'CO:CN:A:002518')
+  for query in ('科士达的净利润创新低了吗','科士达的营业收入处于历史低位吗'):
+   with self.subTest(query=query):
+    self.assertEqual(self.resolve(query)['discussion_subjects'][0]['primary_entity_id'],'CO:CN:A:002518')
+ def test_original_snapshot_reads_current_receipt_after_answer(self):
+  r=self.resolve('科士达的股票现在是历史低位吗')
+  receipt=self.confirm(r)['confirmations'][0]
+  refreshed=self.entities.snapshot('alice','chat-a',r['snapshot_id'],r['version'])
+  self.assertEqual(refreshed['discussion_subjects'][0]['confirmation']['confirmation_id'],receipt['confirmation_id'])
+  self.assertFalse(refreshed['requires_confirmation'])
+  self.assertEqual(refreshed['version'],r['version'])
+ def test_original_snapshot_cannot_reask_superseded_company_identity(self):
+  company=self.resolve('科士达公司')
+  self.confirm(company)
+  self.confirm(self.resolve('科士达股票'))
+  with self.assertRaises(Invalid):
+   self.entities.snapshot('alice','chat-a',company['snapshot_id'],company['version'])
  def test_unconfirmed_cannot_create(self):
   with self.assertRaises(Invalid):self.core.create('alice',{'request_key':'test-key','goal':'研究','scope':{'entity_id':'SEC:CN:A:600519','exchange':'SSE','operation':'quote_snapshot'},'contact_note':'查看'})
  def test_confirmation_isolated_and_expiring(self):

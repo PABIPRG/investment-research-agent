@@ -33,6 +33,7 @@ async function walk(rel){for(const item of await readdir(join(root,rel),{withFil
 }}
 for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
 files.push(...publicDocs)
+files.push('scripts/generate-entity-presentation.mjs')
 const manifest=[]
 const fixedReplayTimePattern=/Date\.parse\(['"]20[0-9]{2}-/i
 for(const path of [...new Set(files)].sort()){

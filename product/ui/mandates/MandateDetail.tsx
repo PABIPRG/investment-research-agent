@@ -2,6 +2,7 @@ import { parseProductLink } from '../navigation.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { useEffect, useRef, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
+import { EntityTypeMark } from '../entities/EntityTypeMark.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import css from '../Query.module.css'
 import { mandateName } from '../business-model.js'
@@ -84,6 +85,13 @@ export function MandateDetail({ model }: { model: MandateController }) {
       deferReminders
       stableHeight
       title={`${subject} · 委托详情`}
+      titleContent={
+        current.revision.basis?.entity_confirmation?.entity_type_code ? (
+          <EntityTypeMark code={current.revision.basis.entity_confirmation.entity_type_code}>
+            {subject} · 委托详情
+          </EntityTypeMark>
+        ) : undefined
+      }
       selectionContext={serializeEntityContext({
         kind: 'mandate',
         id: current.mandate.mandate_id,

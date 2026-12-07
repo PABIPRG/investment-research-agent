@@ -23,6 +23,8 @@ const strategyMode=process.argv.includes('--strategy')
 const strategySignalMode=process.argv.includes('--strategy-signal')
 if(failures&&!process.argv.includes('--serve'))throw Error('失败分支验收需要 --serve')
 const evidence=process.argv.includes('--evidence')
+const entityConfirmation=process.argv.includes('--entity-confirmation')
+if(entityConfirmation&&!process.argv.includes('--serve'))throw Error('实体确认验收需要 --serve')
 if(evidence&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
 const activityExtra=Number(process.env.HUOHUO_ACTIVITY_EXTRA??3)
 if(activity)assert.ok(Number.isInteger(activityExtra)&&activityExtra>=3&&activityExtra<=12,'合成待处理项数量须为3至12')
@@ -36,7 +38,7 @@ assert.notEqual(port,webPort)
 await mkdir(out,{recursive:true});await checkChatPort(port);await checkChatPort(webPort)
 const base=resolve(process.env.HUOHUO_SMOKE_TMP??join(out,'instances'));await mkdir(base,{recursive:true})
 const reuse=process.env.HUOHUO_SMOKE_REUSE==='1'
-if(reuse&&!migration&&!deliverables&&!investment&&!strategy)throw Error('仅独立迁移/成果合成验收可复用测试实例')
+if(reuse&&!migration&&!deliverables&&!investment&&!strategy&&!entityConfirmation)throw Error('仅独立迁移/成果/实体合成验收可复用测试实例')
 const saved=reuse?JSON.parse(await readFile(join(out,'runtime.json'),'utf8')):null
 const instance=saved?resolve(saved.instance):await mkdtemp(join(base,'skills-'))
 assert.ok(resolve(instance).startsWith(base+sep+'skills-'),'不能复用非本脚本创建的验收目录')
@@ -65,7 +67,7 @@ await writeFile(join(bundle,'package.json'),JSON.stringify({name:chatBundleName,
 await copyFile(join(root,'product/bundle/chat.patch.yml'),join(bundle,'cordis.patch.yml'));await link(bundle,join(modules,chatBundleName))
 const disabled='- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: llm-deepseek\n  disabled: true\n- id: llm-deepseek-account\n  disabled: true\n- id: llm-pi-ai\n  disabled: true\n'
 await writeFile(join(workerProfile,'cordis.patch.yml'),disabled+`- insert:\n    - id: controlled-worker-model\n      name: '${join(root,'lib/tests/followup-model.js')}'\n`)
-await writeFile(join(chatProfile,'cordis.patch.yml'),disabled+`- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: controlled-chat-model\n      name: '${join(root,strategy?'lib/tests/security-strategy-model.js':investment?'lib/tests/security-investment-model.js':security?'lib/tests/security-loop-model.js':failures?'lib/tests/failure-model.js':evidence?'lib/tests/evidence-model.js':deliverables?'lib/tests/deliverables-model.js':business?'lib/tests/business-model.js':'lib/tests/progressive-model.js')}'\n${keep?'':`    - id: controlled-audit\n      name: '${join(root,'lib/tests/progressive-runtime-audit.js')}'\n`}`)
+await writeFile(join(chatProfile,'cordis.patch.yml'),disabled+`- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: controlled-chat-model\n      name: '${join(root,entityConfirmation?'lib/tests/entity-confirmation-model.js':strategy?'lib/tests/security-strategy-model.js':investment?'lib/tests/security-investment-model.js':security?'lib/tests/security-loop-model.js':failures?'lib/tests/failure-model.js':evidence?'lib/tests/evidence-model.js':deliverables?'lib/tests/deliverables-model.js':business?'lib/tests/business-model.js':'lib/tests/progressive-model.js')}'\n${keep?'':`    - id: controlled-audit\n      name: '${join(root,'lib/tests/progressive-runtime-audit.js')}'\n`}`)
 if(migration)await prepareMigrationStrategyProfile(root,config)
 const proof=join(instance,'proof.jsonl'),report=join(instance,'report.json')
 const env={PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report}
@@ -80,14 +82,14 @@ async function stop(p){if(!p||p.exitCode!==null||p.signalCode!==null)return;cons
 async function cleanup(){if(closing)return;closing=true;controller.abort();await worker?.catch(()=>{});await stop(web);await stop(api);await writeFile(join(out,'runtime-stopped.json'),JSON.stringify({stopped_at:new Date().toISOString(),ports:[port,webPort]}));await writeFile(join(out,'runtime.log'),webLog);await writeFile(join(out,'api.log'),apiLog)}
 const interrupted=()=>{void cleanup().then(()=>process.exit(130))};process.on('SIGTERM',interrupted);process.on('SIGINT',interrupted)
 try{
- api=spawn(config.python,[join(root,security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json')],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra)}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
+ api=spawn(config.python,[join(root,entityConfirmation?'tests/entity-confirmation-ui-server.py':security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json')],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra)}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
  api.stderr.on('data',d=>apiLog+=d)
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('API startup timed out')),15000);api.stdout.once('data',()=>{clearTimeout(t);res()});api.once('exit',()=>{clearTimeout(t);rej(Error(apiLog))});api.once('error',rej)})
  if(background){
   const {strategyLoop}=await import('../lib/distribution/strategy-worker.js')
   worker=strategyLoop(config,'controlled-security-worker',controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
  }
- if(keep&&!activity&&!evidence&&!failures&&!security&&!strategyMode&&!strategySignalMode)worker=workerLoop(config,controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
+ if(keep&&!entityConfirmation&&!activity&&!evidence&&!failures&&!security&&!strategyMode&&!strategySignalMode)worker=workerLoop(config,controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
  let launchUrl
  web=spawn(process.execPath,[join(modules,'@deepseek-ai/dsh/lib/bin.js'),'--profile','huohuo-chat','--host','127.0.0.1','--port',String(webPort),'--no-open'],{cwd:config.workspace,env:{...env,HUOHUO_CHAT_API:`http://127.0.0.1:${port}`,HUOHUO_USER_TOKEN:config.user_token,HUOHUO_CHAT_WEB_ORIGIN:`http://127.0.0.1:${webPort}`},stdio:['ignore','pipe','pipe']})
  for(const stream of [web.stdout,web.stderr])stream.on('data',d=>{const raw=String(d);launchUrl??=raw.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[^\s\u001b]+/)?.[0];webLog+=raw.replace(/\?token=[^\s\u001b]+/g,'?token=[redacted]')})

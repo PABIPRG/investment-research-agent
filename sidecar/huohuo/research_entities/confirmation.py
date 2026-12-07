@@ -14,22 +14,13 @@ class EntityConfirmation:
         self.context(principal,session)
         with self.repo.connection() as db:
             return [json.loads(r['payload']) for r in db.execute('SELECT payload FROM entity_confirmations WHERE principal=? AND session=? AND active=1 AND expires_at>?',(principal,session,self.repo.clock()))]
-    def resolve(self,principal,session,query,mention_texts=None):
-        self.context(principal,session)
-        text(query,'query',2000)
-        if mention_texts is not None:
-            if not isinstance(mention_texts,list) or len(mention_texts)>12:raise Invalid('提及列表无效')
-            for mention in mention_texts:
-                if text(mention,'mention',100) not in query:raise Invalid('提及必须来自用户原文')
-        prior=self.current(principal,session)
-        catalog=self.directory(query,mention_texts) if self.directory is default_directory else self.directory()
-        from .instrument_discovery import compose
-        catalog=compose(self.repo,principal,session,query,catalog,ttl=TTL)
-        result=resolve(query,catalog,prior,mention_texts)
-        for subject in result['discussion_subjects']:
-            if subject['merge_reason']=='name_code_conflict':continue
-            primary=subject.get('primary_entity_id')
-            members=[m for m in result['mentions'] if m['mention_id'] in subject['mention_ids']]
+    def _reuse_confirmations(self,result,prior):
+        subjects=result.get('discussion_subjects',result['mentions'])
+        for subject in subjects:
+            if subject.get('merge_reason')=='name_code_conflict':continue
+            primary=subject.get('primary_entity_id') or subject.get('resolved_entity_id')
+            mids=subject.get('mention_ids',[subject.get('mention_id')])
+            members=[m for m in result['mentions'] if m['mention_id'] in mids]
             # 先验证标准身份；名称/代码仅用于无歧义上下文，不扩大公司回执的操作权限。
             matches=[c for c in prior if (c['entity_id']==primary if primary else
                 any(c['entity_id'] in m['candidate_entity_ids'] and c['mention']==m['raw_text'] for m in members))]
@@ -42,7 +33,20 @@ class EntityConfirmation:
                 if binding.get('usable_for_confirmation') is False:continue
                 subject['confirmation']=receipt
                 for m in members:m['confirmation']=receipt
-        result['requires_confirmation']=any(not s.get('confirmation') for s in result['discussion_subjects']) or not result['discussion_subjects']
+        result['requires_confirmation']=any(not s.get('confirmation') for s in subjects) or not subjects
+    def resolve(self,principal,session,query,mention_texts=None):
+        self.context(principal,session)
+        text(query,'query',2000)
+        if mention_texts is not None:
+            if not isinstance(mention_texts,list) or len(mention_texts)>12:raise Invalid('提及列表无效')
+            for mention in mention_texts:
+                if text(mention,'mention',100) not in query:raise Invalid('提及必须来自用户原文')
+        prior=self.current(principal,session)
+        catalog=self.directory(query,mention_texts) if self.directory is default_directory else self.directory()
+        from .instrument_discovery import compose
+        catalog=compose(self.repo,principal,session,query,catalog,ttl=TTL)
+        result=resolve(query,catalog,prior,mention_texts)
+        self._reuse_confirmations(result,prior)
         result['inferred_scope_status']=result['status']
         if result['requires_confirmation']:result['status']='pending_clarification'
         sid=str(uuid.uuid4());version=digest(result);expires=self.repo.clock()+TTL
@@ -61,6 +65,15 @@ class EntityConfirmation:
             for m in result['mentions']:
                 if m.get('confirmation'):
                     self.validate(principal,session,m['confirmation']['confirmation_id'],m['confirmation']['entity_id'])
+            # 快照身份/版本不变；确认状态始终投影本会话业务库，旧快照也不重复发问。
+            self._reuse_confirmations(result,self.current(principal,session))
+            answers=db.execute('SELECT mention_id,active,expires_at FROM entity_confirmations WHERE snapshot_id=? AND principal=? AND session=?',(sid,principal,session)).fetchall()
+            answered={r['mention_id'] for r in answers}
+            valid={r['mention_id'] for r in answers if r['active'] and r['expires_at']>self.repo.clock()}
+            for subject in result.get('discussion_subjects',result['mentions']):
+                gid=subject.get('subject_id') or subject['mention_id']
+                if gid in answered-valid and not subject.get('confirmation'):
+                    raise Invalid('此快照中的对象确认已过期或被改选取代，请按当前对象重新解析；不要重复确认旧快照')
             return result
     def confirm(self,principal,session,sid,version,choices,source_call):
         text(source_call,'native answer call',200)

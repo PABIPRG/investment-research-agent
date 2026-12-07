@@ -133,7 +133,7 @@ export function Conversation(props: ChatRuntime & Actions) {
     () => (root.current ? props.mountComposer(root.current) : undefined),
     [props.mountComposer],
   )
-  useQuestionShortcut(root)
+  useQuestionShortcut(root, status?.pendingInteraction)
   useDeliverableProseGuard(root, props.sessionId)
   const { failed } = useConversationFeedback(
     root,

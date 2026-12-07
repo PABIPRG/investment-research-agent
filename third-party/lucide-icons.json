@@ -1,0 +1,29 @@
+{
+  "package": "lucide-static",
+  "version": "1.88.0",
+  "license": "LUCIDE-LICENSE",
+  "source": "https://github.com/lucide-icons/lucide.git",
+  "icons": {
+    "arrow-left-right": "8b0732dcc8897fcda97015e722e47ad8b7b0f13cc02d567e32f9d93efdf7d4c0",
+    "building": "e541269fb9840cd5ca591289c4879dc32ae9c3179099f4b88ea0e91a91e0a58e",
+    "building-2": "bb4713bc841c5de0f74db609870c9b5b7cc198ead98ce5788b7647668887da82",
+    "calendar-clock": "3371f92a16ba0cfda73bc9269150c59a745cbfd3ceab82e379e6c6dca19086d6",
+    "chart-column": "78512bcde3ce272690925efbcc3f208879618dda0aaa84beea0e17403bfcf8b1",
+    "chart-line": "ad159a0823eca1a119ec8c6821028f828641ffce7633955a5d288650a90d2ece",
+    "chart-no-axes-combined": "125b235b6d8db5939b351f3809533d8eed425cc66992ff5610df8beb1f9ef4ad",
+    "compass": "dd78f8b5797ef92bb4cce6bfb172776b37ff2c91da587ad4b646d6b521699925",
+    "cpu": "f8ded11392a454ea14fa0adce18c4b7d544d53b3bc69701ca1dd9bc0b9250d30",
+    "factory": "9a946bb6a55d3c89fe1c1f9b028e4153e9e804538938dee1759fd4b88ce355a1",
+    "globe": "69720d8668f8ff874951f58d36ee7fcbf5e44d4719db7b5848d2200436e4c020",
+    "landmark": "faf7bb98c11b1e5f424eb75b9bf682c076ac83e5f513e8ee2ba03e84b0bcac3c",
+    "layers": "ee5eb0aea6cc9b390c4a4530afd2bad3333a2c47879ab9ef9968bb54c048e782",
+    "lightbulb": "5a83bf6569edd2846a3992010b0f54d76e4d27bd259cc9b36d2c4eae8dd936b6",
+    "map-pin": "64d73221c3ff7c9524f368eddf07254855d471f975453241e33ca218aba2d228",
+    "network": "c80a5ad9476632ee59ee115c532cf029e7adbb303304b863f784cb6569237bf1",
+    "package": "041e75a4fba28edc1fe4f43eee9adde7d55c0959ef9a1ca9028c540a59a5db7d",
+    "repeat-2": "22810cfec00bb46f3c3180532cae0a78e3d8383e80e7843a0a8e24d5acc149d7",
+    "scale": "12a1165659cd07d434320f562aaf8ba763c726a27be9779447536540a5b2b8e1",
+    "search": "b46dcb3c272e422f1d9547d6d1b52306b183b69cb400453a3595475faa877d9d",
+    "user-round": "b6d6ce62a3051b8d5ac1a3f90a2076211599986d817cdebf0a30a3629d457712"
+  }
+}

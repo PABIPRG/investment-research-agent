@@ -63,7 +63,7 @@ class ResearchToolBridge:
                 actual=get_entity_type(current['entity_type_code']).type_name
                 raise Invalid(
                     f'{definition.name or tool_id}需要{supported}；当前确认的是{actual}。'
-                    '请重新选择所需对象类型后再试。'
+                    '请用 resolve_research_scope 按用户原文重新解析所需对象类型，再确认新候选；不要重新确认原快照。'
                 )
             entity=repository.get(current['entity_id'])
             if entity is None or current.get('identifiers'):

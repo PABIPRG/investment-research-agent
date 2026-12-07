@@ -5,6 +5,7 @@ import css from './Business.module.css'
 /** Native dialog owns focus trapping and returns focus to the invoking control. */
 export function DetailPanel({
   title,
+  titleContent,
   close,
   children,
   compact = false,
@@ -14,6 +15,7 @@ export function DetailPanel({
   footer,
 }: {
   title: string
+  titleContent?: ReactNode
   close: () => void
   children: ReactNode
   footer?: ReactNode
@@ -50,7 +52,7 @@ export function DetailPanel({
       }}
     >
       <header>
-        <h2>{title}</h2>
+        <h2>{titleContent ?? title}</h2>
         <button type="button" onClick={close} aria-label={t('common.closeLabel', { title })}>
           {t('common.close')}
         </button>
