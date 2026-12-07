@@ -58,28 +58,21 @@ export function ProductRoot(props: ChatRuntime & Actions) {
     props.openHistory(requestedSession)
     requestSession(undefined)
   }, [requestedSession, list.phase, workspaces.phase])
-  const renderBrand = (rail: boolean) => (
+  const renderBrand = () => (
     <a
       className={rootCss.brand}
       href="#"
       aria-label={t('brand.home')}
-      title={rail ? t('brand.home') : undefined}
       onClick={(e) => {
         e.preventDefault()
         props.start()
       }}
     >
-      {rail ? (
-        <BrandMark size={32} />
-      ) : (
-        <>
-          <HeaderMark />
-          <span className={rootCss.wordmark}>
-            <strong>{t('brand.name')}</strong>
-            <small>{t('brand.tagline')}</small>
-          </span>
-        </>
-      )}
+      <HeaderMark />
+      <span className={rootCss.wordmark}>
+        <strong>{t('brand.name')}</strong>
+        <small>{t('brand.tagline')}</small>
+      </span>
     </a>
   )
   return (
@@ -88,7 +81,7 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       {mode === 'top' ? (
         <>
           <header className={rootCss.top}>
-            {renderBrand(false)}
+            {renderBrand()}
             {narrow ? (
               <MobileNavigation
                 {...menu}
@@ -118,16 +111,33 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       ) : (
         <aside className={sidebarCss.sidebar} data-collapsed={collapsed ? '' : undefined}>
           <div className={sidebarCss.head}>
-            {renderBrand(collapsed)}
-            <button
-              className={sidebarCss.collapse}
-              onClick={() => setCollapsed(!collapsed)}
-              aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
-              aria-expanded={!collapsed}
-              title={collapsed ? t('nav.expand') : t('nav.collapse')}
-            >
-              <PanelToggleIcon collapsed={collapsed} />
-            </button>
+            {collapsed ? (
+              <button
+                className={sidebarCss.railToggle}
+                onClick={() => setCollapsed(false)}
+                aria-label={t('nav.expand')}
+                aria-expanded={false}
+                title={t('nav.expand')}
+              >
+                <BrandMark size={32} />
+                <span className={sidebarCss.railHint}>
+                  <PanelToggleIcon collapsed />
+                </span>
+              </button>
+            ) : (
+              <>
+                {renderBrand()}
+                <button
+                  className={sidebarCss.collapse}
+                  onClick={() => setCollapsed(!collapsed)}
+                  aria-label={t('nav.collapse')}
+                  aria-expanded={!collapsed}
+                  title={t('nav.collapse')}
+                >
+                  <PanelToggleIcon collapsed={collapsed} />
+                </button>
+              </>
+            )}
           </div>
           {!collapsed && <EnvironmentNotice className={sidebarCss.notice} compact />}
           <Navigation
