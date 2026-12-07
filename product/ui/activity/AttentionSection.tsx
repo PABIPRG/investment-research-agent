@@ -5,6 +5,7 @@ import css from './Attention.module.css'
 import { useState } from 'react'
 import { attentionTarget, respondAttention, type AttentionItem } from '../reminders/attention.js'
 import { channelLabels, deliveryLabels } from '../notifications/model.js'
+import { ShowMore } from '../shared/ShowMore.js'
 export function AttentionSection({
   conversations,
   mandates,
@@ -216,9 +217,12 @@ export function AttentionSection({
         {rows.slice(0, limit).map(content)}
       </div>
       {rows.length > limit && (
-        <button className={css.more} onClick={() => setLimit((n) => n + 6)}>
-          查看更多待处理事项（还有 {rows.length - limit} 项）
-        </button>
+        <ShowMore
+          label="查看更多待处理事项"
+          onMore={() => setLimit((n) => n + 6)}
+          remaining={rows.length - limit}
+          unit="项"
+        />
       )}
     </section>
   )

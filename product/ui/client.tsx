@@ -1,3 +1,4 @@
+import { installUiLocale, text } from './i18n/runtime.js'
 import { ToolEvidence } from './dsh/ToolEvidence.js'
 import { installAnswerEvidence } from './dsh/AnswerEvidence.js'
 import { researchToolNames } from '../tools/research-tools.js'
@@ -33,6 +34,7 @@ export const inject = [
 ]
 export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {}): void {
   try {
+    ctx.effect(() => installUiLocale(ctx.locale), '火火通用双语文案')
     installAnswerEvidence(ctx)
     for (const key of [...researchToolNames, 'query_market', 'research_evidence', 'get_mandate']) {
       ctx.slots.inject('tool.call.toolview', () =>
@@ -47,7 +49,12 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
     )
     ctx.slots.inject('settings.section', () =>
       ctx.slots.register(
-        { name: 'settings.section', id: 'huohuo-login', order: 15, label: '访问与登录' },
+        {
+          name: 'settings.section',
+          id: 'huohuo-login',
+          order: 15,
+          label: () => text('settings.login'),
+        },
         LoginSection as any,
       ),
     )
@@ -56,13 +63,23 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
     ctx.effect(mountSelectionPopover, '火火全局划词操作')
     ctx.slots.inject('settings.section', () =>
       ctx.slots.register(
-        { name: 'settings.section', id: 'huohuo-transfer', order: 14, label: '旧数据导入' },
+        {
+          name: 'settings.section',
+          id: 'huohuo-transfer',
+          order: 14,
+          label: () => text('settings.transfer'),
+        },
         TransferSection as any,
       ),
     )
     ctx.slots.inject('settings.section', () =>
       ctx.slots.register(
-        { name: 'settings.section', id: 'huohuo-data-sources', order: 13, label: '资料源' },
+        {
+          name: 'settings.section',
+          id: 'huohuo-data-sources',
+          order: 13,
+          label: () => text('settings.sources'),
+        },
         DataSourcesSection as any,
       ),
     )
@@ -72,7 +89,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
           name: 'settings.section',
           id: 'huohuo-capabilities',
           order: 12,
-          label: '工具与 Skill',
+          label: () => text('settings.capabilities'),
           inject: () => ({
             select: (id: string) => ctx.layout.selectPanel(id),
             start: (prompt: string) => {
@@ -100,7 +117,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
         {
           name: 'main',
           key: 'huohuo-activity',
-          label: '动态',
+          label: () => text('nav.activity'),
           inject: () => ({
             visit,
             allMandates: () => {
@@ -123,7 +140,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
     )
     ctx.slots.inject('main', () =>
       ctx.slots.register(
-        { name: 'main', key: 'huohuo-evolution', label: '验证与演进' },
+        { name: 'main', key: 'huohuo-evolution', label: () => text('nav.evolution') },
         StrategyPage,
       ),
     )
@@ -132,7 +149,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
         {
           name: 'main',
           key: 'huohuo-notifications',
-          label: '提醒方式',
+          label: () => text('nav.notifications'),
           inject: () => ({
             visit,
           }),
@@ -145,7 +162,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
         {
           name: 'main',
           key: 'huohuo-investment',
-          label: '持仓与自选',
+          label: () => text('nav.investment'),
           inject: () => ({ visit: (mandate: string) => visit(mandate, '') }),
         },
         InvestmentPage,
@@ -173,7 +190,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
         {
           name: 'main',
           key: panelId,
-          label: '我的委托',
+          label: () => text('nav.mandates'),
           inject: () => ({
             goChat: () => {
               ctx.layout.selectPanel(null)
@@ -188,7 +205,7 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
     )
     ctx.slots.inject('sidebar.panellist', () =>
       ctx.slots.register(
-        { name: 'sidebar.panellist', id: panelId, order: -100, label: '我的委托' },
+        { name: 'sidebar.panellist', id: panelId, order: -100, label: () => text('nav.mandates') },
         QueryIcon,
       ),
     )

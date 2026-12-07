@@ -55,7 +55,7 @@ export interface ChatRuntime {
 /** Narrow adapter to the published rc2 slot API. Its private type-only packages
  * are not published at rc2; real Loader/browser assembly verifies this face. */
 export interface DshUiContext {
-  locale: { bind(namespace: string): (key: string) => string }
+  locale: import('./i18n/runtime.js').UiLocaleRuntime
   conversation: {
     input: {
       for(ctx: unknown): {
@@ -90,7 +90,7 @@ export interface DshUiContext {
         id?: string
         order?: number
         priority?: number
-        label?: string
+        label?: string | (() => string)
         children?: Record<string, { kind: string; scope: string }>
         inject?: (sessionId: string) => P
       },
@@ -99,12 +99,19 @@ export interface DshUiContext {
   }
   layout: { selectPanel(id: string | null): void; toggleSidebar(): void; closeRightbar(): void }
   workspaces: {
-    list: { getSnapshot(): { items: readonly { workspaceId: string }[] } }
+    list: {
+      getSnapshot(): { items: readonly { workspaceId: string; sessionIds: readonly string[] }[] }
+    }
     initializeDefault(signal?: AbortSignal): Promise<{ workspaceId: string } | undefined>
     create(input: { path: string }): Promise<{ workspaceId: string }>
   }
   uiWorkspace: {
     pickDirectory(): Promise<string | null>
+    openWorkspace(
+      id: string,
+      beforeOpen?: (sessionId: string) => void,
+      options?: { agentPreset: string },
+    ): Promise<void>
     openSession(id: string): void
     startSession(
       id?: string,

@@ -43,8 +43,24 @@
   object-fit: contain;
   display: block;
 }
-.mascot [hidden] {
-  display: none;
+.mascot {
+  position: relative;
+}
+.mascot canvas,
+.mascot img {
+  position: absolute;
+  inset: 0;
+  transition: opacity 180ms ease;
+}
+.mascot [data-model-visible='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot canvas,
+  .mascot img {
+    transition: none;
+  }
 }
 :global([data-huohuo-conversation][data-arrival='true']) .dock {
   width: var(--hh-arrival-width);

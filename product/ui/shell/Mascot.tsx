@@ -55,7 +55,9 @@ export function Mascot({
           instance.setVisible(requestedVisible.current)
         }
       })
-      .catch(() => setFailed(true))
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
     return () => {
       cancelled = true
       player.current?.dispose()
@@ -101,9 +103,13 @@ export function Mascot({
       role="img"
       aria-label={`火火 · ${{ sigh: '轻叹后继续陪你', idle: '在这里', listening: '聆听', thinking: '咬笔思考', working: '查阅与整理资料', speaking: '回应中', awaiting_reply: '等待你的回答', gentle_knock: '轻敲窗户' }[motion]}`}
     >
-      <canvas ref={canvas} hidden={!ready || failed} />
-      {!ready && !failed && modelPoster && <img data-model-poster src={modelPoster} alt="" />}
-      {failed && <img src="api/huohuo/companion/fallback.png" alt="" />}
+      <canvas ref={canvas} data-model-visible={ready && !failed} />
+      <img
+        data-model-poster
+        data-model-visible={!ready || failed}
+        src={modelPoster || 'api/huohuo/companion/idle-poster.png'}
+        alt=""
+      />
     </div>
   )
 }

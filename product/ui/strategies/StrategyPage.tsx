@@ -2,6 +2,7 @@ import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useState } from 'react'
+import { useStrategyReturn } from './useStrategyReturn.js'
 import { request, errorText } from '../shared/api.js'
 import {
   actionLabels,
@@ -26,12 +27,13 @@ import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
+import { TableScroll } from '../shared/TableScroll.js'
 const strategyCols: ColKind[] = ['wide', 'status', 'status', 'wide', 'metric', 'actionsWide']
 export function StrategyPage() {
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
-    [selected, setSelected] = useState<string>(),
+    [selected, setSelected] = useStrategyReturn(),
     [edit, setEdit] = useState<Edit>()
   const snapshot = useSnapshot<StrategyView>(
     `strategies:${revision}`,
@@ -162,7 +164,7 @@ export function StrategyPage() {
                 <h2>策略列表</h2>
                 <p>{view.strategies.length} 项</p>
               </div>
-              <div className={`${css.tableWrap} ${panel.bleed}`}>
+              <TableScroll className={panel.bleed} stickyFirst stickyActions>
                 <table className={css.table} style={{ minWidth: tableMinWidth(strategyCols) }}>
                   <TableCols cols={strategyCols} />
                   <thead>
@@ -242,7 +244,7 @@ export function StrategyPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </section>
           )}
           {!hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
@@ -268,7 +270,6 @@ export function StrategyPage() {
                 ))}
             </section>
           )}
-
           <RunHistory view={view} open={setSelected} />
           {strategy && (
             <StrategyDetails

@@ -1,5 +1,6 @@
 export const channelLabels: Record<string, string> = {
   app: '应用内',
+  webpush: '浏览器推送',
   wecom: '企业微信',
   serverchan: 'Server 酱',
   email: '邮件',

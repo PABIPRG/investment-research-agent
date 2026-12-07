@@ -1,7 +1,7 @@
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {businessApi,businessTool,confirmBusiness,cancelled,requestKey,versionField,channelsField,type Ask} from './business-tools.js'
-export const notificationToolNames=['read_notification_settings','list_notification_deliveries','update_notification_preferences','clear_notification_channel','prepare_notification_test','send_notification_test','read_notification_tests','read_pending_reminders','respond_pending_reminder']
-const labels:Record<string,string>={app:'应用内',wecom:'企业微信',serverchan:'Server 酱',email:'邮件'}
+export const notificationToolNames=['read_notification_settings','list_notification_deliveries','update_notification_preferences','clear_notification_channel','prepare_notification_test','send_notification_test','read_notification_tests','read_pending_reminders','respond_pending_reminder','list_browser_push_devices','remove_browser_push_device']
+const labels:Record<string,string>={app:'应用内',wecom:'企业微信',serverchan:'Server 酱',email:'邮件',webpush:'浏览器推送'}
 const zone=(z:string)=>z==='Asia/Shanghai'?'北京时间':z
 export function publicSettings(config:any){
  return {revision:config.revision,enabled:config.enabled,channels:config.channels,timezone:config.timezone,quiet_hours:config.quiet_hours,external_status:config.external_status,external:Object.fromEntries(Object.entries(config.external||{}).map(([k,v]:[string,any])=>[k,{configured:!!v.configured,secret_saved:v.secret_saved}]))}
@@ -9,6 +9,19 @@ export function publicSettings(config:any){
 export function createNotificationTools(address:string,token:string,ask?:Ask):ToolDefinition[]{
  const api=businessApi(address,token)
  return [
+  businessTool('list_browser_push_devices','读取当前用户已登记的浏览器推送设备及版本；不返回订阅地址或密钥。新设备须在浏览器提醒方式页面点击授权。',{},[],async(_a,e)=>{
+   const data=await api('/notifications/webpush',e)
+   return {ok:true,data:{enabled:data.enabled,devices:data.devices.map(({id,label,origin,status,revision}:any)=>({id,label,origin,status,revision}))}}
+  }),
+  businessTool('remove_browser_push_device','移除已查询的浏览器设备，停止之后的推送；原生确认后执行，不能撤回已提交的通知。再次启用须在设备浏览器操作。',{
+   id:{type:'string',pattern:'^WPS_[a-f0-9]{32}$'},expected_revision:versionField
+  },['id','expected_revision'],async(a,e)=>{
+   const data=await api('/notifications/webpush',e),device=data.devices.find((d:any)=>d.id===a.id)
+   if(!device||device.revision!==a.expected_revision)throw Error('设备订阅已变化，请刷新核对')
+   if(!await confirmBusiness(ask,e,`移除浏览器推送设备「${device.label}」？\n入口：${device.origin}\n停止此设备之后的推送，已提交的通知无法撤回。`))return cancelled
+   const result=await api('/notifications/webpush/remove',e,a)
+   return {ok:true,data:{id:result.id,label:result.label,status:result.status,revision:result.revision}}
+  },true),
   businessTool('read_pending_reminders','读取服务端仍需处理的事项，含原委托或原对话引用、已查看和稍后提醒时间；查看不代表解决。',{},[],async(_a,e)=>({ok:true,data:await api('/notifications/attention',e)})),
   businessTool('respond_pending_reminder','对已查询的待处理事项标记查看、延后一小时或明确忽略；查看不解决事项。稍后或忽略由原生确认，不触发研究，不重发 unknown 通知。',{
     id:{type:'string',pattern:'^ATN_[a-f0-9]{32}$'},action:{type:'string',enum:['view','snooze','ignore']}
@@ -26,7 +39,7 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
   },['expected_revision','enabled','channels','timezone','quiet_hours'],async(a,e)=>{
    const c=await api('/notifications/config',e)
    if(c.revision!==a.expected_revision)throw new Error('配置版本已变化，请刷新核对')
-   if(a.channels.some((ch:string)=>ch!=='app'&&!c.external?.[ch]?.configured))throw new Error('渠道未配置，请先到「提醒方式」的安全表单填写')
+   if(a.enabled&&a.channels.some((ch:string)=>ch!=='app'&&!c.external?.[ch]?.configured))throw new Error('渠道未配置，请先到「提醒方式」的安全表单填写')
    const quiet=(q:any)=>q?`${q.start}–${q.end}${q.start===q.end?'（全天静默）':''}`:'不设置静默'
    if(!await confirmBusiness(ask,e,`保存联系偏好？\n提醒：${c.enabled?'启用':'关闭'} → ${a.enabled?'启用':'关闭'}\n渠道：${c.channels.map((x:string)=>labels[x]).join('、')} → ${a.channels.map((x:string)=>labels[x]).join('、')}${c.timezone===a.timezone?'':`\n时区：${zone(c.timezone)} → ${zone(a.timezone)}`}\n静默：${quiet(c.quiet_hours)} → ${quiet(a.quiet_hours)}\n现有和新委托统一使用这些渠道；仍待处理事项可补投一次，不批量补发历史研究。关闭会阻止尚未开始的发送，在途请求无法撤回。`))return cancelled
    return {ok:true,data:publicSettings(await api('/notifications/config',e,a))}
@@ -41,7 +54,7 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
    return {ok:true,data:publicSettings(await api('/notifications/config',e,{expected_revision:c.revision,enabled:c.enabled,timezone:c.timezone,quiet_hours:c.quiet_hours,channels,external:{[a.channel]:{clear:true}}}))}
   },true),
   businessTool('prepare_notification_test','用户明确要求测试提醒后，核对已配置渠道及接收目标，准备一条测试；准备不会发送。测试忽略静默，仍需总开关、渠道启用和有效配置。不接受凭据或任意目标。',{
-   channel:{type:'string',enum:['app','wecom','serverchan','email']},expected_revision:versionField
+   channel:{type:'string',enum:['app','wecom','serverchan','email','webpush']},expected_revision:versionField,subscription_id:{type:'string',pattern:'^WPS_[a-f0-9]{32}$'}
   },['channel','expected_revision'],async(a,e)=>({ok:true,data:await api('/notifications/tests/prepare',e,{...a,session_id:e.agent!.session.id,request_key:requestKey(e,'notification-test')})})),
   businessTool('send_notification_test','发送已准备的一条固定测试提醒；本工具从服务端读取目标并发起原生确认，不要提前重复询问。忽略静默，总开关/渠道/配置仍须有效。已提交或结果未知只返回记录，不重发。',{
    test_id:{type:'string',pattern:'^NTT_[a-f0-9]{32}$'}

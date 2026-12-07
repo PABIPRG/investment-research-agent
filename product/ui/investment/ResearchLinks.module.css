@@ -1,0 +1,50 @@
+/* 选择器带上 table/td/ul/li，确保覆盖表格内按钮的通用胶囊与不换行样式。 */
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.links > li {
+  min-width: 0;
+}
+table td ul.links > li > button.link,
+table td ul.links > li > button.extra {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 1px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--hh-accent);
+  font: inherit;
+  line-height: 1.6;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+table td ul.links > li > button.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+table td ul.links > li > button.extra {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+}
+.links small {
+  margin-top: 0;
+  color: var(--hh-muted);
+}
+@media (max-width: 600px) {
+  table td ul.links > li > button.link,
+  table td ul.links > li > button.extra {
+    padding: 6px 0;
+  }
+}

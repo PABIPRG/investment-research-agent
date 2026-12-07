@@ -141,13 +141,13 @@ class Attention:
                 db.execute(
                     "INSERT OR IGNORE INTO notification_queue("
                     "decision_id,principal,source_kind,source_id,mandate_id,revision,generation,"
-                    "channel,status,eligible_at,expires_at,updated_at,config_revision,priority,"
+                    "channel,status,eligible_at,expires_at,updated_at,created_at,config_revision,priority,"
                     "priority_version,attention_id,title,body"
-                    ") VALUES(?,?,'attention',?,?,?,?,?,'queued',?,?,?,?,90,'unified-v1',?,?,?)",
+                    ") VALUES(?,?,'attention',?,?,?,?,?,'queued',?,?,?,?,?,90,'unified-v1',?,?,?)",
                     (
                         key, r['principal'], r['id'], r['mandate_id'] or '',
                         r['revision'] or 0, r['generation'] or 0, channel, now,
-                        now + 315360000, now,
+                        now + 315360000, now, now,
                         self.n.channel_revision(r['principal'], channel),
                         r['id'], r['title'], r['body'],
                     ),

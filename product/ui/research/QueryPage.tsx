@@ -3,6 +3,7 @@ import page from '../shared/Page.module.css'
 import type { RefObject } from 'react'
 import { researchQuestion, securityName } from '../business-model.js'
 import business from '../Business.module.css'
+import { TableScroll } from '../shared/TableScroll.js'
 import { DetailPanel } from '../DetailPanel.js'
 import { states, time, type Execution } from '../model.js'
 import { Detail } from './ResearchDetail.js'
@@ -111,7 +112,7 @@ export function QueryPanel({
           <ReadStatus loading={list.loading} hasData={false} label="正在加载研究记录…" compact />
         )}
         {data && (
-          <div className={`${business.tableWrap} ${panel.bleed}`} aria-busy={switching}>
+          <TableScroll className={panel.bleed} busy={switching}>
             <table className={business.table} style={{ minWidth: tableMinWidth(queryCols) }}>
               <TableCols cols={queryCols} />
               <thead>
@@ -168,7 +169,7 @@ export function QueryPanel({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
       {data && rows.length > 0 && pagination('底部')}

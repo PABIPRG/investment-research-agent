@@ -60,7 +60,8 @@ form {
 }
 input,
 textarea,
-button {
+button,
+#recovery a {
   font: inherit;
   min-height: 44px;
   border: 1px solid var(--dsw-alias-border-l2);
@@ -73,7 +74,8 @@ textarea {
   color: var(--dsw-alias-text-primary);
   background: var(--dsw-alias-bg-base);
 }
-button {
+button,
+#recovery a {
   margin-top: 16px;
   padding: 10px 16px;
   border-radius: 999px;
@@ -82,7 +84,8 @@ button {
   color: var(--dsw-alias-text-primary);
 }
 form button,
-#copy {
+#copy,
+#recovery .primary {
   width: 100%;
   border-color: var(--dsw-alias-brand-primary);
   background: var(--dsw-alias-brand-primary);
@@ -101,7 +104,8 @@ form button,
     border-style: dashed;
   }
 }
-:is(button, a, summary):focus-visible {
+:is(button, a, summary):focus-visible,
+#recovery a:focus-visible {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.2em;
@@ -127,6 +131,20 @@ section {
 #copy {
   display: block;
   width: 100%;
+}
+#recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 24px;
+}
+#recovery a {
+  margin-top: 0;
+  text-align: center;
+  text-decoration: none;
+}
+#recovery .primary {
+  width: auto;
 }
 #retry {
   margin-top: 8px;

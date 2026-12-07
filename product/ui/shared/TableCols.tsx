@@ -1,5 +1,6 @@
 export type ColKind =
   | 'short'
+  | 'narrow'
   | 'status'
   | 'compact'
   | 'metric'
@@ -11,6 +12,7 @@ export type ColKind =
 
 const widths: Record<Exclude<ColKind, 'wide'>, number> = {
   short: 84,
+  narrow: 96,
   status: 108,
   compact: 112,
   metric: 140,
@@ -21,8 +23,8 @@ const widths: Record<Exclude<ColKind, 'wide'>, number> = {
 }
 
 /** 计算包含弹性长文列在内的表格最小宽度，防止窄屏压扁长文列。 */
-export function tableMinWidth(cols: readonly ColKind[]): number {
-  return cols.reduce((sum, kind) => sum + (kind === 'wide' ? 200 : widths[kind]), 0)
+export function tableMinWidth(cols: readonly ColKind[], wideMin = 200): number {
+  return cols.reduce((sum, kind) => sum + (kind === 'wide' ? wideMin : widths[kind]), 0)
 }
 
 /** 按数据语义为固定布局表格声明列宽；wide 列自动占据剩余弹性宽度。 */

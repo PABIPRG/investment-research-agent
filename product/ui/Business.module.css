@@ -223,19 +223,6 @@
   .table td {
     padding: 11px 10px;
   }
-  .stickyActions :is(th, td:not([colspan])):last-child {
-    position: sticky;
-    right: 0;
-    background: var(--hh-surface);
-    box-shadow: -1px 0 0 var(--hh-line);
-  }
-  .stickyActions th:last-child {
-    background: var(--hh-paper);
-  }
-  .stickyActions td:last-child button {
-    display: block;
-    margin-left: -8px;
-  }
   .dialog,
   .dialog[data-compact] {
     width: calc(100vw - 16px);

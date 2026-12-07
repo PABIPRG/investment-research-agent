@@ -74,14 +74,15 @@ export async function apply(ctx: DshUiContext) {
   const renderPreparation = (next: State) => {
     window.clearTimeout(preparationTimer)
     const now = Date.now()
-    const view = preparationView(next.preparation, now, next.dependenciesInstalled, next.dependencyCount)
+    const view = preparationView(next.preparation, now, next.dependenciesInstalled, next.dependencyCount, { mode: next.preparationMode, reused: next.dependenciesReused })
     const preparing = next.status === 'preparing'
     setText(activity, preparing || next.dependenciesInstalled ? view.activity || '正在初始化' : '')
-    metrics.hidden = Boolean(next.dependenciesInstalled) || (!preparing && !(next.status === 'failed' && next.preparation))
+    metrics.hidden = Boolean(next.dependenciesInstalled) || (!preparing && !(next.status === 'failed' && next.preparation)) || (next.dependencyCount === undefined && (!next.preparation || next.preparation.activity === 'checking'))
+    setText(metrics.querySelector('dt')!, next.preparationMode === 'upgrade' ? '待更新依赖' : '依赖包进度')
     const values = preparationMetrics(next.preparation, next.dependencyCount, now, next.status === 'failed')
     metricValues.forEach((element, index) => setText(element, values[index]))
     setText(elapsed, preparing ? view.elapsed : '')
-    setText(notice, next.status === 'stopped' ? '已下载缓存和业务数据保留，可以重新准备。' : preparing ? view.notice : '')
+    setText(notice, next.status === 'stopped' ? '已有环境、下载缓存和业务数据保留，可以重新准备。' : preparing ? view.notice : '')
     if (preparing && next.preparation) {
       // Refresh time-based text at the next elapsed-second boundary, even if a status request is still pending.
       const elapsedMs = Math.max(0, now - next.preparation.startedAt)
@@ -100,7 +101,9 @@ export async function apply(ctx: DshUiContext) {
       return
     }
     needsReload = true
-    setText(title, next.status === 'failed' ? '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : '正在准备火火')
+    const view = preparationView(next.preparation, Date.now(), next.dependenciesInstalled, next.dependencyCount, { mode: next.preparationMode, reused: next.dependenciesReused })
+    setText(title, next.status === 'failed' ? next.preparationMode === 'upgrade' ? '火火升级准备未完成' : '火火暂时无法启动' : next.status === 'stopped' ? '准备已取消' : view.title)
+    setText(retry, next.preparationMode === 'upgrade' ? '重试升级准备' : '重试准备')
     setText(message, next.stage)
     renderPreparation(next)
     setText(error, next.error ?? '')

@@ -16,7 +16,7 @@ function ChannelIcon({ channel }: { channel: ChannelKey }) {
     strokeLinejoin: 'round' as const,
     'aria-hidden': true,
   }
-  if (channel === 'app') {
+  if (channel === 'app' || channel === 'webpush') {
     return (
       <svg {...common}>
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -104,9 +104,9 @@ export function ChannelCards({
                 aria-label={`测试${item.label}提醒`}
                 title={item.testDisabledReason}
                 disabled={disabled || !item.testable}
-                onClick={() => onTest(item.key)}
+                onClick={() => (item.key === 'webpush' ? onConfigure('webpush') : onTest(item.key))}
               >
-                发送测试
+                {item.key === 'webpush' ? '选择测试设备' : '发送测试'}
               </button>
               <button
                 type="button"

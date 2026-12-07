@@ -20,10 +20,10 @@ import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
 import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, DependencySourceError, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
 import { runStrategyPlanner } from '../../distribution/strategy-worker.js'
-import { PreparationTracker, preparationFailure, preparationStepTimeoutMs, pipLocalStepStalled, type PreparationDetail } from './preparation-progress.js'
+import { PreparationTracker, preparationFailure, preparationStepTimeoutMs, pipLocalStepStalled, type PreparationDetail, type PreparationMode } from './preparation-progress.js'
 
 const packageDirectory = fileURLToPath(new URL('./', import.meta.url))
-export type State = PreparationProgress & { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; error?: string; pid?: number; retryable?: boolean; version?: string; preparation?: PreparationDetail }
+export type State = PreparationProgress & { status: 'preparing' | 'ready' | 'failed' | 'stopping' | 'stopped'; error?: string; pid?: number; retryable?: boolean; version?: string; preparationMode?: PreparationMode; preparation?: PreparationDetail }
 const ownRuntime = runtimeOwners<PluginRuntime>()
 async function freePort() {
   const server = netServer()
@@ -60,7 +60,7 @@ export class PluginRuntime {
       await this.stopChildren()
       if (this.closing) return
       const message = String(error.message ?? error)
-      this.state = { status: 'failed', stage: this.state.stage, dependencyCount: this.state.dependencyCount, dependenciesInstalled: this.state.dependenciesInstalled,
+      this.state = { ...this.state, status: 'failed',
         preparation: this.preparation ? { ...this.preparation.detail } : undefined,
         error: /[\u4e00-\u9fff]/.test(message) && !message.includes(this.root) ? message : '环境准备或业务组件运行失败，请重试；详细原因已保存到私有日志。', retryable: Boolean(this.unlock) }
       if (this.unlock) await this.record().catch(() => {})
@@ -73,7 +73,7 @@ export class PluginRuntime {
   }
   private async stage(stage: string) {
     this.abort.signal.throwIfAborted()
-    this.state = { status: 'preparing', stage, dependencyCount: this.state.dependencyCount, dependenciesInstalled: this.state.dependenciesInstalled,
+    this.state = { ...this.state, status: 'preparing', stage,
       preparation: this.preparation ? { ...this.preparation.detail } : undefined }; await this.record()
   }
   private async command(command: string, args: string[], onStdout?: Parameters<Command>[2], pipInstall?: true) {
@@ -139,7 +139,7 @@ export class PluginRuntime {
     // Publish the replacement generation synchronously. Cancel/close must own its
     // controller and completion promise even while the previous run is settling.
     const controller = this.abort = new AbortController()
-    this.state = { status: 'preparing', stage: '重新准备火火' }
+    this.state = { status: 'preparing', stage: '重新准备火火', preparationMode: this.state.preparationMode, version: this.state.version }
     this.ready = (async () => {
       await previous
       if (controller.signal.aborted || this.closing) return
@@ -149,10 +149,10 @@ export class PluginRuntime {
   }
   async cancelPreparation() {
     if (this.state.status !== 'preparing') throw Error('当前没有可取消的准备任务。')
-    this.state = { status: 'stopping', stage: '正在取消准备' }
+    this.state = { ...this.state, status: 'stopping', stage: '正在取消准备' }
     this.abort.abort()
     await this.ready
-    this.state = { status: 'stopped', stage: '准备已取消，数据保留', retryable: Boolean(this.unlock) }
+    this.state = { ...this.state, status: 'stopped', stage: '准备已取消，数据保留', error: undefined, retryable: Boolean(this.unlock) }
     if (this.unlock) await this.record()
   }
   private async prepare() {
@@ -161,10 +161,15 @@ export class PluginRuntime {
       try { this.unlock = await acquireLock(join(this.root, 'runtime-owner.lock')) }
       catch (cause) { throw Error('此数据目录已由其他进程管理或锁归属未确认，请先停止对应 DSH 后再加载插件。', { cause }) }
     }
+    const release = await componentRelease(packageDirectory)
+    let previous: { release: { id: string } } | undefined
+    try { previous = JSON.parse(await readFile(join(this.root, 'active-release.json'), 'utf8')) }
+    catch (error: any) { if (error.code !== 'ENOENT') throw error }
+    this.state = { ...this.state, version: release.version,
+      preparationMode: previous ? previous.release.id === release.id ? 'startup' : 'upgrade' : 'install' }
     await this.stage('准备对话工作区')
     await initializeConversationWorkspace(this.ctx.workspaceRegistry, this.root)
     this.abort.signal.throwIfAborted()
-    const release = await componentRelease(packageDirectory)
     await checkComponentCompatibility(this.root, release)
     this.preparation = new PreparationTracker((await readFile(join(packageDirectory, 'requirements.lock'), 'utf8')) + '\n' + (await readFile(join(packageDirectory, 'build-requirements.lock'), 'utf8')))
     const prepared = await prepareEnvironment({ root: this.root, packageDirectory,
@@ -183,7 +188,8 @@ export class PluginRuntime {
           tracker.detail.package = 'Python'
           tracker.trackTransfer(progress.bytes, progress.totalBytes, now, false, progress.bytes === progress.totalBytes)
         }
-        this.state = { status: 'preparing', ...progress, preparation: { ...tracker.detail } }
+        this.state = { status: 'preparing', preparationMode: this.state.preparationMode, version: release.version,
+          dependenciesReused: this.state.dependenciesReused, ...progress, preparation: { ...tracker.detail } }
         await this.record()
       },
     })

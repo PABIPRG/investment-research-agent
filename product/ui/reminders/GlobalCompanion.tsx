@@ -117,55 +117,59 @@ export function GlobalCompanion({
     fold()
   }
   return (
-    <div
-      ref={layer}
-      className={css.layer}
-      data-reminder-phase={item ? shownPhase : returningNow ? 'returning' : undefined}
-    >
-      <div
-        ref={actor}
-        className={css.actor}
-        data-huohuo-global-companion
-        data-moving={returningNow || (card && shownPhase === 'moving')}
-        style={{ visibility: card || chatVisible ? undefined : 'hidden' }}
-      >
-        <Mascot
-          motion={
-            card ? (shownPhase === 'knocking' ? 'gentle_knock' : 'awaiting_reply') : chat.motion
-          }
-          arrival={!item && chat.arrival}
-          visible={card || chatVisible}
-          onState={setReady}
-        />
-      </div>
-      {item && collapsed && (
-        <button
-          type="button"
-          className={css.badge}
-          data-huohuo-reminder="collapsed"
-          onClick={() => setExpanded('open')}
-          aria-label={`展开火火提醒，共 ${reminders.pending.length} 条`}
+    <>
+      <div className={css.stage}>
+        <div
+          ref={actor}
+          className={css.actor}
+          data-huohuo-global-companion
+          data-moving={returningNow || (card && shownPhase === 'moving')}
+          style={{ visibility: card || chatVisible ? undefined : 'hidden' }}
         >
-          {reminders.pending.length} 条提醒
-        </button>
-      )}
-      {item && !collapsed && (
-        <ReminderCard
-          item={item}
-          count={reminders.pending.length}
-          blocked={blocked}
-          respond={fold}
-          visit={visit}
-          snooze={
-            item.attention_id
-              ? async () => {
-                  await respondAttention(item.attention_id!, 'snooze')
-                  fold()
-                }
-              : undefined
-          }
-        />
-      )}
-    </div>
+          <Mascot
+            motion={
+              card ? (shownPhase === 'knocking' ? 'gentle_knock' : 'awaiting_reply') : chat.motion
+            }
+            arrival={!item && chat.arrival}
+            visible={card || chatVisible}
+            onState={setReady}
+          />
+        </div>
+      </div>
+      <div
+        ref={layer}
+        className={css.layer}
+        data-reminder-phase={item ? shownPhase : returningNow ? 'returning' : undefined}
+      >
+        {item && collapsed && (
+          <button
+            type="button"
+            className={css.badge}
+            data-huohuo-reminder="collapsed"
+            onClick={() => setExpanded('open')}
+            aria-label={`展开火火提醒，共 ${reminders.pending.length} 条`}
+          >
+            {reminders.pending.length} 条提醒
+          </button>
+        )}
+        {item && !collapsed && (
+          <ReminderCard
+            item={item}
+            count={reminders.pending.length}
+            blocked={blocked}
+            respond={fold}
+            visit={visit}
+            snooze={
+              item.attention_id
+                ? async () => {
+                    await respondAttention(item.attention_id!, 'snooze')
+                    fold()
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
+    </>
   )
 }

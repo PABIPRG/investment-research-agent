@@ -38,6 +38,10 @@ jobs:
           npm run plugin:pack
       - name: 测试安装入口与源码导出保护
         run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs tests/verify-npm-release.test.mjs tests/github-release.test.mjs tests/server-update.test.mjs
+      - name: 验证精选源码导出与发布脚本
+        run: |
+          npm run handoff
+          node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
       - name: 测试安装、浏览器桥接与后台任务
         run: >
           node --test
@@ -45,14 +49,23 @@ jobs:
           lib/tests/resident-service.test.js lib/tests/server-pairing.test.js lib/tests/dsh-plugin-pair.test.js
           lib/tests/bootstrap-maintenance.test.js lib/tests/resource-recovery.test.js
           lib/tests/security-bridge.test.js lib/tests/investment-bridge.test.js
+          lib/tests/notification-entry.test.js lib/tests/browser-login.test.js lib/tests/navigation.test.js
           lib/tests/dsh-plugin.test.js lib/tests/source-evidence.test.js
           lib/tests/product-connection.test.js lib/tests/deliverables.test.js
           lib/tests/capabilities.test.js lib/tests/brand-assets.test.js
           lib/tests/entity-tools.test.js lib/tests/entity-presentation.test.js lib/tests/research-tools.test.js
+          lib/tests/home-entry.test.js lib/tests/chat-history.test.js
+          lib/tests/history-transition.test.js lib/tests/companion-dock.test.js lib/tests/knock-motion.test.js
           lib/tests/strategy-tools.test.js lib/tests/ui-editing.test.js
           lib/tests/mandate-confirmation-replay.test.js
           lib/tests/chat.test.js lib/tests/mandate-reference.test.js
           lib/tests/read-failure.test.js lib/tests/account-model.test.js
+          lib/tests/navigation-preference.test.js lib/tests/ui-locale.test.js
+          lib/tests/composer-adapter.test.js lib/tests/chat-failure.test.js
+          lib/tests/arrival-price.test.js lib/tests/mandate-triggers.test.js
+          lib/tests/webpush-ui.test.js lib/tests/webpush-worker.test.js
+          lib/tests/webpush-client-cancel.test.js lib/tests/notification-testing-tools.test.js
+          lib/tests/notification-entry.test.js
           lib/tests/worker.test.js lib/tests/worker-finish.test.js lib/tests/price-worker.test.js
       - name: 测试业务侧车接口与任务租约
         env:
@@ -66,9 +79,11 @@ jobs:
           test_unified_worker_api test_strategy_upgrade test_installer_migrations
           test_security_identity_search test_security_investment test_security_strategy test_security_background test_security_main_integration
           test_fund_directory test_fund_search test_security_search
-          test_strategy_signal_loop
+          test_strategy_signal_loop test_email_transport
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools test_entity_confirmation
+          test_webpush test_webpush_api test_notification_channels test_notification_tests
+          test_notification_testing_api test_notification_attention
       - name: 测试委托恢复与部分完成的研究简报
         env:
           PYTHONPATH: sidecar:tests
@@ -108,7 +123,7 @@ jobs:
       - name: 构建火火插件
         run: npm run build
       - name: 测试准备取消、实例归属与发行包边界
-        run: node --test lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
+        run: node --test lib/tests/dependency-reuse.test.js lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/python-lock-closure.test.mjs
       - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: 打包火火插件

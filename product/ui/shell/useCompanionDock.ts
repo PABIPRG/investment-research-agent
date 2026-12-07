@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useCompanionOrigin } from './useCompanionOrigin.js'
 import { useReplyTravel } from './useReplyTravel.js'
+import { arrivalOffset } from './arrival-layout.js'
 import { dockPoint, responseAnchor } from './dock-model.js'
 import {
   alreadyTransitioned,
@@ -65,7 +66,7 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
     const update = () => {
       frame = 0
       const body = el.querySelector<HTMLElement>('[data-huohuo-chat-body]')
-      if (!body || quiet || view !== 'chat') return
+      if (!body || view !== 'chat') return
       const bodyRect = body.getBoundingClientRect()
       const arrival = el.querySelector<HTMLElement>('[data-huohuo-arrival]')
       if (history.waiting && (blank || !openState || openState === 'loading')) {
@@ -75,12 +76,27 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
       if (history.waiting && openState === 'error') history.finish()
       if (blank && arrival && !history.waiting) {
         resize.observe(arrival)
-        const account = body.querySelector<HTMLElement>('[aria-label="我的账户"]')
+        const account = body.querySelector<HTMLElement>('[data-huohuo-account]')
         if (account) {
           resize.observe(account)
-          if (getComputedStyle(account).position === 'absolute')
-            set(body, '--hh-arrival-offset', Math.max(148, account.offsetHeight + 30))
         }
+        const native = body.querySelector<HTMLElement>('[data-content-phase="hero"]')
+        if (native) resize.observe(native)
+        if (account && getComputedStyle(account).position === 'absolute') {
+          set(
+            body,
+            '--hh-arrival-offset',
+            arrivalOffset({
+              bodyHeight: body.clientHeight,
+              arrivalHeight: arrival.offsetHeight,
+              composerHeight: native?.offsetHeight ?? 140,
+              accountBottom: account.offsetTop + account.offsetHeight,
+            }),
+          )
+        } else {
+          body.style.removeProperty('--hh-arrival-offset')
+        }
+        if (quiet) return
         const height = parseFloat(getComputedStyle(el).getPropertyValue('--hh-arrival-height'))
         const top =
           arrival.getBoundingClientRect().top -
@@ -126,6 +142,7 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
         }
         return
       }
+      if (quiet) return
       const rows = Array.from(
         el.querySelectorAll<HTMLElement>('[data-chat-flow-kind][data-chat-node-key]'),
       ).filter((node) => node.getClientRects().length > 0)

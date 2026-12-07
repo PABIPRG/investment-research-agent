@@ -224,6 +224,18 @@ class Handler(BaseHTTPRequestHandler):
             elif parts[0] == "notifications":
                 self.authorized("user")
                 service=self.server.mandates.notifications
+                if parts==['notifications','webpush'] and self.command=='GET':
+                    return self.reply(200,service.webpush.view(config['principal']))
+                if len(parts)==3 and parts[:2]==['notifications','webpush'] and self.command=='POST':
+                    action=parts[2];body=self.body()
+                    if action=='initialize':
+                        fields(body,())
+                        return self.reply(200,service.webpush.initialize())
+                    if action=='subscribe':return self.reply(200,service.webpush.subscribe(config['principal'],body))
+                    if action=='remove':
+                        fields(body,('id','expected_revision'))
+                        if type(body['expected_revision']) is not int:raise Invalid('设备版本无效')
+                        return self.reply(200,service.webpush.remove(config['principal'],body['id'],body['expected_revision']))
                 if parts==["notifications","config"]:
                     if self.command=="GET":return self.reply(200,service.config(config["principal"]))
                     if self.command=="POST":return self.reply(200,service.save(config["principal"],self.body()))

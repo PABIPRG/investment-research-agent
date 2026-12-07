@@ -20,15 +20,19 @@ class Notifications:
         self.core=core;self.store=core.store
         core.repo.path.chmod(0o600)
         self.adapters=adapters or {} # 不读取旧凭据，不装配旧 dispatcher。
+        from .webpush import WebPush
+        self.webpush=WebPush(self)
         from .testing import NotificationTests
         self.tests=NotificationTests(self)
         self.attention=Attention(self)
 
     def channel_config(self, principal, channel):
+        if channel=='webpush':return self.webpush.config(principal)
         row=self.store._connect().execute('SELECT config FROM notification_channels WHERE principal=? AND channel=?',(principal,channel)).fetchone()
         return json.loads(row[0]) if row else {}
 
     def channel_revision(self, principal, channel):
+        if channel=='webpush':return 1 if self.store._connect().execute('SELECT 1 FROM notification_webpush_keys WHERE id=1').fetchone() else 0
         row=self.store._connect().execute('SELECT revision FROM notification_channels WHERE principal=? AND channel=?',(principal,channel)).fetchone()
         return row[0] if row else 0
 
@@ -58,7 +62,7 @@ class Notifications:
         prefs=self.store.get_notification_preferences(principal,self.core.instance)
         return {'revision':row['revision'] if row else 0,'enabled':bool(row['enabled']) if row else False,
                 'channels':prefs.channels if prefs else ['app'],'timezone':prefs.timezone if prefs else 'Asia/Shanghai',
-                'quiet_hours':prefs.quiet_hours if prefs else None,'external':{c:public_config(c,self.channel_config(principal,c)) for c in FIELDS},'external_status':'所有提醒统一使用这里启用的渠道；保存后对现有和新委托生效，不发送测试消息'}
+                'quiet_hours':prefs.quiet_hours if prefs else None,'external':{**{c:public_config(c,self.channel_config(principal,c)) for c in FIELDS},'webpush':self.webpush.config(principal)},'external_status':'所有提醒统一使用这里启用的渠道；保存后对现有和新委托生效，不发送测试消息'}
 
     def save(self, principal, body):
         if not isinstance(body,dict) or set(body)-{'external'}!={'expected_revision','enabled','timezone','quiet_hours','channels'}:raise Invalid('配置字段不完整')
@@ -74,8 +78,9 @@ class Notifications:
             current=self.config(principal)
             if current['revision']!=body['expected_revision']:raise Conflict('配置已变化，请刷新后重试')
             configs={c:merge_config(c,self.channel_config(principal,c),external.get(c,{})) for c in FIELDS}
-            for c in body['channels']:
-                if c!='app' and not configured(c,configs[c]):raise Invalid(f'{CHANNELS[c]}配置不完整，请补齐后启用')
+            # Disabling delivery must remain possible after a channel loses its last device.
+            for c in body['channels'] if body['enabled'] else []:
+                if c!='app' and not configured(c,self.webpush.config(principal) if c=='webpush' else configs[c]):raise Invalid(f'{CHANNELS[c]}配置不完整，请补齐后启用')
             for c,cfg in configs.items():
                 self.store._connect().execute('INSERT INTO notification_channels VALUES(?,?,?,1) ON CONFLICT(principal,channel) DO UPDATE SET config=excluded.config,revision=notification_channels.revision+CASE WHEN notification_channels.config!=excluded.config THEN 1 ELSE 0 END',(principal,c,canonical(cfg)))
             now=datetime.now(timezone.utc);version=current['revision']+1;db=self.store._connect()
@@ -307,6 +312,12 @@ class Notifications:
                 'message_title': message['title'],
                 'message_body': message['body'],
             })
+            if row['channel']=='webpush':
+                items[-1]['device_results']=[dict(item) for item in self.store._connect().execute(
+                    'SELECT d.id,d.label,r.status,r.detail FROM notification_webpush_deliveries r '
+                    'JOIN notification_webpush_devices d ON d.id=r.subscription_id '
+                    'WHERE r.decision_id=? AND d.principal=? ORDER BY d.created_at,d.id',
+                    (row['decision_id'],principal))]
         return {'items': items[:200]}
 
     def in_app(self, principal):
@@ -392,13 +403,16 @@ class Notifications:
         scope=hashlib.sha256((self.core.instance+':'+principal).encode()).hexdigest()[:32]
         return {'scope':scope,'items':sorted(items,key=lambda x:(0 if x['kind']=='attention' else 1,x['created_at'],x['id']))}
 
-    def reserve(self, decision_id, channel='app'):
+    def reserve(self, decision_id, channel='app', *, recheck_permit=None):
         # All notification sources share this transaction, eligibility checks and
         # delivery state machine. Only source-specific validity checks differ.
         with self.store.transaction():
             db=self.store._connect();now=self.core.repo.clock()
             q=db.execute('SELECT * FROM notification_queue WHERE decision_id=? AND channel=?',(decision_id,channel)).fetchone()
-            if not q or q['status'] not in {'queued','deferred','retry'} or q['eligible_at']>now:return None
+            if not q:return None
+            if recheck_permit is not None:
+                if q['status']!='in_flight' or q['permit_id']!=recheck_permit:return None
+            elif q['status'] not in {'queued','deferred','retry'} or q['eligible_at']>now:return None
             cfg=self.config(q['principal'])
             reason=None
             attention=None
@@ -519,11 +533,14 @@ class Notifications:
             until=quiet_hours_until(quiet,datetime.fromtimestamp(now,timezone.utc),cfg['timezone']) if quiet else None
             if until:
                 db.execute("UPDATE notification_queue SET status='deferred',eligible_at=?,detail='处于静默时段',updated_at=? WHERE decision_id=? AND channel=?",(until.timestamp(),now,decision_id,channel));return None
-            permit=uuid.uuid4().hex
-            db.execute("UPDATE notification_queue SET status='in_flight',permit_id=?,attempts=attempts+1,updated_at=? WHERE decision_id=? AND channel=?",(permit,now,decision_id,channel))
+            permit=recheck_permit or uuid.uuid4().hex
+            if recheck_permit is None:
+                db.execute("UPDATE notification_queue SET status='in_flight',permit_id=?,attempts=attempts+1,updated_at=? WHERE decision_id=? AND channel=?",(permit,now,decision_id,channel))
+            else:
+                db.execute('UPDATE notification_queue SET updated_at=? WHERE decision_id=? AND channel=? AND permit_id=?',(now,decision_id,channel,permit))
             result=dict(q)|{
                 'permit_id': permit,
-                'attempts': q['attempts']+1,
+                'attempts': q['attempts']+(0 if recheck_permit else 1),
                 'source_kind': source,
                 'source_id': q['source_id'],
                 'signal_id': q['source_id'] if source == 'strategy_signal' else None,
@@ -533,6 +550,7 @@ class Notifications:
                 public=self.store._connect().execute("SELECT value FROM meta WHERE key='notification_public_origin'").fetchone()
                 result.update(channel_config=self.channel_config(q['principal'],channel),**external_message(message,target,channel,public[0] if public else None))
                 result['destination']=result['channel_config'].get('destination','configured')
+            if channel=='webpush':result['webpush_target']=target
             return result
 
     def settle(self, permit, status, detail=''):
@@ -561,11 +579,17 @@ class Notifications:
             self.attention.enqueue()
             now=self.core.repo.clock()
             db.execute("UPDATE notification_queue SET status='unknown',detail='发送后未取得确定回执，禁止自动重发',updated_at=? WHERE status='in_flight' AND updated_at<?",(now,now-60))
+            self.webpush.recover()
             ids=[(r[0],r[1]) for r in db.execute("SELECT decision_id,channel FROM notification_queue WHERE status IN ('queued','deferred','retry') AND eligible_at<=? ORDER BY priority DESC,eligible_at ASC,decision_id,channel",(now,))]
         for did,channel in ids:
             permit=self.reserve(did,channel)
             if not permit:continue
             if permit['channel']=='app':self.settle(permit,'delivered','已保存到应用内回访；不代表用户已读')
+            elif permit['channel']=='webpush':
+                try:
+                    status,detail=self.webpush.deliver(permit)
+                    self.settle(permit,status,detail)
+                except Exception:self.settle(permit,'unknown','浏览器推送结果未知，禁止自动重发')
             else:
                 adapter=self.adapters.get(permit['channel']) or build_adapter(permit['channel'],permit['channel_config'])
                 if adapter is None:self.settle(permit,'failed','渠道未配置');continue

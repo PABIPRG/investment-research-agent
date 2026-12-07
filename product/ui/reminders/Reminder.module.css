@@ -1,3 +1,11 @@
+/* 形象只跟随聊天锚点；进入 top layer 的只有提醒层，模态打开时形象留在模态之下。 */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 40;
+}
 .layer {
   position: fixed;
   inset: 0;

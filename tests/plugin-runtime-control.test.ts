@@ -34,14 +34,30 @@ test('simultaneous retries start only once',async()=>{
   assert.equal(f.starts(),1);assert.equal(f.runtime.abort.signal.aborted,false)
 })
 
+test('completed cancellation clears the aborted-attempt error while retaining upgrade context', async () => {
+  const f = fixture()
+  f.runtime.state = { status: 'preparing', preparationMode: 'upgrade', dependenciesReused: 45 }
+  const cancelled = f.runtime.cancelPreparation()
+  f.runtime.state = { ...f.runtime.state, status: 'failed', error: 'aborted command' }
+  f.settle(); await cancelled
+  assert.equal(f.runtime.state.status, 'stopped')
+  assert.equal(f.runtime.state.error, undefined)
+  assert.equal(f.runtime.state.preparationMode, 'upgrade')
+  assert.equal(f.runtime.state.dependenciesReused, 45)
+})
+
 test('post-install stages retain completion while retry clears it', async () => {
   const f = fixture()
-  f.runtime.state = { status: 'preparing', stage: '检查依赖版本与可用性', dependenciesInstalled: true, dependencyCount: 43 }
+  f.runtime.state = { status: 'preparing', stage: '检查依赖版本与可用性', dependenciesInstalled: true, dependencyCount: 4, dependenciesReused: 45, preparationMode: 'upgrade' }
   await f.runtime.stage('启动业务组件')
   assert.equal(f.runtime.state.dependenciesInstalled, true)
-  assert.equal(f.runtime.state.dependencyCount, 43)
+  assert.equal(f.runtime.state.dependencyCount, 4)
+  assert.equal(f.runtime.state.dependenciesReused, 45)
+  assert.equal(f.runtime.state.preparationMode, 'upgrade')
   f.runtime.state.status = 'failed'
   const retry = f.runtime.retry()
   assert.equal(f.runtime.state.dependenciesInstalled, undefined)
+  assert.equal(f.runtime.state.dependenciesReused, undefined)
+  assert.equal(f.runtime.state.preparationMode, 'upgrade')
   f.settle(); await retry
 })

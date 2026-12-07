@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { evidenceTitle } from '../shared/evidence-display.js'
 import { EvidenceCard } from '../shared/EvidenceCard.js'
+import { ShowMore } from '../shared/ShowMore.js'
 import css from '../Query.module.css'
 import type { MandateView } from './model.js'
 // inline：已位于外层展开区内时直接平铺资料卡（卡片自带标题），避免“展开中再展开、底色套底色”。
@@ -22,9 +23,11 @@ export function MandateEvidence({ current, inline }: { current: MandateView; inl
         ),
       )}
       {limit < current.evidence.length && (
-        <button onClick={() => setLimit((n) => n + 5)}>
-          查看更多参考资料（还有 {current.evidence.length - limit} 条）
-        </button>
+        <ShowMore
+          label="查看更多参考资料"
+          onMore={() => setLimit((n) => n + 5)}
+          remaining={current.evidence.length - limit}
+        />
       )}
     </section>
   )

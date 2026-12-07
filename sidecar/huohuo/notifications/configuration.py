@@ -2,7 +2,7 @@
 import re
 from ..contracts import Invalid
 
-CHANNELS={'app':'应用内','wecom':'企业微信','serverchan':'Server 酱','email':'邮件'}
+CHANNELS={'app':'应用内','wecom':'企业微信','serverchan':'Server 酱','email':'邮件','webpush':'浏览器推送'}
 FIELDS={'wecom':('key',),'serverchan':('sendkey',),'email':('host','port','security','username','password','sender','destination')}
 SECRETS={'key','sendkey','password'}
 EMAIL_SECURITIES={'auto','ssl','starttls'}
@@ -13,6 +13,7 @@ def validate_channels(value):
     return value
 
 def configured(channel,config):
+    if channel=='webpush':return config.get('configured') is True
     required={'wecom':['key'],'serverchan':['sendkey'],'email':['host','port','sender','destination']}[channel]
     return all(config.get(k) for k in required) and (channel!='email' or not config.get('username') or bool(config.get('password')))
 

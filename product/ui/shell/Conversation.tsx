@@ -1,9 +1,18 @@
+import { useText } from '../i18n/useText.js'
 import { productFetch } from '../transport.js'
 import { primeDraftReferences } from '../references/context.js'
 import { primeSelectionReferences } from '../references/selection-context.js'
 import page from '../shared/Page.module.css'
 import controls from '../shared/Controls.module.css'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { companionMotion } from '../companion-state.js'
 import type { ChatRuntime } from '../dsh-face.js'
 import type { MandateView } from '../mandates/model.js'
@@ -33,7 +42,11 @@ function NativeViews(props: ChatRuntime) {
 const contentSlots = { views: NativeViews }
 let introPlayed = false
 export function Conversation(props: ChatRuntime & Actions) {
-  const needsWorkspace = props.useWorkspaces((s) => s.phase === 'ready' && s.items.length === 0)
+  const workspaces = props.useWorkspaces((s) => s)
+  const sessionsReady = props.useSessions((s) => s.phase === 'ready')
+  const needsWorkspace = workspaces.phase === 'ready' && workspaces.items.length === 0
+  const entry = useSyncExternalStore(props.homeEntry.subscribe, props.homeEntry.getSnapshot)
+  const t = useText()
   const [workspaceError, setWorkspaceError] = useState('')
   const [workspacePath, setWorkspacePath] = useState('')
   const { quiet } = useQuiet(),
@@ -65,23 +78,54 @@ export function Conversation(props: ChatRuntime & Actions) {
     pending = !!status?.pendingInteraction
   const historyLoading =
     isHistoryTransition(props.sessionId) && (!session || session.openState === 'loading')
+  useEffect(() => {
+    if (
+      props.homeEntry.advance({
+        ready: sessionsReady && workspaces.phase === 'ready',
+        hasWorkspace: workspaces.items.length > 0,
+        sessionId: props.sessionId,
+        openState: session?.openState,
+        blank,
+      })
+    )
+      void props.home(props.sessionId).catch(props.homeEntry.fail)
+  }, [
+    entry,
+    sessionsReady,
+    workspaces.phase,
+    workspaces.items.length,
+    props.sessionId,
+    session?.openState,
+    blank,
+  ])
   const [intro, setIntro] = useState(false)
   useLayoutEffect(() => {
     if (
+      entry === 'ready' &&
       blank &&
-      Boolean(props.sessionId && session?.openState === 'open' && session.blank) &&
       !introPlayed &&
       !quiet &&
       view === 'chat' &&
       !isHistoryTransition(props.sessionId)
     ) {
       introPlayed = true
-      if (!isConversationIntroSuppressed() && !input?.draft?.trim()) {
+      // Decide once at entry. A late model must never replay the entrance over a usable page.
+      const modelReady = document.querySelector(
+        '[data-huohuo-global-companion] [data-companion-model="ready"]',
+      )
+      if (
+        props.sessionId &&
+        session?.openState === 'open' &&
+        modelReady &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        !isConversationIntroSuppressed() &&
+        !input?.draft?.trim()
+      ) {
         setIntro(true)
       }
     }
     if (!blank) setIntro(false)
-  }, [blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
+  }, [entry, blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
   const [activity, setActivity] = useState<MandateView[]>([]),
     [loadError, setLoadError] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -139,6 +183,7 @@ export function Conversation(props: ChatRuntime & Actions) {
         ref={root}
         className={`${page.surface} ${css.conversation}`}
         data-huohuo-conversation
+        data-huohuo-entry={entry}
         data-huohuo-session={props.sessionId}
         data-view={view}
         data-arrival={blank && view === 'chat'}
@@ -146,16 +191,16 @@ export function Conversation(props: ChatRuntime & Actions) {
         data-question={pending}
         data-history-loading={historyLoading}
         data-quiet={quiet}
-        aria-label="与火火的对话"
+        aria-label={t('chat.title')}
       >
         <header className={`${page.header} ${css.chatHead}`}>
           <div className={css.heading}>
-            <h1 className={page.srOnly}>与火火的对话</h1>
+            <h1 className={page.srOnly}>{t('chat.title')}</h1>
             {hasTrajectory && <ViewTabs view={view} select={setView} />}
           </div>
           {status?.running && (
             <span className={css.muted} role="status">
-              正在处理
+              {t('chat.running')}
             </span>
           )}
           <div className={css.chatActions}>
@@ -175,35 +220,42 @@ export function Conversation(props: ChatRuntime & Actions) {
                 props.start()
               }}
             >
-              新对话
+              {t('chat.new')}
             </button>
-            <button onClick={() => setHistory(true)}>历史对话</button>
+            <button onClick={() => setHistory(true)}>{t('chat.history')}</button>
           </div>
         </header>
         <div className={css.chatBody} data-huohuo-chat-body>
+          {entry === 'error' && (
+            <div role="alert">
+              {t('home.openFailed')}
+              <button onClick={props.homeEntry.retry}>{t('common.retry')}</button>
+              <button onClick={props.homeEntry.cancel}>{t('home.stay')}</button>
+            </div>
+          )}
           {needsWorkspace && (
             <form
               className={controls.controls}
               role="region"
-              aria-label="准备对话工作区"
+              aria-label={t('chat.workspace')}
               onSubmit={(event) => {
                 event.preventDefault()
                 void props
                   .chooseWorkspace(workspacePath.trim())
-                  .catch(() => setWorkspaceError('文件夹未能打开，请核对目录后重试。'))
+                  .catch(() => setWorkspaceError(t('chat.folderError')))
               }}
             >
-              <p>选择一个用于保存对话资料的本机文件夹，即可开始。</p>
+              <p>{t('chat.folderHint')}</p>
               <label>
-                对话工作区目录
+                {t('chat.folder')}
                 <input
                   value={workspacePath}
                   onChange={(event) => setWorkspacePath(event.target.value)}
-                  placeholder="已有本机文件夹的绝对路径"
+                  placeholder={t('chat.folderPlaceholder')}
                   required
                 />
               </label>
-              <button type="submit">使用这个文件夹</button>
+              <button type="submit">{t('chat.useFolder')}</button>
               {workspaceError && <p role="alert">{workspaceError}</p>}
             </form>
           )}
@@ -211,7 +263,7 @@ export function Conversation(props: ChatRuntime & Actions) {
             <>
               <div className={introCss.iris} aria-hidden="true" />
               <div className={introCss.message} data-huohuo-intro-message aria-hidden="true">
-                火火，你的投研好伙伴
+                {t('chat.intro')}
               </div>
             </>
           )}
@@ -221,7 +273,7 @@ export function Conversation(props: ChatRuntime & Actions) {
           )}
           {historyLoading && (
             <p className={css.historyLoading} role="status">
-              正在打开对话…
+              {t('chat.opening')}
             </p>
           )}
           {blank && view === 'chat' && (
