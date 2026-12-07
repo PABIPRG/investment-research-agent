@@ -35,6 +35,19 @@ On December 2, 2026, this source candidate upgraded `ws` to `8.23.0`. The local 
 
 Further reading in Chinese: [Strategy guide](docs/策略能力使用指南.md) · [Stock and ETF workflow candidate and limitations](docs/设计基线/证券闭环/README.md) · [Research and data coverage](docs/研究与数据覆盖缺口.md)
 
+## Updates
+
+Stop the running DSH process, then update the plugin in the same Web Profile:
+
+```sh
+dsh plugin --profile web add @pab-iprg/huohuo-dsh@latest
+dsh web --host 127.0.0.1
+```
+
+`npm update -g` does not update Huohuo in the Web Profile. Open the complete URL, including its token, printed by the new process.
+
+This source candidate improves upgrade preparation: unchanged dependencies reuse the existing environment; changed dependencies use a separate new environment, copying verified, unchanged dependencies and installing the remainder. Full preparation remains the fallback when safe reuse is unavailable; the previous environment and business data are preserved. The preparation page distinguishes first installation, upgrade preparation and ordinary startup. This improvement is not released. Older environments without reuse records may still need one full preparation. [Updates and rollback (Chinese)](packages/dsh-plugin/README.md)
+
 ## Background operation and data
 
 The current source candidate adds a Browser Push channel. In Notification Preferences, authorize each browser, manage devices, and test one selected device. Receiving notifications after closing the page requires Huohuo's backend to keep running and access to the browser's push network; iPhone/iPad users must enable it from a Home Screen web app. Push messages show a brief prompt; details remain behind the existing authentication flow. This change is not released. See [Web Push design and validation (Chinese)](docs/设计基线/WebPush/设计与验证.md) for delivery and platform validation limits.

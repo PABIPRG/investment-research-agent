@@ -7,8 +7,9 @@ import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, dependencyPlanRunner, type ComponentRelease } from '../distribution/plugin-environment.js'
+import { prepareEnvironment, componentRelease, activateComponents, checkComponentCompatibility, dependencyPlanRunner, environmentProbeRunner, type ComponentRelease } from '../distribution/plugin-environment.js'
 import { downloadArtifact } from '../distribution/bootstrap/artifact.js'
+import { dependencyContractRunner, dependencyReuseRunner } from '../distribution/dependency-reuse.js'
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 async function fixture(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'huohuo-plugin-env-'))
@@ -45,6 +46,69 @@ test('completed environment is probed and reused without reinstalling', async t 
   assert.equal(f.commands.some(args => args.includes('install')), false)
   assert.ok(f.commands.some(args => args.includes('check')))
   assert.ok(f.commands.some(args => args[0] === '-c'))
+})
+
+test('a semantically unchanged lock reuses the completed slot even when its raw text changes', async t => {
+  const f = await fixture(t)
+  const command = async (cmd: string, args: string[], output?: (chunk: string) => void) => {
+    await f.options.command(cmd, args)
+    if (args[1] === dependencyContractRunner) output?.(JSON.stringify({ fixture: digest('same artifact') }))
+  }
+  const old = await prepareEnvironment({ ...f.options, command })
+  await writeFile(join(f.pkg, 'requirements.lock'), '# updated comments\nfixture==1.0 --hash=sha256:' + '0'.repeat(64))
+  f.commands.length = 0
+  const ready = await prepareEnvironment({ ...f.options, command })
+  assert.equal(ready.environment, old.environment)
+  assert.equal(f.commands.some(args => args.includes('install') || args.includes('venv')), false)
+})
+
+test('changed artifacts install separately, reuse only unchanged contracts and leave the previous slot untouched on failure', async t => {
+  const f = await fixture(t)
+  let upgraded = false, fail = false
+  const contracts = () => ({ unchanged: digest('same artifact'), fixture: digest(upgraded ? 'new artifact' : 'old artifact') })
+  const command = async (cmd: string, args: string[], output?: (chunk: string) => void) => {
+    await f.options.command(cmd, args)
+    if (args[1] === dependencyContractRunner) output?.(JSON.stringify(contracts()))
+    if (args[1] === dependencyReuseRunner) {
+      assert.deepEqual(JSON.parse(args[3]), ['unchanged'])
+      output?.('["unchanged"]')
+    }
+    if (args[1] === dependencyPlanRunner) output?.('["fixture"]')
+    if (fail && args.includes('install')) throw Error('controlled install failure')
+  }
+  const old = await prepareEnvironment({ ...f.options, command })
+  const markerPath = join(f.root, 'environments', old.environment, 'complete.json')
+  const before = await readFile(markerPath)
+  await writeFile(join(f.pkg, 'requirements.lock'), 'fixture==2.0 --hash=sha256:' + '1'.repeat(64))
+  upgraded = fail = true
+  const events: import('../distribution/plugin-environment.js').PreparationProgress[] = []
+  await assert.rejects(prepareEnvironment({ ...f.options, command, progress: async value => { events.push(value) } }), /controlled install failure/)
+  assert.deepEqual(await readFile(markerPath), before)
+  const candidate = (await readdir(join(f.root, 'environments'))).find(name => name !== old.environment)!
+  await assert.rejects(readFile(join(f.root, 'environments', candidate, 'complete.json')), /ENOENT/)
+  assert.ok(events.some(event => event.dependenciesReused === 1 && event.dependencyCount === 1))
+  fail = false
+  const ready = await prepareEnvironment({ ...f.options, command })
+  assert.notEqual(ready.environment, old.environment)
+  assert.deepEqual(await readFile(markerPath), before)
+})
+
+test('a failed dependency copy discards only the candidate and falls back to the locked installer', async t => {
+  const f = await fixture(t)
+  let upgraded = false
+  const command = async (cmd: string, args: string[], output?: (chunk: string) => void) => {
+    await f.options.command(cmd, args)
+    if (args[1] === dependencyContractRunner) output?.(JSON.stringify({ unchanged: digest('same'), fixture: digest(upgraded ? 'next' : 'old') }))
+    if (args[1] === dependencyReuseRunner) throw Error('copy unavailable')
+  }
+  const old = await prepareEnvironment({ ...f.options, command })
+  upgraded = true
+  await writeFile(join(f.pkg, 'requirements.lock'), 'fixture==2.0 --hash=sha256:' + '1'.repeat(64))
+  f.commands.length = 0
+  await prepareEnvironment({ ...f.options, command })
+  assert.equal(f.commands.filter(args => args.includes('venv')).length, 2)
+  assert.ok(f.commands.filter(args => args.includes('install')).every(args => args.includes('--require-hashes')))
+  assert.ok(await readFile(join(f.root, 'environments', old.environment, 'complete.json')))
 })
 test('first preparation falls back for a stalled source and missing pins, then reuses the working index', async t => {
   const f = await fixture(t)
@@ -116,6 +180,25 @@ test('dependency count excludes matching and inactive pins and combines both loc
   })
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(JSON.parse(result.stdout), ['runtime-new', 'runtime-old'])
+})
+
+test('startup checks provider availability without importing its eager provider catalogue', async t => {
+  const f = await fixture(t)
+  const site = join(f.root, 'site')
+  await mkdir(join(site, 'akshare'), { recursive: true })
+  await mkdir(join(site, 'huohuo'))
+  await writeFile(join(site, 'akshare/__init__.py'), 'raise RuntimeError("Provider catalogue should load only when a research tool is called")\n')
+  await writeFile(join(site, 'huohuo/__init__.py'), '')
+  await writeFile(join(site, 'huohuo/server.py'), '')
+  for (const name of ['pydantic', 'requests', 'numpy', 'pandas', 'py_mini_racer']) await writeFile(join(site, name + '.py'), '')
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  const env = { ...process.env, PYTHONPATH: site, PYTHONDONTWRITEBYTECODE: '1' }
+  const healthy = spawnSync(python, ['-c', environmentProbeRunner], { encoding: 'utf8', env })
+  assert.equal(healthy.status, 0, healthy.stderr)
+  await writeFile(join(site, 'numpy.py'), 'raise ImportError("Native runtime unavailable")\n')
+  const broken = spawnSync(python, ['-c', environmentProbeRunner], { encoding: 'utf8', env })
+  assert.notEqual(broken.status, 0)
+  assert.match(broken.stderr, /Native runtime unavailable/)
 })
 test('plugin dependency lock includes the active akshare runtime on each platform', () => {
   const lock = join(process.cwd(), 'product/dsh-plugin/requirements.lock')
