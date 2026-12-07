@@ -77,7 +77,8 @@ print(sys.version.split()[0])`, wheelPath], { encoding: 'utf8' })
   const options = { root, packageDirectory: pkg, signal: new AbortController().signal, command: run,
     disk: async () => {}, progress: async () => {}, discover: async () => ({ executable: python, version: made.stdout.trim(), checked: [] }) }
   const result = await prepareEnvironment(options)
-  assert.equal(attempts.length, 3) // empty build lock, truncated wheel, healthy wheel
+  assert.equal(attempts.length, 2, 'skip the empty build lock; install only the truncated and recovered wheel attempts')
+  assert.ok(attempts.every(args => args[args.indexOf('-r') + 1] === join(pkg, 'requirements.lock')), 'an empty build lock must not invoke pip install')
   assert.ok(attempts.at(-1)!.includes('--no-cache-dir'))
   assert.ok(attempts.every(args => args.includes('--require-hashes')))
   assert.ok(requests.includes(`/short/${wheelName}`))
@@ -90,6 +91,6 @@ print(sys.version.split()[0])`, wheelPath], { encoding: 'utf8' })
   const rejectedRoot = join(root, 'bad-hash'); await mkdir(rejectedRoot)
   const priorAttempts = attempts.length
   await assert.rejects(prepareEnvironment({ ...options, root: rejectedRoot }), /HASHES/)
-  assert.equal(attempts.length - priorAttempts, 2, 'full-length checksum mismatch must not switch sources')
+  assert.equal(attempts.length - priorAttempts, 1, 'full-length checksum mismatch must stop after its only installation attempt without switching sources')
   assert.equal(tracker.detail.failure, 'integrity')
 })
