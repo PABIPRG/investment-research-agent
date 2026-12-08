@@ -4,14 +4,15 @@ export type TransferRequest = (body: Record<string, unknown>) => Promise<any>
 export const labels: Record<Category, string> = {
   holdings: '持仓与历史成交',
   watchlist: '自选',
-  strategies: '策略候选与旧验证档案',
+  strategies: '策略运行态与验证档案',
   research: '旧研究与对话档案',
   mandates: '持续委托（暂停）',
 }
 export const effects: Record<Category, string> = {
   holdings: '合并当前持仓，历史成交只补记录，不重复计算持仓。',
   watchlist: '加入尚未收藏的证券，保留当前自选。',
-  strategies: '保存为待重新验证的策略；旧收益与验证结果仅归档。',
+  strategies:
+    '完整包恢复策略状态、父子谱系、影子、模拟持仓和历史信号；只有定义的包保存为待验证候选。历史信号不会重新通知。',
   research: '保留只读资料，不会恢复为当前对话，也不会作为新研究依据。',
   mandates: '迁入后保持暂停，需重新核对范围与联系约定。',
 }

@@ -40,10 +40,26 @@ export function EvolutionProgress({ view, strategy }: { view: StrategyView; stra
             .join('、')}
         </p>
       )}
+      {strategy.restore?.mode === 'complete' && (
+        <>
+          <h3>导入运行态</h3>
+          <p>
+            已恢复 {strategy.restore.shadow_days} 个影子日期、{strategy.restore.positions}{' '}
+            条模拟持仓、{strategy.restore.signals} 条历史信号和 {strategy.restore.evolutions}{' '}
+            项已应用进化。
+          </p>
+          <p>
+            父子谱系和 {strategy.restore.derived_strategies}{' '}
+            个衍生策略已保留；历史信号不会重新通知， 导入后的新成交才进入当前通知队列。
+          </p>
+        </>
+      )}
       {archive && (
         <>
           <h3>导入时已应用的进化</h3>
-          <p>以下内容来自导入档案，便于直接核对；它们不恢复为本实例当前回测、影子或通知证据。</p>
+          <p>
+            以下审计档案保持只读；当前回测与影子是否已恢复，以上方“导入运行态”和实际策略记录为准。
+          </p>
           <dl className={css.metrics}>
             <div>
               导入净值 <b>{archive.shadow_days.length} 日</b>

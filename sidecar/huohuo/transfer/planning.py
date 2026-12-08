@@ -56,7 +56,7 @@ def build_plan(service,principal,package,selected,rules,at):
     resolved={category:rules.get(category,'keep_local') for category in selected}
     version,current,_=Investment(service.store)._load(principal)
     existing={row['id']:json.loads(row['document']) for row in service.store._connect().execute("SELECT id,document FROM strategy_documents WHERE principal=? AND collection='strategies'",(principal,))}
-    plan={'selected':selected,'rules':resolved,'fact_version':version,'facts':current,'strategies':[],'mandates':[],'archives':[],
+    plan={'selected':selected,'rules':resolved,'fact_version':version,'facts':current,'strategies':[],'strategy_runtime':{'collections':{},'positions':[],'signals':[]},'mandates':[],'archives':[],
           'summary':{},'warnings':list(package['warnings']),'blockers':[]}
     try:
         plan['facts'],summary,warnings=map_facts(current,package['trading'],selected,resolved,service.resolve_name,at)
@@ -64,8 +64,11 @@ def build_plan(service,principal,package,selected,rules,at):
     except (Invalid,KeyError,TypeError,ValueError) as exc: plan['blockers'].append({'category':'holdings/watchlist','message':str(exc)[:500]})
     if 'strategies' in selected:
         try:
-            plan['strategies'],plan['summary']['strategies']=map_strategies(package['trading'],existing,resolved['strategies'],service.resolve_name,at)
-            plan['warnings'].append('旧策略重新成为待验证候选；旧回测、影子与收益仅归档，不作为新实例验证结果')
+            plan['strategies'],plan['summary']['strategies'],plan['strategy_runtime']=map_strategies(package['trading'],existing,resolved['strategies'],service.resolve_name,at)
+            if plan['summary']['strategies'].get('runtime_restored'):
+                plan['warnings'].append('已恢复完整策略运行态：保留谱系、有效影子日期、模拟持仓和历史信号；历史通知不会重发，新的通知从导入后的新信号开始')
+            else:
+                plan['warnings'].append('数据包只有策略定义或审计档案；策略重新成为待验证候选，旧回测、影子与收益不会冒充当前验证结果')
         except (Invalid,KeyError,TypeError,ValueError) as exc: plan['blockers'].append({'category':'strategies','message':str(exc)[:500]})
     if 'mandates' in selected:
         try:

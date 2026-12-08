@@ -95,6 +95,16 @@ export type Strategy = {
     evolution_notifications: boolean
     auto_apply_evolution: boolean
   }
+  restore?: {
+    mode: 'complete' | 'candidate'
+    imported_at: string
+    shadow_days: number
+    evolutions: number
+    derived_strategies: number
+    positions: number
+    signals: number
+    legacy_source_id: string
+  }
   updated_at: string
 }
 export type StrategyPosition = {

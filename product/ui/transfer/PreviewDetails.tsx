@@ -45,6 +45,9 @@ export function PreviewDetails({ preview, api }: { preview: Preview; api: Transf
               preview.summary[id].conflicts.length > 0
                 ? ` · ${preview.summary[id].conflicts.length} 项已有委托保持不变`
                 : ''}
+              {id === 'strategies' && preview.summary.strategies?.runtime_restored
+                ? ` · 恢复运行态：${preview.summary.strategies.shadow_days} 日影子、${preview.summary.strategies.derived_strategies} 个衍生、${preview.summary.strategies.evolutions} 项进化、${preview.summary.strategies.positions} 条持仓、${preview.summary.strategies.signals} 条历史信号`
+                : ''}
             </dd>
           </div>
         ))}
