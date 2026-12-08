@@ -81,6 +81,11 @@ export function StrategyDetails({
                 动态资产池 · 持前 {s.asset_pool.top_n} 只 / {s.asset_pool.rebalance_days} 日换股
               </span>
             )}
+            {s.restore?.mode === 'complete' && (
+              <span className={local.pill} data-tone="accent">
+                已恢复完整运行态
+              </span>
+            )}
           </div>
           {s.rationale && <p className={local.rationale}>{s.rationale}</p>}
           <div className={local.kpiGrid}>

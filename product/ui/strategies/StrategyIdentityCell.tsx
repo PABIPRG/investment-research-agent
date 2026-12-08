@@ -17,7 +17,15 @@ export function StrategyIdentityCell({
         lines={2}
         tone="muted"
       />
-      {archive?.evolutions?.length ? (
+      {strategy.restore?.mode === 'complete' ? (
+        <small>
+          已恢复完整运行态 · {strategy.restore.shadow_days} 日净值 · {strategy.restore.evolutions}{' '}
+          项进化
+          {strategy.restore.derived_strategies
+            ? ` · ${strategy.restore.derived_strategies} 个衍生`
+            : ''}
+        </small>
+      ) : archive?.evolutions?.length ? (
         <small>
           导入时已应用 {archive.evolutions.length} 项进化 · {archive.shadow_days.length} 日净值
         </small>
