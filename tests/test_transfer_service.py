@@ -4,6 +4,7 @@ import unittest
 from huohuo.contracts import Invalid
 from huohuo.execution import Conflict,Missing,digest
 from huohuo.investment.service import Investment
+from huohuo.strategies.service import Strategies
 from huohuo.transfer import TransferService
 from test_transfer_fixtures import Fixture,snapshot,package,mandate_entry
 
@@ -52,6 +53,43 @@ class TransferServiceTests(unittest.TestCase):
         self.assertNotIn('api_key',detail['document'])
         self.assertFalse(detail['source']['new_research_evidence'])
         self.assertFalse(detail['source']['dsh_session'])
+
+    def test_imported_evolution_is_projected_into_current_strategy_read(self):
+        from huohuo.strategies.storage import Documents
+        docs=Documents(self.f.store,'owner')
+        strategy={
+            'id':'STR_imported','name':'导入策略','kind':'momentum','params':{'n':10},
+            'symbols':['600519'],'securities':[{'code':'600519','name':'贵州茅台'}],
+            'direction':'利好','rationale':'导入档案投影测试','revision':1,
+            'status':'candidate','verification_status':'insufficient','backtest':{},
+            'legacy_source_id':'old-strategy','created_at':'2025-01-01T00:00:00+00:00',
+            'updated_at':'2025-01-01T00:00:00+00:00',
+        }
+        with self.f.store.transaction():
+            docs.set('strategies',strategy['id'],strategy)
+            db=self.f.store._connect()
+            for index,(source,document) in enumerate((
+                ('shadow_equity:2025-01-02',{'strategies':{'old-strategy':{'nav':1.02}}}),
+                ('shadow_equity:2025-01-03',{'strategies':{'old-strategy':{'nav':1.05}}}),
+                ('evolution_previews:old-preview',{
+                    'preview_status':'applied','applied_at':'2025-01-03T17:00:00+08:00',
+                    'actions':[{
+                        'type':'mutate','parent':'old-strategy','sid':'old-child',
+                        'name':'双均线观察 · 变体1','reason':'历史进化已应用',
+                    }],
+                }),
+            ),1):
+                db.execute(
+                    'INSERT INTO legacy_transfer_archives VALUES(?,?,?,?,?,?,?,?,?)',
+                    (f'ARCH_{index}','owner','batch','strategies',source,source,
+                     json.dumps(document,ensure_ascii=False),'{}','2025-01-03T00:00:00+00:00'),
+                )
+        view=Strategies(self.f.store,clock=lambda:self.f.clock).read('owner')
+        archive=view['legacy_archive'][strategy['id']]
+        self.assertEqual([row['nav'] for row in archive['shadow_days']],[1.02,1.05])
+        self.assertEqual(archive['evolutions'][0]['preview_status'],'applied')
+        self.assertEqual(archive['evolutions'][0]['actions'][0]['name'],'双均线观察 · 变体1')
+        self.assertEqual(strategy['status'],'candidate')
 
     def test_cancel_cross_user_and_session_checks(self):
         preview=self.f.preview(self.f.upload())

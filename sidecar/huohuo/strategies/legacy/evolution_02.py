@@ -131,7 +131,7 @@ def attribution(store: JsonStore | None=None, strategy_id: str | None=None) -> d
         closed = len(trades)
         wins = sum((1 for t in trades if float(t.get('ret_pct') or 0) > 0))
         cum_ret = sum((float(t.get('ret_pct') or 0) for t in trades))
-        per.append({'strategy_id': sid, 'name': s.get('name'), 'kind': s.get('kind'), 'status': s.get('status'), 'symbols': s.get('symbols'), 'nav': navs[-1], 'return_pct': round(s_ret * 100, 2) if s_ret is not None else None, 'max_drawdown_pct': round(_max_drawdown(navs) * 100, 2) if len(navs) >= 2 else None, 'closed_trades': closed, 'closed_win_rate_pct': round(wins / closed * 100, 1) if closed else None, 'closed_cum_return_pct': round(cum_ret, 2) if closed else None})
+        per.append({'strategy_id': sid, 'name': s.get('name'), 'kind': s.get('kind'), 'status': s.get('status'), 'symbols': s.get('symbols'), 'nav': navs[-1], 'days_of_data': len(pts), 'min_days': settings.evolve_min_days, 'remaining_days': max(0, settings.evolve_min_days - len(pts)), 'return_pct': round(s_ret * 100, 2) if s_ret is not None else None, 'max_drawdown_pct': round(_max_drawdown(navs) * 100, 2) if len(navs) >= 2 else None, 'closed_trades': closed, 'closed_win_rate_pct': round(wins / closed * 100, 1) if closed else None, 'closed_cum_return_pct': round(cum_ret, 2) if closed else None})
     per.sort(key=lambda x: -(x['return_pct'] if x['return_pct'] is not None else -999))
     return {**base, 'overall': overall, 'strategies': per}
 

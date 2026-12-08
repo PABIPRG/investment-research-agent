@@ -12,6 +12,7 @@ import {
   type StrategyView,
 } from './model.js'
 import { StrategyDetailRecords } from './StrategyDetailRecords.js'
+import { EvolutionProgress } from './EvolutionProgress.js'
 import css from '../Business.module.css'
 import local from './StrategyDetails.module.css'
 
@@ -225,6 +226,8 @@ export function StrategyDetails({
             </div>
           )}
         </section>
+
+        <EvolutionProgress view={view} strategy={s} />
 
         <StrategyDetailRecords
           strategy={s}

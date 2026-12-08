@@ -26,6 +26,11 @@ class SecurityBackground(SecurityFixture,unittest.TestCase):
         snap=first['snapshot'];self.assertEqual(snap['engine_version'],'strategy-date-aligned-v2')
         self.assertEqual(first['regime_record']['regime'],'unknown')
         self.assertEqual(snap['costs']['commission_bps'],5)
+        progress=next(p for p in self.service.read('alice')['pool']['per_strategy'] if p['strategy_id']==s['id'])
+        self.assertEqual(progress['valid_shadow_days'],1)
+        self.assertEqual(progress['minimum_shadow_days'],5)
+        self.assertEqual(progress['remaining_shadow_days'],4)
+        self.assertIn('还差 4 日',progress['reason'])
         self.time+=86400
         later=self.command('shadow',dict(strategy_id=s['id'],revision=s['revision']))
         self.assertEqual(later['snapshot']['trajectory_id'],snap['trajectory_id'])

@@ -169,6 +169,10 @@ class AssetPoolTests(unittest.TestCase):
         loop = result['signal_loop']
         self.assertTrue(loop['positions'])
         self.assertTrue(loop['signals'])
+        view = self.service.read('alice', active['id'])
+        shadow = view['strategy_shadow'][active['id']]
+        self.assertTrue(shadow['asset_pool']['selected'])
+        self.assertTrue(shadow['asset_pool']['latest_rebalance']['selected'])
         self.core.notifications.tick()
         history = self.core.notifications.in_app('alice')['items']
         self.assertTrue(any(item.get('kind') == 'strategy' for item in history))

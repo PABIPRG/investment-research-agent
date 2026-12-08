@@ -20,6 +20,7 @@ import { BackgroundPanel } from './BackgroundPanel.js'
 import { RunHistory } from './RunHistory.js'
 import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
+import { StrategyIdentityCell } from './StrategyIdentityCell.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
@@ -106,7 +107,7 @@ export function StrategyPage() {
                 参与验证 <b>{active}</b>
               </span>
               <span>
-                已跟踪天数 <b>{view.attribution.days_of_data}</b>
+                全池有效影子日期 <b>{view.attribution.days_of_data}</b>
               </span>
               <span>
                 影子组合收益 <b>{pct(view.attribution.overall?.return_pct)}</b>
@@ -186,6 +187,7 @@ export function StrategyPage() {
                       const attr = view.attribution.strategies?.find(
                         (r: any) => r.strategy_id === s.id,
                       )
+                      const archive = view.legacy_archive?.[s.id]
                       return (
                         <tr
                           key={s.id}
@@ -199,18 +201,7 @@ export function StrategyPage() {
                           })}
                         >
                           <td>
-                            <ExpandableText
-                              text={s.name}
-                              label="策略名称"
-                              lines={1}
-                              tone="strong"
-                            />
-                            <ExpandableText
-                              text={s.securities.map((x) => x.name).join('、')}
-                              label="策略证券"
-                              lines={2}
-                              tone="muted"
-                            />
+                            <StrategyIdentityCell strategy={s} archive={archive} />
                           </td>
                           <td>
                             {ruleLabels[s.kind]}
