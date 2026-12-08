@@ -33,11 +33,12 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
         winr = s['closed_win_rate_pct']
         closed = s['closed_trades'] or 0
         tier = int(ev.get('tier') or 1)
-        entry: dict = {'strategy_id': sid, 'name': rec.get('name'), 'kind': rec.get('kind'), 'tier': tier, 'symbols': rec.get('symbols'), 'nav': nav, 'closed_win_rate_pct': winr, 'closed_trades': closed, 'decision': 'none', 'reason': '', 'behavior': '正常运行'}
+        entry: dict = {'strategy_id': sid, 'name': rec.get('name'), 'kind': rec.get('kind'), 'tier': tier, 'symbols': rec.get('symbols'), 'nav': nav, 'valid_shadow_days': valid_days.get(sid, 0), 'minimum_shadow_days': settings.evolve_min_days, 'remaining_shadow_days': max(0, settings.evolve_min_days - valid_days.get(sid, 0)), 'closed_win_rate_pct': winr, 'closed_trades': closed, 'decision': 'none', 'reason': '', 'behavior': '正常运行'}
         if rec.get('status') != 'active':
             continue
         if valid_days.get(sid,0) < settings.evolve_min_days:
-            entry.update(decision='none',behavior='等待样本',reason=f"本策略仅 {valid_days.get(sid,0)} 个有效影子日期，需至少 {settings.evolve_min_days} 日，不生成进化动作")
+            remaining = settings.evolve_min_days - valid_days.get(sid, 0)
+            entry.update(decision='none',behavior='等待样本',reason=f"本策略仅 {valid_days.get(sid,0)} 个有效影子日期，还差 {remaining} 日才进入产生衍生等的进化判定")
             per_strategy.append(entry)
             continue
         if _cur_regime and bool(getattr(settings, 'evolve_hibernate_enabled', False)):

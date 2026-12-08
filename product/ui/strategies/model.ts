@@ -83,6 +83,9 @@ export type Strategy = {
     weighting: 'equal'
   }
   status: string
+  mutated_from?: string
+  generation?: number
+  legacy_source_id?: string
   evolve?: { state?: string }
   verification_status: string
   backtest: any
@@ -128,6 +131,38 @@ export type StrategySignal = {
 }
 export const heldPositionCount = (positions?: Pick<StrategyPosition, 'status'>[]) =>
   positions?.filter((position) => position.status === 'holding').length ?? 0
+export type StrategyShadowState = {
+  date: string
+  nav: number | null
+  asset_pool?: {
+    top_n: number
+    rebalance_days: number
+    ranking_days: number
+    weighting: string
+    selected?: string[]
+    latest_rebalance?: {
+      date: string
+      signal_date: string
+      selected: string[]
+      ranking: { symbol: string; score_pct: number }[]
+    } | null
+  } | null
+}
+export type LegacyStrategyArchive = {
+  shadow_days: { date: string; nav: number | null }[]
+  evolutions: {
+    id: string
+    preview_status: string
+    applied_at?: string
+    actions: {
+      type: string
+      parent?: string
+      sid?: string
+      name?: string
+      reason?: string
+    }[]
+  }[]
+}
 export type Run = {
   subjects?: string[]
   id: string
@@ -151,6 +186,8 @@ export type StrategyView = {
   model_note: string
   strategy_positions?: StrategyPosition[]
   strategy_signals?: StrategySignal[]
+  legacy_archive?: Record<string, LegacyStrategyArchive>
+  strategy_shadow?: Record<string, StrategyShadowState>
   shadow_series?: any[]
   automation?: StrategySchedule & {
     next_at?: number

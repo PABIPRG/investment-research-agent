@@ -13,6 +13,64 @@ from .legacy import evolution,priors
 from .legacy.runtime import runtime
 
 LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证','signal_policy':'调整策略信号闭环'}
+
+
+def _legacy_strategy_archive(db, principal, records):
+    """Project imported strategy evidence without promoting it to current evidence."""
+    by_legacy_id = {
+        record.get('legacy_source_id'): record.get('id')
+        for record in records
+        if isinstance(record, dict) and record.get('legacy_source_id') and record.get('id')
+    }
+    if not by_legacy_id:
+        return {}
+    output = {}
+    rows = db.execute(
+        "SELECT id,source_id,document,imported_at FROM legacy_transfer_archives "
+        "WHERE principal=? AND category='strategies' "
+        "AND (source_id LIKE 'shadow_equity:%' OR source_id LIKE 'evolution_previews:%') "
+        "ORDER BY imported_at,id",
+        (principal,),
+    ).fetchall()
+    for row in rows:
+        try:
+            document = json.loads(row['document'])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        source_id = str(row['source_id'])
+        if source_id.startswith('shadow_equity:'):
+            date = source_id.split(':', 1)[1]
+            for legacy_id, snapshot in (document.get('strategies') or {}).items():
+                strategy_id = by_legacy_id.get(str(legacy_id))
+                if not strategy_id or not isinstance(snapshot, dict):
+                    continue
+                output.setdefault(strategy_id, {'shadow_days': [], 'evolutions': []})['shadow_days'].append({
+                    'date': date,
+                    'nav': snapshot.get('nav'),
+                })
+        elif source_id.startswith('evolution_previews:'):
+            actions = [action for action in (document.get('actions') or []) if isinstance(action, dict)]
+            for legacy_id, strategy_id in by_legacy_id.items():
+                relevant = [
+                    action for action in actions
+                    if action.get('parent') == legacy_id or action.get('sid') == legacy_id
+                ]
+                if not relevant:
+                    continue
+                output.setdefault(strategy_id, {'shadow_days': [], 'evolutions': []})['evolutions'].append({
+                    'id': source_id.split(':', 1)[1],
+                    'preview_status': document.get('preview_status'),
+                    'applied_at': document.get('applied_at'),
+                    'actions': relevant,
+                })
+    for item in output.values():
+        item['shadow_days'].sort(key=lambda day: str(day.get('date') or ''))
+        item['evolutions'].sort(key=lambda event: str(event.get('applied_at') or ''), reverse=True)
+    return output
+
+
 class Strategies:
     def __init__(self,store,history=None,clock=time.time,event_source=None):
         self.store,self.history,self.clock=store,history or History(),clock
@@ -60,9 +118,28 @@ class Strategies:
             planner=self.tasks.views(principal,candidates=True)
             from .signals import read as read_signals
             signal_loop=read_signals(self,principal,sid)
+            legacy_archive=_legacy_strategy_archive(self.store._connect(),principal,records)
+            shadow_state={}
+            records_by_id={s['id']:s for s in records}
+            for day in sorted(docs.all('shadow_equity') or {}):
+                row=docs.get('shadow_equity',day)
+                for strategy_id,snapshot in ((row or {}).get('strategies') or {}).items():
+                    if strategy_id not in records_by_id or not isinstance(snapshot,dict):
+                        continue
+                    record=records_by_id[strategy_id];meta=docs.get('shadows','meta:'+strategy_id) or {}
+                    if (record.get('definition_version')==2 and
+                            (not meta.get('trajectory_id') or snapshot.get('trajectory_id')!=meta.get('trajectory_id')
+                             or snapshot.get('engine_version')!=record.get('engine_version'))):
+                        continue
+                    shadow_state[strategy_id]={
+                        'date':day,'nav':snapshot.get('nav'),
+                        'asset_pool':snapshot.get('asset_pool'),
+                    }
             return {'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,
                 'attribution':evolution.attribution(docs,sid),'preview':evolution.current_preview(docs,sid),
                 'strategy_positions':signal_loop['positions'],'strategy_signals':signal_loop['signals'],
+                'legacy_archive':legacy_archive,
+                'strategy_shadow':shadow_state,
                 'runs':[self.run_view(r) for r in rows],
                 'previews':{s['id']:evolution.current_preview(docs,s['id']) for s in records},
                 'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE}

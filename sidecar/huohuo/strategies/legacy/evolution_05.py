@@ -163,20 +163,28 @@ def status(store: JsonStore | None=None, strategy_id: str | None=None, include_h
     lifecycle = _lifecycle(store, strategy_id)
     counts = {key: len(entries) if strategy_id is None else sum((str(entry.get('strategy_id')) == strategy_id for entry in entries)) for key, entries in lifecycle.items()}
     ready = n >= settings.evolve_min_days
-    if ready:
-        per_strategy, _ = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id)
-    else:
-        per_strategy = []
+    attribution_data = attribution(store, strategy_id)
+    per_strategy, _ = _per_strategy_decisions(store, attribution_data, strategy_id)
+    attributed_days = {row.get('strategy_id'): int(row.get('days_of_data') or 0) for row in attribution_data.get('strategies') or []}
     covered = {p['strategy_id'] for p in per_strategy}
     for s in strats.values():
         if not isinstance(s, dict):
             continue
-        if s.get('status') != 'active':
-            continue
         if s.get('id') in covered:
             continue
         ev = s.get('evolve') or {}
-        per_strategy.append({'strategy_id': s.get('id'), 'name': s.get('name'), 'kind': s.get('kind'), 'tier': int(ev.get('tier') or 1), 'symbols': s.get('symbols'), 'nav': None, 'closed_win_rate_pct': None, 'closed_trades': 0, 'decision': 'none', 'reason': '影子数据不足，暂不参与判定' if s.get('status') == 'active' else f"策略当前状态为 {s.get('status') or 'unknown'}，仅展示历史证据", 'behavior': '待判定' if s.get('status') == 'active' else '不参与当前判定'})
+        valid_days = attributed_days.get(s.get('id'), 0)
+        remaining = max(0, settings.evolve_min_days - valid_days)
+        if s.get('status') != 'active':
+            reason = f"策略当前状态为 {s.get('status') or 'unknown'}，不参与生成衍生"
+            behavior = '不参与当前判定'
+        elif remaining:
+            reason = f'本策略仅 {valid_days} 个有效影子日期，还差 {remaining} 日才进入衍生判定'
+            behavior = '等待样本'
+        else:
+            reason = '当前没有满足条件的衍生候选；需核对影子净值、样本外阈值、变异冷却和策略相关性'
+            behavior = '无可衍生动作'
+        per_strategy.append({'strategy_id': s.get('id'), 'name': s.get('name'), 'kind': s.get('kind'), 'tier': int(ev.get('tier') or 1), 'symbols': s.get('symbols'), 'nav': None, 'valid_shadow_days': valid_days, 'minimum_shadow_days': settings.evolve_min_days, 'remaining_shadow_days': remaining, 'closed_win_rate_pct': None, 'closed_trades': 0, 'decision': 'none', 'reason': reason, 'behavior': behavior})
     runtime = store.get(_PREVIEW_COLLECTION, _CLOSED_LOOP_RUNTIME_KEY) or {}
     from .scheduler import next_closed_loop_run_at
     last_applied = _last_applied_at(store, strategy_id)
