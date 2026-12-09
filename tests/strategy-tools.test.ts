@@ -20,6 +20,7 @@ test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确�
  const tools=createStrategyTools('http://127.0.0.1:18840','fixture')
  const manage=tools.find(x=>x.name==='manage_strategy') as any
  assert.ok(manage.parameters.properties.action.enum.includes('signal_policy'))
+ assert.ok(manage.parameters.properties.action.enum.includes('delete'))
  assert.equal(manage.parameters.properties.payload.properties.paper_trade.type,'boolean')
  assert.equal(manage.parameters.properties.payload.properties.signal_notifications.type,'boolean')
  assert.equal(manage.parameters.properties.payload.properties.evolution_notifications.type,'boolean')

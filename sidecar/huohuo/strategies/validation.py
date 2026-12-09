@@ -16,7 +16,7 @@ RULES = {
  'bollinger':{'n':(20,5,120),'k':(2.,.5,4.)},
  'volume_breakout':{'n':(20,5,120),'vol_mult':(1.5,1.,5.)},
 }
-ACTIONS={'create','backtest','shadow','evolve','apply','retire','schedule','accept_suggestion','signal_policy'}
+ACTIONS={'create','backtest','shadow','evolve','apply','retire','delete','schedule','accept_suggestion','signal_policy'}
 def exact(value,required,optional=()):
     if not isinstance(value,dict) or set(value)-set(required)-set(optional) or set(required)-set(value):
         raise Invalid('请求缺少字段或包含未允许字段')

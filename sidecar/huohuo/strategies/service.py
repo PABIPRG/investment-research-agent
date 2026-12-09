@@ -12,7 +12,7 @@ from .confirmation import action_summary,rule_text
 from .legacy import evolution,priors
 from .legacy.runtime import runtime
 
-LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证','signal_policy':'调整策略信号闭环'}
+LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证','delete':'删除策略','signal_policy':'调整策略信号闭环'}
 
 
 def _legacy_strategy_archive(db, principal, records):
@@ -219,6 +219,8 @@ class Strategies:
                 if current['revision']!=payload['revision']:raise Conflict('策略已更新，请刷新后重新预览')
                 if action=='shadow' and current['status']!='active':raise Invalid('先完成一次有效回测，才可开始影子验证')
                 summary=f"{current['name']}；{LABELS[action]}；当前版本 {current['revision']}。"
+                if action=='delete':
+                    summary+=' 将从当前策略列表移除，停止后台验证并清理模拟持仓、历史信号和进化数据；可恢复审计快照会保留。'
                 if action=='backtest':
                     summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外30%。"
                     if current.get('definition_version')==2:

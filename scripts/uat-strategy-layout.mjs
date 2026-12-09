@@ -62,6 +62,11 @@ try {
   await page.getByRole('button', { name: '清除筛选', exact: true }).click()
   pass('搜索空结果可恢复')
 
+  await page.getByRole('button', { name: '删除', exact: true }).first().click()
+  await page.getByText('将从当前策略列表移除', { exact: false }).waitFor()
+  await page.getByRole('button', { name: '暂不执行', exact: true }).click()
+  pass('列表删除按钮进入原生确认，取消后保留策略')
+
   const systemDetails = page.locator('details').filter({ hasText: '系统运行与记录' }).first()
   assert.equal(await systemDetails.evaluate((element) => element.open), false)
   const system = page.getByText('系统运行与记录', { exact: true }).first()

@@ -117,6 +117,9 @@
 .table td {
   padding-inline: 16px;
 }
+.table td button[data-variant='danger'] {
+  color: var(--hh-danger);
+}
 .tableScroll {
   max-width: 100%;
 }

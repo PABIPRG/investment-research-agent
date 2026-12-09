@@ -85,14 +85,13 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       strategy.status === 'retired' ||
       strategy.status === 'rejected' ||
       strategy.verification_status === 'not_passed'
-    const band: StrategyWorkflowBand =
-      strategy.status === 'candidate' || actionCount > 0
+    const band: StrategyWorkflowBand = failed
+      ? 'failed'
+      : strategy.status === 'candidate' || actionCount > 0
         ? 'attention'
-        : failed
-          ? 'failed'
-          : progress.remainingShadowDays > 0
-            ? 'waiting'
-            : 'ready'
+        : progress.remainingShadowDays > 0
+          ? 'waiting'
+          : 'ready'
     return {
       strategy,
       progress,
