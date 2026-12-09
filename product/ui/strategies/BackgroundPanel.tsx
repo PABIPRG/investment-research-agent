@@ -64,6 +64,9 @@ export function BackgroundPanel({
               : ` · ${plan.strategy_ids.length} 项策略`}
             {plan.enabled && plan.next_at ? ` · 下次 ${instant(plan.next_at)}` : ''}
           </p>
+          <p className={css.note}>
+            这是自动运行计划，无需逐项点击；保持火火后台进程运行即可按日更新。策略详情中的按钮用于立即补跑或指定范围手动验证。
+          </p>
         </div>
         <button
           onClick={() =>

@@ -122,6 +122,9 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     docs.set('strategies',sid,strategy)
                     from .legacy import gene_archive
                     gene_archive.archive_record(docs,strategy,reason='user_confirmed_retirement')
+                elif action=='delete':
+                    from .deletion import delete_strategy
+                    result['deleted']=delete_strategy(service,docs,sid,stamp)
                 elif action in ('evolve','apply'):
                     before=docs.all('strategies')
                     pool_scope=payload.get('scope')=='pool'
@@ -196,7 +199,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                 docs.set('strategies',key,value)
                                 db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,key))
                         strategy=docs.get('strategies',sid)
-                if action in ('create', 'accept_suggestion', 'apply', 'retire', 'signal_policy') or auto_apply:
+                if action in ('create', 'accept_suggestion', 'apply', 'retire', 'delete', 'signal_policy') or auto_apply:
                     from .schedule import enroll_defaults
                     from .schedule import remove_stopped
                     remove_stopped(service,docs)

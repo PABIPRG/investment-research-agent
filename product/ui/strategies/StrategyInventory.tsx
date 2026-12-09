@@ -103,6 +103,12 @@ function StrategyTable({
                     <button onClick={() => edit({ action: 'backtest', strategy })}>运行回测</button>
                   )}
                   <button onClick={() => open(strategy.id)}>查看记录</button>
+                  <button
+                    data-variant="danger"
+                    onClick={() => edit({ action: 'delete', strategy })}
+                  >
+                    删除
+                  </button>
                 </td>
               </tr>
             )

@@ -136,5 +136,32 @@ class StrategyDomainTests(unittest.TestCase):
         self.time+=1900
         with self.assertRaises(Conflict):self.service.commit('alice','chat',{'preview_id':p['preview_id'],'request_key':p['request_key']})
         self.assertEqual(self.service.read('alice')['strategies'][0]['status'],'candidate')
+    def test_delete_removes_current_strategy_runtime_and_schedule_but_keeps_audit_snapshot(self):
+        from huohuo.strategies.storage import Documents
+        s=self.create();sid=s['id'];db=self.core.store._connect()
+        self.assertIn(sid,self.service.read('alice')['automation']['strategy_ids'])
+        db.execute(
+            'INSERT INTO strategy_positions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            ('alice',sid,'600519','贵州茅台','holding',100,10,'2025-09-30',11,1100,0,1100,1,
+             '2025-09-30','2025-09-30',self.time),
+        )
+        db.execute(
+            'INSERT INTO strategy_signals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            ('SIG_delete_test','alice',sid,s['revision'],'RUN_delete','600519','贵州茅台','buy',
+             '2025-09-29','2025-09-30',10,100,0,100,None,'disabled','[]',self.time),
+        )
+        result=self.command('delete',{'strategy_id':sid,'revision':s['revision']})
+        self.assertEqual(result['run']['status'],'completed')
+        self.assertEqual(result['deleted']['positions_removed'],1)
+        self.assertEqual(result['deleted']['signals_removed'],1)
+        view=self.service.read('alice')
+        self.assertEqual(view['strategies'],[])
+        self.assertNotIn(sid,view['automation']['strategy_ids'])
+        self.assertEqual(view['strategy_positions'],[])
+        self.assertEqual(view['strategy_signals'],[])
+        archive=Documents(self.core.store,'alice').get('deleted_strategies',sid)
+        self.assertEqual(archive['strategy']['name'],'合成动量验证')
+        self.assertEqual(archive['positions'][0]['symbol'],'600519')
+        with self.assertRaises(Missing):self.service.read('alice',sid)
 
 if __name__=='__main__':unittest.main()

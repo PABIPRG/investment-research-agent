@@ -168,9 +168,14 @@ test('strategy inventory groups actionable, ready, waiting and failed strategies
     securities: [{ code: '300502', name: '新易盛' }],
   })
   const ready = strategy({ id: 'STR_ready', name: '满五日空仓策略' })
+  const notPassed = strategy({
+    id: 'STR_not_passed',
+    name: '未达标策略',
+    verification_status: 'not_passed',
+  })
   const failed = strategy({ id: 'STR_failed', name: '停止策略', status: 'retired' })
   const current = view({
-    strategies: [candidate, waiting, ready, failed],
+    strategies: [candidate, waiting, ready, notPassed, failed],
     attribution: {
       strategies: [
         { strategy_id: ready.id, days_of_data: 5, nav: 1, return_pct: 0, max_drawdown_pct: 0 },
@@ -193,6 +198,7 @@ test('strategy inventory groups actionable, ready, waiting and failed strategies
       ['STR_candidate', 'attention'],
       ['STR_waiting', 'waiting'],
       ['STR_ready', 'ready'],
+      ['STR_not_passed', 'failed'],
       ['STR_failed', 'failed'],
     ],
   )
@@ -203,6 +209,6 @@ test('strategy inventory groups actionable, ready, waiting and failed strategies
   )
   assert.deepEqual(
     filterStrategyInventory(items, 'failed', '').map((item) => item.strategy.id),
-    ['STR_failed'],
+    ['STR_not_passed', 'STR_failed'],
   )
 })

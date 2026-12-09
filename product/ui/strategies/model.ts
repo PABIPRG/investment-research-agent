@@ -28,6 +28,7 @@ export const actionLabels: Record<string, string> = {
   evolve: '生成进化预案',
   apply: '应用预案',
   retire: '停止验证',
+  delete: '删除策略',
   signal_policy: '调整信号闭环',
 }
 export const runLabels: Record<string, string> = {
@@ -267,6 +268,7 @@ export function resultNotice(result: any, action: string) {
     return result.run.result?.skipped || '本次按市场环境跳过，未写入模拟收益。'
   if (result.run.status !== 'completed')
     return `${actionLabels[action]}未完成：${result.run.error || '请查看运行记录。'} 已保存的策略与结果保持不变。`
+  if (action === 'delete') return '策略已从当前列表删除，后台验证和相关模拟数据已停止。'
   if (result.evolution_auto_apply?.applied) {
     const count = result.evolution_auto_apply.action_count
     return `自进化已完成：程序核验后自动应用 ${count} 项动作，结果通知已写入统一投递队列。`
