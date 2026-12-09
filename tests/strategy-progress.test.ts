@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   assetPoolRotationProgress,
+  filterStrategyInventory,
+  strategyInventory,
   strategyEvolutionProgress,
 } from '../product/ui/strategies/strategy-progress.js'
 import { type Strategy, type StrategyView } from '../product/ui/strategies/model.js'
@@ -156,4 +158,51 @@ test('dynamic asset pools rotate at the configured common-trading-day interval',
   assert.equal(ready.lastRebalanceDate, '2026-12-07')
   assert.equal(ready.nextRotationDays, 5)
   assert.deepEqual(ready.selected, ['002371'])
+})
+
+test('strategy inventory groups actionable, ready, waiting and failed strategies', () => {
+  const candidate = strategy({ id: 'STR_candidate', name: '待回测策略', status: 'candidate' })
+  const waiting = strategy({
+    id: 'STR_waiting',
+    name: '等待影子策略',
+    securities: [{ code: '300502', name: '新易盛' }],
+  })
+  const ready = strategy({ id: 'STR_ready', name: '满五日空仓策略' })
+  const failed = strategy({ id: 'STR_failed', name: '停止策略', status: 'retired' })
+  const current = view({
+    strategies: [candidate, waiting, ready, failed],
+    attribution: {
+      strategies: [
+        { strategy_id: ready.id, days_of_data: 5, nav: 1, return_pct: 0, max_drawdown_pct: 0 },
+      ],
+    },
+    strategy_positions: [],
+    strategy_signals: [],
+    pool: {
+      min_days: 5,
+      per_strategy: [
+        { strategy_id: waiting.id, valid_shadow_days: 2, remaining_shadow_days: 3 },
+        { strategy_id: ready.id, valid_shadow_days: 5, remaining_shadow_days: 0 },
+      ],
+    },
+  })
+  const items = strategyInventory(current)
+  assert.deepEqual(
+    items.map((item) => [item.strategy.id, item.band]),
+    [
+      ['STR_candidate', 'attention'],
+      ['STR_waiting', 'waiting'],
+      ['STR_ready', 'ready'],
+      ['STR_failed', 'failed'],
+    ],
+  )
+  assert.equal(items[2].statusText, '已满门槛 · 尚无成交信号，净值保持初始值')
+  assert.deepEqual(
+    filterStrategyInventory(items, 'all', '新易盛').map((item) => item.strategy.id),
+    ['STR_waiting'],
+  )
+  assert.deepEqual(
+    filterStrategyInventory(items, 'failed', '').map((item) => item.strategy.id),
+    ['STR_failed'],
+  )
 })

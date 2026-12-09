@@ -1,0 +1,157 @@
+.inventory {
+  margin-bottom: 16px;
+}
+.inventoryHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+.inventoryHead h2 {
+  margin: 0 0 4px;
+  font-size: 1.1429rem;
+  line-height: 1.45;
+}
+.inventoryHead p {
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(280px, 40vw);
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+}
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-pill, 999px);
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  font: inherit;
+}
+.search input:focus {
+  border-color: var(--hh-accent);
+  outline: 2px solid color-mix(in srgb, var(--hh-accent) 18%, transparent);
+}
+.inventory > [role='group'] {
+  margin-top: 14px;
+}
+.strategyGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+}
+.strategyGroup {
+  min-width: 0;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-md, 12px);
+  background: var(--hh-surface);
+  overflow: clip;
+}
+.strategyGroup > header,
+.strategyGroup > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 12px 18px;
+  background: var(--hh-paper);
+}
+.strategyGroup > header > span,
+.strategyGroup > summary > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.strategyGroup > header strong,
+.strategyGroup > summary strong {
+  color: var(--hh-ink);
+  font-size: 0.9286rem;
+  line-height: 1.45;
+}
+.strategyGroup > header small,
+.strategyGroup > summary small {
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+  line-height: 1.45;
+}
+.strategyGroup > header > b,
+.strategyGroup > summary > b {
+  flex: none;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--hh-surface);
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.strategyGroup[data-band='attention'] > header {
+  background: var(--hh-warning-bg);
+}
+.strategyGroup[data-band='attention'] > header strong {
+  color: var(--hh-warning);
+}
+.strategyGroup[data-band='failed'] > summary {
+  cursor: pointer;
+}
+.strategyGroup > p {
+  margin: 0;
+  padding: 12px 18px 0;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}
+.table th,
+.table td {
+  padding-inline: 16px;
+}
+.tableScroll {
+  max-width: 100%;
+}
+.workflowState {
+  display: block;
+  font-size: 0.9286rem;
+  line-height: 1.5;
+  font-weight: 500;
+}
+.noResults {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px 12px;
+  text-align: center;
+}
+.noResults p {
+  margin: 0;
+  color: var(--hh-muted);
+}
+@media (max-width: 600px) {
+  .inventoryHead {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .search {
+    width: 100%;
+  }
+  .strategyGroup > header,
+  .strategyGroup > summary {
+    align-items: flex-start;
+  }
+  .table th,
+  .table td {
+    padding-inline: 14px;
+  }
+}

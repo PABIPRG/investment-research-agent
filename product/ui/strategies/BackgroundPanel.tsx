@@ -13,9 +13,11 @@ import local from './Strategy.module.css'
 export function BackgroundPanel({
   view,
   edit,
+  embedded = false,
 }: {
   view: StrategyView
   edit: (value: Edit) => void
+  embedded?: boolean
 }) {
   const plan = view.automation
   if (!plan) return null
@@ -32,7 +34,10 @@ export function BackgroundPanel({
   }
   const pending = view.suggestions?.filter((s) => s.status === 'pending') ?? []
   return (
-    <section className={`${panel.panel} ${local.background}`} aria-label="策略后台与候选建议">
+    <section
+      className={embedded ? local.backgroundEmbedded : `${panel.panel} ${local.background}`}
+      aria-label="策略后台与候选建议"
+    >
       <div className={local.backgroundHead}>
         <div>
           <h2>
