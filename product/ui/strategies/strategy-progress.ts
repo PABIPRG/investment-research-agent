@@ -16,6 +16,121 @@ export type AssetPoolRotationProgress = {
   selected: string[]
 }
 
+export type StrategyWorkflowBand = 'attention' | 'ready' | 'waiting' | 'failed'
+
+export type StrategyInventoryItem = {
+  strategy: Strategy
+  progress: StrategyEvolutionProgress
+  band: StrategyWorkflowBand
+  actionCount: number
+  positionCount: number
+  holdingCount: number
+  signalCount: number
+  nav: number | null
+  returnPct: number | null
+  maxDrawdownPct: number | null
+  statusText: string
+}
+
+export const strategyWorkflowLabels: Record<StrategyWorkflowBand, string> = {
+  attention: '需要你处理',
+  ready: '已满验证门槛',
+  waiting: '正在积累影子',
+  failed: '未通过或已停止',
+}
+
+function ownPreview(view: StrategyView, strategyId: string) {
+  return (
+    view.previews?.[strategyId] ??
+    (view.preview?.strategy_id === strategyId ? view.preview : undefined)
+  )
+}
+
+function inventoryStatusText(
+  strategy: Strategy,
+  progress: StrategyEvolutionProgress,
+  actionCount: number,
+  holdingCount: number,
+  signalCount: number,
+) {
+  if (strategy.status === 'candidate') return '尚未完成样本内与样本外回测'
+  if (actionCount) return `${actionCount} 项进化动作等待确认`
+  if (strategy.status === 'retired') return '已停止参与后台验证和信号提醒'
+  if (strategy.status === 'rejected') return '候选未采用，不进入影子验证'
+  if (strategy.verification_status === 'not_passed') return '样本外验证未达标，排在列表底部'
+  if (holdingCount) return `已满门槛 · 当前持有 ${holdingCount} 只证券`
+  if (progress.remainingShadowDays > 0) {
+    return `还差 ${progress.remainingShadowDays} 个交易日进入进化判定`
+  }
+  if (signalCount) return `已满门槛 · 已记录 ${signalCount} 条模拟买卖信号`
+  return '已满门槛 · 尚无成交信号，净值保持初始值'
+}
+
+export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
+  return view.strategies.map((strategy) => {
+    const progress = strategyEvolutionProgress(view, strategy)
+    const attribution = (view.attribution?.strategies ?? []).find(
+      (item: any) => item?.strategy_id === strategy.id || item?.subjects?.includes(strategy.id),
+    )
+    const preview = ownPreview(view, strategy.id)
+    const actionCount = Math.max(progress.derivativeCandidates, preview?.actions?.length ?? 0)
+    const positions = (view.strategy_positions ?? []).filter(
+      (position) => position.strategy_id === strategy.id,
+    )
+    const holdingCount = positions.filter((position) => position.status === 'holding').length
+    const signalCount = (view.strategy_signals ?? []).filter(
+      (signal) => signal.strategy_id === strategy.id,
+    ).length
+    const failed =
+      strategy.status === 'retired' ||
+      strategy.status === 'rejected' ||
+      strategy.verification_status === 'not_passed'
+    const band: StrategyWorkflowBand =
+      strategy.status === 'candidate' || actionCount > 0
+        ? 'attention'
+        : failed
+          ? 'failed'
+          : progress.remainingShadowDays > 0
+            ? 'waiting'
+            : 'ready'
+    return {
+      strategy,
+      progress,
+      band,
+      actionCount,
+      positionCount: positions.length,
+      holdingCount,
+      signalCount,
+      nav: Number.isFinite(attribution?.nav) ? attribution.nav : null,
+      returnPct: Number.isFinite(attribution?.return_pct) ? attribution.return_pct : null,
+      maxDrawdownPct: Number.isFinite(attribution?.max_drawdown_pct)
+        ? attribution.max_drawdown_pct
+        : null,
+      statusText: inventoryStatusText(strategy, progress, actionCount, holdingCount, signalCount),
+    }
+  })
+}
+
+export function filterStrategyInventory(
+  items: StrategyInventoryItem[],
+  band: StrategyWorkflowBand | 'all',
+  query: string,
+) {
+  const needle = query.trim().toLocaleLowerCase('zh-CN')
+  return items.filter((item) => {
+    if (band !== 'all' && item.band !== band) return false
+    if (!needle) return true
+    const haystack = [
+      item.strategy.name,
+      item.progress.reason,
+      ...item.strategy.securities.flatMap((security) => [security.code, security.name]),
+    ]
+      .join(' ')
+      .toLocaleLowerCase('zh-CN')
+    return haystack.includes(needle)
+  })
+}
+
 export function strategyEvolutionProgress(
   view: StrategyView,
   strategy: Strategy,

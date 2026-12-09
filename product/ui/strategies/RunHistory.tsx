@@ -37,10 +37,18 @@ export function outcome(r: Run) {
       ? '已停止参与验证'
       : '查看关联记录与依据'
 }
-export function RunHistory({ view, open }: { view: StrategyView; open: (id: string) => void }) {
+export function RunHistory({
+  view,
+  open,
+  embedded = false,
+}: {
+  view: StrategyView
+  open: (id: string) => void
+  embedded?: boolean
+}) {
   if (!view.runs.length) return null
   return (
-    <details className={`${panel.panel} ${local.history}`}>
+    <details className={embedded ? local.historyEmbedded : `${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
       <TableScroll className={panel.bleed}>
         <table className={css.table} style={{ minWidth: tableMinWidth(runCols) }}>

@@ -1,0 +1,52 @@
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.summaryCard {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-md, 12px);
+  background: var(--hh-paper);
+}
+.summaryCard[data-tone='attention'] {
+  border-color: var(--hh-warning-line);
+  background: var(--hh-warning-bg);
+}
+.summaryCard dt {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.4;
+}
+.summaryCard dd {
+  margin: 4px 0;
+  color: var(--hh-ink);
+  font-size: 1.7143rem;
+  line-height: 1.2;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.summaryCard dd small {
+  display: inline;
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+  font-weight: 400;
+}
+.summaryCard p {
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}
+.summaryCard p small {
+  display: block;
+  margin-top: 3px;
+}
+@media (max-width: 600px) {
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+}

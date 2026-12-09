@@ -6,13 +6,9 @@ import { useStrategyReturn } from './useStrategyReturn.js'
 import { request, errorText } from '../shared/api.js'
 import {
   actionLabels,
+  instant,
   resultNotice,
-  participation,
-  verification,
-  ruleLabels,
   runLabels,
-  pct,
-  heldPositionCount,
   type StrategyView,
   type Edit,
 } from './model.js'
@@ -20,16 +16,12 @@ import { BackgroundPanel } from './BackgroundPanel.js'
 import { RunHistory } from './RunHistory.js'
 import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
-import { StrategyIdentityCell } from './StrategyIdentityCell.js'
-import { serializeEntityContext } from '../selection/context-extract.js'
+import { StrategyInventory } from './StrategyInventory.js'
+import { StrategySummary } from './StrategySummary.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
-import { ExpandableText } from '../shared/ExpandableText.js'
-import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
-import { TableScroll } from '../shared/TableScroll.js'
-const strategyCols: ColKind[] = ['wide', 'status', 'status', 'wide', 'metric', 'actionsWide']
 export function StrategyPage() {
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
@@ -54,7 +46,8 @@ export function StrategyPage() {
   const strategy = view?.strategies.find((s) => s.id === selected)
   const hasStrategies = !!view?.strategies.length
   const active = view?.strategies.filter((s) => s.status === 'active').length ?? 0
-  const holdingPositions = heldPositionCount(view?.strategy_positions)
+  const running = view?.runs.filter((run) => run.status === 'running') ?? []
+  const backgroundJobs = view?.background_jobs?.length ?? 0
   const openEdit = (e: Edit) => {
     setSelected(undefined)
     setEdit(e)
@@ -98,29 +91,7 @@ export function StrategyPage() {
       <ReadStatus loading={loading} hasData={view !== undefined} label="正在加载策略与验证记录…" />
       {view && (
         <>
-          {hasStrategies && (
-            <div className={local.summary}>
-              <span>
-                策略 <b>{view.strategies.length}</b>
-              </span>
-              <span>
-                参与验证 <b>{active}</b>
-              </span>
-              <span>
-                全池有效影子日期 <b>{view.attribution.days_of_data}</b>
-              </span>
-              <span>
-                影子组合收益 <b>{pct(view.attribution.overall?.return_pct)}</b>
-              </span>
-              <span>
-                策略持仓 <b>{holdingPositions}</b>
-              </span>
-              <span>
-                买卖信号 <b>{view.strategy_signals?.length ?? 0}</b>
-              </span>
-            </div>
-          )}
-          {hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
+          {hasStrategies && <StrategySummary view={view} />}
           {view.preview.actions?.length > 0 && (
             <section className={`${panel.panel} ${local.proposal}`}>
               <h2>全池进化预案</h2>
@@ -160,108 +131,45 @@ export function StrategyPage() {
               </button>
             </section>
           ) : (
-            <section className={panel.panel} aria-label="策略列表">
-              <div className={panel.head}>
-                <h2>策略列表</h2>
-                <p>{view.strategies.length} 项</p>
-              </div>
-              <TableScroll className={panel.bleed} stickyFirst stickyActions>
-                <table className={css.table} style={{ minWidth: tableMinWidth(strategyCols) }}>
-                  <TableCols cols={strategyCols} />
-                  <thead>
-                    <tr>
-                      {[
-                        '策略 / 证券',
-                        '规则',
-                        '参与状态',
-                        '样本外验证',
-                        '影子收益 / 回撤',
-                        '下一步',
-                      ].map((x) => (
-                        <th key={x}>{x}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {view.strategies.map((s) => {
-                      const attr = view.attribution.strategies?.find(
-                        (r: any) => r.strategy_id === s.id,
-                      )
-                      const archive = view.legacy_archive?.[s.id]
-                      return (
-                        <tr
-                          key={s.id}
-                          data-huohuo-context={serializeEntityContext({
-                            kind: 'strategy',
-                            id: s.id,
-                            name: s.name,
-                            revision: s.revision,
-                            status: s.status,
-                            securities: s.securities.map((x) => `${x.code} ${x.name}`),
-                          })}
-                        >
-                          <td>
-                            <StrategyIdentityCell strategy={s} archive={archive} />
-                          </td>
-                          <td>
-                            {ruleLabels[s.kind]}
-                            <small>版本 {s.revision}</small>
-                          </td>
-                          <td>{participation[s.status]}</td>
-                          <td>
-                            {verification[s.verification_status]}
-                            {s.backtest?.reason && (
-                              <ExpandableText
-                                text={s.backtest.reason}
-                                label="验证说明"
-                                lines={2}
-                                tone="muted"
-                              />
-                            )}
-                          </td>
-                          <td>
-                            {pct(attr?.return_pct)} / {pct(attr?.max_drawdown_pct)}
-                          </td>
-                          <td>
-                            <button onClick={() => setSelected(s.id)}>查看记录</button>
-                            {s.status === 'candidate' && (
-                              <button onClick={() => openEdit({ action: 'backtest', strategy: s })}>
-                                运行回测
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </TableScroll>
-            </section>
+            <StrategyInventory view={view} open={setSelected} edit={openEdit} />
           )}
-          {!hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
-          {view.runs.some((r) => r.status === 'running') && (
+          {running.length > 0 && (
             <section className={`${panel.panel} ${local.running}`}>
               <h2>正在运行</h2>
-              {view.runs
-                .filter((r) => r.status === 'running')
-                .map((r) => (
-                  <p key={r.id}>
-                    {view.strategies.find((s) => s.id === r.strategy_id)?.name} ·{' '}
-                    {actionLabels[r.action]} · {runLabels[r.status]}{' '}
-                    <button
-                      onClick={() =>
-                        void request('strategy-command', { operation: 'cancel', run_id: r.id })
-                          .then(() => refresh((v) => v + 1))
-                          .catch((e) => setError(errorText(e)))
-                      }
-                    >
-                      停止计算
-                    </button>
-                  </p>
-                ))}
+              {running.map((r) => (
+                <p key={r.id}>
+                  {view.strategies.find((s) => s.id === r.strategy_id)?.name} ·{' '}
+                  {actionLabels[r.action]} · {runLabels[r.status]}{' '}
+                  <button
+                    onClick={() =>
+                      void request('strategy-command', { operation: 'cancel', run_id: r.id })
+                        .then(() => refresh((v) => v + 1))
+                        .catch((e) => setError(errorText(e)))
+                    }
+                  >
+                    停止计算
+                  </button>
+                </p>
+              ))}
             </section>
           )}
-          <RunHistory view={view} open={setSelected} />
+          <details className={`${panel.panel} ${local.operations}`}>
+            <summary>
+              <span>
+                <strong>系统运行与记录</strong>
+                <small>
+                  {view.automation?.enabled
+                    ? `后台验证已开启${
+                        view.automation.next_at ? ` · 下次 ${instant(view.automation.next_at)}` : ''
+                      }`
+                    : '后台验证已关闭'}
+                </small>
+              </span>
+              <b>{backgroundJobs} 项后台记录</b>
+            </summary>
+            <BackgroundPanel view={view} edit={openEdit} embedded />
+            <RunHistory view={view} open={setSelected} embedded />
+          </details>
           {strategy && (
             <StrategyDetails
               strategy={strategy}
