@@ -13,6 +13,9 @@
   disabled: true
 - id: ui-open-in-app
   disabled: true
+# Huohuo chat guard blocks arbitrary FS read/grep; disable disk spill hints and rely on preset tool-result-pruner + compaction.
+- id: spill-policy
+  disabled: true
 - insert:
     - id: huohuo-dsh-connection
       name: '@pab-iprg/huohuo-dsh'
@@ -32,3 +35,22 @@
             config:
               mode: timed
               timeout: -1
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024

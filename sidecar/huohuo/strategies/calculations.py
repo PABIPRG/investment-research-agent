@@ -141,6 +141,19 @@ def backtest(strategy,payload,provider,clock):
            'strategy':{k:_costed_portfolio(f,assumption)['summary']['portfolio'] for k,f in [('in',ins),('out',outs)]},
            'buy_and_hold':{k:_costed_portfolio(f,assumption,baseline=True)['summary']['portfolio'] for k,f in [('in',ins),('out',outs)]}})
     status,passed,reason=calc._verification_outcome(net['out']['summary'],4)
+    per = {}
+    for code in ins:
+        a = calc._symbol_trade_stats(net['in']['per_symbol'][code]['trades'])
+        b = calc._symbol_trade_stats(net['out']['per_symbol'][code]['trades'])
+        per[code] = {
+            'in_winrate_pct': a['win_rate_pct'],
+            'in_trades': a['trades'],
+            'in_cum_ret_pct': a['cum_ret_pct'],
+            'out_winrate_pct': b['win_rate_pct'],
+            'out_trades': b['trades'],
+            'out_cum_ret_pct': b['cum_ret_pct'],
+            'oos_ok': bool(b['trades'] >= 1 and b['win_rate_pct'] is not None and b['win_rate_pct'] >= 50),
+        }
     return {**VERSIONS,'rule_semantics':strategy['rule_semantics'],'model_note':MODEL_NOTE,
         'in_sample':net['in']['summary'],'out_of_sample':net['out']['summary'],
         'thresholds_pass':passed,'verification_status':status,'reason':reason,'symbol_errors':{},
@@ -154,6 +167,8 @@ def backtest(strategy,payload,provider,clock):
         'price_note':'none为价格回报，不含分红；qfq/hfq为供应商复权模拟，按查询时点与hash冻结，不称历史可见或已核总收益，不重复加分红',
         'sources':[{k:v for k,v in ev.items() if k!='records'} for ev in evidence],
         'extended_backtest':{'engine_version':VERSIONS['engine_version'],
+            'per_symbol':per,
+            'oos_ok_ratio_pct':round(100*sum(p['oos_ok'] for p in per.values())/len(per),1) if per else 0.0,
             'equity_curve':{k:net[k]['curve'] for k in ('in','out')}}},evidence
 
 
