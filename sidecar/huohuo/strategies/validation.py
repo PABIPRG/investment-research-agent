@@ -8,6 +8,8 @@ from ..research_entities.extractor import Gazetteer
 from ..execution import Conflict
 from .legacy import genome
 from ..execution import digest
+from .plugins.contracts import ParamsInvalidError
+from .plugins.manifest import validate_params
 
 RULES = {
  'ma_cross':{'fast':(5,2,30),'slow':(20,5,120)},
@@ -28,6 +30,8 @@ def identifier(value):
 VERSIONS = {'definition_version':2, 'rule_semantics_version':'six-rules-v1',
             'engine_version':'strategy-date-aligned-v2', 'cost_model_version':'single-side-bps-v1',
             'data_contract_version':'exchange-daily-v2'}
+# Tier 1 声明式插件的规则语义版本：规则语义由插件包内容决定，不再等价于 six-rules-v1。
+TIER1_RULE_SEMANTICS_VERSION = 'tier1-declarative-v1'
 RULE_SEMANTICS = {
  'ma_cross':'快均线严格大于慢均线持多；相等/预热空仓',
  'momentum':'收盘严格大于n根前收盘持多；相等/预热空仓',
@@ -81,25 +85,10 @@ def check_identities(securities, *, allow_saved=False):
         current=security_binding({'code':item['code'],'name':item['name'],**({} if item.get('source_evidence')==[{'provider':'existing_gazetteer'}] else {'security':ref})},saved=item if allow_saved else None)
         if current['identity_version']!=item['identity_version']:raise Conflict('证券身份已变化，请重新预览')
 
-def _fixed_definition(payload, *, bindings=None):
-    exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids',))
-    name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
-    kind=payload['kind']
-    if kind not in RULES or payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的规则或研究方向；本版本只模拟做多')
-    params=payload['params'];rules=RULES[kind]
-    if not isinstance(params,dict):raise Invalid('规则参数必须是对象')
-    unsupported=set(params)-set(rules)
-    if unsupported:raise Invalid(f'{kind} 不支持参数 {"、".join(sorted(unsupported))}；可用参数：{"、".join(rules)}')
-    normalized={}
-    for key,(default,low,high) in rules.items():
-        v=params.get(key,default)
-        if type(v) not in (int,float) or not low<=v<=high or (isinstance(default,int) and int(v)!=v):raise Invalid('规则参数超出允许范围')
-        normalized[key]=int(v) if isinstance(default,int) else float(v)
-    if kind=='ma_cross' and normalized['fast']>=normalized['slow']:raise Invalid('快均线必须短于慢均线')
-    securities=payload['securities']
+def _resolve_fixed_securities(securities, *, bindings=None):
     if not isinstance(securities,list) or not 1<=len(securities)<=3:raise Invalid('固定篮子策略限 1–3 只沪深A股或股票型ETF')
     if bindings is None:
-        securities=[security_binding(s) for s in securities]
+        resolved=[security_binding(s) for s in securities]
     else:
         # Internal derivation only: models may select codes within an authoritative scope.
         # Never accept model identity fields or reconstruct a market from the code.
@@ -115,9 +104,71 @@ def _fixed_definition(payload, *, bindings=None):
                 check_identities([b],allow_saved=True);resolved.append(deepcopy(b))
             else:
                 resolved.append(security_binding({'code':b['code'],'name':b['name']}))
-        securities=resolved
-    if len({s['instrument_key'] for s in securities})!=len(securities):raise Invalid('证券不能重复')
-    securities=sorted(securities,key=lambda s:s['instrument_key'])
+    if len({s['instrument_key'] for s in resolved})!=len(resolved):raise Invalid('证券不能重复')
+    return sorted(resolved,key=lambda s:s['instrument_key'])
+
+def _plugin_definition(payload, plugin_manifest, *, bindings=None):
+    """Tier 1 声明式插件：参数按 params_schema 校验，规则语义按包内容指纹冻结。"""
+    payload=dict(payload)
+    declared=payload.pop('plugin',None)
+    if declared is not None and (not isinstance(declared,dict) or declared.get('package_id')!=plugin_manifest['package_id']):
+        raise Invalid('所选策略包与解析结果不一致')
+    if 'kind' in payload:raise Invalid('插件策略的规则由策略包决定，无需提供 kind')
+    exact(payload,('name','params','securities','rationale','direction'),('source_evidence_ids',))
+    name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
+    if payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的研究方向；本版本只模拟做多')
+    try:
+        normalized=validate_params(plugin_manifest.get('params_schema') or {},payload['params'])
+    except ParamsInvalidError as exc:
+        raise Invalid(f'策略包参数无效：{exc.message}') from None
+    securities=_resolve_fixed_securities(payload['securities'],bindings=bindings)
+    classes=plugin_manifest.get('supported_asset_classes') or []
+    if classes and 'cn_equity_etf' not in classes and any((s.get('attributes') or {}).get('asset_type')=='fund' for s in securities):
+        raise Invalid('所选策略包仅支持沪深A股，不能用于ETF')
+    plugin_ref={'package_id':plugin_manifest['package_id'],'version':plugin_manifest['version'],
+                'tier':plugin_manifest['tier'],'checksum_sha256':plugin_manifest['checksum_sha256']}
+    semantic={**VERSIONS,'rule_semantics_version':TIER1_RULE_SEMANTICS_VERSION,
+              'kind':'plugin:'+plugin_ref['package_id'],'plugin_ref':plugin_ref,
+              'params':normalized,'symbols':[s['code'] for s in securities],
+              'instruments':[s['instrument_key'] for s in securities],'direction':payload['direction']}
+    evidence=payload.get('source_evidence_ids',[])
+    if not isinstance(evidence,list) or len(evidence)>5 or len(set(evidence))!=len(evidence):raise Invalid('来源证据最多 5 条，不能重复')
+    for value in evidence:text(value,'来源证据',200)
+    return {'source_evidence_ids':evidence,**semantic,'id':'STR_'+digest(semantic)[:24],
+            'name':name,'rationale':payload['rationale'],'plugin_display_name':plugin_manifest['display_name'],
+            'requires_volume_verified':bool((plugin_manifest.get('data_requirements') or {}).get('requires_volume_verified')),
+            'rule_semantics':plugin_manifest['summary'],'securities':securities,
+            'gene':{'kind':semantic['kind'],'params':normalized,'symbols':semantic['symbols'],
+                    'direction':payload['direction'],'plugin_ref':plugin_ref}}
+
+def _fixed_definition(payload, *, bindings=None, plugin_manifest=None):
+    if plugin_manifest is not None and not plugin_manifest.get('legacy_kind'):
+        return _plugin_definition(payload, plugin_manifest, bindings=bindings)
+    if plugin_manifest is not None:
+        # 内置 legacy 包：plugin 指向即解析为对应旧规则；产物 ID 与旧路径 100% 一致。
+        payload=dict(payload)
+        if 'plugin' in payload:
+            declared=payload.pop('plugin')
+            legacy_kind=plugin_manifest['legacy_kind']
+            if not isinstance(declared,dict) or declared.get('package_id')!=plugin_manifest['package_id']:
+                raise Invalid('所选策略包与解析结果不一致')
+            if 'kind' in payload and payload['kind']!=legacy_kind:raise Invalid('所选策略包与规则不一致；请只保留其一')
+            payload['kind']=legacy_kind
+    exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids',))
+    name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
+    kind=payload['kind']
+    if kind not in RULES or payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的规则或研究方向；本版本只模拟做多')
+    params=payload['params'];rules=RULES[kind]
+    if not isinstance(params,dict):raise Invalid('规则参数必须是对象')
+    unsupported=set(params)-set(rules)
+    if unsupported:raise Invalid(f'{kind} 不支持参数 {"、".join(sorted(unsupported))}；可用参数：{"、".join(rules)}')
+    normalized={}
+    for key,(default,low,high) in rules.items():
+        v=params.get(key,default)
+        if type(v) not in (int,float) or not low<=v<=high or (isinstance(default,int) and int(v)!=v):raise Invalid('规则参数超出允许范围')
+        normalized[key]=int(v) if isinstance(default,int) else float(v)
+    if kind=='ma_cross' and normalized['fast']>=normalized['slow']:raise Invalid('快均线必须短于慢均线')
+    securities=_resolve_fixed_securities(payload['securities'],bindings=bindings)
     semantic={**VERSIONS,'kind':kind,'params':normalized,'symbols':[s['code'] for s in securities],
               'instruments':[s['instrument_key'] for s in securities],'direction':payload['direction']}
     evidence=payload.get('source_evidence_ids',[])
@@ -126,7 +177,7 @@ def _fixed_definition(payload, *, bindings=None):
     return {'source_evidence_ids':evidence,**semantic,'id':'STR_'+digest(semantic)[:24],'name':name,'rationale':payload['rationale'],
             'rule_semantics':RULE_SEMANTICS[kind],'securities':securities,'gene':genome.gene_for(kind,normalized,semantic['symbols'],payload['direction'])}
 
-def validate(action,payload,today):
+def validate(action,payload,today,*,plugin_manifest=None):
     if action not in ACTIONS:raise Invalid('不支持的策略操作')
     if action=='schedule':
         from .schedule import validate_policy
@@ -148,7 +199,7 @@ def validate(action,payload,today):
         if payload['auto_apply_evolution'] and not payload['evolution_notifications']:
             raise Invalid('自动应用自进化前必须开启自进化结果通知')
         return payload.copy()
-    if action=='create':return definition(payload)
+    if action=='create':return definition(payload,plugin_manifest=plugin_manifest)
     if action in ('evolve','apply') and isinstance(payload,dict) and payload.get('scope')=='pool':
         exact(payload,('scope','state_version'),('preview_token',) if action=='apply' else ())
         text(payload['state_version'],'策略池版本',100)
@@ -173,7 +224,12 @@ def check_scope(docs, strategy_id=None):
     values=[docs.get('strategies',strategy_id)] if strategy_id else docs.all('strategies').values()
     for value in values:
         if value and value.get('definition_version')==2:
-            if any(value.get(k)!=v for k,v in VERSIONS.items()):raise Conflict('策略版本不受支持，不能静默替换')
+            if value.get('plugin_ref') is not None:
+                # 插件策略：除规则语义版本外其余 VERSIONS 字段仍须严格相等。
+                if any(value.get(k)!=v for k,v in VERSIONS.items() if k!='rule_semantics_version') \
+                        or value.get('rule_semantics_version')!=TIER1_RULE_SEMANTICS_VERSION:
+                    raise Conflict('策略版本不受支持，不能静默替换')
+            elif any(value.get(k)!=v for k,v in VERSIONS.items()):raise Conflict('策略版本不受支持，不能静默替换')
             check_identities(value['securities'],allow_saved=True)
 
 
@@ -234,10 +290,13 @@ def _pool_definition(payload):
                                 'auto_apply_evolution':payload.get('auto_apply_evolution',True) is True}}
 
 
-def definition(payload, *, bindings=None):
+def definition(payload, *, bindings=None, plugin_manifest=None):
     policy_keys=('paper_trade','signal_notifications','evolution_notifications','auto_apply_evolution')
     for key in policy_keys:
         if key in payload and type(payload[key]) is not bool:raise Invalid('策略执行开关无效')
+    if plugin_manifest is not None and not plugin_manifest.get('legacy_kind') and payload.get('asset_pool') is not None:
+        # Phase 1 Tier 1 插件只走固定篮子；动态资产池仍由内置规则承载。
+        raise Invalid('Tier 1 插件策略当前仅支持固定篮子（1–3 只），不支持动态资产池')
     if payload.get('asset_pool') is not None:
         from ..investment.instruments import instrument
         selected=[]
@@ -251,6 +310,6 @@ def definition(payload, *, bindings=None):
             selected.append({'code':item['code'],'name':item['name']})
         value=_pool_definition({**payload,'securities':selected})
     else:
-        value=_fixed_definition({k:v for k,v in payload.items() if k not in (*policy_keys,'asset_pool')},bindings=bindings)
+        value=_fixed_definition({k:v for k,v in payload.items() if k not in (*policy_keys,'asset_pool')},bindings=bindings,plugin_manifest=plugin_manifest)
     value['execution_policy']={key:payload.get(key,True) is True for key in policy_keys}
     return value

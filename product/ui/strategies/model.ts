@@ -62,6 +62,8 @@ export type Strategy = {
   revision: number
   name: string
   kind: string
+  plugin_display_name?: string
+  plugin_ref?: { package_id: string; version?: string }
   params: Record<string, number>
   definition_version?: number
   rule_semantics?: string
@@ -262,7 +264,6 @@ export function previewState(value: any) {
     )[value?.preview_status] ?? '状态待核对'
   )
 }
-
 export function resultNotice(result: any, action: string) {
   if (result.run.status === 'skipped')
     return result.run.result?.skipped || '本次按市场环境跳过，未写入模拟收益。'
@@ -282,4 +283,18 @@ export function resultNotice(result: any, action: string) {
     return `影子验证已保存；本次形成 ${strategySignals.length} 条${side}模拟信号，策略研究持仓和通知记录已更新。`
   }
   return actionLabels[action] + '已完成，可查看记录与依据。'
+}
+type RuleLabelStrategy = {
+  kind?: string
+  plugin_display_name?: string
+  plugin_ref?: { package_id?: string }
+}
+export function ruleLabel(strategy?: RuleLabelStrategy | null): string {
+  return (
+    ruleLabels[strategy?.kind ?? ''] ??
+    strategy?.plugin_display_name ??
+    strategy?.plugin_ref?.package_id ??
+    strategy?.kind ??
+    ''
+  )
 }

@@ -319,7 +319,7 @@ def _index_daily(call: ToolCall, csindex: str, sina: str) -> tuple[list[dict[str
 def benchmark_performance_lookup(call: ToolCall):
     """按证券所属板块映射基准，并返回基准指数表现。"""
 
-    from adapter.benchmark import candidate_benchmarks
+    from ..benchmark import candidate_benchmarks
 
     entity = first_entity(call)
     code = entity_code(entity) or param_code(call)

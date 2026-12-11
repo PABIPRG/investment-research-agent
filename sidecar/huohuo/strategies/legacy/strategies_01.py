@@ -94,8 +94,10 @@ def signal_series(df, kind: str, params: dict):
         raw[breakout] = 1.0
         raw[df['close'] < dn] = 0.0
         return raw.ffill().fillna(0.0).astype(int)
-    n = int(params.get('n', 10))
-    return (df['close'] > df['close'].shift(n)).fillna(0).astype(int)
+    if kind == 'momentum':
+        n = int(params.get('n', 10))
+        return (df['close'] > df['close'].shift(n)).fillna(0).astype(int)
+    raise ValueError(f'不支持的策略规则类型：{kind}')
 
 def _px(df, i: int) -> float:
     """第 i 根 bar 成交价：开盘优先，开盘 NaN（停牌）用收盘兜底。"""
@@ -115,6 +117,7 @@ def pd_notna(v) -> bool:
 
 def simulate_trades(df, sig, lot_size: int=100) -> list[dict]:
     """单标的逐 bar 状态机 → 已平仓成交列表。序列末尾仍持仓→最后收盘强平。
+    v1 保持分数股语义以冻结历史回测口径；``lot_size`` 仅保留签名兼容，整手约束由后续微结构引擎承担。
     返回每条 {ticker, entry_date, entry_price, exit_date, exit_price, bars_held,
     direction, ret_pct, exit_reason}。"""
     n = len(df)

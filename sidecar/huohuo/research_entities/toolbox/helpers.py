@@ -9,7 +9,7 @@ from typing import Any, Iterable
 
 from ..models import EntityInstance
 from .contracts import ToolCall, ToolResult, ToolStatus
-from .trading_calendar import calendar_for, latest_trading_day
+from .trading_calendar import CalendarUnavailable, calendar_for, latest_trading_day
 
 _CODE_KEYS = (
     "security_code",
@@ -298,16 +298,20 @@ def staleness_warning(
     latest = latest_record_date(records)
     if latest is None:
         return None
-    calendar = calendar_for(call.ctx)
-    baseline = calendar.latest_on_or_before(call.ctx.today())
-    if latest >= baseline:
-        return None
-    gap = 0
-    cursor = baseline
-    while cursor > latest and gap < 30:
-        gap += 1
-        cursor = calendar.previous_trading_day(cursor)
-    if gap < limit:
+    try:
+        calendar = calendar_for(call.ctx)
+        baseline = calendar.latest_on_or_before(call.ctx.today())
+        if latest >= baseline:
+            return None
+        gap = 0
+        cursor = baseline
+        while cursor > latest and gap < 30:
+            gap += 1
+            cursor = calendar.previous_trading_day(cursor)
+        if gap < limit:
+            return None
+    except CalendarUnavailable:
+        # 交易日历不可用时不做落后判断，也不按工作日猜测。
         return None
     return (
         f"{label}最新日期为 {latest.isoformat()}，落后最近交易日 "
@@ -317,10 +321,13 @@ def staleness_warning(
 
 def date_window(call: ToolCall, *, default_days: int = 365) -> tuple[str, str]:
     today = call.ctx.today()
-    # 截止日对齐最近交易日：周末/节假日请求不应把区间空转到未开市日期。
-    end = latest_trading_day(
-        call.ctx, parse_date(call.params.get("end_date"), today)
-    )
+    end = parse_date(call.params.get("end_date"), today)
+    try:
+        # 截止日对齐最近交易日：周末/节假日请求不应把区间空转到未开市日期。
+        end = latest_trading_day(call.ctx, end)
+    except CalendarUnavailable:
+        # 交易日历不可用时直接使用原始日期，绝不按工作日猜测。
+        pass
     start_raw = call.params.get("start_date")
     if start_raw:
         start = parse_date(start_raw, end - timedelta(days=default_days))

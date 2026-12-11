@@ -193,3 +193,24 @@ class EvolutionBoundaries(unittest.TestCase):
   r=self.command('evolve',{'strategy_id':s['id'],'revision':s['revision']})
   self.assertEqual(r['run']['status'],'completed')
   self.assertFalse(any(a['type']=='mutate' for a in r['evolution']['actions']))
+ def test_unknown_rule_rejected_explicitly(self):
+  import pandas as pd
+  from huohuo.strategies.legacy import evolution_02
+  df=pd.DataFrame([{'date':'2025-01-01','open':10,'high':11,'low':9,'close':10,'volume':100}])
+  with self.assertRaises(ValueError):
+   strategies.signal_series(df,'unknown_kind',{})
+  with self.assertRaises(ValueError):
+   evolution_02._mutate_params('unknown_kind',{},0)
+ def test_v2_backtest_populates_per_symbol_and_enables_overfit_check(self):
+  from huohuo.strategies.legacy import fitness
+  s=self.create()
+  r=self.command('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':'2025-01-01','end_date':'2025-09-30'})
+  self.assertEqual(r['run']['status'],'completed')
+  extended=r['backtest']['extended_backtest']
+  per=extended.get('per_symbol')
+  self.assertIsInstance(per,dict)
+  self.assertIn('600519',per)
+  for key in ('in_winrate_pct','in_trades','in_cum_ret_pct','out_winrate_pct','out_trades','out_cum_ret_pct','oos_ok'):
+   self.assertIn(key,per['600519'])
+  ov=fitness.overfit_of(extended,gap_pct=25.0,min_trades=1)
+  self.assertNotEqual(ov['basis'],'not_run')

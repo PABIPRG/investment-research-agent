@@ -1,5 +1,7 @@
 """聊天工具桥：确认身份由程序绑定，采集在事务外执行，证据按会话持久化。"""
 import json
+import threading
+import time
 from urllib.parse import urlsplit
 from .adapters.storage_memory import InMemoryEntityRepository
 from .models import EntityInstance
@@ -38,6 +40,25 @@ class ResearchToolBridge:
         self.repo,self.confirmations,self.context_factory=repo,confirmations,context_factory
         self.strategies = strategies
         self.industry_chain = None
+        self.data_plane_gateway = None
+        self._cache_lock = threading.Lock()
+        self._caches: dict[str, TTLCache] = {}
+
+    def invalidate_cache(self, principal: str | None = None) -> None:
+        with self._cache_lock:
+            if principal is None:
+                self._caches.clear()
+            else:
+                self._caches.pop(principal, None)
+
+    def _cache_for(self, principal: str) -> TTLCache:
+        with self._cache_lock:
+            cache = self._caches.get(principal)
+            if cache is None:
+                clock = getattr(self.repo, 'clock', None) or time.monotonic
+                cache = TTLCache(clock=clock)
+                self._caches[principal] = cache
+            return cache
 
     def run(self, principal, session, call_id, tool_id, arguments):
         text(session,'session',200);text(call_id,'call_id',200)
@@ -99,6 +120,9 @@ class ResearchToolBridge:
             result={'tool_id':tool_id,'status':'needs_authorization','data':{},'error':'此能力尚未接通独立实例的授权流程，未执行操作'}
         else:
             context=self.context_factory(repository)
+            if self.data_plane_gateway is not None:
+                context.data_plane_gateway = self.data_plane_gateway
+                context.data_plane_principal = principal
             if self.strategies is not None:
                 def query_strategy(path,params):
                     from ..execution import Missing
@@ -109,7 +133,7 @@ class ResearchToolBridge:
                 context.evolution_query=query_strategy
             if self.industry_chain is not None:
                 context.industry_chain_query = lambda path, params=None: self.industry_chain.query(principal, path, params)
-            executor=ToolExecutor(context,audit=False,persist_evidence=False,cache=TTLCache())
+            executor=ToolExecutor(context,audit=False,persist_evidence=False,cache=self._cache_for(principal))
             result=executor.execute(ToolRequest(tool_id=tool_id,entity_ids=entities,params=args,request_id=key,authorized=False)).model_dump(mode='json')
         result.update(evidence_id=key,request_id=key)
         encoded=canonical(result)

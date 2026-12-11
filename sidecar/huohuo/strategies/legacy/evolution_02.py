@@ -174,7 +174,9 @@ def _mutate_params(kind: str, base: dict | None, branch: int) -> dict:
         n = _pick_variant([10, 20, 30], int(base.get('n', 20)), branch)
         vm = _pick_variant([1.2, 1.5, 2.0, 2.5], float(base.get('vol_mult', 1.5)), branch)
         return {'n': n, 'vol_mult': vm}
-    return {'n': _pick_variant([5, 10, 20], int(base.get('n', 10)), branch)}
+    if kind == 'momentum':
+        return {'n': _pick_variant([5, 10, 20], int(base.get('n', 10)), branch)}
+    raise ValueError(f'不支持变异的策略规则类型：{kind}')
 
 
 def _current_snapshot(store,sid,snapshot):

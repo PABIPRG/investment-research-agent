@@ -1,31 +1,78 @@
 import { Select } from '../shared/Select.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Security } from '../investment/types.js'
 import { defaults, paramLabels, ruleLabels } from './model.js'
 import { MultiSecurityPicker } from './MultiSecurityPicker.js'
+import { PoolFields, type AssetPoolDraft } from './PoolFields.js'
+import { SchemaParamsFields } from './SchemaParamsFields.js'
+import {
+  defaultParamsForSchema,
+  fetchStrategyPlugins,
+  validateParamsSchema,
+  type ParamValue,
+  type StrategyPluginView,
+} from './plugin-model.js'
 import form from '../Form.module.css'
 import local from './Strategy.module.css'
+
+const pluginOption = (plugin: StrategyPluginView) => `plugin:${plugin.package_id}@${plugin.version}`
+
 export function StrategyForm({ submit, busy }: { submit: (payload: any) => void; busy: boolean }) {
   const [securities, setSecurities] = useState<Security[]>([]),
     [poolEnabled, setPoolEnabled] = useState(false),
-    [pool, setPool] = useState({
+    [pool, setPool] = useState<AssetPoolDraft>({
       top_n: 3,
       rebalance_days: 5,
       ranking_days: 20,
-      weighting: 'equal' as const,
+      weighting: 'equal',
     }),
-    [kind, setKind] = useState('ma_cross'),
-    [params, setParams] = useState(defaults.ma_cross)
+    [ruleOption, setRuleOption] = useState('ma_cross'),
+    [params, setParams] = useState(defaults.ma_cross),
+    [plugins, setPlugins] = useState<StrategyPluginView[]>([]),
+    [pluginParams, setPluginParams] = useState<Record<string, ParamValue>>({})
+  // 策略包目录失败或加载中不阻断表单；平滑回退到既有 6 条内置规则。
+  useEffect(() => {
+    let alive = true
+    void fetchStrategyPlugins()
+      .then((list) => {
+        if (alive) setPlugins(list)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  const customPlugins = plugins.filter(
+    (p) => !p.builtin && p.tier === 'tier1_declarative' && p.status === 'installed',
+  )
+  const chooseRule = (value: string) => {
+    setRuleOption(value)
+    const plugin = customPlugins.find((item) => pluginOption(item) === value)
+    if (plugin) setPluginParams(defaultParamsForSchema(plugin.params_schema))
+    else setParams(defaults[value])
+  }
+  // 已选策略包被停用或卸载后回到内置规则，避免提交失效引用。
+  useEffect(() => {
+    if (
+      ruleOption.startsWith('plugin:') &&
+      !customPlugins.some((plugin) => pluginOption(plugin) === ruleOption)
+    )
+      chooseRule('ma_cross')
+  }, [plugins])
+  const selectedPlugin = poolEnabled
+    ? undefined
+    : customPlugins.find((plugin) => pluginOption(plugin) === ruleOption)
+  const pluginErrors = selectedPlugin
+    ? validateParamsSchema(selectedPlugin.params_schema, pluginParams)
+    : []
   const maximum = poolEnabled ? 20 : 3
   const ready =
     securities.length >= (poolEnabled ? 2 : 1) &&
     (!poolEnabled ||
       (pool.top_n <= securities.length &&
-        securities.every((s) => s.kind !== 'fund' && s.kind !== 'index')))
-  const updateSecurities = (next: Security[]) => {
-    setSecurities(next)
-  }
+        securities.every((s) => s.kind !== 'fund' && s.kind !== 'index'))) &&
+    pluginErrors.length === 0
   return (
     <form
       className={form.form}
@@ -35,8 +82,15 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
         if (ready)
           submit({
             name: data.get('name'),
-            kind,
-            params,
+            ...(selectedPlugin
+              ? {
+                  plugin: {
+                    package_id: selectedPlugin.package_id,
+                    version: selectedPlugin.version,
+                  },
+                  params: pluginParams,
+                }
+              : { kind: ruleOption, params }),
             securities: securities.map(
               ({ code, name, entity_id, instrument_key, identity_version }) => ({
                 code,
@@ -76,6 +130,8 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
               const enabled = event.target.checked
               setPoolEnabled(enabled)
               if (!enabled) setSecurities((current) => current.slice(0, 3))
+              // Tier 1 策略包当前仅支持固定篮子；启用资产池时回到内置规则。
+              if (enabled && ruleOption.startsWith('plugin:')) chooseRule('ma_cross')
             }}
           />
           启用动态资产池：定期按规则和动量排名换股，等权持有前 N 只
@@ -85,75 +141,29 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
         )}
         <MultiSecurityPicker
           value={securities}
-          onChange={updateSecurities}
+          onChange={setSecurities}
           maximum={maximum}
           stocksOnly={poolEnabled}
           disabled={busy}
         />
-        {poolEnabled && (
-          <div className={form.grid}>
-            <label>
-              最多持仓数
-              <input
-                type="number"
-                min={1}
-                max={10}
-                required
-                value={pool.top_n}
-                disabled={busy}
-                onChange={(event) => setPool({ ...pool, top_n: Number(event.target.value) })}
-              />
-            </label>
-            <label>
-              换股间隔（交易日）
-              <input
-                type="number"
-                min={1}
-                max={60}
-                required
-                value={pool.rebalance_days}
-                disabled={busy}
-                onChange={(event) =>
-                  setPool({ ...pool, rebalance_days: Number(event.target.value) })
-                }
-              />
-            </label>
-            <label>
-              动量排名窗口（交易日）
-              <input
-                type="number"
-                min={2}
-                max={120}
-                required
-                value={pool.ranking_days}
-                disabled={busy}
-                onChange={(event) => setPool({ ...pool, ranking_days: Number(event.target.value) })}
-              />
-            </label>
-            <label>
-              资金权重
-              <input value="等权" disabled readOnly />
-            </label>
-          </div>
-        )}
+        {poolEnabled && <PoolFields pool={pool} setPool={setPool} busy={busy} />}
       </FieldGroup>
       <FieldGroup title="验证设定">
         <div className={form.grid}>
           <label>
             验证规则
-            <Select
-              value={kind}
-              disabled={busy}
-              onChange={(e) => {
-                setKind(e.target.value)
-                setParams(defaults[e.target.value])
-              }}
-            >
+            <Select value={ruleOption} disabled={busy} onChange={(e) => chooseRule(e.target.value)}>
               {Object.entries(ruleLabels).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
+              {!poolEnabled &&
+                customPlugins.map((plugin) => (
+                  <option key={pluginOption(plugin)} value={pluginOption(plugin)}>
+                    [策略包] {plugin.display_name} v{plugin.version}
+                  </option>
+                ))}
             </Select>
           </label>
           <label>
@@ -165,21 +175,38 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             </Select>
           </label>
         </div>
-        <div className={form.grid}>
-          {Object.keys(params).map((key) => (
-            <label key={key}>
-              {paramLabels[key]}
-              <input
-                type="number"
-                step="any"
-                required
-                value={params[key]}
-                disabled={busy}
-                onChange={(e) => setParams({ ...params, [key]: Number(e.target.value) })}
-              />
-            </label>
-          ))}
-        </div>
+        {selectedPlugin ? (
+          <>
+            {selectedPlugin.summary && <p className={form.hint}>{selectedPlugin.summary}</p>}
+            <SchemaParamsFields
+              schema={selectedPlugin.params_schema}
+              values={pluginParams}
+              onChange={setPluginParams}
+              disabled={busy}
+            />
+            {pluginErrors.length > 0 && (
+              <p role="alert" className={form.error}>
+                {pluginErrors[0]}
+              </p>
+            )}
+          </>
+        ) : (
+          <div className={form.grid}>
+            {Object.keys(params).map((key) => (
+              <label key={key}>
+                {paramLabels[key]}
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={params[key]}
+                  disabled={busy}
+                  onChange={(e) => setParams({ ...params, [key]: Number(e.target.value) })}
+                />
+              </label>
+            ))}
+          </div>
+        )}
         <label>
           研究假设
           <textarea

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import threading
@@ -21,8 +22,6 @@ from ..errors import SourceUnavailable
 from ..models import EntityCollection, EntityInstance, EntityRelation
 from ..ports import CollectionProvider, EntityRepository
 
-_NO_PROXY_LOCK = threading.Lock()
-_NO_PROXY_INSTALLED = False
 _CA_BUNDLE_LOCK = threading.Lock()
 _CA_BUNDLE_INSTALLED = False
 _CALL_LOCK = threading.Lock()
@@ -36,23 +35,33 @@ class ToolUnavailable(SourceUnavailable):
 
 
 def install_no_proxy() -> None:
-    """让 akshare / requests 绕过系统代理。
+    """保留兼容导出；不再永久污染进程级 ``NO_PROXY`` 环境变量。"""
 
-    这是进程级设置；工具进程是独立研究进程，不承载 LLM 调用，
-    因此可以接受。重复调用是幂等的。
-    """
+    return None
 
-    global _NO_PROXY_INSTALLED
-    with _NO_PROXY_LOCK:
-        if _NO_PROXY_INSTALLED:
-            return
+
+@contextlib.contextmanager
+def _scoped_no_proxy():
+    """仅在 Windows 调用第三方行情 SDK 期间临时屏蔽代理并在退出时严格恢复。"""
+
+    if os.name != "nt":
+        yield
+        return
+    saved: dict[str, str | None] = {key: os.environ.get(key) for key in ("NO_PROXY", "no_proxy")}
+    try:
         for key in ("NO_PROXY", "no_proxy"):
-            current = os.environ.get(key, "")
+            current = saved[key] or ""
             parts = [item.strip() for item in current.split(",") if item.strip()]
             if "*" not in parts:
                 parts.append("*")
                 os.environ[key] = ",".join(parts)
-        _NO_PROXY_INSTALLED = True
+        yield
+    finally:
+        for key, previous in saved.items():
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
 
 
 def install_curl_ca_bundle() -> None:
@@ -221,7 +230,6 @@ class ToolContext:
     # ── 网络 ────────────────────────────────────────────────────────
     def _akshare_api(self) -> Any:
         if self._akshare is None:
-            install_no_proxy()
             install_curl_ca_bundle()
             try:
                 import akshare as ak
@@ -262,7 +270,7 @@ class ToolContext:
                 box["error"] = exc
 
         # 第三方库不保证线程安全；串行化可避免环境变量与连接池竞争。
-        with _CALL_LOCK:
+        with _CALL_LOCK, _scoped_no_proxy():
             worker = threading.Thread(target=run, daemon=True)
             worker.start()
             worker.join(timeout)

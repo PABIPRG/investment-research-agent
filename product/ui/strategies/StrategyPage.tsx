@@ -17,6 +17,7 @@ import { RunHistory } from './RunHistory.js'
 import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
 import { StrategyInventory } from './StrategyInventory.js'
+import { StrategyPluginsDialog } from './StrategyPluginsDialog.js'
 import { StrategySummary } from './StrategySummary.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
@@ -27,7 +28,8 @@ export function StrategyPage() {
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
     [selected, setSelected] = useStrategyReturn(),
-    [edit, setEdit] = useState<Edit>()
+    [edit, setEdit] = useState<Edit>(),
+    [pluginsOpen, setPluginsOpen] = useState(false)
   const snapshot = useSnapshot<StrategyView>(
     `strategies:${revision}`,
     (signal) => request('strategies', undefined, signal),
@@ -72,6 +74,7 @@ export function StrategyPage() {
               生成全池预案
             </button>
           )}
+          <button onClick={() => setPluginsOpen(true)}>策略包</button>
           <button disabled={loading || snapshot.refreshing} onClick={snapshot.refresh}>
             刷新记录
           </button>
@@ -179,6 +182,14 @@ export function StrategyPage() {
             />
           )}
         </>
+      )}
+      {pluginsOpen && (
+        <StrategyPluginsDialog
+          close={() => {
+            setPluginsOpen(false)
+            refresh((v) => v + 1)
+          }}
+        />
       )}
       {edit && (
         <CommandDialog

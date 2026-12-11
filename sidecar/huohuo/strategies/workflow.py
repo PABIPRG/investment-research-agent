@@ -23,10 +23,12 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 from .event_sources import collect
                 events=collect(service,payload['securities'])
             elif action=='backtest':
-                report,evidence=backtest(strategy,payload,service.history,service.clock)
+                report,evidence=backtest(strategy,payload,service.history,service.clock,
+                    plugin_registry=getattr(service,'plugins',None),principal=docs.principal)
                 result={'backtest':report}
             elif action=='shadow':
-                day,snapshot,updates,evidence=shadow_result(strategy,docs,service.history,service.today(),service.clock)
+                day,snapshot,updates,evidence=shadow_result(strategy,docs,service.history,service.today(),service.clock,
+                    plugin_registry=getattr(service,'plugins',None),principal=docs.principal)
                 result={'day':day,'snapshot':snapshot}
                 values,ev=market.load(service,day,strategy)
                 result.update(values);evidence+=ev
