@@ -419,6 +419,15 @@ class DataProviderRegistry:
                 canonical(public_config(meta, merged)),
             )
             if meta.requires_config and not is_configured(meta, merged):
+                self.store._connect().execute(
+                    "INSERT INTO data_source_health("
+                    "principal, provider_id, status, consecutive_failures, circuit_open_until, "
+                    "last_error_code, last_error_message) VALUES(?,?, 'unknown',0,0.0,NULL,NULL) "
+                    "ON CONFLICT(principal, provider_id) DO UPDATE SET "
+                    "status='unknown', consecutive_failures=0, circuit_open_until=0.0, "
+                    "last_error_code=NULL, last_error_message=NULL",
+                    (principal, provider_id),
+                )
                 pref_row = self._preference_rows(principal).get(provider_id)
                 if pref_row and bool(pref_row["enabled"]):
                     next_pref_rev = int(pref_row["revision"]) + 1

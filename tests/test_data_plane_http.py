@@ -117,12 +117,22 @@ class DataSourceHttpApi(unittest.TestCase):
         self.assertTrue(self.view("tushare_pro")["configured"])
         # 启用后清除 → 自动停用。
         self.call("/data-plane/preferences", {"updates": [{"provider_id": "tushare_pro", "enabled": True}]})
+        self.server.data_plane_registry.record_health(
+            "alice", "tushare_pro", status="unhealthy", consecutive_failures=3,
+            circuit_open_until=9999999999.0, last_error_code="FAILED", last_error_message="failed",
+        )
         status, data = self.call(
             "/data-plane/config", {"provider_id": "tushare_pro", "patch": {"clear": True}}
         )
         self.assertEqual(status, 200)
         self.assertFalse(data["provider"]["configured"])
         self.assertFalse(data["provider"]["enabled"])
+        health = data["provider"]["health"]
+        self.assertEqual(health["status"], "unknown")
+        self.assertEqual(health["consecutive_failures"], 0)
+        self.assertEqual(health["circuit_open_until"], 0.0)
+        self.assertIsNone(health["last_error_code"])
+        self.assertIsNone(health["last_error_message"])
         stored = self.rows("SELECT config FROM data_source_configs WHERE provider_id='tushare_pro'")
         self.assertEqual(json.loads(stored[0]["config"]), {})
         # 字段与取值校验。
@@ -212,6 +222,12 @@ class DataSourceHttpApi(unittest.TestCase):
             self.assertEqual(payload["token"], SECRET)
             return {"code": 0, "data": {}}
 
+        breaker = self.server.data_plane_gateway.breaker
+        for _ in range(3):
+            breaker.record_failure("tushare_pro", "FAILED", "failed")
+        self.assertFalse(breaker.allow_request("tushare_pro"))
+        registry.record_health("alice", "tushare_pro", status="unhealthy",
+                               consecutive_failures=3, circuit_open_until=9999999999.0)
         provider._transport = good_transport
         status, data = self.call("/data-plane/test-connection", {"provider_id": "tushare_pro"})
         self.assertEqual(status, 200)
@@ -220,6 +236,12 @@ class DataSourceHttpApi(unittest.TestCase):
         row = self.rows("SELECT * FROM data_source_health WHERE provider_id='tushare_pro'")[0]
         self.assertEqual(row["status"], "healthy")
         self.assertEqual(row["consecutive_failures"], 0)
+        self.assertEqual(row["circuit_open_until"], 0.0)
+        state = breaker.state("tushare_pro")
+        self.assertEqual(state["status"], "closed")
+        self.assertEqual(state["consecutive_failures"], 0)
+        self.assertEqual(state["circuit_open_until"], 0.0)
+        self.assertTrue(breaker.allow_request("tushare_pro"))
         self.assertIsNone(row["last_error_code"])
         self.assertIsNone(row["last_error_message"])
 

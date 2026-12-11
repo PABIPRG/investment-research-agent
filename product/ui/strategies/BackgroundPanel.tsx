@@ -1,7 +1,7 @@
 import {
   actionLabels,
   instant,
-  ruleLabels,
+  ruleLabel,
   runLabels,
   type Edit,
   type StrategyView,
@@ -84,7 +84,7 @@ export function BackgroundPanel({
               <strong>{s.document.candidate.name}</strong>
               <p>
                 {s.source_kind === 'archive' ? '归档策略重启用建议' : '事件研究建议'} ·{' '}
-                {ruleLabels[s.document.candidate.kind]} ·{' '}
+                {ruleLabel(s.document.candidate)} ·{' '}
                 {s.document.candidate.securities.map((x) => x.name).join('、')}
               </p>
               <p>{s.document.candidate.rationale}</p>

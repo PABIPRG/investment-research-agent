@@ -12,7 +12,7 @@ import {
   type StrategyInventoryItem,
   type StrategyWorkflowBand,
 } from './strategy-progress.js'
-import { pct, ruleLabels, verification, type Edit, type StrategyView } from './model.js'
+import { pct, ruleLabel, verification, type Edit, type StrategyView } from './model.js'
 import { StrategyIdentityCell } from './StrategyIdentityCell.js'
 import local from './StrategyInventory.module.css'
 
@@ -81,7 +81,7 @@ function StrategyTable({
                     {item.progress.validShadowDays} / {item.progress.minimumShadowDays} 日
                   </strong>
                   <small>
-                    {ruleLabels[strategy.kind]} · 版本 {strategy.revision}
+                    {ruleLabel(strategy)} · 版本 {strategy.revision}
                   </small>
                 </td>
                 <td>

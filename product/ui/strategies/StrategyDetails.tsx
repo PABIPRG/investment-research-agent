@@ -5,7 +5,7 @@ import {
   actionLabels,
   participation,
   pct,
-  ruleLabels,
+  ruleLabel,
   verification,
   type Edit,
   type Strategy,
@@ -61,7 +61,7 @@ export function StrategyDetails({
             <span className={local.targets}>
               {s.securities.map((x) => `${x.name} (${x.code})`).join('、')}
             </span>
-            <span className={local.pill}>{ruleLabels[s.kind]}</span>
+            <span className={local.pill}>{ruleLabel(s)}</span>
             <span
               className={local.pill}
               data-tone={

@@ -77,9 +77,14 @@ def _test_connection(handler: Any, registry: Any, principal: str, body: dict[str
             provider_id,
             status=status,
             consecutive_failures=0 if healthy else failures + 1,
+            circuit_open_until=0.0,
             last_error_code=None if healthy else result.get("error_code"),
             last_error_message=None if healthy else result.get("message"),
         )
+    if status == "healthy":
+        gateway = getattr(handler.server, "data_plane_gateway", None)
+        if gateway is not None:
+            gateway.breaker.record_success(provider_id)
     providers = registry.list_providers(principal)
     updated_view = next((item for item in providers if item["provider_id"] == provider_id), None)
     handler.reply(

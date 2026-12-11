@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 from typing import Any, Callable
 
 from ..contracts import ContractMismatchError, DataRequest, DataResponse, ProviderUnavailableError
@@ -26,11 +27,13 @@ class SinaTencentProvider:
         quote_reader: Callable[..., Any] | None = None,
         kline_reader: Callable[..., Any] | None = None,
         calendar_factory: Callable[[], Any] | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.meta = builtin_meta("sina_tencent")
         self._quote_reader = quote_reader or _default_quote_reader
         self._kline_reader = kline_reader or _default_kline_reader
         self._calendar_factory = calendar_factory or TradingCalendar
+        self._clock = clock or time.monotonic
 
     # ── 快照 ────────────────────────────────────────────────────────
 
@@ -160,5 +163,31 @@ class SinaTencentProvider:
         )
 
     def check_health(self, config: dict[str, Any]) -> dict[str, Any]:
-        # 健康状态由网关真实抓取路径与熔断器维护；不主动发起探测请求。
-        return {"status": "unknown", "provider_id": self.meta.provider_id}
+        """手动连接探针：用单只 A 股只读快照验证新浪/腾讯通道可用性。"""
+
+        started = self._clock()
+        try:
+            rows = self._quote_reader(["600519"], indices=False)
+        except Exception as exc:
+            return {
+                "status": "unhealthy",
+                "provider_id": self.meta.provider_id,
+                "latency_ms": round(max(0.0, (self._clock() - started) * 1000), 2),
+                "error_code": getattr(exc, "code", None) or "SINA_TENCENT_HEALTH_FAILED",
+                "message": str(exc) or type(exc).__name__,
+            }
+        latency_ms = round(max(0.0, (self._clock() - started) * 1000), 2)
+        if not isinstance(rows, list) or not rows:
+            return {
+                "status": "unhealthy",
+                "provider_id": self.meta.provider_id,
+                "latency_ms": latency_ms,
+                "error_code": "SINA_TENCENT_EMPTY_RESPONSE",
+                "message": "新浪/腾讯公开行情探针返回空结果",
+            }
+        return {
+            "status": "healthy",
+            "provider_id": self.meta.provider_id,
+            "latency_ms": latency_ms,
+            "message": "新浪/腾讯公开行情连接正常",
+        }

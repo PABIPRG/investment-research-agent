@@ -538,8 +538,8 @@ class BaoStockProviderTests(unittest.TestCase):
         def boom():
             raise RuntimeError("x")
 
-        provider = BaoStockProvider()
-        self.assertEqual(provider.check_health({})["status"], "unknown")
+        provider = BaoStockProvider(fetcher=lambda *args, **kwargs: [{"close": 1}])
+        self.assertEqual(provider.check_health({})["status"], "healthy")
         self.assertEqual(BaoStockProvider(health_probe=lambda: True).check_health({})["status"], "healthy")
         self.assertEqual(BaoStockProvider(health_probe=boom).check_health({})["status"], "unhealthy")
 
@@ -1238,3 +1238,34 @@ class GatewayCacheTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class FreeProviderHealthTests(unittest.TestCase):
+    def test_health_results_without_network(self):
+        def boom(*args, **kwargs):
+            raise RuntimeError("offline")
+        factories = (
+            lambda reader: SinaTencentProvider(quote_reader=reader),
+            lambda reader: BaoStockProvider(fetcher=reader),
+            lambda reader: CninfoProvider(caller=lambda payload: {"records": reader()}),
+            lambda reader: AkShareProvider(caller=lambda payload: {"records": reader()}),
+        )
+        for factory in factories:
+            for reader, expected in ((lambda *a, **kw: [{"close": 1}], "healthy"),
+                                     (lambda *a, **kw: [], "unhealthy"), (boom, "unhealthy")):
+                with self.subTest(factory=factory, expected=expected, reader=reader):
+                    result = factory(reader).check_health({})
+                    self.assertEqual(result["status"], expected)
+                    self.assertIsInstance(result["latency_ms"], (int, float))
+                    self.assertGreaterEqual(result["latency_ms"], 0)
+
+    def test_akshare_health_falls_back(self):
+        calls = []
+        def caller(payload):
+            calls.append(payload["function"])
+            if len(calls) == 1:
+                raise RuntimeError("primary unavailable")
+            return {"records": [{"close": 1}]}
+        result = AkShareProvider(caller=caller).check_health({})
+        self.assertEqual(result["status"], "healthy")
+        self.assertIn("latency_ms", result)
+        self.assertEqual(calls, ["stock_zh_a_daily", "stock_zh_a_hist"])

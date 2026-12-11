@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 from typing import Any, Callable
 
 from ..contracts import ContractMismatchError, DataRequest, DataResponse, ProviderUnavailableError
@@ -28,9 +29,15 @@ def _default_caller(payload: dict[str, Any]) -> dict[str, Any]:
 class CninfoProvider:
     """巨潮资讯：announcements 与 company_profile，仅 A 股。"""
 
-    def __init__(self, *, caller: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        caller: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
         self.meta = builtin_meta("cninfo")
         self._caller = caller or _default_caller
+        self._clock = clock or time.monotonic
 
     def fetch(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:
         provider_id = self.meta.provider_id
@@ -71,5 +78,32 @@ class CninfoProvider:
         )
 
     def check_health(self, config: dict[str, Any]) -> dict[str, Any]:
-        # 健康状态由网关真实抓取路径与熔断器维护；不主动发起探测请求。
-        return {"status": "unknown", "provider_id": self.meta.provider_id}
+        """手动连接探针：通过隔离子进程只读查询单只 A 股公司资料验证巨潮披露通道。"""
+
+        started = self._clock()
+        try:
+            result = self._caller({"function": "stock_profile_cninfo", "kwargs": {"symbol": "600519"}})
+        except Exception as exc:
+            return {
+                "status": "unhealthy",
+                "provider_id": self.meta.provider_id,
+                "latency_ms": round(max(0.0, (self._clock() - started) * 1000), 2),
+                "error_code": getattr(exc, "code", None) or "CNINFO_HEALTH_FAILED",
+                "message": str(exc) or type(exc).__name__,
+            }
+        latency_ms = round(max(0.0, (self._clock() - started) * 1000), 2)
+        records = result.get("records") if isinstance(result, dict) else None
+        if not isinstance(records, list) or not records:
+            return {
+                "status": "unhealthy",
+                "provider_id": self.meta.provider_id,
+                "latency_ms": latency_ms,
+                "error_code": "CNINFO_EMPTY_RESPONSE",
+                "message": "巨潮资讯探针返回空结果",
+            }
+        return {
+            "status": "healthy",
+            "provider_id": self.meta.provider_id,
+            "latency_ms": latency_ms,
+            "message": "巨潮资讯披露接口连接正常",
+        }

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 from typing import Any, Callable
 
 from ..contracts import ContractMismatchError, DataRequest, DataResponse, ProviderUnavailableError
@@ -26,10 +27,12 @@ class BaoStockProvider:
         *,
         fetcher: Callable[..., Any] | None = None,
         health_probe: Callable[[], Any] | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.meta = builtin_meta("baostock")
         self._fetcher = fetcher or _default_fetch_daily
         self._health_probe = health_probe
+        self._clock = clock or time.monotonic
 
     def fetch(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:
         provider_id = self.meta.provider_id
@@ -92,10 +95,35 @@ class BaoStockProvider:
         )
 
     def check_health(self, config: dict[str, Any]) -> dict[str, Any]:
-        if self._health_probe is None:
-            return {"status": "unknown", "provider_id": self.meta.provider_id}
+        """手动连接探针：通过隔离子进程只读查询上证指数近 20 日线验证通道可用性。"""
+
+        started = self._clock()
         try:
-            self._health_probe()
-        except Exception:
-            return {"status": "unhealthy", "provider_id": self.meta.provider_id}
-        return {"status": "healthy", "provider_id": self.meta.provider_id}
+            if self._health_probe is not None:
+                self._health_probe()
+                rows: Any = [True]
+            else:
+                rows = self._fetcher("000001", 20, indices=True, adjustment="3")
+        except Exception as exc:
+            return {
+                "status": "unhealthy",
+                "provider_id": self.meta.provider_id,
+                "latency_ms": round(max(0.0, (self._clock() - started) * 1000), 2),
+                "error_code": getattr(exc, "code", None) or "BAOSTOCK_HEALTH_FAILED",
+                "message": str(exc) or type(exc).__name__,
+            }
+        latency_ms = round(max(0.0, (self._clock() - started) * 1000), 2)
+        if not isinstance(rows, list) or not rows:
+            return {
+                "status": "unhealthy",
+                "provider_id": self.meta.provider_id,
+                "latency_ms": latency_ms,
+                "error_code": "BAOSTOCK_EMPTY_RESPONSE",
+                "message": "BaoStock 探针返回空结果",
+            }
+        return {
+            "status": "healthy",
+            "provider_id": self.meta.provider_id,
+            "latency_ms": latency_ms,
+            "message": "BaoStock 公开接口连接正常",
+        }

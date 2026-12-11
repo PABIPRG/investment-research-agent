@@ -8,7 +8,8 @@ ETF 日线仅支持不复权；指数、财务、公告、资料与新闻按能�
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import time
 from typing import Any, Callable
 
 from ..contracts import (
@@ -58,9 +59,15 @@ def _filter_spot_rows(records: list[Any], codes: list[str]) -> list[dict[str, An
 class AkShareProvider:
     """AKShare 聚合：日线、快照、财务、公告、资料与全球新闻。"""
 
-    def __init__(self, *, caller: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        caller: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
         self.meta = builtin_meta("akshare")
         self._caller = caller or _default_caller
+        self._clock = clock or time.monotonic
 
     # ── 通道 ────────────────────────────────────────────────────────
 
@@ -277,5 +284,35 @@ class AkShareProvider:
         return self._simple_capability(request)
 
     def check_health(self, config: dict[str, Any]) -> dict[str, Any]:
-        # 健康状态由网关真实抓取路径与熔断器维护；不主动发起探测请求。
-        return {"status": "unknown", "provider_id": self.meta.provider_id}
+        """手动连接探针：用近 14 日轻量只读日线查询验证 AKShare 隔离通道可用性。"""
+
+        started = self._clock()
+        today = datetime.now(timezone.utc).date()
+        start = (today - timedelta(days=14)).strftime("%Y%m%d")
+        end = today.strftime("%Y%m%d")
+        attempts = (
+            ("stock_zh_a_daily", {"symbol": "sh600519", "adjust": "", "start_date": start, "end_date": end}),
+            ("stock_zh_a_hist", {"symbol": "600519", "period": "daily", "adjust": "", "start_date": start, "end_date": end}),
+        )
+        errors: list[str] = []
+        for function, kwargs in attempts:
+            try:
+                records = self._call(function, kwargs)
+            except Exception as exc:
+                errors.append(f"{function}: {str(exc) or type(exc).__name__}")
+                continue
+            if records:
+                return {
+                    "status": "healthy",
+                    "provider_id": self.meta.provider_id,
+                    "latency_ms": round(max(0.0, (self._clock() - started) * 1000), 2),
+                    "message": "AKShare 聚合接口连接正常",
+                }
+            errors.append(f"{function}: 返回空结果")
+        return {
+            "status": "unhealthy",
+            "provider_id": self.meta.provider_id,
+            "latency_ms": round(max(0.0, (self._clock() - started) * 1000), 2),
+            "error_code": "AKSHARE_HEALTH_FAILED",
+            "message": "；".join(errors) or "AKShare 探针未返回有效数据",
+        }

@@ -251,6 +251,11 @@ export function DataPlanePanel() {
           provider={configuring}
           onClose={() => setConfiguring(undefined)}
           onSaved={async () => {
+            setTests((prev) => {
+              const next = { ...prev }
+              delete next[configuring.provider_id]
+              return next
+            })
             await refresh()
             setMessage('配置已保存到本实例；密钥只写入本地数据库，绝不回显。')
           }}
