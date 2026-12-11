@@ -34,6 +34,7 @@ def install(server):
     server.market_bridge = MarketBridge(server.repo, server.mandates.entities, server.market)
     server.industry_chain = IndustryChainService(root / 'industry-chain', server.repo)
     server.research_tools.industry_chain = server.industry_chain
+    server.research_tools.data_plane_gateway = server.data_plane_gateway
     server.industry_chain.recovery()
 
 

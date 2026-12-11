@@ -40,6 +40,7 @@ class ResearchToolBridge:
         self.repo,self.confirmations,self.context_factory=repo,confirmations,context_factory
         self.strategies = strategies
         self.industry_chain = None
+        self.data_plane_gateway = None
         self._cache_lock = threading.Lock()
         self._caches: dict[str, TTLCache] = {}
 
@@ -112,6 +113,9 @@ class ResearchToolBridge:
             result={'tool_id':tool_id,'status':'needs_authorization','data':{},'error':'此能力尚未接通独立实例的授权流程，未执行操作'}
         else:
             context=self.context_factory(repository)
+            if self.data_plane_gateway is not None:
+                context.data_plane_gateway = self.data_plane_gateway
+                context.data_plane_principal = principal
             if self.strategies is not None:
                 def query_strategy(path,params):
                     from ..execution import Missing

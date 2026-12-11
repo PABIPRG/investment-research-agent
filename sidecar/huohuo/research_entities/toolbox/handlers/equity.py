@@ -29,6 +29,34 @@ from ..mappings import exchange_prefix, security_symbol
 from ..trading_calendar import CalendarUnavailable, recent_trading_days
 
 
+def _iso_date(raw: str) -> str:
+    """把 YYYYMMDD 规范为 YYYY-MM-DD；已含连字符则原样返回。"""
+    text = str(raw or "").strip()
+    if not text or "-" in text:
+        return text
+    if len(text) == 8 and text.isdigit():
+        return f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    return text
+
+
+def _data_plane_fetch(call: ToolCall, **kwargs) -> Any:
+    """统一数据平面取数入口；未注入 gateway/principal 时返回 None，保持原 akshare 路径。"""
+    gateway = getattr(call.ctx, "data_plane_gateway", None)
+    principal = getattr(call.ctx, "data_plane_principal", None)
+    if gateway is None or principal is None:
+        return None
+    from ....data_plane.contracts import (
+        DataPlaneError,
+        DataRequest,
+        ProviderUnavailableError,
+    )
+    try:
+        return gateway.fetch(DataRequest(principal=principal, **kwargs))
+    except (DataPlaneError, ProviderUnavailableError) as exc:
+        # 网关失败必须如实上抛，绝不折叠为空结果。
+        raise ToolUnavailable(str(exc)) from exc
+
+
 def quote_history(call: ToolCall):
     code, name, _entity = resolve_target(call, "ENTITY_01_01")
     symbol = security_symbol(code or "")
@@ -37,6 +65,49 @@ def quote_history(call: ToolCall):
 
     start, end = date_window(call, default_days=365)
     adjust = str(call.params.get("adjust") or "qfq")
+    adj = adjust if adjust in ("none", "qfq", "hfq") else "qfq"
+    res = _data_plane_fetch(
+        call,
+        capability="daily_ohlcv",
+        symbol=code,
+        asset_class="a_share",
+        start_date=_iso_date(start),
+        end_date=_iso_date(end),
+        adjustment=adj,
+    )
+    if res is not None:
+        records = []
+        for row in res.records:
+            item = dict(row)
+            if item.get("date") is None and item.get("trade_date") is not None:
+                item["date"] = item["trade_date"]
+            records.append(item)
+        _sort_records(records, ("date", "trade_date"))
+        records = records[: int(call.params.get("limit") or 500)]
+        if not records:
+            return empty(
+                call,
+                reason=f"{code} 在 {start}~{end} 没有行情记录。",
+                source=f"data_plane.{res.provider_id}",
+            )
+        stale = staleness_warning(call, records)
+        return ok(
+            call,
+            records=records,
+            data={
+                "code": code,
+                "name": name,
+                "start_date": start,
+                "end_date": end,
+                "adjust": adj,
+                "summary": series_summary(records),
+                "provider_id": res.provider_id,
+                "cache_hit": bool(res.cache_hit),
+            },
+            source=f"data_plane.{res.provider_id}",
+            warnings=[stale] if stale else [],
+        )
+
     warnings: list[str] = []
     source = "akshare.stock_zh_a_daily"
     try:
@@ -84,6 +155,33 @@ def financials_lookup(call: ToolCall):
     code, _name, _entity = resolve_target(call, "ENTITY_01_01", "ENTITY_02_01")
     if not code:
         return empty(call, reason="缺少公司/证券代码。", source="akshare.stock_financial_abstract")
+    keep = int(call.params.get("periods") or 8)
+    res = _data_plane_fetch(
+        call,
+        capability="financial_summary",
+        symbol=code,
+        asset_class="a_share",
+        params={"periods": keep},
+    )
+    if res is not None:
+        if not res.records:
+            return empty(
+                call,
+                reason=f"{code} 没有财务摘要。",
+                source=f"data_plane.{res.provider_id}",
+            )
+        return ok(
+            call,
+            records=list(res.records)[: keep * 20],
+            data={
+                "code": code,
+                "provider_id": res.provider_id,
+                "periods": keep,
+                "unit_note": "经统一数据平面返回，保留来源原始口径。",
+            },
+            source=f"data_plane.{res.provider_id}",
+            warnings=list(res.warnings),
+        )
     frame = call.ctx.call_akshare("stock_financial_abstract", symbol=code)
     if frame is None or not len(frame):
         return empty(call, reason=f"{code} 没有财务摘要。", source="akshare.stock_financial_abstract")
@@ -132,6 +230,37 @@ def announcement_search(call: ToolCall):
     days = int(call.params.get("days") or 365)
     limit = int(call.params.get("limit") or 50)
     start, end = date_window(call, default_days=days)
+    res = _data_plane_fetch(
+        call,
+        capability="announcements",
+        symbol=code,
+        asset_class="a_share",
+        start_date=_iso_date(start),
+        end_date=_iso_date(end),
+        params={"limit": limit},
+    )
+    if res is not None:
+        records = list(res.records)[:limit]
+        if not records:
+            return empty(
+                call,
+                reason=f"{code} 在 {start}~{end} 未检索到公告。",
+                source=f"data_plane.{res.provider_id}",
+            )
+        return ok(
+            call,
+            records=records,
+            data={
+                "code": code,
+                "name": name,
+                "start_date": start,
+                "end_date": end,
+                "provider_id": res.provider_id,
+            },
+            source=f"data_plane.{res.provider_id}",
+            warnings=list(res.warnings)
+            or ["公告来自统一数据平面公告列表，正文未抓取。"],
+        )
     warnings: list[str] = []
 
     # 巨潮按公司检索，一次请求即可拿到区间内全部公告。
