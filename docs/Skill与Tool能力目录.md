@@ -33,9 +33,9 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 聊天 Skill 从 `product/skills/chat/` 加载，允许名单在 `product/chat/policy.ts`；guard 校验名称与参数，默认 home/cwd 扫描关闭。后台 Skill 由 `product/tools/index.ts` 注册。后台的名称保留了报价历史命名，具体范围以可信 operation 为准。
 
-## 3. 当前 Tool：聊天 118 个，后台另有 1 个
+## 3. 当前 Tool：聊天 120 个，后台另有 1 个
 
-聊天组成：63 个资料研究工具、2 个结构化研究审查工具，其余为任务、实体/委托、低吸做T、投资事实/集合/偏好、持仓风险、个性化、通知、页面、策略、产业链、导入和原生交互。总数由注册源检查，不能当作全部通过真实数据验收的数量。
+聊天组成：63 个资料研究工具、2 个结构化研究审查工具，其余为任务、实体/委托、低吸做T、投资事实/集合/偏好、持仓风险、个性化、通知、数据源、页面、策略、产业链、导入和原生交互。总数由注册源检查，不能当作全部通过真实数据验收的数量。
 
 | 分类 | 名称 | 用途与边界 |
 |---|---|---|
@@ -53,6 +53,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `manage_industry_chain` | 管理实例产业链资料与研报增量 | 状态只读；下载、刷新、删除与增量需原生确认；增量绑定本会话证据 |
 | 策略业务（2） | `read_strategy_records`、`manage_strategy` | 保存、回测、影子、预案、策略虚拟持仓与买卖通知；原生确认、版本及幂等由程序验证，不修改真实持仓或执行交易 |
 | 通知（11） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder`、`list_browser_push_devices`、`remove_browser_push_device` | 浏览器设备查询/移除复用通知领域，首次授权只在浏览器完成。全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
+| 数据源管理（2） | `read_data_sources`、`manage_data_sources` | 脱敏查询数据源分层、优先级、启用状态、健康与本地缓存；原生确认后切换数据源启用状态、调整优先级、清除已保存凭据或清理日线缓存，以及测试连通性。不接收或输出明文密钥，凭据仅在「设置 → 资料源」安全表单填写；仅覆盖沪深 A 股与 A 股场内 ETF |
 | 页面入口（1） | `open_product_view` | 返回对话、委托、投资、提醒、动态、策略的受控链接，可定位所属委托；设置返回原生菜单路径，当前平台没有公开打开 API |
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
 | 研究成果交付（2） | `create_research_file`、`read_research_file` | CSV、JSON、基础 XLSX；本会话工具证据、当前用户已完成研究的成功结果投影或模型整理，配套来源说明；后台证据须属于当前成功尝试且已被结果采纳；只生成受控副本并通过 DSH 卡片下载，不开放任意文件或公式；安装/真实模型验证状态见成果交付记录 |
@@ -185,6 +186,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 读取/刷新消推配置、渠道可用状态和投递记录 | `Notifications.tsx`；`/notifications/config`、`/notifications` | 已接通 | `read_notification_settings`、`list_notification_deliveries`；通知 Skill | 只返回脱敏配置；accepted/delivered/unknown 的语义与页面一致 |
 | 启停提醒、选择渠道、设置或关闭每日静默时段 | 同一通知配置服务 | 已接通 | `update_notification_preferences` 与通知 Skill | 只修改已声明非密钥字段；版本校验；跨午夜/全天静默；不改变委托研究条件，不自动发送测试消息 |
 | 填写/修改/清除企业微信、Server 酱、邮件凭据与目标 | 安全配置表单 → 通知领域 | 填写/修改保留安全表单，清除已接通 | 聊天链接到消推配置；完成后脱敏读取核对，`clear_notification_channel` 原生确认清除 | 密钥不进入聊天/Tool 输出；清除、接收目标变更须明确确认；不开放任意主机/凭据工具 |
+| 查看/启停/调整优先级/测试连接数据源，清理本地日线缓存 | `DataPlanePanel.tsx`；`/data-plane/*`；数据源注册表与本地日线缓存 | 已接通读取与受控管理 | `read_data_sources`、`manage_data_sources`；凭据填写保留安全表单 | 密钥不进入聊天/Tool 输出；清除凭据与清理缓存须原生确认；自定义 HTTP/MCP 数据源当前版本仅占位，不开放任意主机 |
 | 收起持久的委托成果、策略信号或演进提醒 | `POST /notifications/in-app/respond` → `Notifications.acknowledge_app` → `notification_app_responses` | **CHAT-GAP-01：尚无等价聊天命令**；现有 `respond_pending_reminder` 仅处理 `ATN_…` 待处理事项 | 页面复用通知领域持久化；不能描述为纯本机展示，也不能借用待处理事项命令伪称完成 | 校验当前主体及真实提醒 ID；重复响应幂等；保存后服务端提醒列表不再返回该项；不改变投递回执、不重发通知 |
 | 从投递记录回访委托和证据 | 页面 `visit` + 委托详情 | 已可查委托并生成页面链接 | 现有 get 工具与 `open_product_view` | 校验所属主体与真实 ID；不将回访当作新委托 |
 | 回到对话、切换业务页、定位记录 | `Shell.tsx` / DSH layout；普通导航为 UI 状态，提醒回访另由通知领域记录响应 | 已注册页面入口 | `open_product_view`，仅枚举本产品页面及所属记录 | 生成链接不保存业务、不授权；点击提醒链接的响应见上行；不开放任意 URL 或 JS；UI 不可用时返回明确入口 |

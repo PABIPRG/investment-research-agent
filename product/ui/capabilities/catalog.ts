@@ -24,6 +24,8 @@ const toolTitles: Record<string, string> = {
   read_legacy_imports: '查看旧数据与导入回执',
   import_legacy_data: '导入已上传的旧数据',
   manage_industry_chain: '管理产业链资料与研报增量',
+  read_data_sources: '查看数据源与路由状态',
+  manage_data_sources: '切换数据源优先级与测试连接',
   query_market: '查询行情、新闻与市场扫描',
   read_strategy_records: '读取策略与验证记录',
   manage_strategy: '建立与验证策略',

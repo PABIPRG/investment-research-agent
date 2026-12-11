@@ -1,0 +1,160 @@
+.root {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--hh-line);
+  padding-top: 16px;
+}
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.header h3 {
+  margin: 0 0 4px;
+}
+.note {
+  margin: 4px 0;
+  color: var(--hh-muted);
+  font-size: 0.9em;
+}
+.cacheSummary {
+  margin: 0;
+  color: var(--hh-muted);
+}
+.cacheSummary strong {
+  color: var(--hh-ink);
+}
+.list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-surface);
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cardHead strong {
+  color: var(--hh-ink);
+}
+.tier {
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-pill, 999px);
+  padding: 1px 10px;
+  font-size: 0.85em;
+  color: var(--hh-muted);
+  background: var(--hh-paper);
+}
+.tier[data-tier='L0'] {
+  color: var(--hh-accent);
+}
+.tier[data-tier='L2'] {
+  color: var(--hh-warning);
+}
+.order {
+  color: var(--hh-muted);
+  font-size: 0.85em;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--hh-muted);
+  font-size: 0.9em;
+}
+.warn {
+  color: var(--hh-warning);
+}
+.testResult {
+  margin: 0;
+  color: var(--hh-ink);
+  font-size: 0.9em;
+}
+.custom {
+  border-top: 1px dashed var(--hh-line);
+  padding-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.custom h4 {
+  margin: 0;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+}
+.field label {
+  display: grid;
+  gap: 4px;
+}
+.field label > span {
+  color: var(--hh-ink);
+}
+.field em {
+  color: var(--hh-danger);
+  font-style: normal;
+}
+.field input,
+.field select {
+  max-width: 420px;
+  width: 100%;
+}
+.field input[type='checkbox'] {
+  width: auto;
+}
+.field small {
+  color: var(--hh-muted);
+}
+.savedHint {
+  color: var(--hh-accent);
+}
+.dialogActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.dangerZone {
+  border: 1px solid var(--hh-warning-line, var(--hh-line));
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-warning-bg, transparent);
+  padding: 10px;
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.dangerZone p {
+  margin: 0;
+  color: var(--hh-warning);
+}
+@media (max-width: 640px) {
+  .cardHead {
+    gap: 6px;
+  }
+  .actions button {
+    flex: 1 1 auto;
+  }
+  .field input,
+  .field select {
+    max-width: none;
+  }
+}

@@ -11,12 +11,15 @@ from .research_entities.toolbox.context import ToolUnavailable
 from .strategies.worker_http import handle as strategy_worker
 from .personalization.service import Personalization
 from .personalization.http import handle as personalization_http
+from .data_plane import create_data_plane
+from .data_plane.http import handle as data_plane_http
 from .research_review import ResearchReview
 
 
 def install(server):
     server.research_review = ResearchReview(server.repo,server.mandates.entities,server.investment)
     server.personalization = Personalization(server.mandates.store)
+    server.data_plane_registry, server.data_plane_gateway, server.data_plane_cache = create_data_plane(server.mandates.store)
     root = Path(server.config['database']).parent
     server.transfer = TransferService(server.mandates.store, server.mandates.instance)
     server.market = MarketData()
@@ -33,6 +36,7 @@ def install(server):
 
 
 def handle(handler, parts):
+    if data_plane_http(handler, parts): return True
     if personalization_http(handler, parts): return True
     if transfer_http(handler, parts): return True
     api, principal = handler.server, handler.server.config['principal']

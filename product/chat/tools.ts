@@ -21,6 +21,7 @@ import { createInvestmentTools, investmentToolNames } from './investment-tools.j
 import { createNotificationTools, notificationToolNames } from './notification-tools.js'
 import { createNavigationTools, navigationToolNames } from './navigation-tools.js'
 import { createMarketTools, marketToolNames } from './market-tools.js'
+import { createDataSourceTools, dataSourceToolNames } from './data-source-tools.js'
 import { createMandateTools, mandateToolNames } from './mandate-tools.js'
 import { createTTradeTools, tTradeToolNames } from './t-trade-tools.js'
 import { createRiskTools, riskToolNames } from './risk-tools.js'
@@ -31,7 +32,7 @@ import { createDeliverableTools, deliverablePromptSection, deliverableToolNames 
 import { deliveryRecorder } from './deliverable-events.js'
 
 export const chatToolNames = ['submit_quote_research', 'list_research', 'get_research', 'research_events',
-  'research_evidence', 'cancel_research', 'retry_research', ...mandateToolNames, ...tTradeToolNames, ...researchToolNames, ...researchReviewToolNames, ...investmentToolNames, ...riskToolNames, ...personalizationToolNames, ...positionRiskToolNames, ...notificationToolNames, ...navigationToolNames, ...strategyToolNames, ...marketToolNames, ...industryChainToolNames, ...transferToolNames, ...deliverableToolNames]
+  'research_evidence', 'cancel_research', 'retry_research', ...mandateToolNames, ...tTradeToolNames, ...researchToolNames, ...researchReviewToolNames, ...investmentToolNames, ...riskToolNames, ...personalizationToolNames, ...positionRiskToolNames, ...notificationToolNames, ...navigationToolNames, ...strategyToolNames, ...marketToolNames, ...dataSourceToolNames, ...industryChainToolNames, ...transferToolNames, ...deliverableToolNames]
 export const nativeChatToolNames = ['ask_user_question', 'skill']
 export const allowedChatToolNames = [...chatToolNames, ...nativeChatToolNames, entityToolName]
 export const inject = ['tools', 'skills', 'systemPrompt', 'sessionProjections']
@@ -109,7 +110,7 @@ export function createChatTools(address: string, token: string, ask?: StrategyQu
           guidance: '后台连接中断。写操作可能已被接受；先查询最近任务核对，不要创建另一项重复研究。' }
       }
     },
-  })), ...createMandateTools(address, token, ask, webOrigin), ...createTTradeTools(address, token, ask), ...createResearchTools(address, token, webOrigin), ...createResearchReviewTools(address, token), ...createInvestmentTools(address, token, ask), ...createRiskTools(address, token, ask), ...createPersonalizationTools(address, token, ask), ...createPositionRiskTools(address, token), ...createNotificationTools(address, token, ask), ...createNavigationTools(address, token, webOrigin), ...createStrategyTools(address, token, ask), ...createMarketTools(address, token, webOrigin), ...createIndustryChainTools(address, token, ask), ...createTransferTools(address, token, ask), ...createDeliverableTools(address, token, created)]
+  })), ...createMandateTools(address, token, ask, webOrigin), ...createTTradeTools(address, token, ask), ...createResearchTools(address, token, webOrigin), ...createResearchReviewTools(address, token), ...createInvestmentTools(address, token, ask), ...createRiskTools(address, token, ask), ...createPersonalizationTools(address, token, ask), ...createPositionRiskTools(address, token), ...createNotificationTools(address, token, ask), ...createNavigationTools(address, token, webOrigin), ...createStrategyTools(address, token, ask), ...createMarketTools(address, token, webOrigin), ...createDataSourceTools(address, token, ask), ...createIndustryChainTools(address, token, ask), ...createTransferTools(address, token, ask), ...createDeliverableTools(address, token, created)]
     .sort((a, b) => chatToolNames.indexOf(a.name) - chatToolNames.indexOf(b.name))
 }
 

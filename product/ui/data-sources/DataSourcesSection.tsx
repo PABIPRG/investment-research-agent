@@ -7,6 +7,7 @@ import controls from '../shared/Controls.module.css'
 import { useEffect, useState } from 'react'
 import css from '../capabilities/Capabilities.module.css'
 import local from './DataSources.module.css'
+import { DataPlanePanel } from './DataPlanePanel.js'
 async function api(body?: unknown) {
   const r = await productFetch(
     body ? 'api/huohuo/data-source-command' : 'api/huohuo/data-sources',
@@ -219,10 +220,7 @@ export function DataSourcesSection() {
           </ul>
         </section>
       )}
-      <section className={local.source}>
-        <h3>行情、技术指标与新闻</h3>
-        <p>在对话中查询行情、技术指标与新闻。</p>
-      </section>
+      <DataPlanePanel />
     </section>
   )
 }

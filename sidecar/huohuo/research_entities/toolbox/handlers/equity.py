@@ -26,7 +26,7 @@ from ..helpers import (
     unavailable,
 )
 from ..mappings import exchange_prefix, security_symbol
-from ..trading_calendar import recent_trading_days
+from ..trading_calendar import CalendarUnavailable, recent_trading_days
 
 
 def quote_history(call: ToolCall):
@@ -165,7 +165,12 @@ def announcement_search(call: ToolCall):
     fallback_days = min(days, 3)
     checked: list[str] = []
     fallback_records: list[dict[str, Any]] = []
-    for day in recent_trading_days(call.ctx, fallback_days):
+    try:
+        trading_days = recent_trading_days(call.ctx, fallback_days)
+    except CalendarUnavailable as exc:
+        warnings.append(f"交易日历不可用，跳过东方财富逐日公告兜底：{exc}")
+        trading_days = []
+    for day in trading_days:
         day_text = day.strftime("%Y%m%d")
         checked.append(day_text)
         try:
@@ -408,7 +413,15 @@ def margin_balance_lookup(call: ToolCall):
         )
 
     days = int(call.params.get("days") or 10)
-    for day in recent_trading_days(call.ctx, days):
+    try:
+        trading_days = recent_trading_days(call.ctx, days)
+    except CalendarUnavailable as exc:
+        return unavailable(
+            call,
+            f"交易日历不可用，无法查询两融明细：{exc}",
+            source="market.calendar",
+        )
+    for day in trading_days:
         day_text = day.strftime("%Y%m%d")
         try:
             frame = _margin_frame(call, exchange, day_text)
