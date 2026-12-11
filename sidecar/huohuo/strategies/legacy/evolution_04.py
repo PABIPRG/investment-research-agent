@@ -4,13 +4,13 @@
 from __future__ import annotations
 from .evolution_shared import EvolutionPreviewConflict, EvolutionStrategyNotFound, JsonStore, _CLOSED_LOOP_RUNTIME_KEY, _CURRENT_PREVIEW_KEY, _EVOLUTION_LOCK, _MUTABLE_KINDS, _PREVIEW_COLLECTION, _PREVIEW_TTL_SECONDS, _STRATEGY_ID_PATTERN, _str2md5, datetime, hashlib, json, re, secrets, settings, threading, time
 
-def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | None=None) -> tuple[list[dict], list[dict]]:
+def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | None=None, *, plugin_registry=None) -> tuple[list[dict], list[dict]]:
     """为每个 active 策略生成当前判定条目 + 判定触发的动作列表。
 
     纯代码搬移自原 _build_preview 的分策略循环，输出逐字节不变，
     供 _build_preview（preview 预案）与 status（闭环看板）复用。
     """
-    from .evolution_02 import _mutate_params, _parse_ts, _strategy_record
+    from .evolution_02 import _enabled_plugin_manifest, _mutate_plugin_params, _mutate_params, _parse_ts, _strategy_record
     from .evolution_03 import _child_id, _clone_crowded, _family_migrate, _maybe_crossover, _mutate_symbols, _pool_migrated_symbols, _series_by_sid_map
     actions: list[dict] = []
     strats = {strategy_id: _strategy_record(store, strategy_id)} if strategy_id is not None else store.all('strategies') or {}
@@ -99,17 +99,26 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                 kind = rec.get('kind')
                 migration_on = bool(getattr(settings, 'evolve_migration_enabled', False))
                 from_branch = int(getattr(settings, 'evolve_migrate_from_branch', 1))
+                ref = rec.get('plugin_ref')
+                manifest = _enabled_plugin_manifest(store, plugin_registry, ref) if ref else None
                 for b in range(settings.evolve_mutate_branches):
-                    if kind not in _MUTABLE_KINDS:
+                    if ref and manifest is None:
+                        break
+                    if not ref and kind not in _MUTABLE_KINDS:
                         break
                     child_kind, child_params, a_note = (kind, None, '')
                     migrated_family = False
-                    if migration_on and b >= from_branch:
+                    if not ref and migration_on and b >= from_branch:
                         alt_kind, alt_params, fam_note = _family_migrate(kind, b)
                         if alt_kind:
                             child_kind, child_params, a_note = (alt_kind, alt_params, fam_note)
                             migrated_family = True
-                    params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b)
+                    if ref:
+                        params = _mutate_plugin_params(manifest.get('params_schema') or {}, rec.get('params'), b)
+                        if params is None:
+                            continue
+                    else:
+                        params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b)
                     max_symbols = 20 if isinstance(rec.get('asset_pool'), dict) else 3
                     symbols = _mutate_symbols(rec.get('symbols'), b, max_symbols)
                     if migration_on and b >= from_branch and rec.get('definition_version',1)<2:
@@ -132,6 +141,8 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     if asset_pool:
                         asset_pool['top_n'] = min(int(asset_pool['top_n']), len(symbols))
                     actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'asset_pool': asset_pool, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
+                    if ref:
+                        actions[-1]['plugin_ref'] = dict(ref)
             if any((a.get('type') == 'mutate' and a.get('parent') == sid for a in actions)):
                 entry.update(behavior='升级+变异')
             per_strategy.append(entry)
@@ -163,7 +174,7 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
         _maybe_crossover(store, actions, strats)
     return (per_strategy, actions)
 
-def _build_preview(store: JsonStore, strategy_id: str | None=None) -> dict:
+def _build_preview(store: JsonStore, strategy_id: str | None=None, *, plugin_registry=None) -> dict:
     from .evolution_01 import _last_applied_at, _now
     from .evolution_02 import _scoped_shadow_series, attribution
     days, n = _scoped_shadow_series(store, strategy_id)
@@ -173,13 +184,13 @@ def _build_preview(store: JsonStore, strategy_id: str | None=None) -> dict:
         resp['data_note'] = f'影子净值仅 {n} 日，需累积至 {settings.evolve_min_days} 日才执行升降级/变异；当前可先看 /evolution/attribution 归因报告'
         return resp
     resp['status'] = 'ready'
-    per_strategy, actions = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id)
+    per_strategy, actions = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id, plugin_registry=plugin_registry)
     resp['count'] = len(actions)
     resp['actions'] = actions
     resp['per_strategy'] = per_strategy
     return resp
 
-def _apply_preview(store: JsonStore, preview_token: str | None, strategy_id: str | None) -> dict:
+def _apply_preview(store: JsonStore, preview_token: str | None, strategy_id: str | None, *, plugin_registry=None) -> dict:
     from .evolution_01 import _current_preview_key, _now, _preview_scope, _public_preview, _record_scope, _record_source_version
     from .evolution_02 import _strategy_record
     from .evolution_05 import _apply_action
@@ -213,7 +224,7 @@ def _apply_preview(store: JsonStore, preview_token: str | None, strategy_id: str
         store.update(_PREVIEW_COLLECTION, preview_token, preview_status='applying')
         try:
             for action in actions:
-                _apply_action(store, action)
+                _apply_action(store, action, plugin_registry=plugin_registry)
         except Exception:
             store.update(_PREVIEW_COLLECTION, preview_token, preview_status='failed')
             raise

@@ -4,7 +4,7 @@
 from __future__ import annotations
 from .evolution_shared import EvolutionPreviewConflict, EvolutionStrategyNotFound, JsonStore, _CLOSED_LOOP_RUNTIME_KEY, _CURRENT_PREVIEW_KEY, _EVOLUTION_LOCK, _MUTABLE_KINDS, _PREVIEW_COLLECTION, _PREVIEW_TTL_SECONDS, _STRATEGY_ID_PATTERN, _str2md5, datetime, hashlib, json, re, secrets, settings, threading, time
 
-def _apply_action(store: JsonStore, a: dict) -> None:
+def _apply_action(store: JsonStore, a: dict, *, plugin_registry=None) -> None:
     """把单个 action 落到 strategies 集合（写库）。"""
     from .evolution_01 import _now
     ts = _now()
@@ -54,7 +54,7 @@ def _apply_action(store: JsonStore, a: dict) -> None:
                                          meta=meta or None, asset_pool=a.get('asset_pool'))
         except Exception:
             child_gene = None
-        rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
+        rec = {'id': a['sid'], 'revision': 1, 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts, 'updated_at': ts}
         parent=store.get('strategies',a['parent']) or {}
         if parent.get('definition_version')==2:
             from ..validation import definition
@@ -66,9 +66,17 @@ def _apply_action(store: JsonStore, a: dict) -> None:
                 for item in p.get('securities',[]):
                     if item not in bindings:bindings.append(item)
             if not bindings:raise EvolutionPreviewConflict('亲本缺少可信证券身份，不能从代码重建子策略')
-            child=definition({'name':a['name'],'kind':a['kind'],'params':a['params'],'direction':a['direction'],
+            payload={'name':a['name'],'params':a['params'],'direction':a['direction'],
                 'rationale':a.get('reason') or '派生候选需重新验证',
-                'securities':[{'code':code,'name':'授权亲本证券'} for code in a['symbols']]},bindings=bindings)
+                'securities':[{'code':code,'name':'授权亲本证券'} for code in a['symbols']]}
+            if isinstance(parent.get('plugin_ref'), dict):
+                from .evolution_02 import _enabled_plugin_manifest
+                manifest = _enabled_plugin_manifest(store, plugin_registry, parent['plugin_ref'])
+                if manifest is None:
+                    raise EvolutionPreviewConflict('策略包已停用、卸载或内容指纹变更，不能创建派生候选')
+                child=definition(payload,bindings=bindings,plugin_manifest=manifest)
+            else:
+                child=definition(dict(payload,kind=a['kind']),bindings=bindings)
             rec.update(child,id=a['sid'],source_refs=deepcopy(parent.get('source_refs',[])),
                 source_evidence_ids=deepcopy(parent.get('source_evidence_ids',[])),
                 lineage=[{'parent_id':p['id'],'parent_revision':p.get('revision'),
@@ -151,7 +159,7 @@ def _evolution_counts(strategies: dict) -> dict[str, int]:
             counts['normal'] += 1
     return counts
 
-def status(store: JsonStore | None=None, strategy_id: str | None=None, include_history: bool=True) -> dict:
+def status(store: JsonStore | None=None, strategy_id: str | None=None, include_history: bool=True, *, plugin_registry=None) -> dict:
     """闭环状态：数据是否就绪 + 生命周期统计。"""
     from .evolution_01 import _last_applied_at, _now, _validate_strategy_id
     from .evolution_02 import _recent_applied, _scoped_shadow_series, _strategy_record, attribution
@@ -164,7 +172,7 @@ def status(store: JsonStore | None=None, strategy_id: str | None=None, include_h
     counts = {key: len(entries) if strategy_id is None else sum((str(entry.get('strategy_id')) == strategy_id for entry in entries)) for key, entries in lifecycle.items()}
     ready = n >= settings.evolve_min_days
     attribution_data = attribution(store, strategy_id)
-    per_strategy, _ = _per_strategy_decisions(store, attribution_data, strategy_id)
+    per_strategy, _ = _per_strategy_decisions(store, attribution_data, strategy_id, plugin_registry=plugin_registry)
     attributed_days = {row.get('strategy_id'): int(row.get('days_of_data') or 0) for row in attribution_data.get('strategies') or []}
     covered = {p['strategy_id'] for p in per_strategy}
     for s in strats.values():
