@@ -11,9 +11,23 @@ def completed_day(clock):
     now=datetime.fromtimestamp(clock(),ZoneInfo('Asia/Shanghai'))
     return (now.date() if now.hour>=16 else now.date()-timedelta(days=1)).isoformat()
 
+def plane_rows(records):
+    """数据平面记录 → collect() 所需格式：trade_date 补为 date，其余字段原样保留。"""
+    rows=[]
+    for row in records or ():
+        if not isinstance(row,dict):continue
+        item=dict(row)
+        if item.get('date') is None and item.get('trade_date') is not None:item['date']=item['trade_date']
+        rows.append(item)
+    return rows
+
+
 class History:
-    def __init__(self):self.ctx=ToolContext(InMemoryEntityRepository(),timeout=12)
-    def __call__(self,instrument,start,end):
+    def __init__(self,gateway=None,principal=None):
+        self.ctx=ToolContext(InMemoryEntityRepository(),timeout=12)
+        self.gateway=gateway
+        self.principal=principal
+    def __call__(self,instrument,start,end,*,requires_volume=False):
         if isinstance(instrument,str):
             # Explicit compatibility for old A-share definitions only, never ETF routing.
             from ..investment.instruments import instrument as format_instrument
@@ -22,6 +36,8 @@ class History:
         else:
             code=instrument['code'];exchange=instrument['identifiers']['exchange'];asset=instrument['attributes']['asset_type']
         symbol={'SSE':'sh','SZSE':'sz'}[exchange]+code
+        if self.gateway is not None and self.principal:
+            return self._data_plane(instrument,code,exchange,asset,symbol,start,end,requires_volume)
         failures=[]
         if asset=='fund':
             # No stock API or NAV fallback. Market ID is taken from trusted binding.
@@ -74,13 +90,66 @@ class History:
         response['calendar_status']='verified' if covered and not cal.degraded else 'unknown'
         response['expected_sessions']=sorted(d.isoformat() for d in cal.dates if start<=d.isoformat()<=end) if covered else None
         return response
+    def _data_plane(self,instrument,code,exchange,asset,symbol,start,end,requires_volume):
+        """统一数据平面路径：口径显式声明，失败转 ToolUnavailable，绝不折叠为静默空列表。"""
+        from ..data_plane import DataPlaneError,DataRequest,ProviderUnavailableError
+        from ..research_entities.toolbox.trading_calendar import CalendarUnavailable,calendar_for
+        if asset not in ('stock','fund'):raise ToolUnavailable('指数及非股票ETF不能使用证券策略历史')
+        # 日历先行：窗口交易日随请求透传给缓存规划；日历不可用只降级为 unknown，不崩溃。
+        calendar_status='unknown';expected_sessions=None
+        try:
+            cal=calendar_for(self.ctx)
+            covered=bool(cal.min_date and cal.min_date<=date.fromisoformat(start) and cal.max_date>=date.fromisoformat(end))
+        except (CalendarUnavailable,ValueError):
+            cal=None;covered=False
+        if covered:
+            expected_sessions=sorted(item.isoformat() for item in cal.dates if start<=item.isoformat()<=end)
+            calendar_status='verified' if not cal.degraded else 'unknown'
+        req=DataRequest(capability='daily_ohlcv',symbol=code,
+                        asset_class=('a_share' if asset=='stock' else 'etf'),
+                        start_date=start,end_date=end,
+                        adjustment=('qfq' if asset=='stock' else 'none'),
+                        requires_volume_verified=bool(requires_volume),
+                        principal=self.principal,
+                        params=({'expected_sessions':expected_sessions} if expected_sessions else {}))
+        try:
+            res=self.gateway.fetch(req)
+        except (DataPlaneError,ProviderUnavailableError) as exc:
+            raise ToolUnavailable(str(exc)) from exc
+        records=plane_rows(res.records)
+        return {'records':records,'source':f'data_plane.{res.provider_id}','provider':res.provider_id,
+                'endpoint':f'data_plane://{res.provider_id}/daily_ohlcv','source_symbol':res.symbol or symbol,
+                'adjustment':res.adjustment or ('qfq' if asset=='stock' else 'none'),
+                'raw_fields':list(records[0]) if records else [],'raw_digest':digest(records),
+                'volume_verified':bool(res.volume_verified),'volume_unit':res.volume_unit or 'unknown',
+                'volume_unit_evidence':res.volume_unit_evidence,'cache_hit':bool(res.cache_hit),
+                'source_failures':list(res.warnings),
+                'instrument_key':exchange+':'+code,
+                'entity_id':instrument.get('entity_id') if isinstance(instrument,dict) else None,
+                'price_type':'exchange_ohlcv','frequency':'daily','currency':'CNY','timezone':'Asia/Shanghai',
+                'calendar':exchange,'data_contract_version':'exchange-daily-v2',
+                'normalization_version':'ohlcv-native-v2','data_mode':'real',
+                'calendar_status':calendar_status,'expected_sessions':expected_sessions}
     def index(self,start,end):
+        if self.gateway is not None and self.principal:
+            from ..data_plane import DataPlaneError,DataRequest,ProviderUnavailableError
+            req=DataRequest(capability='index_daily',symbol='000300',asset_class='index',
+                            start_date=start,end_date=end,adjustment='none',principal=self.principal)
+            try:
+                res=self.gateway.fetch(req)
+            except (DataPlaneError,ProviderUnavailableError) as exc:
+                raise ToolUnavailable(str(exc)) from exc
+            return {'records':plane_rows(res.records),'source':f'data_plane.{res.provider_id}',
+                    'provider':res.provider_id,'adjustment':'none','cache_hit':bool(res.cache_hit)}
         frame=self.ctx.call_akshare('index_zh_a_hist',symbol='000300',period='daily',start_date=start.replace('-',''),end_date=end.replace('-',''))
         return {'records':records_from_frame(frame,latest_first=False),'source':'akshare.index_zh_a_hist','adjustment':'none'}
 
 
 def collect(provider,instrument,start,end,clock,*,requires_volume=False):
-    response=provider(instrument,start,end)
+    if isinstance(provider,History):
+        response=provider(instrument,start,end,requires_volume=requires_volume)
+    else:
+        response=provider(instrument,start,end)
     if not isinstance(response,dict) or not isinstance(response.get('records'),list):raise ToolUnavailable('历史行情返回格式无效')
     strict=isinstance(instrument,dict)
     if strict:

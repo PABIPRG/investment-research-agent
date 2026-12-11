@@ -20,6 +20,8 @@ def install(server):
     server.research_review = ResearchReview(server.repo,server.mandates.entities,server.investment)
     server.personalization = Personalization(server.mandates.store)
     server.data_plane_registry, server.data_plane_gateway, server.data_plane_cache = create_data_plane(server.mandates.store)
+    server.strategies.history.gateway = server.data_plane_gateway
+    server.strategies.history.principal = server.config['principal']
     root = Path(server.config['database']).parent
     server.transfer = TransferService(server.mandates.store, server.mandates.instance)
     server.market = MarketData()
