@@ -35,7 +35,7 @@ class DataSourceHttpApi(unittest.TestCase):
             {p["provider_id"] for p in data["providers"]},
             {"cninfo", "baostock", "sina_tencent", "akshare", "tushare_pro"},
         )
-        self.assertEqual(data["supported_kinds"], ["builtin"])
+        self.assertEqual(data["supported_kinds"], ["builtin", "http_custom"])
         self.assertIsNotNone(data["cache_stats"])
         self.assertEqual(data["cache_stats"]["total_bars"], 0)
         tushare = next(p for p in data["providers"] if p["provider_id"] == "tushare_pro")
@@ -247,7 +247,7 @@ class DataSourceHttpApi(unittest.TestCase):
 
     def test_custom_provider_slot_is_closed_with_structured_code(self):
         self.assertEqual(self.call("/data-plane/custom-providers", token="wrong")[0], 403)
-        for kind in ("http_custom", "mcp"):
+        for kind in ("mcp",):
             status, data = self.call(
                 "/data-plane/custom-providers", {"provider_kind": kind, "display_name": "x"}
             )

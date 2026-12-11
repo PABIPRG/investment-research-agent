@@ -3,12 +3,13 @@
 
 - 配置明文只存在 SQLite（0600），对外视图一律经 ``public_config`` 脱敏。
 - ``data_source_audit`` 只写脱敏摘要，绝不写原始密文。
-- 多态扩展槽（http_custom / mcp）已预留表结构与校验，当前版本拒绝执行。
+- HTTP 自定义源按 principal 装配；MCP 扩展槽继续拒绝执行。
 """
 
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
@@ -193,14 +194,29 @@ class DataProviderRegistry:
             raise Invalid("数据源已存在")
         self._metas[meta.provider_id] = meta
 
-    def get_provider(self, provider_id: str) -> DataProvider | None:
-        return self._instances.get(provider_id)
+    def _custom(self, principal):
+        from .providers.http_custom import build_http_custom_meta, HttpCustomProvider
+        result = {}
+        if principal is not None:
+            for row in self._preference_rows(principal).values():
+                if row["provider_kind"] == "http_custom" and row["status"] == "active":
+                    spec = json.loads(row["custom_spec_json"])
+                    description = spec.pop("_description", "")
+                    meta = build_http_custom_meta(row["provider_id"], row["display_name"], row["endpoint_url"], spec, priority=row["priority"], description=description)
+                    result[meta.provider_id] = HttpCustomProvider(meta, spec)
+        return result
 
-    def get_meta(self, provider_id: str) -> ProviderMeta | None:
-        return self._metas.get(provider_id)
+    def get_provider(self, provider_id: str, principal=None) -> DataProvider | None:
+        return self._instances.get(provider_id) or self._custom(principal).get(provider_id)
 
-    def metas(self) -> list[ProviderMeta]:
-        return list(self._metas.values())
+    def get_meta(self, provider_id: str, principal=None) -> ProviderMeta | None:
+        if provider_id in self._metas:
+            return self._metas[provider_id]
+        provider = self._custom(principal).get(provider_id)
+        return provider.meta if provider else None
+
+    def metas(self, principal=None) -> list[ProviderMeta]:
+        return list(self._metas.values()) + [p.meta for p in self._custom(principal).values()]
 
     # ── 存储读取 ────────────────────────────────────────────────────
 
@@ -269,7 +285,8 @@ class DataProviderRegistry:
 
         rows = self._preference_rows(principal)
         result: dict[str, dict[str, Any]] = {}
-        for provider_id, meta in self._metas.items():
+        for meta in self.metas(principal):
+            provider_id = meta.provider_id
             row = rows.get(provider_id)
             result[provider_id] = {
                 "enabled": bool(row["enabled"]) if row else meta.default_enabled,
@@ -300,12 +317,13 @@ class DataProviderRegistry:
             "health": self._health(principal, meta.provider_id),
             "revision": int(row["revision"]) if row else 1,
             "description": meta.description,
+            **({"custom_spec": {k: v for k, v in json.loads(row["custom_spec_json"]).items() if k != "_description"}} if meta.provider_kind == "http_custom" and row else {}),
         }
 
     def list_providers(self, principal: str) -> list[dict[str, Any]]:
         """按 (priority, provider_id) 返回全部数据源视图；绝不含原始 secret。"""
 
-        views = [self._provider_view(principal, meta) for meta in self._metas.values()]
+        views = [self._provider_view(principal, meta) for meta in self.metas(principal)]
         views.sort(key=lambda item: (item["priority"], item["provider_id"]))
         return views
 
@@ -327,7 +345,7 @@ class DataProviderRegistry:
                 if not isinstance(update, dict):
                     raise Invalid("偏好更新项必须为对象")
                 provider_id = update.get("provider_id")
-                meta = self._metas.get(provider_id) if isinstance(provider_id, str) else None
+                meta = self.get_meta(provider_id, principal) if isinstance(provider_id, str) else None
                 if meta is None:
                     raise Invalid("数据源不存在")
                 if provider_id in seen:
@@ -387,7 +405,7 @@ class DataProviderRegistry:
                     canonical({"enabled": enabled, "priority": priority}),
                 )
                 changed.append(provider_id)
-        views = [self._provider_view(principal, self._metas[pid]) for pid in dict.fromkeys(changed)]
+        views = [self._provider_view(principal, self.get_meta(pid, principal)) for pid in dict.fromkeys(changed)]
         views.sort(key=lambda item: (item["priority"], item["provider_id"]))
         return views
 
@@ -396,7 +414,7 @@ class DataProviderRegistry:
     ) -> dict[str, Any]:
         """校验并合并配置；审计只写 public_config 脱敏视图。"""
 
-        meta = self._metas.get(provider_id)
+        meta = self.get_meta(provider_id, principal)
         if meta is None:
             raise Invalid("数据源不存在")
         validate_provider_kind(meta.provider_kind)
@@ -441,7 +459,7 @@ class DataProviderRegistry:
     def get_runtime_config(self, principal: str, provider_id: str) -> dict[str, Any]:
         """仅供 sidecar 内部执行链路读取明文配置；绝不暴露给外部 API。"""
 
-        if provider_id not in self._metas:
+        if self.get_meta(provider_id, principal) is None:
             raise Invalid("数据源不存在")
         return self._stored_config(principal, provider_id)[0]
 
@@ -458,7 +476,7 @@ class DataProviderRegistry:
     ) -> dict[str, Any]:
         """持久化健康快照；错误消息先按该数据源的秘密字段脱敏。"""
 
-        meta = self._metas.get(provider_id)
+        meta = self.get_meta(provider_id, principal)
         if meta is None:
             raise Invalid("数据源不存在")
         config = self._stored_config(principal, provider_id)[0]
@@ -493,26 +511,43 @@ class DataProviderRegistry:
             )
         return self._health(principal, provider_id)
 
-    # ── 多态扩展槽（Phase 1 仅 builtin）────────────────────────────
+    # ── 自定义数据源────────────────────────────
 
     def register_custom_provider(
         self, principal: str, spec: dict[str, Any]
     ) -> dict[str, Any]:
-        """自定义数据源注册槽；http_custom / mcp 在当前版本返回结构化错误。"""
-
+        from .providers.http_custom import normalize_custom_http_spec, validate_custom_endpoint_url, build_http_custom_meta
         if not isinstance(spec, dict):
             raise Invalid("自定义数据源规格必须为对象")
         kind = spec.get("provider_kind")
-        if not isinstance(kind, str) or kind not in PROVIDER_KINDS:
-            raise Invalid("不支持的数据源类型")
-        validate_provider_kind(kind)
-        # validate_provider_kind 只放行 builtin；内置数据源由代码装配。
-        raise Invalid("内置数据源由代码装配，不能通过自定义槽注册")
+        if kind == "mcp":
+            validate_provider_kind(kind)
+        if kind != "http_custom":
+            raise Invalid("只能注册自定义 HTTP 数据源")
+        if set(spec) - {"provider_kind", "provider_id", "display_name", "endpoint_url", "custom_spec", "priority", "description"}:
+            raise Invalid("自定义数据源包含未知字段")
+        pid, name = spec.get("provider_id"), spec.get("display_name")
+        if not isinstance(pid, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", pid) or self.get_meta(pid, principal):
+            raise Invalid("数据源 ID 无效或已存在")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
+            raise Invalid("展示名称应为 1..60 字")
+        custom = normalize_custom_http_spec(spec.get("custom_spec"))
+        endpoint = validate_custom_endpoint_url(spec.get("endpoint_url"), allow_local_network=custom["transport"]["allow_local_network"])
+        priority, description = spec.get("priority", 60), spec.get("description", "")
+        if type(priority) is not int or not 1 <= priority <= 1000 or not isinstance(description, str) or len(description)>200:
+            raise Invalid("优先级或描述无效")
+        meta = build_http_custom_meta(pid, name.strip(), endpoint, custom, priority=priority, description=description)
+        with self.store.transaction():
+            self.store._connect().execute(
+                "INSERT INTO data_source_providers(principal, provider_id, provider_kind, display_name, tier, enabled, priority, endpoint_url, custom_spec_json, status, revision, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (principal, pid, kind, meta.display_name, "L2", int(meta.default_enabled), priority, endpoint, canonical({**custom, "_description": description}), "active", 1, self._now_iso()))
+            self._audit(principal, "provider_register", pid, 1, canonical({"provider_id": pid, "provider_kind": kind}))
+        return self._provider_view(principal, meta)
 
     def delete_custom_provider(self, principal: str, provider_id: str) -> None:
         """删除自定义数据源记录；内置数据源禁止删除。"""
 
-        meta = self._metas.get(provider_id)
+        meta = self.get_meta(provider_id, principal)
         if meta is None:
             raise Invalid("数据源不存在")
         if meta.provider_kind == "builtin":

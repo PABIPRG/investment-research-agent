@@ -118,11 +118,11 @@ test('后端结构化错误码原样透传；网络失败返回 503 安全提示
   try {
     globalThis.fetch = async () =>
       Response.json(
-        { error: 'UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION', code: 'UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION', detail: '当前版本暂不支持 http_custom 类型数据源', details: { provider_kind: 'http_custom' } },
+        { error: 'UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION', code: 'UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION', detail: '当前版本暂不支持 mcp 类型数据源', details: { provider_kind: 'mcp' } },
         { status: 400 },
       )
     const bridge = createDataSourceBridge('http://127.0.0.1:18610', 'test')
-    const response = await bridge(postCommand({ operation: 'register_custom', spec: { provider_kind: 'http_custom' } }))
+    const response = await bridge(postCommand({ operation: 'register_custom', spec: { provider_kind: 'mcp' } }))
     assert.equal(response.status, 400)
     const data = await response.json()
     assert.equal(data.code, 'UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION')

@@ -20,3 +20,5 @@ __all__ = [
     "SinaTencentProvider",
     "TushareProProvider",
 ]
+from .http_custom import HttpCustomProvider
+__all__.append("HttpCustomProvider")

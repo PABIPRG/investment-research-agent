@@ -244,7 +244,7 @@ class SchemaConfigTests(unittest.TestCase):
         self.assertEqual(TIERS, ("L0", "L1", "L2", "L3"))
         self.assertEqual(TIER_LABELS["L2"], "用户自带凭证 (BYOK)")
         self.assertEqual(PROVIDER_KINDS, ("builtin", "http_custom", "mcp"))
-        self.assertEqual(SUPPORTED_PROVIDER_KINDS, ("builtin",))
+        self.assertEqual(SUPPORTED_PROVIDER_KINDS, ("builtin", "http_custom"))
         self.assertEqual(UNSUPPORTED_PROVIDER_KIND_CODE, "UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION")
         self.assertIn("daily_ohlcv", CAPABILITIES)
         self.assertEqual(ADJUSTMENTS, ("none", "qfq", "hfq"))
@@ -278,7 +278,7 @@ class SchemaConfigTests(unittest.TestCase):
 
     def test_validate_provider_kind(self):
         self.assertEqual(validate_provider_kind("builtin"), "builtin")
-        for kind in ("http_custom", "mcp"):
+        for kind in ("mcp",):
             with self.assertRaises(UnsupportedProviderKindError) as caught:
                 validate_provider_kind(kind)
             self.assertEqual(caught.exception.code, UNSUPPORTED_PROVIDER_KIND_CODE)
@@ -521,7 +521,7 @@ class RegistryTests(unittest.TestCase):
             self.registry.record_health("alice", "no_such", status="degraded")
 
     def test_custom_provider_slots_are_reserved_but_rejected(self):
-        for kind in ("http_custom", "mcp"):
+        for kind in ("mcp",):
             with self.assertRaises(UnsupportedProviderKindError) as caught:
                 self.registry.register_custom_provider("alice", {"provider_kind": kind})
             self.assertEqual(caught.exception.code, UNSUPPORTED_PROVIDER_KIND_CODE)

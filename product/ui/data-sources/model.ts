@@ -46,6 +46,7 @@ export type ProviderView = {
   health: ProviderHealth
   revision: number
   description: string
+  custom_spec?: Record<string, unknown>
 }
 
 export type CacheStats = {
@@ -91,6 +92,17 @@ export const capabilityLabels: Record<string, string> = {
   trading_calendar: '交易日历',
   index_daily: '指数日线',
   news: '市场快讯',
+}
+
+export const assetClassLabels: Record<string, string> = {
+  a_share: 'A 股',
+  etf: '场内 ETF',
+  index: '指数',
+}
+export const adjustmentLabels: Record<string, string> = {
+  none: '不复权',
+  qfq: '前复权',
+  hfq: '后复权',
 }
 
 export const healthLabels: Record<string, string> = {

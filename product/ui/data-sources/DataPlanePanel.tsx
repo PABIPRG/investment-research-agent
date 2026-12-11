@@ -15,10 +15,11 @@ import {
   type DataPlaneState,
   type ProviderView,
 } from './model.js'
+import { CustomProviderDialog } from './CustomProviderDialog.js'
 import { ProviderConfigDialog } from './ProviderConfigDialog.js'
 import css from './DataPlane.module.css'
 
-type TestState = { loading: boolean; result?: ConnectionTestResult; error?: string }
+import { ConnectionResult, type TestState } from './ConnectionResult.js'
 
 export function DataPlanePanel() {
   const [state, setState] = useState<DataPlaneState>()
@@ -28,6 +29,8 @@ export function DataPlanePanel() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [configuring, setConfiguring] = useState<ProviderView>()
+  const [adding, setAdding] = useState(false)
+  const [deleting, setDeleting] = useState<string>()
   const [tests, setTests] = useState<Record<string, TestState>>({})
   const refresh = async () => {
     setReading(true)
@@ -117,6 +120,18 @@ export function DataPlanePanel() {
         }))
       }
     })
+  const deleteProvider = (provider: ProviderView) =>
+    command(async () => {
+      await runDataPlaneCommand('delete_custom', { provider_id: provider.provider_id })
+      setTests((prev) => {
+        const next = { ...prev }
+        delete next[provider.provider_id]
+        return next
+      })
+      setDeleting(undefined)
+      setMessage(`已删除 ${provider.display_name}。`)
+      await refresh()
+    })
   const providers = state?.providers ?? []
   const cache = state?.cache_stats
   return (
@@ -165,6 +180,9 @@ export function DataPlanePanel() {
                 {provider.supports_volume_verified && <span className={css.order}>成交量核验</span>}
               </div>
               <p className={css.note}>{provider.description}</p>
+              {provider.provider_kind === 'http_custom' && (
+                <p className={css.note}>自定义 HTTP · {provider.endpoint_url}</p>
+              )}
               <div className={css.actions}>
                 <button
                   aria-pressed={provider.enabled}
@@ -198,6 +216,22 @@ export function DataPlanePanel() {
                 >
                   {test?.loading ? '测试中…' : '测试连接'}
                 </button>
+                {provider.provider_kind === 'http_custom' &&
+                  (deleting === provider.provider_id ? (
+                    <>
+                      <span>删除 {provider.display_name}？</span>
+                      <button disabled={busy} onClick={() => void deleteProvider(provider)}>
+                        确认删除
+                      </button>
+                      <button disabled={busy} onClick={() => setDeleting(undefined)}>
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <button disabled={busy} onClick={() => setDeleting(provider.provider_id)}>
+                      删除
+                    </button>
+                  ))}
               </div>
               <div className={css.meta}>
                 <span>
@@ -216,23 +250,7 @@ export function DataPlanePanel() {
                   <span className={css.warn}>尚未配置凭据，启用前需先填写。</span>
                 )}
               </div>
-              {test && !test.loading && (
-                <p className={css.testResult} role="status">
-                  {test.error
-                    ? `测试失败：${test.error}`
-                    : `测试结果：${
-                        test.result?.status
-                          ? (healthLabels[test.result.status] ?? test.result.status)
-                          : '未知'
-                      }${
-                        typeof test.result?.latency_ms === 'number'
-                          ? ` · 耗时 ${test.result.latency_ms} ms`
-                          : ''
-                      }${test.result?.message ? ` · ${test.result.message}` : ''}${
-                        test.result?.error_code ? ` · ${test.result.error_code}` : ''
-                      }`}
-                </p>
-              )}
+              <ConnectionResult test={test} />
             </li>
           )
         })}
@@ -240,12 +258,23 @@ export function DataPlanePanel() {
       <section className={css.custom}>
         <h4>自定义数据源（HTTP / MCP）</h4>
         <p className={css.note}>
-          多态扩展槽已预留；当前版本仅启用内置适配器，自定义 HTTP / MCP 数据源暂不开放。
+          支持添加自定义 HTTP REST JSON 数据源；MCP 多态扩展槽已预留，后续开放。
         </p>
-        <button disabled title="当前版本仅启用内置适配器">
-          + 添加自定义 HTTP/MCP 数据源
+        <button disabled={busy} onClick={() => setAdding(true)}>
+          + 添加自定义 HTTP 数据源
         </button>
       </section>
+      {adding && (
+        <CustomProviderDialog
+          onClose={() => setAdding(false)}
+          onCreated={async (name, requiresAuth) => {
+            await refresh()
+            setMessage(
+              `已添加 ${name}。${requiresAuth ? '请在卡片上点击「配置凭据」填写密钥。' : ''}`,
+            )
+          }}
+        />
+      )}
       {configuring && (
         <ProviderConfigDialog
           provider={configuring}

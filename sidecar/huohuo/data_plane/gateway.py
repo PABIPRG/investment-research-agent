@@ -63,8 +63,8 @@ class DataGateway:
 
         preferences = self.registry.preferences(request.principal)
         candidates: list[tuple[int, str, DataProvider]] = []
-        for meta in self.registry.metas():
-            provider = self.registry.get_provider(meta.provider_id)
+        for meta in self.registry.metas(request.principal):
+            provider = self.registry.get_provider(meta.provider_id, request.principal)
             if provider is None:
                 continue
             if meta.provider_kind not in SUPPORTED_PROVIDER_KINDS:
@@ -142,7 +142,7 @@ class DataGateway:
         attempted: list[str] = []
         reasons: dict[str, str] = {}
         for provider in candidates:
-            meta = self.registry.get_meta(provider.meta.provider_id) or provider.meta
+            meta = self.registry.get_meta(provider.meta.provider_id, request.principal) or provider.meta
             provider_id = meta.provider_id
             if not self.breaker.allow_request(provider_id):
                 reasons[provider_id] = "circuit_open"
@@ -241,7 +241,7 @@ class DataGateway:
 
     def _response_from_cache(self, request: DataRequest, plan: dict[str, Any]) -> DataResponse:
         provider_id = plan.get("provider_id")
-        meta = self.registry.get_meta(provider_id) if provider_id else None
+        meta = self.registry.get_meta(provider_id, request.principal) if provider_id else None
         records = [self._cache_record(row) for row in plan.get("cached_records") or ()]
         return DataResponse(
             provider_id=provider_id or "sqlite.market_daily_bars",
@@ -292,6 +292,14 @@ class DataGateway:
             merged[day] = normalized
         return [merged[key] for key in sorted(merged)]
 
+    def _cache_symbol(self, request: DataRequest) -> str:
+        # 自定义数据源可能包含私有行情，不能进入所有 principal 共用的证券缓存。
+        import hashlib
+        if any(meta.provider_kind == "http_custom" for meta in self.registry.metas(request.principal)):
+            owner = hashlib.sha256(request.principal.encode()).hexdigest()
+            return f"custom:{owner}:{request.symbol}"
+        return request.symbol
+
     def _cache_plan(self, request: DataRequest, cutoff: str) -> dict[str, Any] | None:
         """缓存规划；缓存层拒绝（如非法日期）时返回 None，退回上游直连。"""
 
@@ -301,7 +309,7 @@ class DataGateway:
         expected_sessions = raw_sessions if isinstance(raw_sessions, list) else None
         try:
             return self.bar_cache.plan_fetch(
-                request.symbol,
+                self._cache_symbol(request),
                 request.asset_class,
                 request.adjustment,
                 request.start_date,
@@ -346,7 +354,7 @@ class DataGateway:
         if self.bar_cache is None:  # pragma: no cover - _cache_applicable 已保证
             raise ProviderUnavailableError("日线缓存不可用", code="CACHE_UNAVAILABLE")
         written = self.bar_cache.upsert_bars(
-            request.symbol,
+            self._cache_symbol(request),
             request.asset_class,
             request.adjustment,
             response.records,
@@ -393,11 +401,11 @@ class DataGateway:
             raise ProviderUnavailableError("日线缓存不可用", code="CACHE_UNAVAILABLE")
         if request.adjustment in _ADJUSTED and not response.records:
             self.bar_cache.invalidate(
-                request.symbol, asset_class=request.asset_class, adjustment=request.adjustment
+                self._cache_symbol(request), asset_class=request.asset_class, adjustment=request.adjustment
             )
         else:
             self.bar_cache.upsert_bars(
-                request.symbol,
+                self._cache_symbol(request),
                 request.asset_class,
                 request.adjustment,
                 response.records,

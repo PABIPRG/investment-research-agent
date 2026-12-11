@@ -13,7 +13,7 @@ from typing import Any
 from ..contracts import Invalid
 from ..execution import Missing
 from .config import redact_message
-from .contracts import SUPPORTED_PROVIDER_KINDS, DataPlaneError
+from .contracts import SUPPORTED_PROVIDER_KINDS, DataPlaneError, DataRequest
 
 # 仅这三种探针结论会写入健康表；unconfigured 等结论不污染失败计数。
 _PERSISTED_HEALTH = ("healthy", "unhealthy", "degraded")
@@ -42,8 +42,8 @@ def _view(registry: Any, principal: str, provider_id: str) -> dict[str, Any] | N
 def _test_connection(handler: Any, registry: Any, principal: str, body: dict[str, Any]) -> None:
     _exact(body, ("provider_id",))
     provider_id = _provider_id(body)
-    meta = registry.get_meta(provider_id)
-    provider = registry.get_provider(provider_id)
+    meta = registry.get_meta(provider_id, principal)
+    provider = registry.get_provider(provider_id, principal)
     if meta is None or provider is None:
         raise Invalid("数据源不存在或未接入测试探针")
     config = registry.get_runtime_config(principal, provider_id)
@@ -133,14 +133,14 @@ def handle(handler, parts) -> bool:
         _test_connection(handler, registry, principal, body)
     elif tail == ["custom-providers"]:
         try:
-            registry.register_custom_provider(principal, body)
+            created = registry.register_custom_provider(principal, body)
         except DataPlaneError as exc:
             handler.reply(
                 400,
                 {"error": exc.code, "code": exc.code, "detail": exc.message, "details": exc.details},
             )
             return True
-        handler.reply(200, {"providers": registry.list_providers(principal)})
+        handler.reply(200, {"provider": created, "providers": registry.list_providers(principal)})
     elif tail == ["custom-providers", "delete"]:
         _exact(body, ("provider_id",))
         registry.delete_custom_provider(principal, _provider_id(body))
@@ -153,8 +153,10 @@ def handle(handler, parts) -> bool:
             raise Invalid("缓存失效需要明确的 symbol")
         if cache is None:
             raise Invalid("日线缓存未启用")
+        gateway = getattr(server, "data_plane_gateway", None)
+        cache_symbol = gateway._cache_symbol(DataRequest("daily_ohlcv", symbol=symbol, principal=principal)) if gateway is not None else symbol
         deleted = cache.invalidate(
-            symbol,
+            cache_symbol,
             asset_class=body.get("asset_class"),
             adjustment=body.get("adjustment"),
         )
