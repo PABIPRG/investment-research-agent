@@ -1,6 +1,6 @@
 # Skill 与 Tool 能力目录及聊天接入
 
-更新：2026-12-03。适用产品：`@pab-iprg/huohuo-dsh` 本地候选；设计基线：V1.4。以下目录对应当前注册源；历史实施记录保留各自日期，不代表 npm 已发布内容、截图实例版本、数据源在线或真实模型验收。后续增删能力必须同时更新本目录、对应注册源和入口说明。
+更新：2026-12-11。适用产品：`@pab-iprg/huohuo-dsh` 本地候选；设计基线：V1.4。以下目录对应当前注册源；历史实施记录保留各自日期，不代表 npm 已发布内容、截图实例版本、数据源在线或真实模型验收。后续增删能力必须同时更新本目录、对应注册源和入口说明。
 
 ## 1. 使用入口与状态口径
 
@@ -33,7 +33,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 聊天 Skill 从 `product/skills/chat/` 加载，允许名单在 `product/chat/policy.ts`；guard 校验名称与参数，默认 home/cwd 扫描关闭。后台 Skill 由 `product/tools/index.ts` 注册。后台的名称保留了报价历史命名，具体范围以可信 operation 为准。
 
-## 3. 当前 Tool：聊天 120 个，后台另有 1 个
+## 3. 当前 Tool：聊天 121 个，后台另有 1 个
 
 聊天组成：63 个资料研究工具、2 个结构化研究审查工具，其余为任务、实体/委托、低吸做T、投资事实/集合/偏好、持仓风险、个性化、通知、数据源、页面、策略、产业链、导入和原生交互。总数由注册源检查，不能当作全部通过真实数据验收的数量。
 
@@ -51,7 +51,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 旧数据迁入（2） | `read_legacy_imports`、`import_legacy_data` | 从设置上传文件后，读取候选/回执/只读档案；生成分类差异并经原生确认后原子导入，不继承旧授权或运行队列 |
 | 市场资料（1） | `query_market` | 行情、扫描、日线技术指标、新闻、盘前/盘后资料包；简报按同次执行截止时间组合技术指标、个股定向新闻以及可取得的涨跌家数、涨跌停阈值候选、行业强弱和行业资金原值，分项保留部分成功、时间未知、窗口不足与超时；盘前核查前一交易日收盘起的市场快讯、个股新闻和巨潮公告，记录分页与时间精度缺口；新闻为标题线索，影响待核实；盘后可用腾讯报价补缺失的量比或换手率，记录指标各自的来源与时间；东财报价重定向仅在固定目标、路径与参数核验通过后用于盘后收盘参考，延迟报价不进入盘中价格触发；来源异常自动兜底，成功结果不展示限流或切源过程；HTTP 状态与失败分类仅留内部日志；news/brief 可显式 include_slow 扩展全市场来源，逐源报告失败；只读结果留存证据，不自动创建监控 |
 | `manage_industry_chain` | 管理实例产业链资料与研报增量 | 状态只读；下载、刷新、删除与增量需原生确认；增量绑定本会话证据 |
-| 策略业务（2） | `read_strategy_records`、`manage_strategy` | 保存、回测、影子、预案、策略虚拟持仓与买卖通知；原生确认、版本及幂等由程序验证，不修改真实持仓或执行交易 |
+| 策略业务（3） | `read_strategy_records`、`list_strategy_plugins`、`manage_strategy` | 保存、回测、影子、预案、策略虚拟持仓与买卖通知；原生确认、版本及幂等由程序验证，不修改真实持仓或执行交易。`list_strategy_plugins` 只读返回已启用策略包目录（含参数 schema 与数据要求）；`manage_strategy` 支持 plugin（package_id、version）创建 Tier 1 声明式策略，参数由程序按 params_schema 严格校验。本地 .hhstrat.zip 导入、启停与卸载保留在「验证与演进 → 策略包」安全表单，不向聊天暴露任意文件路径 |
 | 通知（11） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder`、`list_browser_push_devices`、`remove_browser_push_device` | 浏览器设备查询/移除复用通知领域，首次授权只在浏览器完成。全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
 | 数据源管理（2） | `read_data_sources`、`manage_data_sources` | 脱敏查询数据源分层、优先级、启用状态、健康与本地缓存；原生确认后切换数据源启用状态、调整优先级、清除已保存凭据或清理日线缓存，以及测试连通性。不接收或输出明文密钥，凭据仅在「设置 → 资料源」安全表单填写；仅覆盖沪深 A 股与 A 股场内 ETF |
 | 页面入口（1） | `open_product_view` | 返回对话、委托、投资、提醒、动态、策略的受控链接，可定位所属委托；设置返回原生菜单路径，当前平台没有公开打开 API |
@@ -187,6 +187,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 启停提醒、选择渠道、设置或关闭每日静默时段 | 同一通知配置服务 | 已接通 | `update_notification_preferences` 与通知 Skill | 只修改已声明非密钥字段；版本校验；跨午夜/全天静默；不改变委托研究条件，不自动发送测试消息 |
 | 填写/修改/清除企业微信、Server 酱、邮件凭据与目标 | 安全配置表单 → 通知领域 | 填写/修改保留安全表单，清除已接通 | 聊天链接到消推配置；完成后脱敏读取核对，`clear_notification_channel` 原生确认清除 | 密钥不进入聊天/Tool 输出；清除、接收目标变更须明确确认；不开放任意主机/凭据工具 |
 | 查看/启停/调整优先级/测试连接数据源，清理本地日线缓存 | `DataPlanePanel.tsx`；`/data-plane/*`；数据源注册表与本地日线缓存 | 已接通读取与受控管理 | `read_data_sources`、`manage_data_sources`；凭据填写保留安全表单 | 密钥不进入聊天/Tool 输出；清除凭据与清理缓存须原生确认；自定义 HTTP/MCP 数据源当前版本仅占位，不开放任意主机 |
+| 查询已装策略包、选择 Tier 1 策略包建策略；管理策略包（导入/启停/卸载/导出） | `StrategyPage.tsx`、`StrategyForm.tsx`、`StrategyPluginsDialog.tsx`；`GET /strategies/plugins` 与策略包注册表 | 目录查询与策略包建策略已接通；包管理命令保留页面 | `list_strategy_plugins` 只读目录；`manage_strategy` 的 `plugin` + `params` 创建 Tier 1 策略；复用策略 Skill | 参数由程序按 `params_schema` 严格校验；`.hhstrat.zip` 本地导入、启停与卸载留在「验证与演进 → 策略包」安全表单，不向聊天暴露任意文件路径或安装命令 |
 | 收起持久的委托成果、策略信号或演进提醒 | `POST /notifications/in-app/respond` → `Notifications.acknowledge_app` → `notification_app_responses` | **CHAT-GAP-01：尚无等价聊天命令**；现有 `respond_pending_reminder` 仅处理 `ATN_…` 待处理事项 | 页面复用通知领域持久化；不能描述为纯本机展示，也不能借用待处理事项命令伪称完成 | 校验当前主体及真实提醒 ID；重复响应幂等；保存后服务端提醒列表不再返回该项；不改变投递回执、不重发通知 |
 | 从投递记录回访委托和证据 | 页面 `visit` + 委托详情 | 已可查委托并生成页面链接 | 现有 get 工具与 `open_product_view` | 校验所属主体与真实 ID；不将回访当作新委托 |
 | 回到对话、切换业务页、定位记录 | `Shell.tsx` / DSH layout；普通导航为 UI 状态，提醒回访另由通知领域记录响应 | 已注册页面入口 | `open_product_view`，仅枚举本产品页面及所属记录 | 生成链接不保存业务、不授权；点击提醒链接的响应见上行；不开放任意 URL 或 JS；UI 不可用时返回明确入口 |

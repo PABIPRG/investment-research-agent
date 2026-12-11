@@ -3,6 +3,7 @@ import json
 import time
 import uuid
 from datetime import datetime,timezone
+from pathlib import Path
 from ..contracts import Invalid,canonical,text
 from ..execution import Conflict,Missing,digest
 from .storage import Documents
@@ -11,6 +12,7 @@ from .history import History
 from .confirmation import action_summary,rule_text
 from .legacy import evolution,priors
 from .legacy.runtime import runtime
+from .plugins import StrategyPluginRegistry,TIER1_DECLARATIVE
 
 LABELS={'create':'保存研究策略','backtest':'运行回测','shadow':'更新影子验证','evolve':'生成进化预案','apply':'应用进化预案','retire':'停止策略验证','delete':'删除策略','signal_policy':'调整策略信号闭环'}
 
@@ -75,6 +77,10 @@ class Strategies:
     def __init__(self,store,history=None,clock=time.time,event_source=None):
         self.store,self.history,self.clock=store,history or History(),clock
         self.event_source=event_source
+        store_path=getattr(store,'path',None)
+        self.plugins=StrategyPluginRegistry(store,
+            plugins_dir=(Path(store_path).parent/'strategy-plugins' if store_path is not None and str(store_path)!=':memory:' else None),
+            clock=clock)
         self.store.strategies=self
         from ..research_partner.strategy_tasks import StrategyTasks
         self.tasks=StrategyTasks(self)
@@ -102,6 +108,20 @@ class Strategies:
         identifier(sid);record=docs.get('strategies',sid)
         if not record:raise Missing('策略不存在')
         return record
+    def _plugin_manifest_for_create(self,principal,value):
+        """解析用户选择的策略包：仅已启用的 Tier 1 声明式包可用于新建策略。"""
+        exact(value,('package_id',),('version',))
+        if not isinstance(value.get('package_id'),str) or not value['package_id'].strip():
+            raise Invalid('所选策略包无效')
+        version=value.get('version')
+        if version is not None and (not isinstance(version,str) or not version.strip()):
+            raise Invalid('所选策略包版本无效')
+        plugin=self.plugins.get_plugin(principal,value['package_id'],version)
+        if plugin is None or plugin['status']!='installed':raise Invalid('所选策略包不存在或已停用')
+        if plugin['tier']!=TIER1_DECLARATIVE:raise Invalid('当前版本暂不支持该层级的策略包')
+        manifest=self.plugins.get_manifest(principal,plugin['package_id'],plugin['version'])
+        if manifest is None:raise Invalid('所选策略包不存在或已停用')
+        return manifest
     def read(self,principal,sid=None,request_key=None):
         with self.store.read_snapshot(),runtime(self.clock):
             docs=Documents(self.store,principal)
@@ -151,7 +171,11 @@ class Strategies:
             'error':row['error'],'evidence':(result or {}).get('evidence',[]),'result':result}
     def prepare(self,principal,session,body):
         exact(body,('request_key','action','payload'));text(session,'会话',200);text(body['request_key'],'请求标识',200)
-        action=body['action'];payload=validate(action,body['payload'],self.today())
+        action=body['action']
+        plugin_manifest=None
+        if action=='create' and isinstance(body['payload'],dict) and 'plugin' in body['payload']:
+            plugin_manifest=self._plugin_manifest_for_create(principal,body['payload']['plugin'])
+        payload=validate(action,body['payload'],self.today(),plugin_manifest=plugin_manifest)
         fp=digest(body)
         with self.store.transaction(),runtime(self.clock):
             db=self.store._connect();docs=Documents(self.store,principal)
@@ -190,7 +214,7 @@ class Strategies:
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
                 policy=payload['execution_policy']
                 summary=(f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；"
-                         f"规则 {rule_text(payload['kind'],payload['params'])}。")
+                         f"规则 {rule_text(payload['kind'],payload['params'],plugin_manifest=plugin_manifest)}。")
                 if isinstance(payload.get('asset_pool'),dict):
                     pool=payload['asset_pool']
                     summary+=(f"动态资产池：{len(payload['securities'])} 只候选，最多持有 {pool['top_n']} 只；"

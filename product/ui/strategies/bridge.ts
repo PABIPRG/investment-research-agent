@@ -1,5 +1,16 @@
 /** Owner-authenticated transport, fixed commands and server-owned UI session. */
-export const strategyPaths = ['/api/huohuo/strategies', '/api/huohuo/strategy-command']
+export const strategyPaths = [
+  '/api/huohuo/strategies',
+  '/api/huohuo/strategy-command',
+  '/api/huohuo/strategy-plugins',
+  '/api/huohuo/strategy-plugin-command',
+]
+
+/** 策略包命令白名单；安装体上限与 sidecar 安装管线限额对齐。 */
+const PLUGIN_OPERATIONS = ['preview-install', 'install', 'status', 'uninstall', 'export']
+const PLUGIN_INSTALL_LIMIT_BYTES = 3_200_000
+const PLUGIN_COMMAND_LIMIT_BYTES = 20_000
+
 export function createStrategyBridge(address: string, token: string) {
   const base = new URL(address)
   if (
@@ -15,11 +26,19 @@ export function createStrategyBridge(address: string, token: string) {
   )
     throw Error('策略 API 配置无效')
   return async (request: Request): Promise<Response> => {
-    const reply = (status: number, value: unknown) =>
-      Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
+    // 策略包路由额外携带 nosniff；既有两条路由的响应头保持原样。
+    const reply = (status: number, value: unknown, plugin = false) =>
+      Response.json(value, {
+        status,
+        headers: plugin
+          ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+          : { 'Cache-Control': 'no-store' },
+      })
     const url = new URL(request.url)
     let path = '/strategies',
-      body: any
+      body: any,
+      pluginRoute = false,
+      timeout = 15000
     if (request.method === 'GET' && url.pathname === strategyPaths[0] && !url.search) {
     } else if (request.method === 'POST' && url.pathname === strategyPaths[1] && !url.search) {
       if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json')
@@ -42,24 +61,69 @@ export function createStrategyBridge(address: string, token: string) {
       const { operation, ...payload } = body
       path += '/' + operation
       body = operation === 'cancel' ? payload : { ...payload, session_id: 'ui-strategy-owner' }
-    } else return reply(405, { detail: '不支持的请求' })
+      timeout = 115000
+    } else if (request.method === 'GET' && url.pathname === strategyPaths[2] && !url.search) {
+      path = '/strategies/plugins'
+      pluginRoute = true
+    } else if (request.method === 'POST' && url.pathname === strategyPaths[3] && !url.search) {
+      if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json')
+        return reply(400, { detail: '需要 JSON 请求' }, true)
+      const raw = await request.text()
+      const bytes = new TextEncoder().encode(raw).length
+      if (bytes > PLUGIN_INSTALL_LIMIT_BYTES) return reply(400, { detail: '请求过大' }, true)
+      let parsed: any
+      try {
+        parsed = JSON.parse(raw)
+      } catch {
+        return reply(400, { detail: '请求格式无效' }, true)
+      }
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed) ||
+        !PLUGIN_OPERATIONS.includes(parsed.operation) ||
+        'session_id' in parsed ||
+        'principal' in parsed
+      )
+        return reply(400, { detail: '操作无效' }, true)
+      const { operation, ...payload } = parsed
+      if (
+        operation !== 'preview-install' &&
+        operation !== 'install' &&
+        bytes > PLUGIN_COMMAND_LIMIT_BYTES
+      )
+        return reply(400, { detail: '请求过大' }, true)
+      path = '/strategies/plugins/' + operation
+      body = payload
+      pluginRoute = true
+      timeout = 60000
+    } else return reply(405, { detail: '不支持的请求' }, pluginRoute)
     try {
       const r = await fetch(new URL(path, base), {
-        method: body ? 'POST' : 'GET',
+        method: body === undefined ? 'GET' : 'POST',
         redirect: 'error',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(body ? 115000 : 15000)]),
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]),
       })
       const raw = await r.text()
-      if (raw.length > 4_000_000) return reply(502, { detail: '结果过大，请缩小查询范围' })
-      return reply(r.status, JSON.parse(raw))
+      if (raw.length > 4_000_000)
+        return reply(502, { detail: '结果过大，请缩小查询范围' }, pluginRoute)
+      return reply(r.status, JSON.parse(raw), pluginRoute)
     } catch {
-      return reply(503, {
-        detail: body
-          ? '连接中断，本次操作可能已接受。请先刷新运行记录核对，勿重复提交。'
-          : '策略记录暂时无法读取，请重试。',
-      })
+      return reply(
+        503,
+        {
+          detail: body
+            ? pluginRoute
+              ? '连接中断，本次安装或变更结果未知；请刷新策略包列表核对，勿重复提交。'
+              : '连接中断，本次操作可能已接受。请先刷新运行记录核对，勿重复提交。'
+            : pluginRoute
+              ? '策略包目录暂时无法读取，请重试。'
+              : '策略记录暂时无法读取，请重试。',
+        },
+        pluginRoute,
+      )
     }
   }
 }

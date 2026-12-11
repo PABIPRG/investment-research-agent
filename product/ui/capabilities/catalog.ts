@@ -28,6 +28,7 @@ const toolTitles: Record<string, string> = {
   manage_data_sources: '切换数据源优先级与测试连接',
   query_market: '查询行情、新闻与市场扫描',
   read_strategy_records: '读取策略与验证记录',
+  list_strategy_plugins: '查询策略包目录',
   manage_strategy: '建立与验证策略',
   submit_quote_research: '提交单次报价研究',
   list_research: '查询单次研究记录',
@@ -116,6 +117,7 @@ export async function readCapabilityCatalog(
               : registeredNote,
         ...([
           'read_strategy_records',
+          'list_strategy_plugins',
           'manage_strategy',
           'strategy_pool_lookup',
           'strategy_evolution_preview',

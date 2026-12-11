@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
-export const strategyToolNames = ['read_strategy_records', 'manage_strategy']
+export const strategyToolNames = ['read_strategy_records', 'list_strategy_plugins', 'manage_strategy']
 export type StrategyQuestion = (questions: unknown[], exec: ToolRunContext) => Promise<any>
 const text = { type: 'string', minLength: 1, maxLength: 1000 }
 export function losslessJson(value: unknown): unknown {
@@ -27,7 +27,9 @@ const assetPool = {
 }
 const fields = {
   name: text, kind: { type: 'string', enum: ['ma_cross','momentum','rsi_reversal','breakout','bollinger','volume_breakout'] },
-  params: { type: 'object', properties: Object.fromEntries(['fast','slow','n','oversold','overbought','k','vol_mult'].map(x=>[x,{type:'number'}])), additionalProperties:false },
+  // Tier 1 策略包创建：plugin 指向已启用包，params 交由 sidecar 按 params_schema 严格校验。
+  plugin: { type: 'object', properties: { package_id: text, version: text }, required: ['package_id'], additionalProperties: false },
+  params: { type: 'object', additionalProperties: true },
   securities: { type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{code:{type:'string',pattern:'^[0-9]{6}$'},name:text,security:{type:'object',properties:{entity_id:text,instrument_key:text,identity_version:text},required:['entity_id','instrument_key','identity_version'],additionalProperties:false}},required:['code','name'],additionalProperties:false} },
   asset_pool:assetPool,
   costs:{type:'object',properties:{commission_bps:{type:'number',minimum:0,maximum:100},slippage_bps:{type:'number',minimum:0,maximum:100},sell_tax_bps:{type:'number',minimum:0,maximum:100}},required:['commission_bps','slippage_bps','sell_tax_bps'],additionalProperties:false},
@@ -91,17 +93,22 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
   return strategyToolNames.map(name=>({
     name,description:name==='read_strategy_records'
       ? '查询当前实例策略的名称、规则、真实 revision、验证状态、回测/影子记录和进化预案。同时查询 automation 后台约定、suggestions 待确认建议、background_jobs 与 planner_jobs。空记录不代表策略无效。'
-      : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环、停止或删除策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关，delete会移除当前策略并保留恢复审计快照。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。 固定篮子另支持完整security身份的股票型ETF及v2费用；动态资产池保持A股legacy无费用口径，不接受ETF。固定v2首次默认5/0/0bps，手动省略costs及后台重测继承已保存费用；显式改费须预览确认，gross/net/同标的持有分列。历史前缀修订拒绝重写；ETF环境未知不召回、ETF事件来源未核验时拒绝。',
+      : name==='list_strategy_plugins'
+        ? '只读查询当前实例策略包目录：返回已启用策略包的 package_id、version、display_name、tier、trust_level、status、data_requirements、params_schema 与摘要；include_disabled=true 时同时返回已停用与已隔离的包。创建策略用 manage_strategy 的 plugin 字段；本地 .hhstrat.zip 导入与启停、卸载不在聊天范围。'
+        : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环、停止或删除策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create需名称、规则参数、证券名称/代码、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。可先用 list_strategy_plugins 查询已启用策略包，再通过 plugin: { package_id, version } 与对应 params 创建 Tier 1 声明式策略（不传 kind，仅固定篮子，参数由程序按 params_schema 严格校验）；本地 .hhstrat.zip 导入留在「验证与演进 → 策略包」安全表单。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关，delete会移除当前策略并保留恢复审计快照。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；后台默认开启并纳入新保存的策略，已自定义的范围不自动扩大；空策略可保存等待计划。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。 固定篮子另支持完整security身份的股票型ETF及v2费用；动态资产池保持A股legacy无费用口径，不接受ETF。固定v2首次默认5/0/0bps，手动省略costs及后台重测继承已保存费用；显式改费须预览确认，gross/net/同标的持有分列。历史前缀修订拒绝重写；ETF环境未知不召回、ETF事件来源未核验时拒绝。',
     parameters:name==='read_strategy_records'
       ? {type:'object',properties:{strategy_id:text,request_key:text},required:[],additionalProperties:false}
-      : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','delete','schedule','accept_suggestion','signal_policy']},payload:strategyPayload},required:['action','payload'],additionalProperties:false},
+      : name==='list_strategy_plugins'
+        ? {type:'object',properties:{include_disabled:{type:'boolean',description:'同时返回已停用与已隔离的策略包'}},required:[],additionalProperties:false}
+        : {type:'object',properties:{action:{type:'string',enum:['create','backtest','shadow','evolve','apply','retire','delete','schedule','accept_suggestion','signal_policy']},payload:strategyPayload},required:['action','payload'],additionalProperties:false},
     output:{schema:{type:'object',additionalProperties:true},render:(_a:any,v:any)=>[{type:'text',text:JSON.stringify(v)}]},
     timeoutMs:2147483000,
     async execute(input:any,exec:ToolRunContext){
       const session=exec.agent?.session.id
       if(!session||!exec.callId||!input||typeof input!=='object'||Array.isArray(input))throw Error('缺少可信会话或参数无效')
       const read=name==='read_strategy_records'
-      if(Object.keys(input).some(k=>!(read?['strategy_id','request_key']:['action','payload']).includes(k)))throw Error('参数包含未允许字段')
+      const allowed=name==='list_strategy_plugins'?['include_disabled']:read?['strategy_id','request_key']:['action','payload']
+      if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error('参数包含未允许字段')
       const key='strategy:'+createHash('sha256').update(JSON.stringify([session,exec.callId])).digest('hex')
       async function request(path:string,body:any,timeout=15000){
         const r=await fetch(new URL('/strategies/'+path,base),{method:'POST',redirect:'error',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
@@ -111,6 +118,17 @@ export function createStrategyTools(address:string,token:string,ask?:StrategyQue
         return value
       }
       try {
+        if(name==='list_strategy_plugins'){
+          const includeDisabled=input.include_disabled===true
+          const r=await fetch(new URL('/strategies/plugins',base),{method:'GET',redirect:'error',headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.any([exec.signal,AbortSignal.timeout(15000)])})
+          const value=await r.json() as any
+          if(!r.ok)throw Error(value?.detail||value?.error||'策略包目录读取失败，请重试')
+          const plugins=(Array.isArray(value?.plugins)?value.plugins:[])
+            .filter((p:any)=>includeDisabled?p.status!=='uninstalled':p.status==='installed')
+            .map((p:any)=>({package_id:p.package_id,version:p.version,display_name:p.display_name,tier:p.tier,trust_level:p.trust_level,status:p.status,builtin:p.builtin===true,data_requirements:p.data_requirements??{},params_schema:p.params_schema??{},summary:p.summary??''}))
+          return losslessJson({plugins,plugin_count:plugins.length,
+            ...(includeDisabled?{}:{note:'仅返回已启用策略包；include_disabled=true 可同时返回已停用与已隔离的包。'})})
+        }
         if(read)return losslessJson(boundedStrategyChatView(await request('query',input)))
         if(!ask)throw Error('原生确认未装配，未执行策略变更')
         const preview=await request('prepare',{session_id:session,request_key:key,...input})

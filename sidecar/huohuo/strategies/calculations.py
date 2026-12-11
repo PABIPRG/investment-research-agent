@@ -10,6 +10,32 @@ LEGACY_MODEL_NOTE='legacy engine：虚拟资金、仅做多、分数股，不含
 
 MODEL_NOTE='研究模拟：仅做多、分数份额、信号下一根开盘；回测末尾平仓、影子不平仓。费用为显式研究假设；未完整模拟撮合、T+1及涨跌停，不等于实盘可成交收益。'
 
+def _versions_compatible(strategy):
+    """legacy v2 要求与 VERSIONS 全等；插件 v2 允许 tier1-declarative-v1 规则语义版本。"""
+    from .validation import VERSIONS,TIER1_RULE_SEMANTICS_VERSION
+    if strategy.get('plugin_ref') is not None:
+        if strategy.get('rule_semantics_version')!=TIER1_RULE_SEMANTICS_VERSION:return False
+        return all(strategy.get(k)==v for k,v in VERSIONS.items() if k!='rule_semantics_version')
+    return all(strategy.get(k)==v for k,v in VERSIONS.items())
+
+def _requires_volume(strategy):
+    return bool(strategy.get('requires_volume_verified')) or strategy.get('kind')=='volume_breakout'
+
+def _signal_series_for_strategy(df,strategy,*,plugin_registry=None,principal=None):
+    """按策略冻结引用取信号；插件包缺失、停用或指纹不符一律 Fail-Closed，绝不回退旧算法。"""
+    ref=strategy.get('plugin_ref')
+    if ref is None:return calc.signal_series(df,strategy['kind'],strategy['params'])
+    if plugin_registry is None or principal is None:
+        raise ToolUnavailable('策略包注册表不可用，未核验插件规则；本次未生成结果')
+    manifest=plugin_registry.get_manifest(principal,ref['package_id'],ref['version'],include_uninstalled=True)
+    if manifest is None or manifest.get('checksum_sha256')!=ref.get('checksum_sha256'):
+        raise ToolUnavailable('策略包不可用或内容指纹不符，不能静默更换算法')
+    from .plugins import RunnerRegistry,StrategyPluginError
+    try:
+        return RunnerRegistry().get_runner(manifest).run(df,strategy['params'],manifest).signals
+    except StrategyPluginError as exc:
+        raise ToolUnavailable(f'策略包执行失败：{exc.message}') from None
+
 def _legacy_backtest(strategy,payload,provider,clock):
     ins,outs,per,inside,outside,evidence={},{},{},[],[],[]
     for code in strategy['symbols']:
@@ -38,9 +64,9 @@ def _legacy_backtest(strategy,payload,provider,clock):
           'oos_ok_ratio_pct':round(100*sum(p['oos_ok'] for p in per.values())/len(per),1),
           'equity_curve':{'in':calc._trim_curve(ci,400),'out':calc._trim_curve(co,400)}}},evidence
 
-def shadow_result(strategy,docs,provider,today,clock):
+def shadow_result(strategy,docs,provider,today,clock,*,plugin_registry=None,principal=None):
     if isinstance(strategy.get('asset_pool'),dict):return _pool_shadow(strategy,docs,provider,today,clock)
-    if strategy.get('definition_version')==2:return _shadow_v2(strategy,docs,provider,today,clock)
+    if strategy.get('definition_version')==2:return _shadow_v2(strategy,docs,provider,today,clock,plugin_registry=plugin_registry,principal=principal)
     start=(today-timedelta(days=1095)).isoformat();end=today.isoformat()
     frames={};evidence=[]
     for code in strategy['symbols']:
@@ -111,22 +137,22 @@ def _costed_portfolio(frames,costs,*,baseline=False):
     return {'summary':summary,'curve':calc._trim_curve(curve,1100),'per_symbol':paths,'fees':sum(p['fees'] for p in paths.values())}
 
 
-def backtest(strategy,payload,provider,clock):
+def backtest(strategy,payload,provider,clock,*,plugin_registry=None,principal=None):
     if isinstance(strategy.get('asset_pool'),dict):return _pool_backtest(strategy,payload,provider,clock)
     if strategy.get('definition_version',1)<2:
         report,evidence=_legacy_backtest(strategy,payload,provider,clock)
         report['model_note']='legacy engine：原无费用研究口径；结果原文保留，不按v2重算。'
         report['definition_version']=1
         return report,evidence
-    from .validation import VERSIONS
-    if any(strategy.get(k)!=v for k,v in VERSIONS.items()):raise ToolUnavailable('策略规则/引擎/数据版本不受支持；请重新预览，不能静默换算法')
+    if not _versions_compatible(strategy):raise ToolUnavailable('策略规则/引擎/数据版本不受支持；请重新预览，不能静默换算法')
     costs=effective_costs(strategy,payload);ins={};outs={};evidence=[]
     for item in strategy['securities']:
         rows,ev=collect(provider,item,payload['start_date'],payload['end_date'],clock,
-                        requires_volume=strategy['kind']=='volume_breakout')
+                        requires_volume=_requires_volume(strategy))
         evidence.append(ev)
         if len(rows)<40:raise ToolUnavailable('历史日线不足40根，未形成回测结论')
-        df=calc._make_df(rows);sig=calc.signal_series(df,strategy['kind'],strategy['params'])
+        df=calc._make_df(rows)
+        sig=_signal_series_for_strategy(df,strategy,plugin_registry=plugin_registry,principal=principal)
         di,si,do,so=calc.split_in_out(df,sig,.3)
         ins[item['code']]=(di,si);outs[item['code']]=(do,so)
     zero=cost_assumption({'commission_bps':0,'slippage_bps':0,'sell_tax_bps':0})
@@ -154,7 +180,10 @@ def backtest(strategy,payload,provider,clock):
             'out_cum_ret_pct': b['cum_ret_pct'],
             'oos_ok': bool(b['trades'] >= 1 and b['win_rate_pct'] is not None and b['win_rate_pct'] >= 50),
         }
-    return {**VERSIONS,'rule_semantics':strategy['rule_semantics'],'model_note':MODEL_NOTE,
+    from .validation import VERSIONS
+    versions=dict(VERSIONS)
+    versions['rule_semantics_version']=strategy.get('rule_semantics_version',VERSIONS['rule_semantics_version'])
+    report={**versions,'rule_semantics':strategy['rule_semantics'],'model_note':MODEL_NOTE,
         'in_sample':net['in']['summary'],'out_of_sample':net['out']['summary'],
         'thresholds_pass':passed,'verification_status':status,'reason':reason,'symbol_errors':{},
         'costs':costs,'cost_note':'每次单边成交金额扣费；0为研究假设，不是实际免费；税假设独立，不代表税法',
@@ -169,7 +198,9 @@ def backtest(strategy,payload,provider,clock):
         'extended_backtest':{'engine_version':VERSIONS['engine_version'],
             'per_symbol':per,
             'oos_ok_ratio_pct':round(100*sum(p['oos_ok'] for p in per.values())/len(per),1) if per else 0.0,
-            'equity_curve':{k:net[k]['curve'] for k in ('in','out')}}},evidence
+            'equity_curve':{k:net[k]['curve'] for k in ('in','out')}}}
+    if strategy.get('plugin_ref'):report['plugin_ref']=strategy['plugin_ref']
+    return report,evidence
 
 
 def completion_reference(receipt):
@@ -194,16 +225,19 @@ def completion_reference(receipt):
     return result
 
 
-def _shadow_v2(strategy,docs,provider,today,clock):
+def _shadow_v2(strategy,docs,provider,today,clock,*,plugin_registry=None,principal=None):
     from ..execution import digest
     from .validation import VERSIONS,check_identities
     from .legacy.strategies_02 import costed_replay
-    if any(strategy.get(k)!=v for k,v in VERSIONS.items()):raise ToolUnavailable('影子策略版本不受支持，不能静默更换算法')
+    if not _versions_compatible(strategy):raise ToolUnavailable('影子策略版本不受支持，不能静默更换算法')
     check_identities(strategy['securities'],allow_saved=True)
     costs=cost_assumption((strategy.get('backtest') or {}).get('costs'))
     sid=strategy['id'];old=docs.get('shadows','meta:'+sid)
-    basis={**VERSIONS,'kind':strategy['kind'],'params':strategy['params'],'direction':strategy['direction'],
+    versions={k:strategy.get(k,v) for k,v in VERSIONS.items()}
+    basis={**versions,'kind':strategy['kind'],'params':strategy['params'],'direction':strategy['direction'],
         'identities':[[x['instrument_key'],x['identity_version']] for x in strategy['securities']], 'costs':costs}
+    # 插件版本/内容指纹必须进入轨迹签名：升级插件必然开启新 trajectory_id，绝不拼接旧净值。
+    if strategy.get('plugin_ref'):basis['plugin_ref']=strategy['plugin_ref']
     # Freeze the warmup anchor too: a sliding window changes RSI and the historical prefix.
     # At the existing 1095-day bound fail explicitly; never silently restart or extend it.
     same_basis=old and all(old.get('signature',{}).get(k)==v for k,v in basis.items())
@@ -212,7 +246,7 @@ def _shadow_v2(strategy,docs,provider,today,clock):
     if (today-date.fromisoformat(start)).days>1095:raise ToolUnavailable('影子历史超过1095天上限，需要明确建立新版本轨迹')
     frames={};evidence=[]
     for item in strategy['securities']:
-        rows,ev=collect(provider,item,start,today.isoformat(),clock,requires_volume=strategy['kind']=='volume_breakout')
+        rows,ev=collect(provider,item,start,today.isoformat(),clock,requires_volume=_requires_volume(strategy))
         if len(rows)<40:raise ToolUnavailable('影子验证需要至少40根历史日线预热')
         frames[item['instrument_key']]=calc._make_df(rows);evidence.append(ev)
     days={str(df['date'].iloc[-1]) for df in frames.values()}
@@ -247,14 +281,15 @@ def _shadow_v2(strategy,docs,provider,today,clock):
     if previous and digest(prefixes)!=previous['prefix_hash']:raise ToolUnavailable('影子历史前缀已变化，拒绝改写既有轨迹；需重新预览建立新版本')
     paths={};gross={};hold={};closed=[];updates=[];capital=meta['initial_capital']/len(frames)
     for key,df in frames.items():
-        sig=calc.signal_series(df,strategy['kind'],strategy['params']);mask=df['date'].astype(str)>=meta['track_from']
+        sig=_signal_series_for_strategy(df,strategy,plugin_registry=plugin_registry,principal=principal)
+        mask=df['date'].astype(str)>=meta['track_from']
         part=df[mask].reset_index(drop=True);signal=sig[mask].reset_index(drop=True)
         paths[key]=costed_replay(part,signal,capital,costs,liquidate=False)
         gross[key]=costed_replay(part,signal,capital,cost_assumption(dict(commission_bps=0,slippage_bps=0,sell_tax_bps=0)),liquidate=False)
         hold[key]=costed_replay(part,signal,capital,costs,buy_and_hold=True,liquidate=False)
         closed += [dict(t,symbol=key) for t in paths[key]['trades']]
     equity=sum(p['equity'][-1] for p in paths.values());nav=equity/meta['initial_capital']
-    snapshot={**VERSIONS,'name':strategy['name'],'kind':strategy['kind'],'symbols':strategy['symbols'],
+    snapshot={**versions,'name':strategy['name'],'kind':strategy['kind'],'symbols':strategy['symbols'],
         'trajectory_id':tid,'track_from':meta['track_from'],'breakpoint_reason':meta['breakpoint_reason'],
         'costs':costs,'initial_capital':meta['initial_capital'],'equity':equity,'nav':nav,'per_symbol':paths,
         'gross_equity':sum(p['equity'][-1] for p in gross.values()),

@@ -37,10 +37,10 @@ test('策略工具先预览再等原生回答；取消不commit，可信身份�
  globalThis.fetch=async(url:any,init:any)=>{seen.push({url:String(url),body:JSON.parse(init.body)});return Response.json(String(url).endsWith('/prepare')?{preview_id:'private-preview',request_key:'unused',summary:'受控策略范围'}:{run:{status:'completed'}})}
  const exec={agent:{session:{id:'trusted-session'}},callId:'call-1',signal:new AbortController().signal} as any
  try{
-  const cancel=createStrategyTools('http://127.0.0.1:18840','fixture',async()=>({answers:[]}))[1]
+  const cancel=createStrategyTools('http://127.0.0.1:18840','fixture',async()=>({answers:[]})).find(x=>x.name==='manage_strategy') as any
   assert.equal((await cancel.execute({action:'create',payload:{}},exec) as any).status,'cancelled')
   assert.equal(seen.length,1);assert.equal(seen[0].body.session_id,'trusted-session')
-  const ok=createStrategyTools('http://127.0.0.1:18840','fixture',async()=>approved)[1]
+  const ok=createStrategyTools('http://127.0.0.1:18840','fixture',async()=>approved).find(x=>x.name==='manage_strategy') as any
   await ok.execute({action:'create',payload:{}},exec)
   assert.equal(seen.length,3);assert.ok(seen[2].url.endsWith('/commit'))
   assert.equal(seen[1].body.request_key,seen[2].body.request_key)
