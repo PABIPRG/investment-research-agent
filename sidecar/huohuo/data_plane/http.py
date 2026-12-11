@@ -97,6 +97,12 @@ def _test_connection(handler: Any, registry: Any, principal: str, body: dict[str
     )
 
 
+def _invalidate_tool_cache(server: Any, principal: str) -> None:
+    tools = getattr(server, "research_tools", None)
+    if tools is not None and hasattr(tools, "invalidate_cache"):
+        tools.invalidate_cache(principal)
+
+
 def handle(handler, parts) -> bool:
     if not parts or parts[0] != "data-plane":
         return False
@@ -122,10 +128,12 @@ def handle(handler, parts) -> bool:
     if tail == ["preferences"]:
         _exact(body, ("updates",))
         registry.update_preferences(principal, body["updates"])
+        _invalidate_tool_cache(server, principal)
         handler.reply(200, {"providers": registry.list_providers(principal)})
     elif tail == ["config"]:
         _exact(body, ("provider_id", "patch"))
         updated = registry.save_config(principal, _provider_id(body), body["patch"])
+        _invalidate_tool_cache(server, principal)
         handler.reply(
             200, {"provider": updated, "providers": registry.list_providers(principal)}
         )
@@ -140,10 +148,12 @@ def handle(handler, parts) -> bool:
                 {"error": exc.code, "code": exc.code, "detail": exc.message, "details": exc.details},
             )
             return True
+        _invalidate_tool_cache(server, principal)
         handler.reply(200, {"provider": created, "providers": registry.list_providers(principal)})
     elif tail == ["custom-providers", "delete"]:
         _exact(body, ("provider_id",))
         registry.delete_custom_provider(principal, _provider_id(body))
+        _invalidate_tool_cache(server, principal)
         handler.reply(200, {"providers": registry.list_providers(principal)})
     elif tail == ["cache", "invalidate"]:
         if not isinstance(body, dict) or set(body) - {"symbol", "asset_class", "adjustment"}:
@@ -160,6 +170,7 @@ def handle(handler, parts) -> bool:
             asset_class=body.get("asset_class"),
             adjustment=body.get("adjustment"),
         )
+        _invalidate_tool_cache(server, principal)
         handler.reply(200, {"deleted": deleted, "cache_stats": cache.stats()})
     else:
         raise Missing("endpoint not found")

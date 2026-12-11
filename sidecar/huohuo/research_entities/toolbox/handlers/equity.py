@@ -105,7 +105,7 @@ def quote_history(call: ToolCall):
                 "cache_hit": bool(res.cache_hit),
             },
             source=f"data_plane.{res.provider_id}",
-            warnings=[stale] if stale else [],
+            warnings=[*(res.warnings or ()), *([stale] if stale else [])],
         )
 
     warnings: list[str] = []

@@ -4,6 +4,7 @@
 
 import json
 import unittest
+from unittest.mock import Mock
 
 import test_strategy_api as fixtures
 from huohuo.data_plane import UNSUPPORTED_PROVIDER_KIND_CODE
@@ -25,6 +26,24 @@ class DataSourceHttpApi(unittest.TestCase):
     def view(self, provider_id):
         _, data = self.call("/data-plane/providers")
         return next(p for p in data["providers"] if p["provider_id"] == provider_id)
+
+    def test_mutations_invalidate_principal_tool_cache(self):
+        tools = Mock()
+        self.server.research_tools = tools
+        custom = dict(provider_kind="http_custom", provider_id="my_http", display_name="测试接口",
+                      endpoint_url="https://8.8.8.8/bars",
+                      custom_spec={"capabilities": ["daily_ohlcv"], "field_map": {}})
+        for path, body in (
+            ("preferences", {"updates": [{"provider_id": "baostock", "enabled": False}]}),
+            ("config", {"provider_id": "tushare_pro", "patch": {"token": SECRET}}),
+            ("custom-providers", custom),
+            ("custom-providers/delete", {"provider_id": "my_http"}),
+            ("cache/invalidate", {"symbol": "600519"}),
+        ):
+            with self.subTest(path=path):
+                tools.reset_mock()
+                self.assertEqual(self.call("/data-plane/" + path, body)[0], 200)
+                tools.invalidate_cache.assert_called_once_with("alice")
 
     def test_providers_requires_user_auth_and_returns_builtin_catalog(self):
         self.assertEqual(self.call("/data-plane/providers", token="wrong")[0], 403)

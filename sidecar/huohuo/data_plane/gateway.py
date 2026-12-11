@@ -325,8 +325,17 @@ class DataGateway:
         """日线请求先查缓存规划；命中零上游调用，其余按规划抓取并落盘。"""
 
         if self._cache_applicable(request):
+            candidates = self.resolve_candidates(request)
+            if not candidates:
+                raise ProviderUnavailableError(
+                    "没有可用的同口径数据源", attempted_providers=[], failure_reasons={}
+                )
+            preferred_provider_id = candidates[0].meta.provider_id
             cutoff = self._completed_cutoff()
             plan = self._cache_plan(request, cutoff)
+            if (plan is not None and plan.get("mode") in ("hit", "incremental")
+                    and plan.get("provider_id") != preferred_provider_id):
+                plan = {"mode": "full", "replace_window": True}
             if plan is not None and plan["mode"] == "hit":
                 return self._response_from_cache(request, plan)
             upstream = request
@@ -339,7 +348,7 @@ class DataGateway:
                 return response
             if plan["mode"] == "incremental":
                 return self._persist_incremental(request, response, plan, cutoff)
-            return self._persist_full(request, response, cutoff)
+            return self._persist_full(request, response, cutoff, plan)
         return self._fetch_from_candidates(request)
 
     def _persist_incremental(
@@ -394,12 +403,12 @@ class DataGateway:
             },
         )
 
-    def _persist_full(self, request: DataRequest, response: DataResponse, cutoff: str) -> DataResponse:
+    def _persist_full(self, request: DataRequest, response: DataResponse, cutoff: str, plan: dict[str, Any] | None = None) -> DataResponse:
         """全量抓取成功后落盘；qfq/hfq 整窗覆盖，空响应清空陈旧复权缓存。"""
 
         if self.bar_cache is None:  # pragma: no cover - _cache_applicable 已保证
             raise ProviderUnavailableError("日线缓存不可用", code="CACHE_UNAVAILABLE")
-        if request.adjustment in _ADJUSTED and not response.records:
+        if (request.adjustment in _ADJUSTED or (plan or {}).get("replace_window")) and not response.records:
             self.bar_cache.invalidate(
                 self._cache_symbol(request), asset_class=request.asset_class, adjustment=request.adjustment
             )
@@ -413,7 +422,7 @@ class DataGateway:
                 volume_verified=response.volume_verified,
                 volume_unit=response.volume_unit,
                 volume_unit_evidence=response.volume_unit_evidence,
-                replace_window=request.adjustment != "none",
+                replace_window=request.adjustment != "none" or bool((plan or {}).get("replace_window")),
                 completed_cutoff=cutoff,
             )
         return response

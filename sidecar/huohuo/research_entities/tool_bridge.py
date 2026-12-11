@@ -44,6 +44,13 @@ class ResearchToolBridge:
         self._cache_lock = threading.Lock()
         self._caches: dict[str, TTLCache] = {}
 
+    def invalidate_cache(self, principal: str | None = None) -> None:
+        with self._cache_lock:
+            if principal is None:
+                self._caches.clear()
+            else:
+                self._caches.pop(principal, None)
+
     def _cache_for(self, principal: str) -> TTLCache:
         with self._cache_lock:
             cache = self._caches.get(principal)

@@ -9,7 +9,7 @@ import string
 from datetime import date, timedelta
 from typing import Any, Callable
 from urllib.parse import urlsplit, urlunsplit, urlencode, parse_qsl, urljoin, quote, quote_plus
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from ...contracts import Invalid
 from ..contracts import (CAPABILITIES, ASSET_CLASSES, ADJUSTMENTS, ConfigFieldSpec,
                         ProviderMeta, DataResponse, DataRequest, ProviderUnavailableError)
@@ -126,7 +126,7 @@ class HttpCustomProvider:
 
     @staticmethod
     def _http(url, *, method, headers, body, timeout):
-        with build_opener(_NoRedirect()).open(Request(url, data=body, headers=headers, method=method), timeout=timeout) as response:
+        with build_opener(ProxyHandler({}), _NoRedirect()).open(Request(url, data=body, headers=headers, method=method), timeout=timeout) as response:
             return response.status, response.read(MAX_RESPONSE_BYTES+1), dict(response.headers)
 
     def _request(self, request, config, health=False):
@@ -140,7 +140,7 @@ class HttpCustomProvider:
                 url = urljoin(url, t["health_path"])
             validate_custom_endpoint_url(url, allow_local_network=t["allow_local_network"], resolver=self._resolver)
             values = {k: getattr(request,k) or "" for k in ("symbol", "start_date", "end_date", "adjustment", "capability", "asset_class")}
-            params = {k: v.format(**values) for k,v in t["query_params"].items()}
+            params = {} if health else {k: v.format(**values) for k,v in t["query_params"].items()}
             headers = {"Accept": "application/json"}
             if t["auth_type"] == "bearer": headers["Authorization"] = "Bearer " + key
             elif t["auth_type"] == "header": headers[t["auth_name"]] = key
@@ -181,6 +181,6 @@ class HttpCustomProvider:
         try:
             payload = self._request(request, config, health=bool(self.custom_spec["transport"]["health_path"]))
             if not self.custom_spec["transport"]["health_path"]: extract_records(payload, self.custom_spec["records_path"])
-            return dict(status="healthy", provider_id=self.meta.provider_id, latency_ms=max(0, (self._clock()-started)*1000), message="接口连接正常")
+            return dict(status="healthy", provider_id=self.meta.provider_id, latency_ms=round(max(0.0, (self._clock() - started) * 1000), 2), message="接口连接正常")
         except Exception as exc:
-            return dict(status="unhealthy", provider_id=self.meta.provider_id, latency_ms=max(0, (self._clock()-started)*1000), error_code="HTTP_CUSTOM_REQUEST_FAILED", message=_safe_message(str(exc), [config.get("api_key", "")]))
+            return dict(status="unhealthy", provider_id=self.meta.provider_id, latency_ms=round(max(0.0, (self._clock() - started) * 1000), 2), error_code="HTTP_CUSTOM_REQUEST_FAILED", message=_safe_message(str(exc), [config.get("api_key", "")]))

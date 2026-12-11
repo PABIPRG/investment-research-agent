@@ -23,6 +23,39 @@ def adapter(auth="none", transport=None, **kwargs):
     return HttpCustomProvider(build_http_custom_meta("my_http", "我的接口", "https://8.8.8.8/bars", s), s, transport=transport or (lambda *a, **k: (200, json.dumps(PAYLOAD).encode(), {})), **kwargs)
 
 class HttpCustomTests(unittest.TestCase):
+    def test_http_disables_environment_proxies(self):
+        with patch.dict("os.environ", {"HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1"}), patch(
+            "huohuo.data_plane.providers.http_custom.build_opener"
+        ) as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status, response.headers = 200, {}
+            response.read.return_value = b"[]"
+            HttpCustomProvider._http("https://8.8.8.8", method="GET", headers={}, body=None, timeout=1)
+            handlers = opener.call_args.args
+            self.assertIsInstance(handlers[0], ProxyHandler)
+            self.assertEqual(handlers[0].proxies, {})
+            self.assertIsInstance(handlers[1], _NoRedirect)
+
+    def test_health_path_skips_business_params_and_rounds_latency(self):
+        for method in ("GET", "POST"):
+            for status in (200, 500):
+                with self.subTest(method=method, status=status):
+                    s = spec("query")
+                    s["transport"].update(method=method, health_path="/health?ping=1")
+                    calls = []
+                    def transport(url, **kwargs):
+                        calls.append((url, kwargs))
+                        return status, b"{}", {}
+                    times = iter([1, 1.01234567])
+                    provider = HttpCustomProvider(build_http_custom_meta("probe", "探针", "https://8.8.8.8/bars", s), s,
+                                                  transport=transport, clock=lambda: next(times))
+                    result = provider.check_health({"api_key": SECRET})
+                    self.assertEqual(result["status"], "healthy" if status == 200 else "unhealthy")
+                    self.assertEqual(result["latency_ms"], 12.35)
+                    self.assertEqual(dict(parse_qsl(urlsplit(calls[0][0]).query)), {"ping": "1", "X-Key": SECRET})
+                    self.assertEqual(calls[0][1]["method"], "GET")
+                    self.assertIsNone(calls[0][1]["body"])
+
     def test_url_guards(self):
         for url in ("http://8.8.8.8", "https://127.0.0.1", "https://10.0.0.1", "https://192.168.1.1", "https://169.254.169.254", "https://user:pass@8.8.8.8", "https://[::1]", "https://[::ffff:127.0.0.1]"):
             with self.subTest(url=url), self.assertRaises(Invalid): validate_custom_endpoint_url(url)

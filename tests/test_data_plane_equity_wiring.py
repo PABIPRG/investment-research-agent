@@ -74,6 +74,7 @@ class FakePlaneProvider:
         self.meta = meta
         self.calls = []
         self.fail = fail
+        self.warnings = []
 
     def fetch(self, request, config):
         self.calls.append(request)
@@ -101,6 +102,7 @@ class FakePlaneProvider:
             symbol=request.symbol,
             asset_class=request.asset_class,
             adjustment=request.adjustment,
+            warnings=self.warnings,
         )
 
     def check_health(self, config):
@@ -208,12 +210,24 @@ class EquityWiringTests(unittest.TestCase):
 
     # ── 场景 2：同窗口第二次查询命中 DailyBarCache ──────────────────
 
+    def test_bridge_cache_invalidation_is_principal_scoped(self):
+        bridge = ResearchToolBridge(SimpleNamespace(clock=self.clock), None)
+        alice = bridge._cache_for("alice")
+        bob = bridge._cache_for("bob")
+        bridge.invalidate_cache("alice")
+        self.assertIsNot(bridge._cache_for("alice"), alice)
+        self.assertIs(bridge._cache_for("bob"), bob)
+        bridge.invalidate_cache()
+        self.assertEqual(bridge._caches, {})
+
     def test_quote_history_hits_daily_bar_cache(self):
         baostock = self.provider("baostock")
+        baostock.warnings = ["demo-warning"]
         executor = self.executor()
         first = self.quote(executor)
         self.assertEqual(first.status, "ok")
         self.assertFalse(first.data["cache_hit"])
+        self.assertIn("demo-warning", first.warnings)
         self.assertEqual(len(baostock.calls), 1)
         second = self.quote(executor)
         self.assertEqual(second.status, "ok")

@@ -110,7 +110,7 @@ class DailyBarCache:
     ) -> int:
         """归一化后批量写入；返回写入的有效行数。
 
-        ``replace_window=True`` 且口径为 qfq/hfq 时，先在事务中删除该分区全部旧行
+        ``replace_window=True`` 时，先在事务中删除该分区全部旧行
         再写入，整窗覆盖防止复权断层；其余情况按主键增量 upsert。
         """
 
@@ -142,7 +142,7 @@ class DailyBarCache:
         )
         verified = 1 if volume_verified else 0
         updated_at = _iso_from_epoch(self._clock())
-        replace = bool(replace_window) and adjustment in _ADJUSTED
+        replace = bool(replace_window)
         with self.store.transaction():
             connection = self.store._connect()
             if replace:

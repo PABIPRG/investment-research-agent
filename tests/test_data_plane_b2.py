@@ -159,7 +159,7 @@ class BarCacheTests(unittest.TestCase):
         qfq_rows = self.cache.query_bars("600519", "a_share", "qfq", "2026-10-01", "2026-10-02")
         self.assertEqual(qfq_rows["records"][0]["close"], 5.0)
 
-    def test_replace_window_only_applies_to_adjusted(self):
+    def test_replace_window_applies_to_all_adjustments(self):
         self.cache.upsert_bars("600519", "a_share", "qfq", bars_between("2026-10-01", "2026-10-02", close=5.0), provider_id="p")
         # 非覆盖写入：旧行保留。
         self.cache.upsert_bars("600519", "a_share", "qfq", bars_between("2026-10-03", "2026-10-04", close=6.0), provider_id="p")
@@ -171,13 +171,13 @@ class BarCacheTests(unittest.TestCase):
         )
         rows = self.cache.query_bars("600519", "a_share", "qfq", "2026-10-01", "2026-10-31")
         self.assertEqual([row["trade_date"] for row in rows["records"]], ["2026-10-05"])
-        # none 口径忽略 replace_window（按主键 upsert）。
+        # none 口径切源时同样支持整窗覆盖。
         self.cache.upsert_bars("600519", "a_share", "none", [bar("2026-10-01")], provider_id="p")
         self.cache.upsert_bars(
             "600519", "a_share", "none", [bar("2026-10-06")], provider_id="p", replace_window=True,
         )
         none_rows = self.cache.query_bars("600519", "a_share", "none", "2026-10-01", "2026-10-31")
-        self.assertEqual([row["trade_date"] for row in none_rows["records"]], ["2026-10-01", "2026-10-06"])
+        self.assertEqual([row["trade_date"] for row in none_rows["records"]], ["2026-10-06"])
 
     def test_requires_volume_verified_rejects_unverified_cache(self):
         self.cache.upsert_bars("600519", "a_share", "none", bars_between("2026-10-01", "2026-10-02"), provider_id="p")
@@ -1068,6 +1068,54 @@ class GatewayCacheTests(unittest.TestCase):
             principal="alice",
             **kwargs,
         )
+
+    def test_disabled_source_never_serves_cached_bars(self):
+        request = self.request("2026-10-01", "2026-10-08")
+        self.gateway.fetch(request)
+        self.registry.update_preferences("alice", [{"provider_id": "baostock", "enabled": False}])
+        with self.assertRaises(ProviderUnavailableError) as caught:
+            self.gateway.fetch(request)
+        self.assertEqual(caught.exception.attempted_providers, [])
+        self.assertEqual(len(self.provider.calls), 1)
+
+    def test_priority_switch_same_window_hit_and_fallback(self):
+        request = self.request("2026-10-01", "2026-10-08")
+        self.gateway.fetch(request)
+        other = CountingBarsProvider(self.registry.get_meta("akshare"))
+        self.registry.register(other)
+        self.registry.update_preferences("alice", [{"provider_id": "akshare", "enabled": True, "priority": 1}])
+        fresh = self.gateway.fetch(request)
+        self.assertFalse(fresh.cache_hit)
+        self.assertEqual(fresh.provider_id, "akshare")
+        hit = self.gateway.fetch(request)
+        self.assertTrue(hit.cache_hit)
+        self.assertEqual(hit.provider_id, "akshare")
+        self.assertEqual(len(other.calls), 1)
+        # 切回首选源失败时，仍可降级并用次优源覆盖缓存。
+        self.registry.update_preferences("alice", [{"provider_id": "baostock", "priority": 1},
+                                                   {"provider_id": "akshare", "priority": 2}])
+        self.provider.fail = True
+        fallback = self.gateway.fetch(request)
+        self.assertFalse(fallback.cache_hit)
+        self.assertEqual(fallback.provider_id, "akshare")
+        self.assertEqual(len(other.calls), 2)
+
+    def test_priority_switch_replaces_cache_including_missing_old_rows(self):
+        request = self.request("2026-10-01", "2026-10-08")
+        self.gateway.fetch(request)
+        other = CountingBarsProvider(self.registry.get_meta("akshare"))
+        other.record_filter = lambda record: record["date"] >= "2026-10-05"
+        self.registry.register(other)
+        self.registry.update_preferences("alice", [{"provider_id": "akshare", "enabled": True, "priority": 1}])
+        fresh = self.gateway.fetch(request)
+        self.assertFalse(fresh.cache_hit)
+        self.assertEqual(fresh.provider_id, "akshare")
+        self.assertEqual(other.calls[0].start_date, request.start_date)
+        self.assertEqual(self.bar_cache.stats()["total_bars"], 4)
+        cached = self.gateway.fetch(self.request("2026-10-05", "2026-10-08"))
+        self.assertTrue(cached.cache_hit)
+        self.assertEqual(cached.provider_id, "akshare")
+        self.assertEqual(len(other.calls), 1)
 
     def test_full_then_hit_then_incremental(self):
         first = self.gateway.fetch(self.request("2026-10-01", "2026-10-08"))
