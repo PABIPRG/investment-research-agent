@@ -185,3 +185,56 @@ def _current_snapshot(store,sid,snapshot):
     meta=store.get('shadows','meta:'+sid) or {}
     return bool(meta.get('trajectory_id') and snapshot.get('trajectory_id')==meta['trajectory_id'] and
         snapshot.get('engine_version')==strategy.get('engine_version'))
+
+
+def _enabled_plugin_manifest(store, plugin_registry, ref):
+    """解析仍启用且指纹一致的冻结插件。"""
+    if plugin_registry is None or not isinstance(ref, dict):
+        return None
+    principal = getattr(store, 'principal', None)
+    manifest = plugin_registry.get_manifest(principal, ref.get('package_id'), ref.get('version'), include_uninstalled=False)
+    plugin = plugin_registry.get_plugin(principal, ref.get('package_id'), ref.get('version'))
+    if not plugin or plugin.get('status') != 'installed':
+        return None
+    if manifest is None or manifest.get('checksum_sha256') != ref.get('checksum_sha256'):
+        return None
+    return manifest
+
+
+def _mutate_plugin_params(params_schema: dict, base: dict | None, branch: int) -> dict | None:
+    """整组微扰冲突时逐字段回退，始终严格校验。"""
+    from ..plugins.manifest import validate_params
+    from ..plugins.contracts import ParamsInvalidError
+    import math
+    try:
+        normalized = validate_params(params_schema, base)
+    except ParamsInvalidError:
+        return None
+    changes = {}
+    direction, scale = (1 if branch % 2 == 0 else -1), branch // 2 + 1
+    for name, prop in params_schema.get('properties', {}).items():
+        kind = prop.get('type')
+        if kind not in ('integer', 'number'):
+            continue
+        cur = normalized[name]
+        step = (max(1, round(abs(cur) * 0.2)) if kind == 'integer' else max(0.1, round(abs(cur) * 0.2, 4))) * scale
+        low, high = prop.get('minimum', -math.inf), prop.get('maximum', math.inf)
+        if kind == 'integer':
+            low = math.ceil(low) if math.isfinite(low) else low
+            high = math.floor(high) if math.isfinite(high) else high
+        value = cur + direction * step
+        if not low <= value <= high:
+            value = cur - direction * step
+        value = min(high, max(low, value))
+        value = int(value) if kind == 'integer' else float(round(value, 4))
+        if value != cur:
+            changes[name] = value
+    candidates = [dict(normalized, **changes)] + [dict(normalized, **{k: v}) for k, v in changes.items()]
+    for candidate in candidates:
+        try:
+            candidate = validate_params(params_schema, candidate)
+        except ParamsInvalidError:
+            continue
+        if candidate != normalized:
+            return candidate
+    return None

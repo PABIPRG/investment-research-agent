@@ -130,7 +130,7 @@ class Strategies:
             rows=self.store._connect().execute('SELECT * FROM strategy_runs WHERE principal=?'+(' AND EXISTS (SELECT 1 FROM strategy_run_subjects x WHERE x.run_id=strategy_runs.id AND x.principal=strategy_runs.principal AND x.strategy_id=?)' if sid is not None else '')+(' AND request_key=?' if request_key is not None else '')+' ORDER BY created_at DESC,id DESC LIMIT 30',(principal,)+((sid,) if sid is not None else ())+((request_key,) if request_key is not None else ())).fetchall()
             from . import schedule,suggestions
             automation=schedule.read(self,principal)
-            pool=evolution.status(docs,sid,include_history=False)
+            pool=evolution.status(docs,sid,include_history=False,plugin_registry=getattr(self,'plugins',None))
             pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],
                         next_scheduled_run_at=automation['next_at'],next_scheduled_run_at_local=automation['next_at_local'],
                         schedule_timezone=automation['timezone'])

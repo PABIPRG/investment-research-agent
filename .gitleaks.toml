@@ -9,3 +9,12 @@ paths = [
   '''^(artifacts|node_modules|lib|ui|\.venv|\.instance|\.cache|logs)/''',
   '''(^|/)(node_modules|__pycache__)/''',
 ]
+
+[[allowlists]]
+description = "Synthetic redaction fixture used by data-plane tests"
+condition = "AND"
+paths = [
+  '''^tests/(test_data_plane|test_data_plane_b2|test_data_plane_b3|test_data_plane_http|test_data_plane_history_wiring|test_data_plane_equity_wiring)\.py$''',
+]
+regexTarget = "secret"
+regexes = ['''^tok-SECRET-abcdef123456$''']

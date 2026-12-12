@@ -130,7 +130,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 elif action in ('evolve','apply'):
                     before=docs.all('strategies')
                     pool_scope=payload.get('scope')=='pool'
-                    result['evolution']=evolution.evolve(docs,apply=action=='apply',preview_token=payload.get('preview_token'),strategy_id=sid)
+                    result['evolution']=evolution.evolve(docs,apply=action=='apply',preview_token=payload.get('preview_token'),strategy_id=sid,plugin_registry=getattr(service,'plugins',None))
                     auto_apply=(
                         action=='evolve'
                         and not pool_scope
@@ -143,7 +143,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     if auto_apply:
                         generated=result['evolution']
                         applied=evolution.evolve(
-                            docs,apply=True,preview_token=generated['preview_token'],strategy_id=sid
+                            docs,apply=True,preview_token=generated['preview_token'],strategy_id=sid,plugin_registry=getattr(service,'plugins',None)
                         )
                         result['evolution']=applied
                         result['evolution_auto_apply']={

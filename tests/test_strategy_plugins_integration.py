@@ -270,6 +270,109 @@ class PluginFlowTests(unittest.TestCase):
         self.assertEqual(second['snapshot']['trajectory_id'], snapshot['trajectory_id'])
         self.assertEqual(second['snapshot']['track_from'], snapshot['track_from'])
 
+    def evolution_parent(self):
+        from huohuo.strategies.legacy.evolution_shared import settings
+        from huohuo.strategies.legacy.runtime import runtime
+        self.enterContext(runtime(self.service.clock))
+        self.install(plugin_manifest())
+        parent = self.command('create', self.create_payload())['strategy']
+        parent = self.command('backtest', {'strategy_id': parent['id'],
+            'revision': parent['revision'], **BACKTEST_WINDOW})['strategy']
+        self.command('shadow', {'strategy_id': parent['id'], 'revision': parent['revision']})
+        docs = Documents(self.core.store, 'alice')
+        parent = docs.get('strategies', parent['id'])
+        parent.update(status='active', verification_status='passed')
+        parent['backtest']['thresholds_pass'] = True
+        parent['backtest'].pop('extended_backtest', None)
+        docs.set('strategies', parent['id'], parent)
+        meta = docs.get('shadows', 'meta:' + parent['id'])
+        for day in docs.all('shadow_equity'):
+            docs.delete('shadow_equity', day)
+        for i in range(settings.evolve_min_days):
+            docs.set('shadow_equity', (date(2025, 8, 1) + timedelta(days=i)).isoformat(),
+                {'overall_nav': 1.3, 'strategies': {parent['id']: {
+                    'nav': 1.3, 'trajectory_id': meta['trajectory_id'],
+                    'engine_version': parent['engine_version']}}})
+        return docs, parent
+
+    def test_plugin_evolution_preview_apply_backtest_shadow(self):
+        from huohuo.strategies.legacy import evolution
+        from huohuo.strategies.plugins.manifest import validate_params
+        docs, parent = self.evolution_parent()
+        registry = self.service.plugins
+        preview = evolution.evolve(docs, strategy_id=parent['id'], plugin_registry=registry)
+        self.assertIn('promote', [a['type'] for a in preview['actions']])
+        mutations = [a for a in preview['actions'] if a['type'] == 'mutate']
+        self.assertTrue(mutations)
+        for action in mutations:
+            self.assertNotEqual(action['params'], parent['params'])
+            self.assertEqual(validate_params(plugin_manifest()['params_schema'], action['params']), action['params'])
+            self.assertIs(type(action['params']['fast']), int)
+            self.assertIs(type(action['params']['atr_k']), float)
+            self.assertEqual(action['plugin_ref'], parent['plugin_ref'])
+        status = evolution.status(docs, parent['id'], plugin_registry=registry)
+        self.assertEqual(status['per_strategy'][0]['behavior'], '升级+变异')
+        evolution.evolve(docs, apply=True, preview_token=preview['preview_token'],
+                         strategy_id=parent['id'], plugin_registry=registry)
+        child = docs.get('strategies', mutations[0]['sid'])
+        for key in ('plugin_ref', 'plugin_display_name', 'rule_semantics_version', 'requires_volume_verified'):
+            self.assertEqual(child[key], parent[key])
+        self.assertEqual(child['rule_semantics_version'], 'tier1-declarative-v1')
+        self.assertEqual(child['lineage'][0]['parent_id'], parent['id'])
+        backtest = self.command('backtest', {'strategy_id': child['id'],
+            'revision': child['revision'], **BACKTEST_WINDOW})
+        self.assertEqual(backtest['run']['status'], 'completed')
+        shadow = self.command('shadow', {'strategy_id': child['id'],
+            'revision': backtest['strategy']['revision']})
+        self.assertEqual(shadow['run']['status'], 'completed')
+
+    def test_plugin_evolution_disabled_uninstalled_and_checksum_fail_closed(self):
+        from huohuo.strategies.legacy import evolution
+        docs, parent = self.evolution_parent()
+        registry = self.service.plugins
+        for state in ('missing_registry', 'disabled', 'uninstalled', 'checksum'):
+            with self.subTest(state=state):
+                preview = evolution.evolve(docs, strategy_id=parent['id'], plugin_registry=registry)
+                self.assertTrue(any(a['type'] == 'mutate' for a in preview['actions']))
+                original_get = registry.get_manifest
+                def unavailable(*args, **kwargs):
+                    if state == 'uninstalled':
+                        return None
+                    return dict(original_get(*args, **kwargs), checksum_sha256='f' * 64)
+                if state == 'disabled':
+                    registry.set_status('alice', PACKAGE_ID, '1.0.0', 'disabled')
+                context = patch.object(registry, 'get_manifest', side_effect=unavailable) if state in ('uninstalled', 'checksum') else patch.object(registry, 'get_manifest', wraps=original_get)
+                with context:
+                    active_registry = None if state == 'missing_registry' else registry
+                    with self.assertRaises(evolution.EvolutionPreviewConflict):
+                        evolution.evolve(docs, apply=True, preview_token=preview['preview_token'],
+                            strategy_id=parent['id'], plugin_registry=active_registry)
+                    # Direct Documents callers have no outer workflow transaction; restore parent.
+                    docs.set('strategies', parent['id'], parent)
+                    blocked = evolution.evolve(docs, strategy_id=parent['id'], plugin_registry=active_registry)
+                    self.assertEqual([a['type'] for a in blocked['actions']], ['promote'])
+                if state == 'disabled':
+                    registry.set_status('alice', PACKAGE_ID, '1.0.0', 'installed')
+
+    def test_plugin_mutation_boundaries_cross_constraints_and_noop(self):
+        from huohuo.strategies.legacy.evolution_02 import _mutate_plugin_params
+        from huohuo.strategies.plugins.manifest import validate_params
+        schema = {'properties': {
+            'fast': {'type': 'integer', 'default': 4, 'minimum': 4, 'maximum': 5},
+            'slow': {'type': 'integer', 'default': 5, 'minimum': 5, 'maximum': 5},
+            'label': {'type': 'string', 'default': 'keep'},
+            'ratio': {'type': 'number', 'default': 1.0, 'minimum': 0.5, 'maximum': 2.0}},
+            'cross_constraints': [{'op': 'lt', 'left': 'fast', 'right': 'slow', 'message': 'fast < slow'}]}
+        for branch in range(6):
+            candidate = _mutate_plugin_params(schema, None, branch)
+            self.assertIsNotNone(candidate)
+            self.assertEqual(candidate['fast'], 4)
+            self.assertEqual(candidate['label'], 'keep')
+            self.assertEqual(validate_params(schema, candidate), candidate)
+            self.assertEqual(candidate, _mutate_plugin_params(schema, None, branch))
+        schema['properties']['ratio'].update(minimum=1.0, maximum=1.0)
+        self.assertIsNone(_mutate_plugin_params(schema, None, 0))
+
     def test_definition_gene_and_content_addressing(self):
         manifest = plugin_manifest()
         self.install(manifest)

@@ -118,6 +118,8 @@ def _emit_crossover(actions: list[dict], rec_a: dict, rec_b: dict, child_id: str
     if asset_pool:
         asset_pool['top_n'] = min(int(asset_pool['top_n']), len(child['symbols']))
     action = {'type': 'mutate', 'parent': str(rec_a.get('id') or rec_a.get('sid')), 'parent_b': str(rec_b.get('id') or rec_b.get('sid')), 'sid': child_id, 'kind': child['kind'], 'direction': child['direction'], 'symbols': child['symbols'], 'params': child['params'], 'asset_pool': asset_pool, 'name': f"{rec_a.get('name') or '亲本A'} × {rec_b.get('name') or '亲本B'} · 重组", 'attribution_note': f"有性繁殖重组：{child['kind']} 因子（亲本A {child['parent_a']}）× 标的池（亲本B {child['parent_b']}，{len(child['symbols'])} 票）", 'reason': f"由“{rec_a.get('name') or '亲本A'}”与“{rec_b.get('name') or '亲本B'}”交叉重组，新候选需重新回测验证"}
+    if rec_a.get('plugin_ref'):
+        action['plugin_ref'] = dict(rec_a['plugin_ref'])
     actions.append(action)
     return action
 
@@ -160,7 +162,7 @@ def _child_id(parent: str, kind: str, params: dict, branch: int) -> str:
     key = f'{parent}:{kind}:{hashlib.md5(str(params).encode()).hexdigest()}:{branch}'
     return 'strat-' + _str2md5(key)
 
-def evolve(store: JsonStore | None=None, apply: bool=False, preview_token: str | None=None, strategy_id: str | None=None) -> dict:
+def evolve(store: JsonStore | None=None, apply: bool=False, preview_token: str | None=None, strategy_id: str | None=None, *, plugin_registry=None) -> dict:
     """T→W→H 主循环。写入只能应用已绑定当时状态的精确预案。
 
     规则（护栏 3 可配置）：
@@ -174,10 +176,10 @@ def evolve(store: JsonStore | None=None, apply: bool=False, preview_token: str |
     _validate_strategy_id(strategy_id)
     store = store or JsonStore()
     if apply:
-        return _apply_preview(store, preview_token, strategy_id)
+        return _apply_preview(store, preview_token, strategy_id, plugin_registry=plugin_registry)
     with _EVOLUTION_LOCK:
         version_before = _source_version(store, strategy_id)
-        response = _build_preview(store, strategy_id)
+        response = _build_preview(store, strategy_id, plugin_registry=plugin_registry)
         version_after = _source_version(store, strategy_id)
         if version_before != version_after:
             raise EvolutionPreviewConflict('进化数据在生成预案时已变化，请重新生成后再确认')
