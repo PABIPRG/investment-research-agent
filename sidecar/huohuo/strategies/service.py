@@ -1,5 +1,6 @@
 """策略正式状态与确认凭证；所有业务变更在当前实例内持久化。"""
 import json
+import math
 import time
 import uuid
 from datetime import datetime,timezone
@@ -151,8 +152,20 @@ class Strategies:
                             (not meta.get('trajectory_id') or snapshot.get('trajectory_id')!=meta.get('trajectory_id')
                              or snapshot.get('engine_version')!=record.get('engine_version'))):
                         continue
+                    history=shadow_state.get(strategy_id,{}).get('history',[])
+                    nav=snapshot.get('nav')
+                    try:
+                        valid_date=datetime.strptime(day,'%Y-%m-%d').strftime('%Y-%m-%d')==day
+                    except (TypeError,ValueError):
+                        valid_date=False
+                    try:
+                        valid_overall=sid is not None or float((row or {}).get('overall_nav') or 0)>0
+                    except (TypeError,ValueError):
+                        valid_overall=False
+                    if valid_overall and valid_date and isinstance(nav,(int,float)) and not isinstance(nav,bool) and math.isfinite(nav) and nav>0:
+                        history=(history+[{'date':day,'nav':nav}])[-60:]
                     shadow_state[strategy_id]={
-                        'date':day,'nav':snapshot.get('nav'),
+                        'date':day,'nav':nav,'history':history,
                         'asset_pool':snapshot.get('asset_pool'),
                     }
             return {'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,

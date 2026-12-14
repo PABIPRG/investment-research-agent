@@ -224,3 +224,25 @@
   font-size: 0.8571rem;
   line-height: 1.5;
 }
+@media (min-width: 601px) and (max-width: 900px) {
+  main.strategyPage {
+    padding: 18px 16px;
+  }
+  .pageActions {
+    gap: 8px;
+  }
+}
+@media (max-width: 600px) {
+  main.strategyPage {
+    padding: 16px 10px;
+  }
+  .pageActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .pageActions > button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}

@@ -54,6 +54,8 @@ export default {
   'chat.trajectory': 'Trajectory',
   'history.close': 'Close chat history',
   'common.close': 'Close',
+  'common.back': 'Back',
+  'common.returnTo': 'Back to {title}',
   'common.retry': 'Try again',
   'history.error': 'Cannot connect to chat history. Please try again.',
   'history.loading': 'Loading chat history…',

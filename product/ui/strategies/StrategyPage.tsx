@@ -27,9 +27,9 @@ export function StrategyPage() {
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
-    [selected, setSelected] = useStrategyReturn(),
     [edit, setEdit] = useState<Edit>(),
-    [pluginsOpen, setPluginsOpen] = useState(false)
+    [pluginsOpen, setPluginsOpen] = useState(false),
+    [detailFeedback, setDetailFeedback] = useState<{ id?: string; text: string }>()
   const snapshot = useSnapshot<StrategyView>(
     `strategies:${revision}`,
     (signal) => request('strategies', undefined, signal),
@@ -45,22 +45,26 @@ export function StrategyPage() {
   )
   const view = snapshot.data,
     loading = snapshot.loading
-  const strategy = view?.strategies.find((s) => s.id === selected)
+  const navigation = useStrategyReturn(view?.strategies)
   const hasStrategies = !!view?.strategies.length
   const active = view?.strategies.filter((s) => s.status === 'active').length ?? 0
   const running = view?.runs.filter((run) => run.status === 'running') ?? []
   const backgroundJobs = view?.background_jobs?.length ?? 0
+  const openStrategy = (id: string, tab?: 'overview' | 'evolution') => {
+    navigation.open(id, tab)
+    setDetailFeedback(undefined)
+  }
   const openEdit = (e: Edit) => {
-    setSelected(undefined)
+    navigation.clearReturn()
     setEdit(e)
   }
   return (
-    <main className={`${page.surface} ${css.page}`}>
+    <main className={`${page.surface} ${css.page} ${local.strategyPage}`}>
       <header className={`${page.header} ${css.header} ${local.routeHeader}`}>
         <div>
           <h1>验证与演进</h1>
         </div>
-        <div className={css.tools}>
+        <div className={`${css.tools} ${local.pageActions}`} data-strategy-page-actions>
           {hasStrategies && (
             <button data-variant="primary" onClick={() => setEdit({ action: 'create' })}>
               新增策略
@@ -94,8 +98,7 @@ export function StrategyPage() {
       <ReadStatus loading={loading} hasData={view !== undefined} label="正在加载策略与验证记录…" />
       {view && (
         <>
-          {hasStrategies && <StrategySummary view={view} />}
-          {view.preview.actions?.length > 0 && (
+          {!view.preview.strategy_id && view.preview.actions?.length > 0 && (
             <section className={`${panel.panel} ${local.proposal}`}>
               <h2>全池进化预案</h2>
               <p>
@@ -112,7 +115,13 @@ export function StrategyPage() {
                 </p>
               ))}
               <button
-                disabled={!view.preview.valid}
+                disabled={
+                  !(
+                    view.preview.valid &&
+                    view.preview.preview_status === 'pending' &&
+                    view.preview.preview_token
+                  )
+                }
                 onClick={() =>
                   setEdit({
                     action: 'apply',
@@ -134,7 +143,7 @@ export function StrategyPage() {
               </button>
             </section>
           ) : (
-            <StrategyInventory view={view} open={setSelected} edit={openEdit} />
+            <StrategyInventory view={view} open={openStrategy} edit={openEdit} />
           )}
           {running.length > 0 && (
             <section className={`${panel.panel} ${local.running}`}>
@@ -170,17 +179,25 @@ export function StrategyPage() {
               </span>
               <b>{backgroundJobs} 项后台记录</b>
             </summary>
+            <StrategySummary view={view} />
             <BackgroundPanel view={view} edit={openEdit} embedded />
-            <RunHistory view={view} open={setSelected} embedded />
+            <RunHistory view={view} open={openStrategy} embedded />
           </details>
-          {strategy && (
+          {navigation.details.map((strategy, index) => (
             <StrategyDetails
+              key={strategy.id}
               strategy={strategy}
               view={view}
-              close={() => setSelected(undefined)}
-              edit={openEdit}
+              close={navigation.close}
+              returnTo={navigation.details[index - 1]?.name}
+              edit={setEdit}
+              open={navigation.open}
+              feedback={detailFeedback?.id === strategy.id ? detailFeedback.text : undefined}
+              initialTab={navigation.initialTab}
+              returnTarget={navigation.target}
+              clearReturn={navigation.clearReturn}
             />
-          )}
+          ))}
         </>
       )}
       {pluginsOpen && (
@@ -199,8 +216,11 @@ export function StrategyPage() {
             refresh((v) => v + 1)
           }}
           done={(r: any) => {
-            setEdit(undefined)
-            setNotice(resultNotice(r, edit.action))
+            // A previous command may finish after the user has opened another one.
+            setEdit((current) => (current === edit ? undefined : current))
+            const text = resultNotice(r, edit.action)
+            setNotice(text)
+            setDetailFeedback({ id: edit.strategy?.id, text })
             refresh((v) => v + 1)
           }}
         />

@@ -53,6 +53,8 @@ export default {
   'chat.trajectory': '轨迹',
   'history.close': '关闭历史对话',
   'common.close': '关闭',
+  'common.back': '返回',
+  'common.returnTo': '返回{title}',
   'common.retry': '再试一次',
   'history.error': '暂时连不上历史对话，请再试一次。',
   'history.loading': '正在加载历史对话…',

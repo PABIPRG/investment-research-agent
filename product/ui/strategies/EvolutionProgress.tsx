@@ -1,43 +1,31 @@
-import { participation, pct, type Strategy, type StrategyView } from './model.js'
-import { assetPoolRotationProgress, strategyEvolutionProgress } from './strategy-progress.js'
+import { pct, type Strategy, type StrategyView } from './model.js'
+import { assetPoolRotationProgress, type StrategyInventoryItem } from './strategy-progress.js'
 import css from '../Business.module.css'
 
-export function EvolutionProgress({ view, strategy }: { view: StrategyView; strategy: Strategy }) {
-  const progress = strategyEvolutionProgress(view, strategy)
+export function EvolutionProgress({
+  view,
+  strategy,
+  item,
+}: {
+  view: StrategyView
+  strategy: Strategy
+  item: StrategyInventoryItem
+}) {
+  const progress = item.progress
   const rotation = assetPoolRotationProgress(view, strategy, progress.validShadowDays)
   const archive = view.legacy_archive?.[strategy.id]
   const latestArchivedNav = archive?.shadow_days.at(-1)?.nav
   const names = Object.fromEntries(strategy.securities.map((item) => [item.code, item.name]))
   return (
     <>
-      <h3>自进化进度</h3>
-      <dl className={css.metrics}>
-        <div>
-          有效影子日期{' '}
-          <b>
-            {progress.validShadowDays} / {progress.minimumShadowDays}
-          </b>
-        </div>
-        <div>
-          距离门槛{' '}
-          <b>
-            {progress.remainingShadowDays ? `还差 ${progress.remainingShadowDays} 日` : '已满足'}
-          </b>
-        </div>
-        <div>
-          衍生候选 <b>{progress.derivativeCandidates} 个</b>
-        </div>
-        <div>
-          已衍生策略 <b>{progress.derivativeStrategies.length} 个</b>
-        </div>
-      </dl>
-      <p>{progress.reason}</p>
-      {progress.derivativeStrategies.length > 0 && (
+      <p>
+        当前状态：{item.stateLabel} · 已记录 {progress.validShadowDays} 个有效跟踪日期，评估门槛为{' '}
+        {progress.minimumShadowDays} 日。
+      </p>
+      {strategy.evolve?.note && <p>最近调整依据：{strategy.evolve.note}</p>}
+      {view.pool?.per_strategy?.find((entry: any) => entry.strategy_id === strategy.id)?.reason && (
         <p>
-          已产生：
-          {progress.derivativeStrategies
-            .map((item) => `${item.name}（${participation[item.status] || item.status}）`)
-            .join('、')}
+          {view.pool.per_strategy.find((entry: any) => entry.strategy_id === strategy.id).reason}
         </p>
       )}
       {strategy.restore?.mode === 'complete' && (

@@ -1,0 +1,56 @@
+.lifecycle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 0;
+}
+.stateRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.stateRow h3 {
+  margin: 0;
+  font-size: 1.1429rem;
+}
+.lifecycle p {
+  margin: 6px 0 0;
+}
+.trackProgress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trackProgress progress {
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--hh-paper);
+  color: var(--hh-accent);
+  appearance: none;
+}
+.trackProgress progress::-webkit-progress-bar {
+  background: var(--hh-paper);
+  border-radius: 8px;
+}
+.trackProgress progress::-webkit-progress-value {
+  background: var(--hh-accent);
+  border-radius: 8px;
+}
+.trackProgress progress::-moz-progress-bar {
+  background: var(--hh-accent);
+  border-radius: 8px;
+}
+.rule strong {
+  font-weight: 500;
+}
+@media (max-width: 600px) {
+  .stateRow {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+}

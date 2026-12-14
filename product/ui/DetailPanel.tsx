@@ -1,12 +1,13 @@
 import { useText } from './i18n/useText.js'
 import controls from './shared/Controls.module.css'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import css from './Business.module.css'
 /** Native dialog owns focus trapping and returns focus to the invoking control. */
 export function DetailPanel({
   title,
   titleContent,
   close,
+  returnTo,
   children,
   compact = false,
   stableHeight = false,
@@ -17,6 +18,7 @@ export function DetailPanel({
   title: string
   titleContent?: ReactNode
   close: () => void
+  returnTo?: string
   children: ReactNode
   footer?: ReactNode
   compact?: boolean
@@ -26,14 +28,20 @@ export function DetailPanel({
 }) {
   const t = useText()
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const parent = trigger?.closest<HTMLDialogElement>('dialog[open]')
     dialog?.showModal()
     return () => {
       dialog?.close()
       queueMicrotask(() => {
-        if (trigger?.isConnected) trigger.focus()
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+        // The action can remove its own trigger, e.g. deleting a related strategy.
+        if (parent?.open && document.activeElement === document.body)
+          parent
+            .querySelector<HTMLElement>(':scope > header > button')
+            ?.focus({ preventScroll: true })
       })
     }
   }, [])
@@ -46,15 +54,28 @@ export function DetailPanel({
       data-defer-reminders={deferReminders || undefined}
       data-huohuo-context={selectionContext}
       aria-label={title}
+      onKeyDown={(e) => {
+        // Keep DSH's document-level settings shortcuts out of the native modal.
+        // Leave the default action to the browser and the innermost picker.
+        if (e.key === 'Escape' || e.key === 'Tab') e.stopPropagation()
+        if (e.key === 'Escape' && e.repeat) e.preventDefault()
+      }}
       onCancel={(e) => {
         e.preventDefault()
+        e.stopPropagation()
         close()
       }}
     >
       <header>
         <h2>{titleContent ?? title}</h2>
-        <button type="button" onClick={close} aria-label={t('common.closeLabel', { title })}>
-          {t('common.close')}
+        <button
+          type="button"
+          onClick={close}
+          aria-label={
+            returnTo ? t('common.returnTo', { title: returnTo }) : t('common.closeLabel', { title })
+          }
+        >
+          {returnTo ? t('common.back') : t('common.close')}
         </button>
       </header>
       <div className={css.dialogBody} data-detail-body>

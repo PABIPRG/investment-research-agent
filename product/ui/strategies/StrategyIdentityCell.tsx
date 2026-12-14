@@ -4,15 +4,25 @@ import type { LegacyStrategyArchive, Strategy } from './model.js'
 export function StrategyIdentityCell({
   strategy,
   archive,
+  open,
+  titleClassName,
 }: {
+  open?: () => void
+  titleClassName?: string
   strategy: Strategy
   archive?: LegacyStrategyArchive
 }) {
   return (
     <>
-      <ExpandableText text={strategy.name} label="策略名称" lines={1} tone="strong" />
+      {open ? (
+        <button className={titleClassName} onClick={open}>
+          <strong>{strategy.name}</strong>
+        </button>
+      ) : (
+        <ExpandableText text={strategy.name} label="策略名称" lines={1} tone="strong" />
+      )}
       <ExpandableText
-        text={strategy.securities.map((item) => item.name).join('、')}
+        text={strategy.securities.map((item) => `${item.name} ${item.code}`).join('、')}
         label="策略证券"
         lines={2}
         tone="muted"
