@@ -152,6 +152,9 @@
 .dialog::backdrop {
   background: #1b274855;
 }
+.dialog:has(~ .dialog[open])::backdrop {
+  background: transparent;
+}
 .dialog > header {
   position: sticky;
   top: 0;

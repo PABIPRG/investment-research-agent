@@ -58,19 +58,19 @@ export function DataPlanePanel() {
       setBusy(false)
     }
   }
-  const toggle = (provider: ProviderView) =>
-    command(async () => {
-      if (!provider.enabled && provider.requires_config && !provider.configured) {
-        setError('该数据源需要先填写凭据，请在弹出的配置框中完成。')
-        setConfiguring(provider)
-        return
-      }
+  const toggle = (provider: ProviderView) => {
+    if (!provider.enabled && provider.requires_config && !provider.configured) {
+      setConfiguring(provider)
+      return
+    }
+    return command(async () => {
       await runDataPlaneCommand('preferences', {
         updates: [{ provider_id: provider.provider_id, enabled: !provider.enabled }],
       })
       setMessage(`已${provider.enabled ? '停用' : '启用'} ${provider.display_name}。`)
       await refresh()
     })
+  }
   const move = (provider: ProviderView, delta: -1 | 1) => {
     const list = state?.providers ?? []
     const index = list.findIndex((item) => item.provider_id === provider.provider_id)

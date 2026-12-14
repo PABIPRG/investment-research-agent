@@ -42,21 +42,7 @@ export function WebPushPanel({
       ? `已订阅 ${active.length} 台设备 · 渠道未启用`
       : '各项操作即时生效'
 
-  if (state.testId)
-    return (
-      <NotificationTestDialog
-        channel="webpush"
-        subscriptionId={state.testId}
-        config={config}
-        close={() => {
-          state.setTestId('')
-          void state.refresh()
-        }}
-        changed={changed}
-      />
-    )
-
-  return (
+  const devices = (
     <DetailPanel
       compact
       title="浏览器推送"
@@ -198,5 +184,23 @@ export function WebPushPanel({
         </p>
       </div>
     </DetailPanel>
+  )
+
+  return (
+    <>
+      {devices}
+      {state.testId && (
+        <NotificationTestDialog
+          channel="webpush"
+          subscriptionId={state.testId}
+          config={config}
+          close={() => {
+            state.setTestId('')
+            void state.refresh()
+          }}
+          changed={changed}
+        />
+      )}
+    </>
   )
 }

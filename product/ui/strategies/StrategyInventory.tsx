@@ -1,231 +1,281 @@
-import { useState } from 'react'
+import { StrategyRoute } from './StrategyRoute.js'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { StrategyIdentityCell } from './StrategyIdentityCell.js'
+import { SearchInput } from '../shared/SearchInput.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
-import page from '../shared/Page.module.css'
 import panel from '../shared/Panel.module.css'
 import css from '../Business.module.css'
-import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
-import { TableScroll } from '../shared/TableScroll.js'
 import {
   filterStrategyInventory,
+  sortStrategyInventory,
   strategyInventory,
   strategyWorkflowLabels,
-  type StrategyInventoryItem,
   type StrategyWorkflowBand,
 } from './strategy-progress.js'
-import { pct, ruleLabel, verification, type Edit, type StrategyView } from './model.js'
-import { StrategyIdentityCell } from './StrategyIdentityCell.js'
+import { positionMenu } from './inventory-menu.js'
+import { pct, type Edit, type StrategyView } from './model.js'
+import menuCss from './InventoryMenu.module.css'
 import local from './StrategyInventory.module.css'
-
-const strategyCols: ColKind[] = ['wide', 'metric', 'medium', 'metric', 'actionsWide']
-const bandOrder: StrategyWorkflowBand[] = ['attention', 'ready', 'waiting', 'failed']
-const bandHelp: Record<StrategyWorkflowBand, string> = {
-  attention: '待回测、待确认进化动作或已有衍生候选。',
-  ready: '已经满足最低影子日期，正在等待下一次进化判定。',
-  waiting: '仍在积累有效影子日期，不生成进化动作。',
-  failed: '样本外未达标、未采用或已经停止验证。',
-}
-
-function StrategyTable({
-  items,
-  open,
-  edit,
-  view,
-}: {
-  items: StrategyInventoryItem[]
-  open: (id: string) => void
-  edit: (value: Edit) => void
-  view: StrategyView
-}) {
-  return (
-    <TableScroll className={local.tableScroll} stickyFirst stickyActions>
-      <table
-        className={`${css.table} ${local.table}`}
-        style={{ minWidth: tableMinWidth(strategyCols) }}
-      >
-        <TableCols cols={strategyCols} />
-        <thead>
-          <tr>
-            {['策略 / 证券', '自进化进度', '当前状态', '影子收益 / 回撤', '下一步'].map((label) => (
-              <th key={label}>{label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => {
-            const strategy = item.strategy
-            return (
-              <tr
-                key={strategy.id}
-                data-huohuo-context={serializeEntityContext({
-                  kind: 'strategy',
-                  id: strategy.id,
-                  name: strategy.name,
-                  revision: strategy.revision,
-                  status: strategy.status,
-                  securities: strategy.securities.map(
-                    (security) => `${security.code} ${security.name}`,
-                  ),
-                })}
-              >
-                <td>
-                  <StrategyIdentityCell
-                    strategy={strategy}
-                    archive={view.legacy_archive?.[strategy.id]}
-                  />
-                  {strategy.asset_pool && (
-                    <small>动态资产池 · 前 {strategy.asset_pool.top_n} 只</small>
-                  )}
-                </td>
-                <td>
-                  <strong>
-                    {item.progress.validShadowDays} / {item.progress.minimumShadowDays} 日
-                  </strong>
-                  <small>
-                    {ruleLabel(strategy)} · 版本 {strategy.revision}
-                  </small>
-                </td>
-                <td>
-                  <strong className={local.workflowState}>{item.statusText}</strong>
-                  <small>
-                    {verification[strategy.verification_status]}
-                    {item.actionCount ? ` · ${item.actionCount} 项待处理` : ''}
-                  </small>
-                </td>
-                <td>
-                  <strong>{pct(item.returnPct)}</strong>
-                  <small>回撤 {pct(item.maxDrawdownPct)}</small>
-                </td>
-                <td>
-                  {item.actionCount > 0 && (
-                    <button onClick={() => open(strategy.id)}>处理 {item.actionCount} 项</button>
-                  )}
-                  {strategy.status === 'candidate' && (
-                    <button onClick={() => edit({ action: 'backtest', strategy })}>运行回测</button>
-                  )}
-                  <button onClick={() => open(strategy.id)}>查看记录</button>
-                  <button
-                    data-variant="danger"
-                    onClick={() => edit({ action: 'delete', strategy })}
-                  >
-                    删除
-                  </button>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </TableScroll>
-  )
-}
-
-function StrategyGroup({
-  band,
-  items,
-  open,
-  edit,
-  view,
-  expanded,
-}: {
-  band: StrategyWorkflowBand
-  items: StrategyInventoryItem[]
-  open: (id: string) => void
-  edit: (value: Edit) => void
-  view: StrategyView
-  expanded: boolean
-}) {
-  if (!items.length) return null
-  const heading = (
-    <>
-      <span>
-        <strong>{strategyWorkflowLabels[band]}</strong>
-        <small>{bandHelp[band]}</small>
-      </span>
-      <b>{items.length}</b>
-    </>
-  )
-  const table = <StrategyTable items={items} open={open} edit={edit} view={view} />
-  if (band === 'failed') {
-    return (
-      <details className={local.strategyGroup} data-band={band} open={expanded || undefined}>
-        <summary>{heading}</summary>
-        <p>这些策略保留历史记录，但不再出现在默认关注区。展开后可查看失败原因或重新核对。</p>
-        {table}
-      </details>
-    )
-  }
-  return (
-    <section className={local.strategyGroup} data-band={band}>
-      <header>{heading}</header>
-      {table}
-    </section>
-  )
-}
-
 export function StrategyInventory({
   view,
   open,
   edit,
 }: {
   view: StrategyView
-  open: (id: string) => void
+  open: (id: string, tab?: 'overview' | 'evolution') => void
   edit: (value: Edit) => void
 }) {
   const [band, setBand] = useState<StrategyWorkflowBand | 'all'>('all')
   const [query, setQuery] = useState('')
-  const allItems = strategyInventory(view)
-  const visible = filterStrategyInventory(allItems, band, query)
-  const filters: { value: StrategyWorkflowBand | 'all'; label: string }[] = [
-    { value: 'all', label: '全部' },
-    ...bandOrder.map((value) => ({ value, label: strategyWorkflowLabels[value] })),
-  ]
-
+  const [showRoute, setShowRoute] = useState(true)
+  const [menuId, setMenuId] = useState<string>()
+  const root = useRef<HTMLElement>(null)
+  const routeId = useId()
+  useLayoutEffect(() => {
+    if (!menuId) return
+    const outside = (event: PointerEvent) => {
+      const menu = root.current?.querySelector('details[data-inventory-menu][open]')
+      if (!menu?.contains(event.target as Node)) setMenuId(undefined)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      root.current
+        ?.querySelector<HTMLElement>('details[data-inventory-menu][open] summary')
+        ?.focus()
+      setMenuId(undefined)
+    }
+    const position = () => positionMenu(root.current)
+    position()
+    document.addEventListener('scroll', position, true)
+    window.addEventListener('resize', position)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('scroll', position, true)
+      window.removeEventListener('resize', position)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [menuId])
+  const items = strategyInventory(view)
+  const visible = sortStrategyInventory(filterStrategyInventory(items, band, query))
+  const otherBands = (['rejected', 'unknown'] as const).filter((value) =>
+    items.some((item) => item.band === value),
+  )
+  const pending = items.filter((item) => item.actionCount > 0)
+  const filterButton = (value: StrategyWorkflowBand) => (
+    <button key={value} aria-pressed={band === value} onClick={() => setBand(value)}>
+      {strategyWorkflowLabels[value]}（{filterStrategyInventory(items, value, '').length}）
+    </button>
+  )
   return (
-    <section className={`${panel.panel} ${local.inventory}`} aria-label="策略列表">
+    <section ref={root} className={`${panel.panel} ${local.inventory}`} aria-label="我的策略">
       <div className={local.inventoryHead}>
-        <div>
-          <h2>策略列表</h2>
-          <p>按当前需要处理的事项分组；失败和停止项保留在列表底部。</p>
-        </div>
-        <label className={local.search}>
-          <span>搜索策略或证券</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="输入名称或代码"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        <h2>我的策略</h2>
+        <SearchInput
+          className={local.search}
+          aria-label="搜索策略或证券"
+          value={query}
+          placeholder="搜索名称或证券代码"
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
-      <div className={page.chips} role="group" aria-label="按策略状态筛选">
-        {filters.map((filter) => (
-          <button
-            key={filter.value}
-            aria-pressed={band === filter.value}
-            onClick={() => setBand(filter.value)}
-          >
-            {filter.label}（{filterStrategyInventory(allItems, filter.value, '').length}）
-          </button>
-        ))}
+      <div className={local.toolbar} data-inventory-toolbar aria-label="策略列表工具">
+        <button data-reset-filter aria-pressed={band === 'all'} onClick={() => setBand('all')}>
+          全部（{items.length}）
+        </button>
+        <div className={local.pendingArea}>
+          {pending.length === 1 ? (
+            <button
+              data-pending-shortcut
+              aria-label={`${pending[0].strategy.name} · 查看调整`}
+              onClick={() => open(pending[0].strategy.id, 'evolution')}
+            >
+              待确认（1）
+            </button>
+          ) : (
+            pending.length > 1 && (
+              <details
+                className={`${menuCss.menu} ${menuCss.pendingMenu}`}
+                data-inventory-menu
+                open={menuId === 'pending'}
+              >
+                <summary
+                  data-pending-shortcut
+                  onClick={(event) => {
+                    event.preventDefault()
+                    setMenuId(menuId === 'pending' ? undefined : 'pending')
+                  }}
+                >
+                  待确认（{pending.length}）
+                </summary>
+                <div data-menu-panel onClickCapture={() => setMenuId(undefined)}>
+                  {pending.map((item) => (
+                    <button
+                      key={item.strategy.id}
+                      onClick={() => open(item.strategy.id, 'evolution')}
+                    >
+                      {item.strategy.name}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )
+          )}
+        </div>
+        <button
+          className={local.routeToggle}
+          aria-expanded={showRoute}
+          aria-controls={routeId}
+          onClick={() => setShowRoute(!showRoute)}
+        >
+          {showRoute ? '收起路线' : '展开路线'}
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path
+              d={showRoute ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <div id={routeId} className={local.filterArea} data-route-region>
+        {showRoute ? (
+          <StrategyRoute
+            selected={band}
+            counts={{
+              candidate: items.filter((i) => i.band === 'candidate').length,
+              tracking: items.filter((i) => i.band === 'tracking').length,
+              watch: items.filter((i) => i.band === 'watch').length,
+              stopped: items.filter((i) => i.band === 'stopped').length,
+            }}
+            onSelect={setBand}
+          />
+        ) : (
+          <div className={local.compactFilters} role="group" aria-label="按策略状态筛选">
+            {(['candidate', 'tracking', 'watch', 'stopped'] as const).map(filterButton)}
+          </div>
+        )}
+        {otherBands.length > 0 && (
+          <div className={local.otherFilters} role="group" aria-label="其他策略状态">
+            {otherBands.map(filterButton)}
+          </div>
+        )}
       </div>
       {visible.length ? (
-        <div className={local.strategyGroups}>
-          {bandOrder.map((value) => (
-            <StrategyGroup
-              key={value}
-              band={value}
-              items={visible.filter((item) => item.band === value)}
-              open={open}
-              edit={edit}
-              view={view}
-              expanded={band === 'failed'}
-            />
-          ))}
-        </div>
+        <table className={`${css.table} ${local.table}`}>
+          <thead>
+            <tr>
+              {['策略 / 证券', '当前状态', '模拟收益', '最大回撤', '操作'].map((label) => (
+                <th key={label}>{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((item) => (
+              <tr
+                key={item.strategy.id}
+                data-huohuo-context={serializeEntityContext({
+                  kind: 'strategy',
+                  id: item.strategy.id,
+                  name: item.strategy.name,
+                  revision: item.strategy.revision,
+                  status: item.strategy.status,
+                  securities: item.strategy.securities.map((s) => `${s.code} ${s.name}`),
+                })}
+              >
+                <td data-label="策略 / 证券">
+                  <StrategyIdentityCell
+                    strategy={item.strategy}
+                    archive={view.legacy_archive?.[item.strategy.id]}
+                    open={() => open(item.strategy.id)}
+                    titleClassName={local.name}
+                  />
+                </td>
+                <td data-label="当前状态">
+                  <strong className={local.state} data-state={item.band}>
+                    {item.stateLabel}
+                  </strong>
+                  <small>{item.statusText}</small>
+                </td>
+                <td
+                  data-label="模拟收益"
+                  data-tone={
+                    item.returnPct == null
+                      ? 'empty'
+                      : item.returnPct > 0
+                        ? 'positive'
+                        : item.returnPct < 0
+                          ? 'negative'
+                          : 'neutral'
+                  }
+                >
+                  {pct(item.returnPct, true)}
+                </td>
+                <td
+                  data-label="最大回撤"
+                  data-tone={item.maxDrawdownPct == null ? 'empty' : undefined}
+                >
+                  {pct(item.maxDrawdownPct)}
+                </td>
+                <td data-label="操作">
+                  <div className={local.rowActions}>
+                    {item.nextAction !== 'records' && (
+                      <button
+                        onClick={() =>
+                          item.nextAction === 'proposal'
+                            ? open(item.strategy.id, 'evolution')
+                            : edit({ action: item.nextAction, strategy: item.strategy })
+                        }
+                      >
+                        {item.nextLabel}
+                      </button>
+                    )}
+                    <details
+                      className={`${menuCss.menu} ${menuCss.more}`}
+                      data-strategy-more
+                      data-inventory-menu
+                      open={menuId === item.strategy.id}
+                    >
+                      <summary
+                        aria-label={`${item.strategy.name}的更多操作`}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          setMenuId(menuId === item.strategy.id ? undefined : item.strategy.id)
+                        }}
+                      >
+                        <span aria-hidden="true">•••</span>
+                      </summary>
+                      <div data-menu-panel onClickCapture={() => setMenuId(undefined)}>
+                        <button onClick={() => open(item.strategy.id)}>查看详情</button>
+                        {!['stopped', 'rejected'].includes(item.band) && (
+                          <button
+                            onClick={() => edit({ action: 'retire', strategy: item.strategy })}
+                          >
+                            停止验证
+                          </button>
+                        )}
+                        <button
+                          data-variant="danger"
+                          onClick={() => edit({ action: 'delete', strategy: item.strategy })}
+                        >
+                          删除策略
+                        </button>
+                      </div>
+                    </details>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : (
         <div className={local.noResults}>
           <strong>没有符合条件的策略</strong>
-          <p>清除搜索词或切换到“全部”继续查看。</p>
           <button
             onClick={() => {
               setQuery('')

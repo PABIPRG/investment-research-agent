@@ -24,12 +24,12 @@ export const actionLabels: Record<string, string> = {
   events: '读取策略相关新闻',
   create: '保存策略',
   backtest: '运行回测',
-  shadow: '更新影子验证',
-  evolve: '生成进化预案',
+  shadow: '更新模拟跟踪',
+  evolve: '评估策略',
   apply: '应用预案',
   retire: '停止验证',
   delete: '删除策略',
-  signal_policy: '调整信号闭环',
+  signal_policy: '跟踪设置',
 }
 export const runLabels: Record<string, string> = {
   pending: '排队中',
@@ -89,7 +89,7 @@ export type Strategy = {
   mutated_from?: string
   generation?: number
   legacy_source_id?: string
-  evolve?: { state?: string }
+  evolve?: { state?: string; tier?: number; note?: string }
   verification_status: string
   backtest: any
   execution_policy?: {
@@ -147,6 +147,7 @@ export const heldPositionCount = (positions?: Pick<StrategyPosition, 'status'>[]
 export type StrategyShadowState = {
   date: string
   nav: number | null
+  history?: { date: string; nav: number }[]
   asset_pool?: {
     top_n: number
     rebalance_days: number
@@ -244,26 +245,25 @@ export type Edit = {
   schedule?: StrategySchedule
   strategies?: Strategy[]
 }
-export const pct = (value: number | null | undefined) =>
-  value == null ? '—' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}%`
+export const pct = (value: number | null | undefined, signed = false) => {
+  if (value == null) return '—'
+  const n = Math.abs(value) < 0.005 ? 0 : value
+  const prefix = signed && n > 0 ? '+' : ''
+  return `${prefix}${n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
+}
 export const instant = (value: number | string | null | undefined) => {
   if (value == null || value === '') return '—'
   const d = new Date(typeof value === 'number' ? value * 1000 : value)
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
 }
-export function previewState(value: any) {
-  return (
-    (
-      {
-        none: '尚无预案',
-        pending: '待确认',
-        stale: '依据已变化，需重新生成',
-        expired: '已过期，需重新生成',
-        applied: '已应用',
-      } as Record<string, string>
-    )[value?.preview_status] ?? '状态待核对'
-  )
+const previewStates: Record<string, string> = {
+  none: '尚无预案',
+  pending: '待确认',
+  stale: '依据已变化，需重新生成',
+  expired: '已过期，需重新生成',
+  applied: '已应用',
 }
+export const previewState = (value: any) => previewStates[value?.preview_status] ?? '状态待核对'
 export function resultNotice(result: any, action: string) {
   if (result.run.status === 'skipped')
     return result.run.result?.skipped || '本次按市场环境跳过，未写入模拟收益。'
