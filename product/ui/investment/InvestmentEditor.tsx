@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import css from '../Form.module.css'
 import { ApiError, errorText, request } from '../shared/api.js'
 import { initialDraft, previewCommand, type InvestmentDraft } from './editor-model.js'
@@ -118,7 +118,7 @@ export function InvestmentEditor({
         )}
       </div>
       {error && (
-        <p role="alert" className={css.error}>
+        <p ref={revealDialogAlert} role="alert" className={css.error}>
           {error}
         </p>
       )}

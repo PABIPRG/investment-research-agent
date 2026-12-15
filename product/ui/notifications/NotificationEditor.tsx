@@ -1,5 +1,6 @@
+import { NotificationSwitch } from './NotificationSwitch.js'
 import { useId, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { TimePicker } from '../shared/TimePicker.js'
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
@@ -130,7 +131,12 @@ export function NotificationEditor({
         }}
       >
         {error && (
-          <p role="alert" className={notifyCss.noticeBanner} data-tone="danger">
+          <p
+            ref={revealDialogAlert}
+            role="alert"
+            className={notifyCss.noticeBanner}
+            data-tone="danger"
+          >
             {error}
           </p>
         )}
@@ -142,34 +148,20 @@ export function NotificationEditor({
 
         <fieldset disabled={busy}>
           {section === 'general' ? (
-            <label className={notifyCss.switchCard} data-checked={draft.enabled}>
-              <span className={notifyCss.switchCopy}>
-                <strong>允许火火按已确认约定发送提醒</strong>
-                <span>关闭后不再发送新提醒，已发出的消息无法撤回；各项委托约定仍保留。</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                className={notifyCss.switchInput}
-                checked={draft.enabled}
-                onChange={(e) => change({ enabled: e.target.checked })}
-              />
-            </label>
+            <NotificationSwitch
+              label="允许火火按已确认约定发送提醒"
+              description="关闭后不再发送新提醒，已发出的消息无法撤回；各项委托约定仍保留。"
+              checked={draft.enabled}
+              onChange={(enabled) => change({ enabled })}
+            />
           ) : section === 'schedule' ? (
             <>
-              <label className={notifyCss.switchCard} data-checked={draft.quiet}>
-                <span className={notifyCss.switchCopy}>
-                  <strong>开启每日静默时段</strong>
-                  <span>静默时段内新触发的提醒将顺延至时段结束后发送。</span>
-                </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className={notifyCss.switchInput}
-                  checked={draft.quiet}
-                  onChange={(e) => change({ quiet: e.target.checked })}
-                />
-              </label>
+              <NotificationSwitch
+                label="开启每日静默时段"
+                description="静默时段内新触发的提醒将顺延至结束后发送。"
+                checked={draft.quiet}
+                onChange={(quiet) => change({ quiet })}
+              />
 
               {draft.quiet && (
                 <FieldGroup

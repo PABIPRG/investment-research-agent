@@ -1,5 +1,6 @@
+import page from '../shared/Page.module.css'
 import { useId, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { ApiError, errorText, request } from '../shared/api.js'
 import form from '../Form.module.css'
@@ -95,7 +96,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
     >
       <div className={form.form}>
         {error && (
-          <p role="alert" className={form.error}>
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
             {error}
           </p>
         )}
@@ -156,7 +157,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
                   />
                   <span>年</span>
                 </div>
-                <div className={css.presets} role="group" aria-label="常用投资期限">
+                <div className={page.chips} role="group" aria-label="常用投资期限">
                   {[1, 3, 5, 10].map((value) => (
                     <button
                       key={value}

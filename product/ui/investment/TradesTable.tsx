@@ -18,6 +18,7 @@ import {
   type Trade,
 } from './types.js'
 const tradeCols: ColKind[] = ['wide', 'short', 'wide', 'wide', 'status', 'short', 'compact']
+const tradesFields = ['证券', '方向', '数量 / 价格', '发生 / 录入时间', '影响', '修订', '操作']
 export function TradesTable({
   facts,
   query,
@@ -48,26 +49,32 @@ export function TradesTable({
     })
   return (
     <section aria-label="操作记录">
-      <TableScroll className={panel.bleed} stickyFirst stickyActions>
-        <table className={business.table} style={{ minWidth: tableMinWidth(tradeCols) }}>
+      <TableScroll
+        className={panel.bleed}
+        empty={
+          !trades.length && (
+            <div className={business.empty}>
+              {query ? '没有匹配的成交记录。' : '尚无已记录成交。持仓校正记录在“修订历史”中。'}
+            </div>
+          )
+        }
+        stickyFirst
+        stickyActions
+      >
+        <table
+          data-records="trades"
+          className={business.table}
+          style={{ minWidth: tableMinWidth(tradeCols) }}
+        >
           <TableCols cols={tradeCols} />
           <thead>
             <tr>
-              {['证券', '方向', '数量 / 价格', '发生 / 录入时间', '影响', '修订', '操作'].map(
-                (label) => (
-                  <th key={label}>{label}</th>
-                ),
-              )}
+              {tradesFields.map((label) => (
+                <th key={label}>{label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {!trades.length && (
-              <tr>
-                <td colSpan={7} className={business.empty}>
-                  {query ? '没有匹配的成交记录。' : '尚无已记录成交。持仓校正记录在“修订历史”中。'}
-                </td>
-              </tr>
-            )}
             {[...trades].reverse().map((t) => (
               <tr
                 key={t.request_id}
@@ -89,18 +96,29 @@ export function TradesTable({
                     {identityLabel(t) ? ` · ${identityLabel(t)}` : ''}
                   </small>
                 </td>
-                <td>{t.voided ? '已撤销' : t.side === 'buy' ? '买入' : '卖出'}</td>
-                <td>
-                  {hidden ? MASK : `${fmt(t.quantity)} ${quantityUnit(t)}`}
-                  <small>{hidden ? MASK : `${money(t.price)} 元 · 费用 ${money(t.fees)} 元`}</small>
+                <td data-label={tradesFields[1]}>
+                  {t.voided ? '已撤销' : t.side === 'buy' ? '买入' : '卖出'}
                 </td>
-                <td>
+                <td data-label={tradesFields[2]}>
+                  {hidden ? MASK : `${fmt(t.quantity)} ${quantityUnit(t)}`}
+                  <small>
+                    {hidden ? (
+                      MASK
+                    ) : (
+                      <>
+                        {money(t.price)} 元<span data-separator> · </span>
+                        <span data-fee>费用 {money(t.fees)} 元</span>
+                      </>
+                    )}
+                  </small>
+                </td>
+                <td data-label={tradesFields[3]} data-wide>
                   {date(t.traded_at)}
                   <small>录入 {date(t.recorded_at)}</small>
                 </td>
-                <td>{t.affects_holdings ? '计入持仓' : '只补记录'}</td>
-                <td>{t.revision_no || 0} 次</td>
-                <td>
+                <td data-label={tradesFields[4]}>{t.affects_holdings ? '计入持仓' : '只补记录'}</td>
+                <td data-label={tradesFields[5]}>{t.revision_no || 0} 次</td>
+                <td data-row-actions>
                   <button disabled={t.voided} onClick={() => begin('revision', undefined, t)}>
                     查看与更正
                   </button>

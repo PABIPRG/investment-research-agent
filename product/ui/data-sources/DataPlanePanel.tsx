@@ -185,6 +185,7 @@ export function DataPlanePanel() {
               )}
               <div className={css.actions}>
                 <button
+                  className={controls.toggle}
                   aria-pressed={provider.enabled}
                   disabled={busy}
                   onClick={() => void toggle(provider)}

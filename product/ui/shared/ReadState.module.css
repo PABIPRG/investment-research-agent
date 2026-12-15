@@ -25,7 +25,7 @@
   margin-bottom: 0;
 }
 .failure strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 .failure p {
   margin: 6px 0 12px;
@@ -42,10 +42,10 @@
 }
 .failure button {
   font: inherit;
-  color: var(--hh-accent);
+  color: var(--hh-ink);
   background: var(--hh-surface);
   border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-pill, 999px);
+  border-radius: var(--dsw-radius-md);
   padding: 7px 14px;
   min-height: 36px;
   cursor: pointer;
@@ -121,7 +121,7 @@
   height: 6px;
   flex: none;
   border-radius: 50%;
-  background: var(--hh-accent);
+  background: var(--hh-muted);
 }
 .row {
   display: grid;
@@ -138,7 +138,7 @@
   height: 9px;
   width: 75%;
   border-radius: var(--hh-radius-pill, 999px);
-  background: color-mix(in srgb, var(--hh-soft) 65%, var(--hh-line));
+  background: var(--dsw-alias-bg-skeleton);
   animation: breathe 2.4s ease-in-out infinite;
 }
 .row:nth-child(2) {
@@ -192,7 +192,7 @@
   height: 1em;
   vertical-align: -0.14em;
   border-radius: var(--hh-radius-sm, 8px);
-  background: var(--hh-soft);
+  background: var(--dsw-alias-bg-skeleton);
   animation: pulse 1.4s ease-in-out infinite;
 }
 @keyframes skeletonAppear {

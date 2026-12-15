@@ -2,7 +2,7 @@ import { Select } from '../shared/Select.js'
 import { DatePicker } from '../shared/DatePicker.js'
 import { securityName } from '../business-model.js'
 import { useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { request, ApiError, errorText } from '../shared/api.js'
 import { positionRiskQuestion } from '../../position-risk-summary.js'
@@ -140,7 +140,11 @@ export function RiskPlanEditor({
       }}
     >
       <div className={form.form}>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p ref={revealDialogAlert} role="alert">
+            {error}
+          </p>
+        )}
         {preview ? (
           <>
             <p className={form.question}>{positionRiskQuestion(preview)}</p>

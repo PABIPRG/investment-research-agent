@@ -4,7 +4,7 @@
   max-width: 100%;
 }
 .root[data-tone='strong'] {
-  font-weight: 600;
+  font-weight: 500;
 }
 .root[data-tone='muted'] {
   font-size: 0.8571rem;
@@ -22,8 +22,10 @@
   white-space: pre-wrap;
 }
 .preview[data-lines='1'] {
-  -webkit-line-clamp: 1;
-  max-height: 1.5em;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-height: none;
 }
 .preview[data-lines='3'] {
   -webkit-line-clamp: 3;
@@ -37,12 +39,17 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--hh-accent);
+  color: var(--hh-muted);
   font-size: 0.8571rem;
   line-height: 1.5;
   text-align: left;
   font-weight: 400;
   cursor: pointer;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .root.root button.reveal {
+    min-height: 40px;
+  }
 }
 .root.root button.reveal:hover {
   background: transparent;

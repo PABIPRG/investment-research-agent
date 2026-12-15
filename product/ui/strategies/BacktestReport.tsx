@@ -1,5 +1,7 @@
-import { pct } from './model.js'
+import { ReturnValue } from './ReturnValue.js'
 import css from '../Business.module.css'
+const comparisonFields = ['范围', '策略gross', '策略net', '持有gross', '持有net', '策略费用']
+const sensitivityFields = ['单边综合假设', '样本内策略 / 持有', '样本外策略 / 持有']
 export function BacktestReport({ report: r }: { report: any }) {
   if (!r?.net) return null
   return (
@@ -14,15 +16,12 @@ export function BacktestReport({ report: r }: { report: any }) {
         {r.costs.sell_tax_bps}bps
       </p>
       <div className={css.tableWrap}>
-        <table className={css.table}>
+        <table data-records="comparison" className={css.table}>
           <thead>
             <tr>
-              <th>范围</th>
-              <th>策略gross</th>
-              <th>策略net</th>
-              <th>持有gross</th>
-              <th>持有net</th>
-              <th>策略费用</th>
+              {comparisonFields.map((label) => (
+                <th key={label}>{label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -32,11 +31,23 @@ export function BacktestReport({ report: r }: { report: any }) {
             ].map(([name, k]) => (
               <tr key={k}>
                 <td>{name}</td>
-                <td>{pct(r.gross[k].summary.portfolio.portfolio_return_pct)}</td>
-                <td>{pct(r.net[k].summary.portfolio.portfolio_return_pct)}</td>
-                <td>{pct(r.buy_and_hold.gross[k].summary.portfolio.portfolio_return_pct)}</td>
-                <td>{pct(r.buy_and_hold.net[k].summary.portfolio.portfolio_return_pct)}</td>
-                <td>{r.net[k].fees.toFixed(2)}元</td>
+                <td data-label={comparisonFields[1]}>
+                  <ReturnValue value={r.gross[k].summary.portfolio.portfolio_return_pct} />
+                </td>
+                <td data-label={comparisonFields[2]}>
+                  <ReturnValue value={r.net[k].summary.portfolio.portfolio_return_pct} />
+                </td>
+                <td data-label={comparisonFields[3]}>
+                  <ReturnValue
+                    value={r.buy_and_hold.gross[k].summary.portfolio.portfolio_return_pct}
+                  />
+                </td>
+                <td data-label={comparisonFields[4]}>
+                  <ReturnValue
+                    value={r.buy_and_hold.net[k].summary.portfolio.portfolio_return_pct}
+                  />
+                </td>
+                <td data-label={comparisonFields[5]}>{r.net[k].fees.toFixed(2)}元</td>
               </tr>
             ))}
           </tbody>
@@ -47,25 +58,25 @@ export function BacktestReport({ report: r }: { report: any }) {
         <p>{r.cost_note}</p>
         <p>{r.buy_and_hold.method}</p>
         <div className={css.tableWrap}>
-          <table className={css.table}>
+          <table data-records="sensitivity" className={css.table}>
             <thead>
               <tr>
-                <th>单边综合假设</th>
-                <th>样本内策略 / 持有</th>
-                <th>样本外策略 / 持有</th>
+                {sensitivityFields.map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {r.cost_sensitivity.map((x: any) => (
                 <tr key={x.single_side_bps}>
                   <td>{x.single_side_bps}bps（税另列）</td>
-                  <td>
-                    {pct(x.strategy.in.portfolio_return_pct)} /{' '}
-                    {pct(x.buy_and_hold.in.portfolio_return_pct)}
+                  <td data-label={sensitivityFields[1]} data-wide>
+                    <ReturnValue value={x.strategy.in.portfolio_return_pct} /> /{' '}
+                    <ReturnValue value={x.buy_and_hold.in.portfolio_return_pct} />
                   </td>
-                  <td>
-                    {pct(x.strategy.out.portfolio_return_pct)} /{' '}
-                    {pct(x.buy_and_hold.out.portfolio_return_pct)}
+                  <td data-label={sensitivityFields[2]} data-wide>
+                    <ReturnValue value={x.strategy.out.portfolio_return_pct} /> /{' '}
+                    <ReturnValue value={x.buy_and_hold.out.portfolio_return_pct} />
                   </td>
                 </tr>
               ))}

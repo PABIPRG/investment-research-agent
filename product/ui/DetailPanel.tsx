@@ -2,6 +2,13 @@ import { useText } from './i18n/useText.js'
 import controls from './shared/Controls.module.css'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import css from './Business.module.css'
+
+/** Only newly rendered form feedback should scroll. Historical errors in
+ * records must stay in place when opening a long detail view. */
+export function revealDialogAlert(alert: HTMLElement | null) {
+  if (alert?.closest('dialog[open]')) alert.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 /** Native dialog owns focus trapping and returns focus to the invoking control. */
 export function DetailPanel({
   title,
@@ -22,7 +29,7 @@ export function DetailPanel({
   children: ReactNode
   footer?: ReactNode
   compact?: boolean
-  stableHeight?: boolean
+  stableHeight?: boolean | 'tall'
   deferReminders?: boolean
   selectionContext?: string
 }) {

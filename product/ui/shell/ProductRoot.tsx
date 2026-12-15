@@ -14,8 +14,16 @@ import { useQuiet } from './useQuiet.js'
 
 import { EnvironmentNotice } from './EnvironmentNotice.js'
 import { useNavigationPosition } from './useNavigationPosition.js'
+import { useVisibleViewport } from './useVisibleViewport.js'
 import { navigationMode } from './navigation-preference.js'
-import { PanelToggleIcon, PresenceIcon } from './NavIcons.js'
+import {
+  IconPanelLeftOutlineRegular,
+  IconNewChatOutlineRegular,
+  IconClockOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { History, SidebarHistory, useChatHistory } from './History.js'
+import { beginWelcomeTransition } from './welcome-transition.js'
+import { PresenceIcon } from './NavIcons.js'
 import { parseProductLink } from '../navigation.js'
 export function ProductRoot(props: ChatRuntime & Actions) {
   const t = useText()
@@ -25,9 +33,18 @@ export function ProductRoot(props: ChatRuntime & Actions) {
   const { position } = useNavigationPosition()
   const mode = navigationMode(position, narrow, collapsed)
   const menu = useNavigationMenu(narrow)
+  useVisibleViewport(menu.open)
   const panel = props.usePanelInfo((s) => s.activePanelId),
     list = props.useSessions((s) => s),
     workspaces = props.useWorkspaces((s) => s)
+  const [startFailed, setStartFailed] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [recentOpen, setRecentOpen] = useState(true)
+  useEffect(() => {
+    if (mode !== 'top') setShowHistory(false)
+  }, [mode])
+  useEffect(() => setStartFailed(false), [panel, workspaces.items.length])
+  const history = useChatHistory(list, workspaces, props)
   const [requestedSession, requestSession] = useState(
     () => parseProductLink(window.location.hash)?.session,
   )
@@ -58,6 +75,41 @@ export function ProductRoot(props: ChatRuntime & Actions) {
     props.openHistory(requestedSession)
     requestSession(undefined)
   }, [requestedSession, list.phase, workspaces.phase])
+  const start = () => {
+    const dock = document.querySelector<HTMLElement>(
+      '[data-huohuo-conversation][data-view="chat"][data-arrival="false"] [data-huohuo-companion]',
+    )
+    if (dock && getComputedStyle(dock).visibility !== 'hidden')
+      beginWelcomeTransition(dock.getBoundingClientRect())
+    setStartFailed(false)
+    void props.start().catch(() => {
+      setStartFailed(true)
+      props.select(null)
+      document.querySelector<HTMLInputElement>('[data-huohuo-chat-body] form input')?.focus()
+    })
+  }
+  const newChat = (
+    <button
+      className={sidebarCss.newChat}
+      aria-label={t('chat.new')}
+      title={t('chat.new')}
+      onClick={start}
+    >
+      <IconNewChatOutlineRegular size={16} />
+      {mode === 'wide' && t('chat.new')}
+    </button>
+  )
+  const allHistory = (
+    <button
+      className={sidebarCss.history}
+      aria-label={t('chat.history')}
+      title={t('chat.history')}
+      aria-haspopup="dialog"
+      onClick={() => setShowHistory(true)}
+    >
+      <IconClockOutlineRegular size={16} />
+    </button>
+  )
   const renderBrand = () => (
     <a
       className={rootCss.brand}
@@ -65,47 +117,64 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       aria-label={t('brand.home')}
       onClick={(e) => {
         e.preventDefault()
-        props.start()
+        start()
       }}
     >
       <HeaderMark />
       <span className={rootCss.wordmark}>
         <strong>{t('brand.name')}</strong>
-        <small>{t('brand.tagline')}</small>
       </span>
     </a>
   )
   return (
     <div className={rootCss.root} data-huohuo-navigation="1.4-r1">
-      <GlobalCompanion panel={panel} select={props.select} />
+      <GlobalCompanion
+        panel={panel}
+        select={props.select}
+        mobileHeader={
+          narrow
+            ? (reminders) => (
+                <header className={rootCss.top}>
+                  {renderBrand()}
+                  {reminders}
+                  <div className={sidebarCss.topActions}>
+                    {newChat}
+                    {allHistory}
+                  </div>
+                  <MobileNavigation
+                    {...menu}
+                    panel={panel}
+                    select={props.select}
+                    quiet={quiet}
+                    toggle={toggle}
+                    settings={props.renderSlot('sidebar.settings', { wide: true })}
+                  />
+                </header>
+              )
+            : undefined
+        }
+      />
       {mode === 'top' ? (
         <>
-          <header className={rootCss.top}>
-            {renderBrand()}
-            {narrow ? (
-              <MobileNavigation
-                {...menu}
-                panel={panel}
-                select={props.select}
-                quiet={quiet}
-                toggle={toggle}
-                settings={props.renderSlot('sidebar.settings', { wide: true })}
-              />
-            ) : (
-              <>
-                <Navigation variant="top" panel={panel} select={props.select} />
-                {panel === null && (
-                  <button className={rootCss.presence} onClick={toggle}>
-                    <PresenceIcon quiet={quiet} />
-                    <span>{quiet ? t('nav.show') : t('nav.hide')}</span>
-                  </button>
-                )}
-                <div className={rootCss.settings}>
-                  {props.renderSlot('sidebar.settings', { wide: false })}
-                </div>
-              </>
-            )}
-          </header>
+          {!narrow && (
+            <header className={rootCss.top}>
+              {renderBrand()}
+              <div className={sidebarCss.topActions}>
+                {newChat}
+                {allHistory}
+              </div>
+              <Navigation variant="top" panel={panel} select={props.select} />
+              {panel === null && (
+                <button className={rootCss.presence} onClick={toggle}>
+                  <PresenceIcon quiet={quiet} />
+                  <span>{quiet ? t('nav.show') : t('nav.hide')}</span>
+                </button>
+              )}
+              <div className={rootCss.settings}>
+                {props.renderSlot('sidebar.settings', { wide: false })}
+              </div>
+            </header>
+          )}
           <EnvironmentNotice />
         </>
       ) : (
@@ -121,7 +190,7 @@ export function ProductRoot(props: ChatRuntime & Actions) {
               >
                 <BrandMark size={32} />
                 <span className={sidebarCss.railHint}>
-                  <PanelToggleIcon collapsed />
+                  <IconPanelLeftOutlineRegular size={16} />
                 </span>
               </button>
             ) : (
@@ -134,20 +203,38 @@ export function ProductRoot(props: ChatRuntime & Actions) {
                   aria-expanded={!collapsed}
                   title={t('nav.collapse')}
                 >
-                  <PanelToggleIcon collapsed={collapsed} />
+                  <IconPanelLeftOutlineRegular size={16} />
                 </button>
               </>
             )}
           </div>
-          {!collapsed && <EnvironmentNotice className={sidebarCss.notice} compact />}
-          <Navigation
-            className={sidebarCss.nav}
-            panel={panel}
-            select={props.select}
-            variant="rail"
-            collapsed={collapsed}
-          />
+          {newChat}
+          <div className={sidebarCss.scroll}>
+            <Navigation
+              className={sidebarCss.nav}
+              panel={panel}
+              select={props.select}
+              variant="rail"
+              collapsed={collapsed}
+              sessionSelected={
+                !collapsed &&
+                recentOpen &&
+                history.recent.some((row) => row.id === history.selected)
+              }
+            />
+            <SidebarHistory
+              history={history}
+              collapsed={collapsed}
+              active={panel === null}
+              expanded={!collapsed && recentOpen}
+              toggle={() => {
+                if (collapsed) setCollapsed(false)
+                setRecentOpen(collapsed || !recentOpen)
+              }}
+            />
+          </div>
           <div className={sidebarCss.foot}>
+            {!collapsed && <EnvironmentNotice className={sidebarCss.notice} compact />}
             {panel === null && (
               <button
                 className={sidebarCss.presence}
@@ -164,6 +251,17 @@ export function ProductRoot(props: ChatRuntime & Actions) {
             </div>
           </div>
         </aside>
+      )}
+      {startFailed && panel === null && (
+        <div role="alert" className={rootCss.startFailure}>
+          {t('chat.folderError')}
+          <button type="button" onClick={() => setStartFailed(false)}>
+            {t('common.close')}
+          </button>
+        </div>
+      )}
+      {mode === 'top' && showHistory && (
+        <History history={history} close={() => setShowHistory(false)} />
       )}
     </div>
   )

@@ -18,7 +18,7 @@
   margin: 0;
   font-size: 0.9643rem;
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--hh-ink);
 }
 
@@ -68,8 +68,8 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--hh-accent) 24%, var(--hh-line));
-  background: color-mix(in srgb, var(--hh-soft) 28%, var(--hh-surface));
+  border: 1px solid var(--hh-line);
+  background: var(--hh-paper);
   font-size: 0.8571rem;
   line-height: 1.5;
   color: var(--hh-ink);
@@ -82,8 +82,8 @@
   gap: 12px;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--hh-accent) 30%, var(--hh-line));
-  background: color-mix(in srgb, var(--hh-soft) 45%, var(--hh-surface));
+  border: 1px solid var(--hh-line);
+  background: var(--hh-paper);
   color: var(--hh-ink);
   font-size: 0.8571rem;
   line-height: 1.5;
@@ -100,7 +100,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--hh-accent);
+  background: var(--hh-muted);
   flex: none;
 }
 
@@ -127,7 +127,7 @@
 
 .errorBox strong {
   color: var(--hh-danger);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .errorBox p {

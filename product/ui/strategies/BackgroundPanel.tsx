@@ -1,3 +1,4 @@
+import { StatusTag } from '../shared/StatusTag.js'
 import {
   actionLabels,
   instant,
@@ -42,16 +43,15 @@ export function BackgroundPanel({
         <div>
           <h2>
             后台验证{' '}
-            <span
-              className={panel.badge}
-              data-tone={!plan.enabled ? 'muted' : plan.strategy_ids.length ? 'active' : 'warn'}
+            <StatusTag
+              tone={!plan.enabled ? 'muted' : plan.strategy_ids.length ? 'active' : 'warn'}
             >
               {plan.enabled
                 ? plan.strategy_ids.length
                   ? '已开启'
                   : '已开启 · 等待策略'
                 : '已关闭'}
-            </span>
+            </StatusTag>
           </h2>
           <p className={css.note}>
             工作日 {plan.daily_time}（北京时间） · 回测间隔 {plan.retest_days} 天 · 样本{' '}

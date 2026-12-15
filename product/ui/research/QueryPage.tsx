@@ -1,6 +1,6 @@
 import panel from '../shared/Panel.module.css'
 import page from '../shared/Page.module.css'
-import type { RefObject } from 'react'
+import { useRef, type RefObject } from 'react'
 import { researchQuestion, securityName } from '../business-model.js'
 import business from '../Business.module.css'
 import { TableScroll } from '../shared/TableScroll.js'
@@ -27,6 +27,7 @@ function resultText(row: Execution): string {
   return row.result?.summary || '暂无结论'
 }
 
+const researchFields = ['对象 / 问题', '状态', '结果 / 限制', '更新时间', '操作']
 export function QueryPanel({
   once,
   goChat,
@@ -51,7 +52,10 @@ export function QueryPanel({
     changeFilter,
   } = once
   const pagination = (position: string) => (
-    <nav className={business.tools} aria-label={`研究记录翻页（${position}）`}>
+    <nav
+      className={`${business.tools} ${page.pagination}`}
+      aria-label={`研究记录翻页（${position}）`}
+    >
       <button
         disabled={!cursors.length || list.loading || list.refreshing || switching}
         onClick={() => {
@@ -78,9 +82,16 @@ export function QueryPanel({
       </button>
     </nav>
   )
+  const openedFrom = useRef<HTMLButtonElement | null>(null)
   const back = () => {
     setSelected(undefined)
-    requestAnimationFrame(() => headingRef.current?.focus())
+    requestAnimationFrame(() => {
+      // A tap in WebKit does not always give focus to the button. Only fall
+      // back to the list heading if a refresh removed the original record.
+      const trigger = openedFrom.current
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+      else headingRef.current?.focus()
+    })
   }
   return (
     <>
@@ -112,29 +123,38 @@ export function QueryPanel({
           <ReadStatus loading={list.loading} hasData={false} label="正在加载研究记录…" compact />
         )}
         {data && (
-          <TableScroll className={panel.bleed} busy={switching}>
-            <table className={business.table} style={{ minWidth: tableMinWidth(queryCols) }}>
+          <TableScroll
+            className={panel.bleed}
+            empty={
+              list.data &&
+              !list.error &&
+              !rows.length && (
+                <div className={business.empty}>
+                  {filter === 'all' ? '还没有一次性研究记录。' : '当前筛选条件下没有研究记录。'}
+                  {filter === 'all' ? (
+                    <button onClick={goChat}>去对话中发起研究</button>
+                  ) : (
+                    <button onClick={() => changeFilter('all')}>查看全部</button>
+                  )}
+                </div>
+              )
+            }
+            busy={switching}
+          >
+            <table
+              data-records="research"
+              className={business.table}
+              style={{ minWidth: tableMinWidth(queryCols) }}
+            >
               <TableCols cols={queryCols} />
               <thead>
                 <tr>
-                  {['对象 / 问题', '状态', '结果 / 限制', '更新时间', '操作'].map((label) => (
+                  {researchFields.map((label) => (
                     <th key={label}>{label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {list.data && !list.error && !rows.length && (
-                  <tr>
-                    <td colSpan={5} className={business.empty}>
-                      {filter === 'all' ? '还没有一次性研究记录。' : '当前筛选条件下没有研究记录。'}
-                      {filter === 'all' ? (
-                        <button onClick={goChat}>去对话中发起研究</button>
-                      ) : (
-                        <button onClick={() => changeFilter('all')}>查看全部</button>
-                      )}
-                    </td>
-                  </tr>
-                )}
                 {rows.map((row) => (
                   <tr key={row.execution_id}>
                     <td>
@@ -155,15 +175,22 @@ export function QueryPanel({
                       />
                       <small>{row.scope.entity_id.split(':').at(-1)}</small>
                     </td>
-                    <td>
+                    <td data-label={researchFields[1]} data-wide>
                       <State value={row.status} />
                     </td>
-                    <td>
+                    <td data-label={researchFields[2]} data-wide>
                       <ExpandableText text={resultText(row)} label="研究结果" lines={2} />
                     </td>
-                    <td>{time(row.updated_at)}</td>
-                    <td>
-                      <button onClick={() => setSelected(row.execution_id)}>详情</button>
+                    <td data-label={researchFields[3]}>{time(row.updated_at)}</td>
+                    <td data-row-actions>
+                      <button
+                        onClick={(event) => {
+                          openedFrom.current = event.currentTarget
+                          setSelected(row.execution_id)
+                        }}
+                      >
+                        详情
+                      </button>
                     </td>
                   </tr>
                 ))}

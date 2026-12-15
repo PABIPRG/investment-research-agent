@@ -1,75 +1,58 @@
-.notice {
-  margin: 0;
-  padding: 10px 12px;
-  background: var(--hh-paper);
-  color: var(--hh-muted);
-  font-size: 0.7857rem;
-  line-height: 1.5;
-  border-bottom: 1px solid var(--hh-line);
-}
-.notice strong {
-  display: block;
-  font-weight: 600;
-  color: var(--hh-ink);
-}
-.notice p {
-  margin: 4px 0 0;
-}
 .sidebar {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  padding: 8px 12px max(12px, env(safe-area-inset-bottom));
-  background: var(--hh-surface);
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  background: var(--hh-canvas);
+  border-right: 0.5px solid var(--hh-line);
   color: var(--hh-ink);
 }
-.head {
+.head,
+.topActions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
-  flex: none;
-  min-height: 68px;
-  padding: 4px 0 12px;
-  border-bottom: 1px solid var(--hh-line);
 }
-.collapse {
-  display: grid;
-  place-items: center;
+.head {
   flex: none;
+  justify-content: space-between;
+  height: 44px;
+  padding-left: 4px;
+  margin-bottom: 12px;
+}
+.collapse,
+.railToggle,
+.history,
+.newChat,
+.nav button,
+.session,
+.presence {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 0 10px;
+  min-height: 36px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--hh-ink);
+  text-align: left;
+  white-space: nowrap;
+}
+.collapse,
+.railToggle,
+.topActions button {
+  justify-content: center;
   width: 36px;
   height: 36px;
   padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--hh-muted);
 }
-.collapse:hover {
-  color: var(--hh-ink);
-  background: var(--hh-soft);
-}
-.collapse svg {
-  width: 20px;
-  height: 20px;
-}
-/* 收起态：形象本身就是展开控件，箭头在 hover 或键盘聚焦时才换出来。 */
 .railToggle {
   position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--hh-muted);
-}
-.railToggle img,
-.railHint {
-  transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .railHint {
   position: absolute;
@@ -78,188 +61,150 @@
   place-items: center;
   opacity: 0;
 }
-.railToggle:hover,
-.railToggle:focus-visible {
-  color: var(--hh-ink);
-}
-.railToggle:hover img,
-.railToggle:focus-visible img {
+.railToggle:is(:hover, :focus-visible) img {
   opacity: 0;
 }
-.railToggle:hover .railHint,
-.railToggle:focus-visible .railHint {
+.railToggle:is(:hover, :focus-visible) .railHint {
   opacity: 1;
 }
-.nav {
+.sidebar .newChat {
+  justify-content: center;
+  min-height: 38px;
+  color: var(--hh-ink);
+  background: var(--dsw-alias-button-elevated-fill);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+}
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 12px -4px 0;
+  padding: 0 4px;
+  scrollbar-width: thin;
+}
+.nav,
+.recent,
+.foot,
+.settings {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px 0;
+  gap: 2px;
 }
-.nav button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 0;
-  background: transparent;
+.recent {
+  margin-top: 18px;
+}
+.recent .history {
+  justify-content: space-between;
   color: var(--hh-muted);
-  text-align: left;
-  white-space: nowrap;
+  font-size: 13px;
+  min-height: 32px;
 }
-.nav button:hover {
-  background: var(--hh-paper);
-  color: var(--hh-ink);
+.recent .history[aria-expanded='true'] svg {
+  transform: rotate(90deg);
 }
-.nav button[aria-current='page'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  font-weight: 650;
+.sessions ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.sessions li + li {
+  margin-top: 2px;
+}
+.sessions p {
+  color: var(--hh-muted);
+  font-size: 13px;
+  margin: 4px 10px;
+}
+.sessions p button {
+  background: none;
+  color: var(--dsw-alias-link);
+  padding: 0;
+  border: 0;
+}
+.session > span:first-child {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .navIcon {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
-.navLabel {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.navIcon,
+.presence svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
   margin-left: auto;
-  border-radius: var(--hh-radius-pill, 999px);
-  background: var(--hh-accent);
-  color: var(--hh-on-accent);
-  font-size: 0.7143rem;
-  line-height: 1;
+  color: var(--hh-muted);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .dot {
-  display: none;
-  flex: none;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--hh-accent);
+  background: var(--dsw-alias-state-business-primary);
+  flex: none;
+  margin-left: auto;
+}
+.nav .dot {
+  display: none;
+}
+@media (hover: hover) {
+  .sidebar :is(.nav button, .collapse, .newChat, .history, .session, .presence):hover,
+  .topActions button:hover {
+    color: var(--hh-ink);
+    background: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+.sidebar :is(.nav button, .session)[aria-current='page'] {
+  background: var(--dsw-specific-sidebar-nav-item-active);
 }
 .foot {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   flex: none;
-  padding-top: 12px;
-  border-top: 1px solid var(--hh-line);
+  padding-top: 8px;
 }
-.presence {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--hh-ink);
-  text-align: left;
+.notice {
+  padding: 6px 10px;
+  color: var(--hh-muted);
+  font-size: 12px;
+  line-height: 18px;
 }
-.presence svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
+.notice strong {
+  font-weight: 400;
 }
-.presence:hover {
-  background: var(--hh-paper);
-}
-.settings {
-  display: flex;
-  flex-direction: column;
-}
-/* Adapt the rc2 launcher to the same icon column as product navigation. */
 .settings :global(.VOzbGW_triggerRow) {
   width: 100%;
   margin: 0;
 }
 .settings :global(button[aria-haspopup='dialog']) {
-  min-height: 44px;
-  height: auto;
-  padding: 10px 12px;
-  gap: 12px;
-}
-.settings :global(button[aria-haspopup='dialog'] svg) {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-/* 侧栏切换：列宽一次到位，内容只做 transform/opacity 过渡，切换时聊天区只重排一次。 */
-.sidebar:not([data-collapsed]) > * {
-  animation: hh-rail-wide 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.sidebar[data-collapsed] > * {
-  animation: hh-rail-collapsed 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes hh-rail-wide {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-}
-@keyframes hh-rail-collapsed {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sidebar:not([data-collapsed]) > *,
-  .sidebar[data-collapsed] > * {
-    animation: none;
-  }
-}
-/* Collapsed rail: 56px 图标竖条。 */
-.sidebar[data-collapsed] {
-  padding: 8px 10px;
-}
-.sidebar[data-collapsed] .head {
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 4px 0 12px;
-}
-.sidebar[data-collapsed] .nav {
+  height: 36px;
+  padding: 0 10px;
   gap: 8px;
 }
-.sidebar[data-collapsed] .nav button {
+.sidebar[data-collapsed] {
+  padding: 8px 9px;
+}
+.sidebar[data-collapsed] .head {
+  padding-left: 0;
+  justify-content: center;
+}
+.sidebar[data-collapsed] :is(.nav button, .newChat, .presence, .history, .settings button) {
   position: relative;
   justify-content: center;
+  align-self: center;
   width: 36px;
   height: 36px;
   min-height: 36px;
   padding: 0;
-  margin: 0 auto;
+  gap: 0;
 }
-.sidebar[data-collapsed] .navLabel {
-  display: none;
-}
-.sidebar[data-collapsed] .nav .badge {
+.sidebar[data-collapsed] .navLabel,
+.sidebar[data-collapsed] .badge {
   display: none;
 }
 .sidebar[data-collapsed] .nav .dot {
@@ -268,22 +213,9 @@
   top: 6px;
   right: 6px;
 }
-.sidebar[data-collapsed] .foot {
-  align-items: center;
-}
-.sidebar[data-collapsed] .presence {
-  justify-content: center;
-  width: 36px;
-  min-height: 36px;
-  padding: 0;
-}
-.sidebar[data-collapsed] .settings {
-  align-items: center;
-}
-.sidebar[data-collapsed] .settings :global(button[aria-haspopup='dialog']) {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 0;
-  gap: 0;
+@media (max-width: 600px) {
+  .topActions button {
+    width: 40px;
+    height: 40px;
+  }
 }

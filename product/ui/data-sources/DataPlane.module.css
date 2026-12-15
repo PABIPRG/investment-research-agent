@@ -59,7 +59,7 @@
   background: var(--hh-paper);
 }
 .tier[data-tier='L0'] {
-  color: var(--hh-accent);
+  color: var(--hh-ink);
 }
 .tier[data-tier='L2'] {
   color: var(--hh-warning);
@@ -125,7 +125,7 @@
   color: var(--hh-muted);
 }
 .savedHint {
-  color: var(--hh-accent);
+  color: var(--hh-muted);
 }
 .dialogActions {
   display: flex;

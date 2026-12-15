@@ -33,7 +33,12 @@ export function Account({ select }: Pick<Actions, 'select'>) {
       : accountNote(account, error)
   const hasSources = !!account?.sources.length
   return (
-    <section data-huohuo-account className={css.account} aria-label={t('account.title')}>
+    <section
+      data-huohuo-account
+      data-empty={!error && account?.holdings_status === 'not_recorded'}
+      className={css.account}
+      aria-label={t('account.title')}
+    >
       <div className={css.accountTitle}>
         <span className={css.titleGroup}>
           <strong>{t('account.title')}</strong>

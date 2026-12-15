@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
+import { StatusTag } from '../shared/StatusTag.js'
 import {
   fetchStrategyPlugins,
   runStrategyPluginCommand,
@@ -84,13 +85,13 @@ export function StrategyPluginsDialog({ close }: { close: () => void }) {
     }
   }
   return (
-    <DetailPanel title="策略包" close={close} compact>
+    <DetailPanel title="策略包" close={close} compact deferReminders>
       <p className={css.note}>
         官方内置包只读，不可停用或卸载；本地安装仅接受 .hhstrat.zip，先预览确认再安装。Tier 2/3
         策略包当前版本暂不支持。
       </p>
       {error && (
-        <p role="alert" className={css.error}>
+        <p ref={revealDialogAlert} role="alert" className={css.error}>
           {error}
         </p>
       )}
@@ -109,20 +110,15 @@ export function StrategyPluginsDialog({ close }: { close: () => void }) {
               <div className={css.cardHead}>
                 <strong>{plugin.display_name || plugin.package_id}</strong>
                 <span className={css.badges}>
-                  <span className={css.badge}>{tierLabels[plugin.tier] ?? plugin.tier}</span>
-                  <span className={css.badge}>
+                  <StatusTag tone="muted">{tierLabels[plugin.tier] ?? plugin.tier}</StatusTag>
+                  <StatusTag tone="muted">
                     {trustLabels[plugin.trust_level] ?? plugin.trust_level}
-                  </span>
-                  <span
-                    className={css.badge}
-                    data-tone={plugin.status === 'installed' ? 'ok' : undefined}
-                  >
+                  </StatusTag>
+                  <StatusTag tone={plugin.status === 'installed' ? 'active' : 'muted'}>
                     {pluginStatusLabels[plugin.status] ?? plugin.status}
-                  </span>
+                  </StatusTag>
                   {plugin.data_requirements?.requires_volume_verified && (
-                    <span className={css.badge} data-tone="warn">
-                      成交量核验
-                    </span>
+                    <StatusTag tone="warn">成交量核验</StatusTag>
                   )}
                 </span>
               </div>

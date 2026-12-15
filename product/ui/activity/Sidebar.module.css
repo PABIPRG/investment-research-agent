@@ -7,7 +7,7 @@
 .panel h2 {
   font-size: 1.0714rem;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 500;
   margin: 0;
 }
 .panel small,
@@ -30,7 +30,7 @@
 .task h3 {
   font-size: 1rem;
   line-height: 1.6;
-  font-weight: 600;
+  font-weight: 500;
   margin: 4px 0;
 }
 .task p {
@@ -60,11 +60,11 @@
   flex: none;
 }
 .status[data-active] {
-  color: var(--hh-accent);
+  color: var(--hh-ink);
 }
 .task button.link {
   background: transparent;
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   border: 0;
   padding: 5px 0 0;
   font-size: 0.8571rem;
@@ -99,7 +99,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 14px 0 3px;
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   width: 100%;
   font-size: 0.8571rem;
   line-height: 1.6;

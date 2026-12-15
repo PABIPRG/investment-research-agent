@@ -9,16 +9,19 @@ import css from './TableScroll.module.css'
 export function TableScroll({
   className = '',
   busy,
+  empty,
   stickyFirst = false,
   stickyActions = false,
   children,
 }: {
   className?: string
   busy?: boolean
+  empty?: ReactNode
   stickyFirst?: boolean
   stickyActions?: boolean
   children: ReactNode
 }) {
+  const showEmpty = Boolean(empty)
   const scroller = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   useEffect(() => {
@@ -39,7 +42,14 @@ export function TableScroll({
       el.removeEventListener('scroll', update)
       observer?.disconnect()
     }
-  }, [])
+  }, [showEmpty])
+  // Empty states must fit the viewport, independently of the data columns' minimum width.
+  if (showEmpty)
+    return (
+      <div className={className} aria-busy={busy}>
+        {empty}
+      </div>
+    )
   const step = (dir: -1 | 1) => {
     const el = scroller.current
     if (!el) return

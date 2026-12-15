@@ -1,15 +1,20 @@
 import type { StrategyView } from './model.js'
 import type { StrategyInventoryItem } from './strategy-progress.js'
 import { actionablePreview } from './strategy-preview.js'
-import { appliedEvolution, evolutionResult } from './strategy-records.js'
+import { appliedEvolution, evolutionResult, strategyStopFact } from './strategy-records.js'
 
 export type RouteState = 'candidate' | 'tracking' | 'watch' | 'stopped'
 export type RouteEdge = 'backtest' | 'demote' | 'restore' | 'retire'
-export type RouteTransition = { edge: RouteEdge; from: RouteState; to: RouteState }
+export type RouteTransition = {
+  edge: Exclude<RouteEdge, 'backtest'>
+  from: RouteState
+  to: RouteState
+}
 export type StrategyRouteModel = {
   current?: RouteState
   pending?: RouteTransition
   applied?: RouteTransition
+  outdated?: 'stale' | 'expired'
   fact?: 'manual-stop' | 'upgraded'
 }
 export const routeLabels: Record<RouteState, string> = {
@@ -37,15 +42,12 @@ export function strategyRoute(view: StrategyView, item: StrategyInventoryItem): 
   const current = Object.hasOwn(routeLabels, item.band) ? (item.band as RouteState) : undefined
   const model: StrategyRouteModel = { current }
   if (!current) return model
-  if (
-    current === 'stopped' &&
-    strategy.status === 'retired' &&
-    strategy.evolve?.state !== 'retired'
-  ) {
+  if (current === 'stopped' && strategyStopFact(strategy) === 'manual') {
     model.fact = 'manual-stop'
     return model
   }
   const pending = actionablePreview(view, strategy)
+  if (item.outdated) model.outdated = item.outdated
   for (const action of pending?.actions ?? []) {
     if (action.sid !== strategy.id) continue
     const proposed: RouteTransition | undefined =
@@ -126,12 +128,12 @@ export function routeConnectors(
         : `M ${right(c)} ${cy(c)} C ${right(c) + 20} ${cy(c)} ${t.x - 20} ${cy(t)} ${t.x} ${cy(t)}`,
       label: '完成回测',
       labelX: mobile ? cx(c) + 8 : (right(c) + t.x) / 2,
-      labelY: mobile ? (bottom(c) + t.y) / 2 : cy(c) - 10,
+      labelY: mobile ? (bottom(c) + t.y) / 2 + 4 : cy(c) - 10,
     },
     {
       id: 'demote',
       edge: 'demote',
-      path: `M ${right(t)} ${cy(t) - 10} C ${gapX} ${cy(t) - 26} ${gapX} ${cy(w) - 26} ${w.x} ${cy(w) - 10}`,
+      path: `M ${right(t)} ${cy(t) - 10} C ${gapX} ${cy(t) - (mobile ? 22 : 24)} ${gapX} ${cy(w) - (mobile ? 22 : 24)} ${w.x} ${cy(w) - 10}`,
       label: '降级',
       labelX: gapX,
       labelY: cy(t) - 23,
@@ -139,10 +141,10 @@ export function routeConnectors(
     {
       id: 'restore',
       edge: 'restore',
-      path: `M ${w.x} ${cy(w) + 10} C ${gapX} ${cy(w) + 26} ${gapX} ${cy(t) + 26} ${right(t)} ${cy(t) + 10}`,
+      path: `M ${w.x} ${cy(w) + 10} C ${gapX} ${cy(w) + (mobile ? 22 : 23)} ${gapX} ${cy(t) + (mobile ? 22 : 23)} ${right(t)} ${cy(t) + 10}`,
       label: '升级',
       labelX: gapX,
-      labelY: cy(t) + 33,
+      labelY: cy(t) + (mobile ? 36 : 33),
     },
   ]
   for (const [state, box] of [
@@ -150,16 +152,14 @@ export function routeConnectors(
     ['watch', w],
   ] as const) {
     const endX = cx(s) + (state === 'tracking' ? -18 : 18)
-    const dropTop = mobile ? 22 : 34
-    const dropBottom = mobile ? 18 : 22
+    const dropTop = mobile ? 28 : 38
+    const dropBottom = mobile ? 20 : 22
     routes.push({
       id: `retire-${state}`,
       edge: 'retire',
       from: state,
       path: `M ${cx(box)} ${bottom(box)} C ${cx(box)} ${bottom(box) + dropTop} ${endX} ${s.y - dropBottom} ${endX} ${s.y}`,
-      ...(state === 'watch'
-        ? { label: '评估淘汰', labelX: mobile ? cx(w) - 6 : cx(w) - 34, labelY: s.y - 16 }
-        : {}),
+      ...(state === 'watch' ? { label: '评估淘汰', labelX: cx(s), labelY: s.y - 16 } : {}),
     })
   }
   return routes

@@ -1,6 +1,6 @@
 import { Select } from '../shared/Select.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { Security } from '../investment/types.js'
 import { defaults, paramLabels, ruleLabels } from './model.js'
 import { MultiSecurityPicker } from './MultiSecurityPicker.js'
@@ -67,19 +67,24 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
     ? validateParamsSchema(selectedPlugin.params_schema, pluginParams)
     : []
   const maximum = poolEnabled ? 20 : 3
-  const ready =
-    securities.length >= (poolEnabled ? 2 : 1) &&
-    (!poolEnabled ||
-      (pool.top_n <= securities.length &&
-        securities.every((s) => s.kind !== 'fund' && s.kind !== 'index'))) &&
-    pluginErrors.length === 0
+  const hintId = useId()
+  const unsupported = poolEnabled && securities.some((s) => s.kind === 'fund' || s.kind === 'index')
+  const previewHint = () => {
+    if (unsupported) return '请移除非 A 股证券，或切回固定篮子。'
+    if (poolEnabled && securities.length < 2) return '动态资产池至少需要 2 只股票。'
+    if (poolEnabled && pool.top_n > securities.length)
+      return `已选 ${securities.length} 只股票，请补足到 ${pool.top_n} 只或调低最多持仓数。`
+    if (!securities.length) return '请先选择证券。'
+    if (pluginErrors.length) return '请检查策略包参数。'
+  }
+  const hint = previewHint()
   return (
     <form
       className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
-        if (ready)
+        if (!hint)
           submit({
             name: data.get('name'),
             ...(selectedPlugin
@@ -136,9 +141,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
           />
           启用动态资产池：定期按规则和动量排名换股，等权持有前 N 只
         </label>
-        {poolEnabled && securities.some((s) => s.kind === 'fund' || s.kind === 'index') && (
-          <p role="alert">动态资产池仅支持沪深 A 股，请移除基金或切回固定篮子。</p>
-        )}
+        {unsupported && <p role="alert">动态资产池仅支持沪深 A 股，请移除基金或切回固定篮子。</p>}
         <MultiSecurityPicker
           value={securities}
           onChange={setSecurities}
@@ -247,8 +250,18 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
           </p>
         </div>
       </FieldGroup>
+      {hint && (
+        <p className={form.hint} id={hintId} role="status">
+          {hint}
+        </p>
+      )}
       <div className={form.actions}>
-        <button data-variant="primary" disabled={busy || !ready} type="submit">
+        <button
+          data-variant="primary"
+          disabled={busy || !!hint}
+          aria-describedby={hint ? hintId : undefined}
+          type="submit"
+        >
           {busy ? '正在准备预览…' : '预览策略'}
         </button>
       </div>

@@ -9,23 +9,23 @@
   scrollbar-width: thin;
   scrollbar-color: var(--hh-line) transparent;
 }
-.root[data-sticky-actions] :is(th, td:not([colspan])):last-child {
-  position: sticky;
-  right: 0;
-  z-index: 1;
-  background: var(--hh-surface);
-  transition: box-shadow 120ms ease;
-}
-.root[data-sticky-actions] th:last-child,
-.root[data-sticky-actions] tbody tr:hover td:last-child {
-  background: var(--hh-paper);
-}
-.root[data-sticky-actions][data-more-right] :is(th, td:not([colspan])):last-child {
-  box-shadow:
-    -1px 0 0 var(--hh-line),
-    -10px 0 12px -10px color-mix(in srgb, var(--hh-ink) 22%, transparent);
-}
 @media (min-width: 601px) {
+  .root[data-sticky-actions] :is(th, td:not([colspan])):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--hh-surface);
+    transition: box-shadow 120ms ease;
+  }
+  .root[data-sticky-actions] th:last-child,
+  .root[data-sticky-actions] tbody tr:hover td:last-child {
+    background: var(--hh-paper);
+  }
+  .root[data-sticky-actions][data-more-right] :is(th, td:not([colspan])):last-child {
+    box-shadow:
+      -1px 0 0 var(--hh-line),
+      -10px 0 12px -10px color-mix(in srgb, var(--hh-ink) 22%, transparent);
+  }
   .root[data-sticky-first] :is(th, td:not([colspan])):first-child {
     position: sticky;
     left: 0;
@@ -41,12 +41,6 @@
     box-shadow:
       1px 0 0 var(--hh-line),
       10px 0 12px -10px color-mix(in srgb, var(--hh-ink) 22%, transparent);
-  }
-}
-@media (max-width: 600px) {
-  .root[data-sticky-actions] td:last-child button {
-    display: block;
-    margin-left: -8px;
   }
 }
 .bar {
@@ -79,15 +73,14 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-pill, 999px);
-  corner-shape: round;
+  border-radius: var(--dsw-radius-md);
   background: var(--hh-surface);
   color: var(--hh-ink);
   cursor: pointer;
 }
 .bar button.step:hover:not(:disabled) {
-  border-color: var(--hh-accent);
-  color: var(--hh-accent);
+  border-color: var(--dsw-alias-border-l4);
+  color: var(--hh-ink);
 }
 .bar button.step:disabled {
   opacity: 0.35;
@@ -97,13 +90,13 @@
   width: 14px;
   height: 14px;
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (pointer: coarse) {
   .bar {
     padding: 6px 16px;
   }
   .bar button.step {
-    width: 34px;
-    height: 34px;
-    min-height: 34px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
   }
 }

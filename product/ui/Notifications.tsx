@@ -1,3 +1,4 @@
+import { StatusTag } from './shared/StatusTag.js'
 import { useSnapshot } from './shared/useSnapshot.js'
 import { ReadFeedback } from './shared/ReadFeedback.js'
 import page from './shared/Page.module.css'
@@ -127,11 +128,7 @@ export function NotificationsPage({
                 <span>
                   已启用 {config.channels.length} / {Object.keys(channelLabels).length} 个渠道
                 </span>
-                {!config.enabled && (
-                  <span className={panel.badge} data-tone="warn">
-                    总开关已关闭
-                  </span>
-                )}
+                {!config.enabled && <StatusTag tone="warn">总开关已关闭</StatusTag>}
               </div>
             </div>
             <ChannelCards

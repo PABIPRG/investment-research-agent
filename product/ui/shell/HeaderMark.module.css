@@ -2,17 +2,9 @@
   position: relative;
   display: block;
   flex: none;
-  width: 60px;
-  height: 64px;
+  width: 32px;
+  height: 34px;
   pointer-events: none;
-}
-.frame::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 3px;
-  border-top: 1px solid var(--hh-line);
 }
 .frame .image {
   position: absolute;
@@ -23,12 +15,6 @@
 }
 .frame .fallback {
   margin: auto;
-  width: 44px;
-  height: 48px;
-}
-@media (max-width: 600px) {
-  .frame {
-    width: 52px;
-    height: 58px;
-  }
+  width: 28px;
+  height: 30px;
 }

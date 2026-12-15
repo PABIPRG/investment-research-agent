@@ -159,6 +159,7 @@ export function TransferSection({ api: providedApi }: { api?: TransferRequest })
                   {uploads.map((item) => (
                     <div key={item.upload_id}>
                       <button
+                        className={controls.toggle}
                         aria-pressed={upload?.upload_id === item.upload_id}
                         disabled={locked}
                         onClick={() => choose(item)}

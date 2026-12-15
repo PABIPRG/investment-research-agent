@@ -1,3 +1,4 @@
+import { useAnchoredPanel } from './useAnchoredPanel.js'
 import {
   Children,
   isValidElement,
@@ -67,7 +68,6 @@ export function Select({
       : (options.find((o) => !o.disabled)?.value ?? options[0]?.value ?? '')
   const [innerValue, setInnerValue] = useState(initial)
   const [open, setOpen] = useState(false)
-  const [dropUp, setDropUp] = useState(false)
   const [active, setActive] = useState(-1)
   const rootRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -76,7 +76,10 @@ export function Select({
 
   const currentValue = controlled ? String(value) : innerValue
   const selectedIndex = options.findIndex((o) => o.value === currentValue)
-  const selected = selectedIndex >= 0 ? options[selectedIndex] : options[0]
+  const selected =
+    options[selectedIndex] ?? options.find((item) => item.disabled && item.value === '')
+  // A disabled empty option prompts for input. An enabled empty option can mean “all”.
+  const placeholder = !selected || (selected.disabled && selected.value === '')
 
   useEffect(() => {
     if (!open) return
@@ -87,62 +90,15 @@ export function Select({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
+  useAnchoredPanel(triggerRef, listId, open, 'select')
   useLayoutEffect(() => {
-    const menu = menuRef.current
-    const trigger = triggerRef.current
-    if (!open || !menu || !trigger) return
-    const usePopover = typeof menu.showPopover === 'function'
-    if (usePopover) {
-      menu.setAttribute('popover', 'manual')
-      try {
-        menu.showPopover()
-      } catch {
-        /* Ignore already open popover. */
-      }
-    }
-    const place = (event?: Event) => {
-      if (event?.target === menu) return
-      const rect = trigger.getBoundingClientRect()
-      if (rect.width === 0 && rect.height === 0) {
-        setOpen(false)
-        return
-      }
-      const gap = 6
-      const margin = 12
-      const spaceBelow = window.innerHeight - rect.bottom - margin - gap
-      const spaceAbove = rect.top - margin - gap
-      const needed = Math.min(options.length * 36 + 10, 260)
-      const up = spaceBelow < needed && spaceAbove > spaceBelow
-      setDropUp(up)
-      const width = Math.min(rect.width, window.innerWidth - 16)
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
-      const maxHeight = Math.max(120, Math.min(260, up ? spaceAbove : spaceBelow))
-      menu.style.left = `${Math.round(left)}px`
-      menu.style.width = `${Math.round(width)}px`
-      menu.style.maxHeight = `${Math.round(maxHeight)}px`
-      if (up) {
-        menu.style.top = 'auto'
-        menu.style.bottom = `${Math.round(window.innerHeight - rect.top + gap)}px`
-      } else {
-        menu.style.bottom = 'auto'
-        menu.style.top = `${Math.round(rect.bottom + gap)}px`
-      }
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-      if (usePopover) {
-        try {
-          menu.hidePopover()
-        } catch {
-          /* Ignore already closed popover. */
-        }
-      }
-    }
-  }, [open, options.length])
+    const list = menuRef.current
+    const option = list?.children[active] as HTMLElement | undefined
+    if (!open || !option || !list) return
+    if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop
+    else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight
+  }, [active, open])
 
   const openMenu = () => {
     if (disabled) return
@@ -201,7 +157,7 @@ export function Select({
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-        data-placeholder={selected?.disabled || !selected?.value ? 'true' : undefined}
+        data-placeholder={placeholder || undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open) {
@@ -247,23 +203,25 @@ export function Select({
           id={listId}
           role="listbox"
           className={css.selectMenu}
-          data-placement={dropUp ? 'top' : 'bottom'}
+          // A wrapping label can click the trigger again when this action swaps or closes the panel.
+          onClick={(event) => event.preventDefault()}
         >
           {options.map((item, i) => {
-            const isSelected = item.value === currentValue
+            const isSelected = !placeholder && i === selectedIndex
             return (
               <li
                 key={`${item.value}-${i}`}
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={isSelected}
+                aria-disabled={item.disabled || undefined}
               >
                 <button
                   type="button"
                   className={css.selectOption}
                   disabled={item.disabled}
                   data-active={i === active || undefined}
-                  aria-selected={isSelected}
+                  tabIndex={-1}
                   onMouseEnter={() => {
                     if (!item.disabled) setActive(i)
                   }}

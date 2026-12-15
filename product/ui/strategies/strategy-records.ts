@@ -1,4 +1,9 @@
 import { paramLabels, ruleLabel, verification, type Run, type Strategy } from './model.js'
+export function strategyStopFact(strategy: Strategy): 'eliminated' | 'manual' | undefined {
+  if (strategy.evolve?.state === 'retired') return 'eliminated'
+  if (strategy.status === 'retired') return 'manual'
+  return undefined
+}
 export function evolutionResult(run: Run) {
   return run.result?.evolution ?? run.result
 }

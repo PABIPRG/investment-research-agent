@@ -34,8 +34,8 @@
   font-weight: 500;
 }
 .kind[data-kind='research'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
+  background: var(--hh-paper);
+  color: var(--hh-ink);
 }
 .kind[data-kind='reminder'] {
   background: var(--hh-warning-bg);
@@ -52,7 +52,7 @@
 .event h3 {
   font-size: 1rem;
   line-height: 1.45;
-  font-weight: 600;
+  font-weight: 500;
   margin: 0;
   color: var(--hh-ink);
 }
@@ -112,7 +112,7 @@
   min-height: 28px;
   margin-right: -6px;
   border-radius: var(--hh-radius-sm, 8px);
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   font-size: 0.8571rem;
   line-height: 1.5;
   display: inline-flex;
@@ -122,7 +122,7 @@
   white-space: nowrap;
 }
 .event footer button:hover {
-  background: var(--hh-soft);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .explanation {
   margin-top: 6px;
@@ -147,7 +147,7 @@
 .detailLabel {
   color: var(--hh-ink);
   font-size: 0.7857rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .fullSummary {
   margin: 0;
@@ -174,24 +174,6 @@
   color: var(--hh-ink);
   font-weight: 500;
 }
-.receiptBadge {
-  padding: 1px 7px;
-  border-radius: var(--hh-radius-pill, 999px);
-  background: var(--hh-surface);
-  border: 1px solid var(--hh-line);
-  color: var(--hh-muted);
-  font-size: 0.7857rem;
-}
-.receiptBadge[data-tone='ok'] {
-  background: var(--hh-soft);
-  border-color: color-mix(in srgb, var(--hh-accent) 24%, transparent);
-  color: var(--hh-accent);
-}
-.receiptBadge[data-tone='warn'] {
-  background: var(--hh-warning-bg);
-  border-color: var(--hh-warning-line);
-  color: var(--hh-warning);
-}
 .receiptHint {
   color: var(--hh-muted);
 }
@@ -215,7 +197,7 @@
   background: transparent;
   padding: 2px 0;
   min-height: 26px;
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   font-size: 0.8571rem;
   font-weight: 500;
 }
@@ -232,11 +214,11 @@
   padding: 3px 10px;
   border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
-  color: var(--hh-accent);
+  color: var(--hh-muted);
   line-height: 1.5;
 }
 .groupDetails > summary:hover {
-  background: var(--hh-soft);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .groupRows {
   margin-top: 8px;

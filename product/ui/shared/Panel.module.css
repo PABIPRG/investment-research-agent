@@ -1,9 +1,9 @@
 /* A titled page block; whitespace between panels replaces stacked full-width rules. */
 .panel {
   margin: 0 0 16px;
-  padding: 18px 20px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-md, 12px);
+  padding: 16px 20px;
+  border: 0.5px solid var(--hh-line);
+  border-radius: var(--dsw-radius-lg);
   background: var(--hh-surface);
 }
 .head {
@@ -17,12 +17,12 @@
   margin: 0;
   font-size: 1.1429rem;
   line-height: 1.45;
-  font-weight: 600;
+  font-weight: 500;
 }
 .head p {
   margin: 0;
   color: var(--hh-muted);
-  font-size: 0.8571rem;
+  font-size: 13px;
   line-height: 1.5;
 }
 .row {
@@ -68,8 +68,8 @@
 /* A table that runs to the panel edges. */
 .panel .bleed {
   max-width: none;
-  margin: 0 -20px -18px;
-  border-radius: 0 0 calc(var(--hh-radius-md, 12px) - 1px) calc(var(--hh-radius-md, 12px) - 1px);
+  margin: 0 -20px -16px;
+  border-radius: 0 0 calc(var(--hh-radius-lg, 16px) - 1px) calc(var(--hh-radius-lg, 16px) - 1px);
   overflow: hidden;
 }
 .panel .bleed:not(:last-child) {
@@ -98,45 +98,6 @@
 .stack > details:first-of-type {
   border-top: 0;
   padding-top: 0;
-}
-/* Semantic status pill; keeps state values visually distinct from prose. */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
-  border-radius: var(--hh-radius-pill, 999px);
-  font-size: 0.8571rem;
-  line-height: 1.5;
-  font-weight: 600;
-  white-space: nowrap;
-  vertical-align: middle;
-  background: var(--hh-paper);
-  color: var(--hh-muted);
-  border: 1px solid var(--hh-line);
-}
-.badge::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-}
-.badge[data-tone='active'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  border-color: color-mix(in srgb, var(--hh-accent) 28%, transparent);
-}
-.badge[data-tone='warn'] {
-  background: var(--hh-warning-bg);
-  color: var(--hh-warning);
-  border-color: var(--hh-warning-line);
-}
-.badge[data-tone='danger'] {
-  background: color-mix(in srgb, var(--hh-danger) 10%, var(--hh-surface));
-  color: var(--hh-danger);
-  border-color: color-mix(in srgb, var(--hh-danger) 35%, transparent);
 }
 .statusLine {
   display: flex;

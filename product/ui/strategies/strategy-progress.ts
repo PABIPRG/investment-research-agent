@@ -1,6 +1,7 @@
-import { actionablePreview, ownPreview, adjustmentNotice } from './strategy-preview.js'
+import { actionablePreview, outdatedPreview, adjustmentNotice } from './strategy-preview.js'
 export { actionablePreview, ownPreview } from './strategy-preview.js'
-import { actionLabels, type Strategy, type StrategyView } from './model.js'
+import { strategyStopFact } from './strategy-records.js'
+import { actionLabels, previewState, type Strategy, type StrategyView } from './model.js'
 
 export type StrategyEvolutionProgress = {
   validShadowDays: number
@@ -25,6 +26,7 @@ export type StrategyInventoryItem = {
   band: StrategyWorkflowBand
   stateLabel: string
   actionCount: number
+  outdated?: 'expired' | 'stale'
   nav: number | null
   returnPct: number | null
   maxDrawdownPct: number | null
@@ -50,6 +52,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       (item: any) => item?.strategy_id === strategy.id || item?.subjects?.includes(strategy.id),
     )
     const preview = actionablePreview(view, strategy)
+    const outdated = outdatedPreview(view, strategy)
     const actionCount = preview?.actions.length ?? 0
     const running = [...(view.background_jobs ?? []), ...view.runs].find(
       (run) =>
@@ -72,64 +75,63 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
                 ? 'watch'
                 : 'tracking'
     const upgraded = Number(strategy.evolve?.tier) >= 2
-    const latestEvaluation = view.runs.find(
+    const evaluated = view.runs.some(
       (r) =>
         r.action === 'evolve' &&
         r.status === 'completed' &&
         (r.strategy_id === strategy.id || r.subjects?.includes(strategy.id)),
     )
-    const evaluated = !!latestEvaluation
     const needed = progress.remainingShadowDays > 0 ? 'shadow' : 'evolve'
     const automated =
       view.automation?.enabled &&
       view.automation.strategy_ids.includes(strategy.id) &&
       view.automation.actions.includes(needed)
-    const nextAction = running
-      ? 'records'
-      : actionCount
-        ? 'proposal'
-        : band === 'candidate'
-          ? 'backtest'
-          : !['tracking', 'watch'].includes(band)
-            ? 'records'
-            : automated
-              ? 'records'
-              : progress.remainingShadowDays > 0
-                ? 'shadow'
-                : 'evolve'
+    let nextAction = 'records'
+    if (!running) {
+      if (actionCount) nextAction = 'proposal'
+      else if (outdated) nextAction = 'evolve'
+      else if (band === 'candidate') nextAction = 'backtest'
+      else if (!automated && ['tracking', 'watch'].includes(band)) nextAction = needed
+    }
+    const stopFact = band === 'stopped' ? strategyStopFact(strategy) : undefined
     const statusText = running
       ? `正在${actionLabels[running.action] ?? running.action}…`
       : actionCount
         ? adjustmentNotice(preview)
-        : band === 'stopped'
-          ? strategy.evolve?.state === 'retired'
-            ? '已淘汰，停止模拟跟踪'
-            : '已手动停止模拟跟踪'
-          : band === 'rejected'
-            ? '候选未采用'
-            : band === 'unknown'
-              ? '请核对策略记录'
-              : band === 'candidate'
-                ? strategy.mutated_from
-                  ? '衍生候选，需独立回测'
-                  : '先用历史行情检验规则'
-                : band === 'watch'
-                  ? '继续模拟跟踪，暂停推荐'
-                  : upgraded
-                    ? '已升级，继续模拟跟踪'
-                    : evaluated
-                      ? '已评估，继续模拟跟踪'
-                      : progress.remainingShadowDays > 0
-                        ? `再跟踪 ${progress.remainingShadowDays} 个有效交易日可评估`
-                        : automated
-                          ? '已满足条件，等待后台评估'
-                          : '可以评估了'
+        : outdated
+          ? previewState(outdated)
+          : band === 'stopped'
+            ? stopFact === 'eliminated'
+              ? '已淘汰，停止模拟跟踪'
+              : stopFact === 'manual'
+                ? '已手动停止模拟跟踪'
+                : '已停止，原因待核对'
+            : band === 'rejected'
+              ? '候选未采用'
+              : band === 'unknown'
+                ? '请核对策略记录'
+                : band === 'candidate'
+                  ? strategy.mutated_from
+                    ? '衍生候选，需独立回测'
+                    : '先用历史行情检验规则'
+                  : band === 'watch'
+                    ? '继续模拟跟踪，暂停推荐'
+                    : upgraded
+                      ? '已升级，继续模拟跟踪'
+                      : evaluated
+                        ? '已评估，继续模拟跟踪'
+                        : progress.remainingShadowDays > 0
+                          ? `再跟踪 ${progress.remainingShadowDays} 个有效交易日可评估`
+                          : automated
+                            ? '已满足条件，等待后台评估'
+                            : '可以评估了'
     return {
       strategy,
       progress,
       band,
       stateLabel: strategyWorkflowLabels[band],
       actionCount,
+      outdated,
       upgraded,
       evaluated,
       nextAction,
@@ -140,9 +142,9 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
             : '查看记录'
           : nextAction === 'proposal'
             ? '查看调整'
-            : (({ shadow: '更新模拟跟踪', evolve: '评估策略' } as Record<string, string>)[
-                nextAction
-              ] ?? actionLabels[nextAction]),
+            : outdated
+              ? '重新评估'
+              : actionLabels[nextAction],
       runningAction: running?.action,
       statusText,
       nav: Number.isFinite(attribution?.nav) ? attribution.nav : null,

@@ -1,0 +1,210 @@
+.networkCard {
+  position: relative;
+  border-top: 1px solid var(--hh-line);
+  padding-bottom: 10px;
+}
+.network {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  justify-content: space-between;
+  align-items: start;
+  height: 172px;
+  padding-top: 18px;
+}
+.network .node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-surface);
+  white-space: nowrap;
+  justify-self: center;
+  width: clamp(96px, calc(25cqi - 45px), 112px);
+  height: 46px;
+  padding: 0 6px;
+  border-radius: var(--hh-radius-sm);
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--hh-muted);
+}
+.network [data-route-node='candidate'] {
+  grid-column: 1;
+  grid-row: 1;
+}
+.network [data-route-node='tracking'] {
+  grid-column: 2;
+  grid-row: 1;
+}
+.network [data-route-node='watch'] {
+  grid-column: 3;
+  grid-row: 1;
+}
+.network [data-route-node='stopped'] {
+  grid-column: 2 / 4;
+  justify-self: center;
+  margin-top: 54px;
+  min-width: clamp(96px, calc(25cqi - 45px), 112px);
+  width: auto;
+  padding: 0 12px;
+}
+.network .node[data-visited] {
+  background: var(--hh-surface);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, var(--hh-line));
+  color: var(--hh-ink);
+}
+.network .node[aria-current] {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+  border: 2px solid var(--dsw-alias-state-business-primary);
+  font-weight: 500;
+}
+.network .node[data-route-node='stopped'][aria-current] {
+  border: 2px solid var(--hh-ink);
+  color: var(--hh-ink);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.network .node[data-pending] {
+  background: var(--hh-warning-bg);
+  color: var(--hh-warning);
+  border: 1.5px dashed var(--hh-warning);
+}
+.current {
+  font-size: 12px;
+  line-height: 15px;
+  color: inherit;
+  font-weight: 500;
+}
+.connectors {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.connectors text {
+  fill: var(--hh-muted);
+  font-size: 12px;
+  paint-order: stroke fill;
+  stroke: var(--hh-paper);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.line {
+  fill: none;
+  stroke: var(--hh-muted);
+  stroke-opacity: 0.42;
+  stroke-width: 1.5;
+}
+.base {
+  fill: var(--hh-muted);
+  fill-opacity: 0.6;
+}
+.line.pending {
+  fill: none;
+  stroke: var(--hh-warning);
+  stroke-opacity: 1;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.line.applied {
+  fill: none;
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+marker .pending {
+  fill: var(--hh-warning);
+}
+marker .applied {
+  fill: var(--dsw-alias-state-business-primary);
+}
+.networkCard[data-fact='manual-stop'] .line:not(.applied) {
+  stroke-opacity: 0.18;
+}
+.networkCard[data-fact='manual-stop'] .connectors text {
+  opacity: 0.45;
+}
+.network[data-mobile] {
+  height: 250px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 46px auto auto;
+  row-gap: 0;
+  column-gap: 44px;
+  padding-top: 8px;
+}
+.network[data-mobile] .node {
+  width: min(104px, 100%);
+  height: 46px;
+  line-height: 16px;
+  gap: 1px;
+}
+.network[data-mobile] [data-route-node='candidate'] {
+  grid-column: 1;
+  grid-row: 1;
+}
+.network[data-mobile] [data-route-node='tracking'] {
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: 38px;
+}
+.network[data-mobile] [data-route-node='watch'] {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 38px;
+}
+.network[data-mobile] [data-route-node='stopped'] {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 58px;
+  min-width: min(104px, 100%);
+}
+@container (max-width: 175px) {
+  .network[data-mobile] {
+    column-gap: 32px;
+  }
+  .network[data-mobile] .node {
+    padding-inline: 0;
+  }
+}
+.legend {
+  position: absolute;
+  left: 0;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--hh-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.network[data-mobile] + .legend {
+  position: static;
+  justify-content: center;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--hh-line) 70%, transparent);
+}
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legendLine {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+}
+.legendApplied {
+  border-top: 2px solid var(--dsw-alias-state-business-primary);
+}
+.legendPending {
+  border-top: 2px dashed var(--hh-warning);
+}
+.legendBase {
+  border-top: 1.5px solid color-mix(in srgb, var(--hh-muted) 55%, transparent);
+}

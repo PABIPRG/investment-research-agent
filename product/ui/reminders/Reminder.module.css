@@ -8,9 +8,10 @@
 }
 .layer {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: var(--hh-dialog-inset, 0);
+  width: var(--hh-dialog-width, 100%);
+  height: var(--hh-dialog-height, 100%);
+  container-type: size;
   max-width: none;
   max-height: none;
   margin: 0;
@@ -21,9 +22,7 @@
   color: var(--hh-ink);
   pointer-events: none;
   z-index: 40;
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
+  font: 14px/1.5 var(--dsw-font-family);
 }
 .layer::backdrop {
   background: transparent;
@@ -44,28 +43,26 @@
 }
 .card {
   position: absolute;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: var(--hh-reminder-bottom, max(20px, env(safe-area-inset-bottom)));
+  right: 20px;
+  bottom: var(--hh-reminder-bottom, 20px);
   display: flex;
   flex-direction: column;
   gap: 16px;
-  width: min(380px, calc(100vw - 40px));
-  max-height: min(460px, calc(100dvh - var(--hh-reminder-bottom, 20px) - 160px));
-  overflow: hidden;
+  width: min(380px, calc(100% - 40px));
+  max-height: min(460px, calc(100% - var(--hh-reminder-bottom, 20px) - 160px));
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 20px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-md, 12px);
-  background: var(--hh-surface);
-  box-shadow: 0 8px 32px #16234825;
+  border: 0;
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-panel);
   pointer-events: auto;
   animation: appear 160ms ease-out;
 }
 .card h2 {
-  font:
-    16px/1.5 system-ui,
-    sans-serif;
-  font-weight: 600;
+  font: 16px/1.5 var(--dsw-font-family);
+  font-weight: 500;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -100,14 +97,12 @@
 }
 .card button {
   border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-pill, 999px);
+  border-radius: var(--dsw-radius-md);
   background: var(--hh-surface);
-  color: var(--hh-accent);
+  color: var(--hh-ink);
   min-height: 36px;
   padding: 7px 12px;
-  font:
-    14px/20px system-ui,
-    sans-serif;
+  font: 14px/20px var(--dsw-font-family);
   cursor: pointer;
 }
 .heading button {
@@ -124,13 +119,13 @@
   line-height: 28px;
 }
 .heading button:hover {
-  background: var(--hh-soft);
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--hh-ink);
 }
 .card .primary {
-  border-color: var(--hh-accent);
-  background: var(--hh-accent);
-  color: var(--hh-on-accent);
+  border-color: var(--hh-action);
+  background: var(--hh-action);
+  color: var(--hh-on-action);
 }
 .card button:disabled {
   opacity: 0.55;
@@ -150,32 +145,57 @@
 }
 .badge {
   position: absolute;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: var(--hh-reminder-bottom, max(20px, env(safe-area-inset-bottom)));
+  right: 20px;
+  bottom: var(--hh-reminder-bottom, 20px);
   min-height: 36px;
   padding: 7px 14px;
-  border: 1px solid var(--hh-line);
+  border: 0;
   border-radius: var(--hh-radius-pill, 999px);
-  background: var(--hh-surface);
-  color: var(--hh-accent);
-  box-shadow: 0 6px 20px #16234820;
-  font:
-    600 13px/20px system-ui,
-    sans-serif;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--hh-ink);
+  box-shadow: var(--dsw-elevation-panel);
+  font: 500 13px/20px var(--dsw-font-family);
   cursor: pointer;
   pointer-events: auto;
   animation: appear 160ms ease-out;
 }
 .badge:hover {
-  background: var(--hh-soft);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+button.headerBadge {
+  flex: none;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-state-business-primary);
+  background: transparent;
+  white-space: nowrap;
+}
+button.headerBadge:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@container (max-height: 420px) {
+  .layer .card {
+    max-height: calc(100% - 32px);
+    bottom: 16px;
+    gap: 8px;
+    padding: 12px;
+  }
+  .card .content {
+    min-height: 64px;
+  }
+  .card footer {
+    padding-top: 8px;
+  }
 }
 @media (max-width: 600px) {
   .card {
-    right: max(16px, env(safe-area-inset-right));
-    bottom: var(--hh-reminder-bottom, max(16px, env(safe-area-inset-bottom)));
-    width: calc(100vw - 32px);
+    right: 16px;
+    bottom: var(--hh-reminder-bottom, 16px);
+    width: calc(100% - 32px);
     padding: 16px;
-    max-height: calc(100dvh - var(--hh-reminder-bottom, 16px) - 120px);
+    max-height: calc(100% - var(--hh-reminder-bottom, 16px) - 120px);
   }
   .card button {
     min-height: 40px;
@@ -188,8 +208,8 @@
   }
   .badge {
     min-height: 40px;
-    right: max(16px, env(safe-area-inset-right));
-    bottom: var(--hh-reminder-bottom, max(16px, env(safe-area-inset-bottom)));
+    right: 16px;
+    bottom: var(--hh-reminder-bottom, 16px);
   }
 }
 @keyframes appear {

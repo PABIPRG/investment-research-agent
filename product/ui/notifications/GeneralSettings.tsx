@@ -1,4 +1,4 @@
-import panel from '../shared/Panel.module.css'
+import { Button, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './GeneralSettings.module.css'
 import type { Config } from './model.js'
 
@@ -74,9 +74,9 @@ export function GeneralSettings({
             <div className={css.copy}>
               <div className={css.titleRow}>
                 <strong>提醒总开关</strong>
-                <span className={panel.badge} data-tone={config.enabled ? 'active' : 'muted'}>
+                <Tag tone={config.enabled ? 'neutral' : 'quiet'}>
                   {config.enabled ? '已开启' : '已关闭'}
-                </span>
+                </Tag>
               </div>
               <p className={css.desc}>
                 {config.enabled
@@ -91,14 +91,11 @@ export function GeneralSettings({
                 保存中…
               </span>
             )}
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="切换提醒总开关"
-              className={css.switchInput}
+            <Switch
+              label="切换提醒总开关"
               checked={config.enabled}
               disabled={disabled || toggling}
-              onChange={(event) => onToggleEnabled(event.target.checked)}
+              onChange={onToggleEnabled}
             />
           </div>
         </article>
@@ -111,27 +108,19 @@ export function GeneralSettings({
             <div className={css.copy}>
               <div className={css.titleRow}>
                 <strong>静默时段</strong>
-                <span
-                  className={`${panel.badge} ${css.timeBadge}`}
-                  data-tone={config.quiet_hours ? 'active' : 'muted'}
-                >
+                <Tag className={css.timeBadge} tone={config.quiet_hours ? 'neutral' : 'quiet'}>
                   {config.quiet_hours
                     ? `${config.quiet_hours.start}–${config.quiet_hours.end}`
                     : '未设置'}
-                </span>
+                </Tag>
               </div>
               <p className={css.desc}>{quietDescription(config)}</p>
             </div>
           </div>
           <div className={css.control}>
-            <button
-              type="button"
-              className={css.actionBtn}
-              disabled={disabled}
-              onClick={onEditSchedule}
-            >
+            <Button variant="outline" size="sm" disabled={disabled} onClick={onEditSchedule}>
               {config.quiet_hours ? '调整' : '设置'}
-            </button>
+            </Button>
           </div>
         </article>
       </div>

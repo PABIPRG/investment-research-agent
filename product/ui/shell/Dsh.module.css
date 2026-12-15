@@ -1,45 +1,78 @@
-/* Product-owned V1.4 cloud theme; DSH still owns theme preference and native state. */
+/* Resolve the host theme on body, where DSH switches its semantic colors.
+   Keep the rem scale of product controls independent of the chat text setting. */
 :global(html[data-huohuo-ui]) {
-  --hh-canvas: light-dark(#eef2f8, #171c29);
-  --hh-paper: light-dark(#f6f9ff, #20283b);
-  --hh-surface: light-dark(#fff, #293249);
-  --hh-ink: light-dark(#263457, #edf2ff);
-  --hh-muted: light-dark(#58698e, #b6c5e3);
-  --hh-line: light-dark(#d2ddf2, #44516e);
-  --hh-on-accent: light-dark(#fff, #20283b);
-  --hh-warning: light-dark(#8c5714, #e9bd7e);
-  --hh-warning-bg: light-dark(#fcf7ed, #383329);
-  --hh-warning-line: light-dark(#ead8b5, #66563b);
-  --hh-danger: light-dark(#ad3b44, #ffb4ab);
-  --hh-accent: light-dark(#4054ca, #afbcff);
-  --hh-soft: light-dark(#e1ecfc, #303f60);
-  --dsw-alias-bg-base: var(--hh-surface);
-  --dsw-alias-bg-layer-1: var(--hh-paper);
-  --dsw-alias-label-primary: var(--hh-ink);
-  --dsw-alias-label-secondary: var(--hh-muted);
-  --dsw-alias-border-l1: var(--hh-line);
-  --dsw-alias-border-l2: var(--hh-line);
-  --dsw-alias-state-business-primary: var(--hh-accent);
-  --dsw-alias-interactive-bg-hover: var(--hh-soft);
-  --hh-radius-sm: 8px;
-  --hh-radius-md: 12px;
-  --hh-radius-lg: 24px;
-  --hh-radius-pill: 999px;
-  --dsw-alias-radius-control: var(--hh-radius-pill);
-  --dsw-alias-radius-compact: var(--hh-radius-sm);
-  font:
-    14px/1.6 system-ui,
-    sans-serif;
-  color: var(--hh-ink);
+  font-size: 14px;
+  --hh-safe-top: env(safe-area-inset-top, 0px);
+  --hh-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --hh-safe-left: env(safe-area-inset-left, 0px);
+  --hh-safe-right: env(safe-area-inset-right, 0px);
 }
-/* 左侧栏：宽 224px，收起为 56px 图标条；窄视口回退为顶部栏单列布局。 */
-/* 列宽不做过渡：动画期间聊天区会逐帧重排。切换只重排一次，观感交给侧栏内容的 transform/opacity。 */
+/* Keep the host's text scale and manual zoom. Only focusable typing surfaces
+   need the mobile minimum, including the native DSH editor and its overlay. */
+@media (max-width: 600px), (pointer: coarse) {
+  :global(
+    html[data-huohuo-ui]
+      body
+      :is(
+        input:not(
+          [type='checkbox'],
+          [type='radio'],
+          [type='file'],
+          [type='range'],
+          [type='hidden']
+        ),
+        textarea,
+        select,
+        [contenteditable='true'],
+        [data-composer-placeholder]
+      )
+  ) {
+    font-size: max(16px, 1em);
+  }
+}
+:global(html[data-huohuo-ui] body) {
+  --hh-canvas: var(--dsw-specific-sidebar-fill);
+  --hh-paper: var(--dsw-alias-bg-module-platform);
+  --hh-surface: var(--dsw-alias-bg-base);
+  --hh-ink: var(--dsw-alias-label-primary);
+  --hh-muted: var(--dsw-alias-label-secondary);
+  --hh-line: var(--dsw-alias-border-l2);
+  --hh-action: var(--dsw-alias-button-primary-fill);
+  --hh-on-action: var(--dsw-alias-label-primary-foreground);
+  --hh-warning: color-mix(in srgb, var(--dsw-alias-state-warn-label) 56%, var(--hh-ink));
+  --hh-warning-bg: var(--dsw-alias-state-warn-tertiary);
+  --hh-warning-line: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, transparent);
+  --hh-danger: var(--dsw-alias-state-error-primary);
+  /* Market direction is independent of destructive and success states. */
+  --hh-rise: color-mix(in srgb, var(--dsw-static-red-500) 68%, var(--hh-ink));
+  --hh-fall: color-mix(in srgb, var(--dsw-static-green-500) 60%, var(--hh-ink));
+  --hh-radius-sm: var(--dsw-radius-sm);
+  --hh-radius-md: var(--dsw-radius-md);
+  --hh-radius-lg: var(--dsw-radius-lg);
+  --hh-radius-pill: 999px;
+}
+/* Keep the native rail dimensions. Switch the grid once to avoid reflowing the conversation on every frame. */
 :global(html[data-huohuo-ui] .pI_x6G_frame) {
-  --hh-sidebar-width: 224px;
-  grid-template-columns: var(--hh-sidebar-width) minmax(0, 1fr) !important;
+  --hh-sidebar-width: 280px;
+  grid-template-columns: var(--hh-sidebar-width) minmax(0, 1fr) auto !important;
   grid-template-rows: minmax(0, 1fr) !important;
   background: var(--hh-canvas);
   transition: none;
+}
+/* Keep one scroll owner per page. A moving address bar must not scroll the
+   whole DSH frame as well as the conversation, list or dialog inside it. */
+@media (max-width: 1100px), (pointer: coarse) {
+  :global(html[data-huohuo-ui]),
+  :global(html[data-huohuo-ui] body) {
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  :global(html[data-huohuo-ui]:not([data-huohuo-zoomed]) .pI_x6G_frame) {
+    position: fixed;
+    inset: var(--hh-dialog-inset, 0);
+    width: auto;
+    height: var(--hh-dialog-height, 100dvh);
+  }
 }
 :global(html[data-huohuo-ui] .pI_x6G_sidebarCol) {
   grid-column: 1;
@@ -54,14 +87,15 @@
 :global(html[data-huohuo-ui] .pI_x6G_centerCol) {
   grid-column: 2;
   grid-row: 1;
-  padding: 8px;
+  padding: 0;
   min-height: 0;
+  background: var(--hh-surface);
 }
 :global(html[data-huohuo-ui][data-huohuo-sidebar='collapsed'] .pI_x6G_frame) {
   --hh-sidebar-width: 56px;
 }
 :global(html[data-huohuo-ui][data-huohuo-sidebar='top'] .pI_x6G_frame) {
-  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
   grid-template-rows: auto minmax(0, 1fr) !important;
 }
 :global(html[data-huohuo-ui][data-huohuo-sidebar='top'] .pI_x6G_sidebarCol) {
@@ -79,58 +113,89 @@
   width: 100%;
   margin: 0;
 }
-:global(html[data-huohuo-ui] .pI_x6G_rightbarCol),
-:global(html[data-huohuo-ui] .pI_x6G_handle),
+:global(html[data-huohuo-ui] [data-rightbar-col]) {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 0;
+}
+:global(html[data-huohuo-ui][data-huohuo-sidebar='top'] [data-rightbar-col]) {
+  grid-column: 2;
+  grid-row: 2;
+}
+:global(html[data-huohuo-ui] .pI_x6G_handle[data-side='sidebar']),
 :global(html[data-huohuo-ui] .pI_x6G_leadingSeat) {
   display: none;
 }
-:global(html[data-huohuo-ui] .pI_x6G_frame) {
-  --dsw-alias-bg-base: var(--hh-surface);
-  --dsw-alias-bg-layer-1: var(--hh-paper);
-  --dsw-alias-label-primary: var(--hh-ink);
-  --dsw-alias-label-secondary: var(--hh-muted);
-  --dsw-alias-border-l1: var(--hh-line);
-  --dsw-alias-border-l2: var(--hh-line);
-  --dsw-alias-state-business-primary: var(--hh-accent);
-  --dsw-alias-interactive-bg-hover: var(--hh-soft);
-  --hh-radius-sm: 8px;
-  --hh-radius-md: 12px;
-  --hh-radius-lg: 24px;
-  --hh-radius-pill: 999px;
-  --dsw-alias-radius-control: var(--hh-radius-pill);
-  --dsw-alias-radius-compact: var(--hh-radius-sm);
-}
-
-@media (max-width: 600px) {
-  :global(html[data-huohuo-ui] .pI_x6G_centerCol) {
-    padding: 8px;
-  }
-}
 
 /* rc2 Settings shell: retain its navigation/close owner, reflow on phones. */
-@media (max-width: 600px) {
+:global(html[data-huohuo-ui] .VOzbGW_overlay) {
+  inset: var(--hh-dialog-inset, 0);
+  container: settings / inline-size;
+}
+:global(html[data-huohuo-ui] .VOzbGW_panel) {
+  max-width: calc(var(--hh-dialog-width, 100vw) - 48px);
+  max-height: calc(var(--hh-dialog-height, 100dvh) - 48px);
+}
+:global(html[data-huohuo-short-viewport] .VOzbGW_panel) {
+  max-height: calc(var(--hh-dialog-height, 100dvh) - 16px);
+}
+:global(html[data-huohuo-short-viewport] .VOzbGW_options) {
+  padding-block: 6px;
+}
+@media (pointer: coarse) {
+  :global(html[data-huohuo-ui] .VOzbGW_header) {
+    padding-block: 7px;
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_close) {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+}
+@container settings (max-width: 600px) {
   :global(html[data-huohuo-ui] .VOzbGW_panel) {
     flex-direction: column;
     position: relative;
+    max-width: calc(var(--hh-dialog-width, 100vw) - 24px);
   }
   :global(html[data-huohuo-ui] .VOzbGW_nav) {
     width: 100%;
+    max-height: 50%;
     flex: none;
-    padding: 16px 12px 8px;
+    gap: 8px;
+    padding: 12px 12px 8px;
   }
   :global(html[data-huohuo-ui] .VOzbGW_navTitle) {
-    padding: 0 0 12px;
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 4px;
   }
   :global(html[data-huohuo-ui] .VOzbGW_navList) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow: visible;
+    grid-auto-rows: max-content;
+    min-height: 0;
+    overflow-y: auto;
     gap: 4px;
+  }
+  :global(html[data-huohuo-short-viewport] .VOzbGW_nav) {
+    gap: 6px;
+    padding-block: 4px;
   }
   :global(html[data-huohuo-ui] .VOzbGW_navList button) {
     flex-shrink: 0;
     min-width: 0;
     white-space: nowrap;
+    padding-inline: 8px;
+  }
+  :global(html[data-huohuo-short-viewport] .VOzbGW_navList) {
+    display: flex;
+    flex-direction: row;
+    overflow: auto hidden;
+  }
+  :global(html[data-huohuo-short-viewport] .VOzbGW_navList button) {
+    min-width: max-content;
   }
   :global(html[data-huohuo-ui] .VOzbGW_content) {
     width: 100%;
@@ -139,17 +204,56 @@
   }
   :global(html[data-huohuo-ui] .VOzbGW_header) {
     position: absolute;
+    align-items: center;
     top: 12px;
     right: 12px;
     height: auto;
     padding: 0;
   }
+  :global(html[data-huohuo-short-viewport] .VOzbGW_header) {
+    top: 4px;
+  }
   :global(html[data-huohuo-ui] .VOzbGW_options) {
     padding: 12px 16px 16px;
+    overscroll-behavior: contain;
   }
 }
-
-:global(html[data-huohuo-ui] .VOzbGW_panel) {
-  background: var(--hh-surface);
-  color: var(--dsw-alias-label-primary);
+/* Zoom can leave less room than the two-column section switcher needs. */
+@container settings (max-width: 280px) {
+  :global(html[data-huohuo-ui] .VOzbGW_panel) {
+    max-width: calc(100% - 12px);
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_nav) {
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_navList) {
+    display: flex;
+    flex-direction: row;
+    overflow: auto hidden;
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_navList button) {
+    min-width: max-content;
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_header) {
+    position: static;
+    align-self: flex-start;
+    margin-inline: 8px;
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_close) {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+  }
+  :global(html[data-huohuo-ui] .VOzbGW_options) {
+    padding-inline: 8px;
+  }
+  :global(html[data-huohuo-ui] [data-slot='settings.general.item'] > [class$='_row']) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  :global(html[data-huohuo-ui] [data-slot='settings.general.item'] [class$='_rowText']) {
+    padding-right: 0;
+  }
 }

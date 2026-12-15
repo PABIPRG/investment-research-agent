@@ -1,3 +1,4 @@
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './ShowMore.module.css'
 
 /**
@@ -28,8 +29,8 @@ export function ShowMore({
 }) {
   return (
     <div className={css.root}>
-      <button
-        type="button"
+      <Button
+        variant="outline"
         className={css.trigger}
         onClick={onMore}
         disabled={disabled || loading}
@@ -55,7 +56,7 @@ export function ShowMore({
             />
           </svg>
         )}
-      </button>
+      </Button>
       {hint && <small className={css.hint}>{hint}</small>}
     </div>
   )

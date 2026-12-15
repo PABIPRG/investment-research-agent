@@ -3,6 +3,7 @@ import { ReadFeedback } from '../shared/ReadFeedback.js'
 import type { ReadFailure } from '../shared/read-failure.js'
 import { label, read, states } from '../model.js'
 import css from '../Query.module.css'
+import { StatusTag } from '../shared/StatusTag.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 export interface Resource<T> {
   data?: T
@@ -36,11 +37,12 @@ export function useRead<T>(
   return { ...snapshot, at: snapshot.at || undefined }
 }
 export function State({ value }: { value: string }) {
-  return (
-    <span className={css.status} data-state={value}>
-      {label(states, value, '未知状态')}
-    </span>
-  )
+  const tone = ['failed', 'interrupted'].includes(value)
+    ? 'danger'
+    : value === 'cancelled'
+      ? 'muted'
+      : 'active'
+  return <StatusTag tone={tone}>{label(states, value, '未知状态')}</StatusTag>
 }
 export function Notice({
   resource,

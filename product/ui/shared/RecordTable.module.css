@@ -1,0 +1,87 @@
+/* Use the same cells and controls as the desktop table. Reserve horizontal
+   scrolling for wider screens where an entire column fits beside the actions. */
+@media (max-width: 600px) {
+  :global(html[data-huohuo-ui]) table[data-records],
+  table[data-records] tbody {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  table[data-records] colgroup {
+    display: none;
+  }
+  table[data-records] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    display: block;
+  }
+  table[data-records] tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    padding: 14px 16px;
+    border-top: 1px solid var(--hh-line);
+  }
+  :is(
+      table[data-records='comparison'],
+      table[data-records='sensitivity'],
+      table[data-records='positions'],
+      table[data-records='samples']
+    )
+    tbody
+    tr {
+    padding-inline: 0;
+  }
+  :global(html[data-huohuo-ui]) table[data-records] tbody tr td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table[data-records] td:first-child,
+  table[data-records] td[data-wide],
+  table[data-records] td[data-row-actions] {
+    grid-column: 1 / -1;
+  }
+  :global(html[data-huohuo-ui]) table[data-records] tbody tr td:first-child {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  table[data-records] td:first-child small {
+    font-weight: 400;
+  }
+  table[data-records='trades'] [data-separator] {
+    display: none;
+  }
+  table[data-records='trades'] [data-fee] {
+    display: block;
+  }
+  table[data-records] td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 2px;
+    color: var(--hh-muted);
+  }
+  :global(html[data-huohuo-ui]) table[data-records] tbody tr td[data-row-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--hh-line);
+    padding-top: 6px;
+  }
+  :global(html[data-huohuo-ui]) table[data-records] tbody tr td button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+    min-height: 40px;
+  }
+}

@@ -1,8 +1,8 @@
+import { StatusTag } from '../shared/StatusTag.js'
 import { Select } from '../shared/Select.js'
 import { useState } from 'react'
 import type { Personalized } from './model.js'
 import ui from '../investment/Sections.module.css'
-import panel from '../shared/Panel.module.css'
 
 function CompanionGuidance({
   data,
@@ -165,9 +165,9 @@ export function PersonalizationOptions({
       <details className={ui.disclosure}>
         <summary>
           学习与隐私{' '}
-          <span className={panel.badge} data-tone={data.learning.enabled ? 'active' : 'muted'}>
+          <StatusTag tone={data.learning.enabled ? 'active' : 'muted'}>
             {data.learning.enabled ? '已启用' : '已暂停'}
-          </span>
+          </StatusTag>
         </summary>
         <div>
           <p className={ui.muted}>{data.notice}</p>

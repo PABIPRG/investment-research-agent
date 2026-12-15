@@ -1,40 +1,35 @@
 // Run against `node scripts/smoke-skills.mjs --serve --strategy`.
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+
+import { controlBrowser, setPageScale, theme } from './uat-dsh-browser.mjs'
 
 const root = resolve('.')
 const out = process.env.HUOHUO_SMOKE_OUT
   ? resolve(process.env.HUOHUO_SMOKE_OUT)
   : join(root, 'artifacts/skills-smoke')
-const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
-
-const { chromium } = await import(process.env.HUOHUO_PLAYWRIGHT ?? 'playwright')
-const browser = await chromium.launch({
-  headless: true,
-  executablePath:
-    process.env.HUOHUO_BROWSER_PATH ??
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-})
-const page = await browser.newPage({
-  locale: 'zh-CN',
-  viewport: { width: 1440, height: 1000 },
-  colorScheme: 'light',
-})
-const errors = []
-page.on('pageerror', (error) => errors.push(error.message))
+const { browser, page, errors, enter } = await controlBrowser(out, { width: 1440, height: 1000 })
 const report = { status: 'not-tested', checks: [], screenshots: [], data: 'synthetic' }
 const pass = (name) => report.checks.push({ name, status: 'passed' })
 
-await mkdir(out, { recursive: true })
+async function returnColor(locator, direction) {
+  const reading = await locator.evaluate((el) => {
+    const color = getComputedStyle(el).color
+    const context = document.createElement('canvas').getContext('2d')
+    context.fillStyle = color
+    context.fillRect(0, 0, 1, 1)
+    return { color, rgb: [...context.getImageData(0, 0, 1, 1).data] }
+  })
+  const [red, green, blue] = reading.rgb
+  if (direction === 'rise') assert.ok(red > green && red > blue, '正收益应为红色')
+  else if (direction === 'fall') assert.ok(green > red && green > blue, '负收益应为绿色')
+  else await theme(locator, { color: 'label-primary' })
+  return reading.color
+}
+
 try {
-  await page.goto(runtime.launchUrl)
-  await page.locator('#huohuo-boot').waitFor({ state: 'hidden', timeout: 60000 })
-  const continueButton = page.getByRole('button', { name: '继续', exact: true })
-  if (await continueButton.isVisible().catch(() => false)) {
-    await continueButton.click()
-    await continueButton.waitFor({ state: 'hidden' })
-  }
+  await enter()
   const strategyNavigation = page.getByRole('button', { name: '验证与演进', exact: true })
   await strategyNavigation.click()
   await page.getByRole('heading', { name: '验证与演进' }).waitFor()
@@ -49,15 +44,14 @@ try {
       .count(),
     4,
   )
-  pass('统一策略表与四节点路线筛选')
-  await page.getByRole('button', { name: '收起路线', exact: true }).click()
   assert.equal(
-    await page.locator('section[aria-label="我的策略"] [data-strategy-route]').count(),
-    0,
+    await page.locator('section[aria-label="我的策略"] [data-pending-shortcut]').count(),
+    1,
   )
-  assert.equal(await page.getByRole('button', { name: /^待回测（/ }).count(), 1)
-  await page.getByRole('button', { name: '展开路线', exact: true }).click()
-  pass('路线与紧凑筛选可切换，不重复显示两套节点')
+  pass('统一策略表、融合阶段轨筛选与待确认提醒入口')
+  const chosenFilter = page.locator('[data-route-region] button[aria-pressed="true"]')
+  const filterTheme = { color: 'label-primary', backgroundColor: 'interactive-bg-hover' }
+  await theme(chosenFilter, filterTheme)
   const menus = page.locator('details[data-strategy-more][open]')
   await page.getByLabel('白酒动量候选的更多操作').click()
   assert.equal(await menus.count(), 1)
@@ -77,6 +71,10 @@ try {
   await page.getByRole('button', { name: '银行动量观察', exact: true }).click()
   const dialog = page.locator('dialog[open]').last()
   await dialog.getByRole('heading', { name: '观察中，继续跟踪' }).waitFor()
+  assert.equal(await dialog.locator(':scope > footer:visible').count(), 0, '桌面详情保留原有高度')
+  const evolution = dialog.locator('[data-route-disclosure]')
+  assert.equal(await evolution.locator('summary:visible').count(), 1, '概览应直接展示进化状态')
+  assert.match(await evolution.locator('summary').innerText(), /跟踪中 → 观察中 · 已生效/)
   assert.equal(await dialog.locator('[data-route-node="watch"][aria-current="true"]').count(), 1)
   assert.equal(await dialog.locator('[data-route-node][aria-current]').count(), 1)
   assert.equal(await dialog.locator('[data-strategy-route] button').count(), 0)
@@ -89,7 +87,19 @@ try {
     .first()
     .waitFor()
   assert.equal(await dialog.locator('progress').count(), 0)
-  await dialog.getByRole('button', { name: '查看回测', exact: true }).click()
+  const backtestLink = dialog.getByRole('button', { name: '查看回测', exact: true })
+  assert.deepEqual(
+    await backtestLink.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return { borderTopWidth: style.borderTopWidth, backgroundColor: style.backgroundColor }
+    }),
+    { borderTopWidth: '0px', backgroundColor: 'rgba(0, 0, 0, 0)' },
+  )
+  await theme(backtestLink, { color: 'link' })
+  await theme(dialog.locator('[data-route-evidence="applied"]'), {
+    stroke: 'state-business-primary',
+  })
+  await backtestLink.click()
   const backtestReport = dialog.locator('[data-backtest-report]')
   assert.equal(await backtestReport.evaluate((el) => el.open), true)
   assert.equal(
@@ -102,7 +112,8 @@ try {
   await dialog.getByRole('region', { name: '策略规则说明' }).waitFor()
   pass('回测复核直接展开并聚焦，保留老策略已有结论')
   await dialog.getByRole('button', { name: '交易记录', exact: true }).click()
-  await dialog.getByRole('heading', { name: '模拟交易记录' }).waitFor()
+  await dialog.getByRole('region', { name: '模拟交易记录' }).waitFor()
+  await dialog.getByText('尚无模拟成交', { exact: true }).waitFor()
   await dialog.getByRole('button', { name: '进化历史', exact: true }).click()
   await dialog.getByRole('heading', { name: '近期进化记录' }).waitFor()
   await page.keyboard.press('Escape')
@@ -110,7 +121,14 @@ try {
   await page.getByRole('button', { name: /^已停止（/ }).click()
   await page.getByRole('button', { name: '白酒动量手动停止', exact: true }).click()
   assert.equal(await dialog.locator('[data-route-node="stopped"][aria-current="true"]').count(), 1)
+  assert.equal(await dialog.locator('[data-fact="manual-stop"]').count(), 1)
   assert.equal(await dialog.locator('[data-route-evidence="applied"]').count(), 0)
+  await theme(dialog.locator('[data-route-node="stopped"][aria-current]'), {
+    color: 'label-primary',
+    backgroundColor: 'interactive-bg-hover',
+  })
+  await dialog.getByRole('heading', { name: '已手动停止' }).waitFor()
+  await dialog.getByText('当前 · 手动停止', { exact: true }).waitFor()
   await dialog.getByText('已手动停止模拟跟踪', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
   pass('路线筛选已停止，手动停止不冒充评估淘汰')
@@ -142,6 +160,15 @@ try {
   )
   assert.equal(await dialog.locator('[data-backtest-report][open]').count(), 1)
   assert.equal(await runBacktest.evaluate((el) => el === document.activeElement), true)
+  await page.keyboard.press('Escape')
+  assert.equal(await runBacktest.isVisible(), false)
+  assert.equal(await dialog.isVisible(), true)
+  assert.equal(
+    await dialog
+      .getByRole('button', { name: '更多操作', exact: true })
+      .evaluate((el) => el === document.activeElement),
+    true,
+  )
   await page.keyboard.press('Escape')
   pass('取消回测后保留分区、展开的报告和更多操作，焦点回到原按钮')
   await page.getByRole('button', { name: '白酒动量升级', exact: true }).click()
@@ -181,13 +208,35 @@ try {
     await dialog.getByText('观察中 → 跟踪中', { exact: false }).waitFor()
     assert.equal(
       await dialog
+        .locator('[data-detail-content] section')
+        .first()
+        .evaluate((el) => getComputedStyle(el).borderTopWidth),
+      '0px',
+    )
+    assert.equal(
+      await dialog
         .getByRole('button', { name: '进化历史', exact: true })
         .getAttribute('aria-pressed'),
       'true',
     )
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '白酒动量评估', exact: true }).click()
-    await dialog.getByText('建议升级，待你确认', { exact: true }).waitFor()
+    await dialog.getByText('建议升级至跟踪中，待你确认', { exact: true }).waitFor()
+    assert.ok(await evolution.evaluate((el) => el.open))
+    assert.ok(
+      await evolution.evaluate(
+        (el) =>
+          el.getBoundingClientRect().bottom <=
+          el.closest('[data-detail-content]').querySelector('dl').getBoundingClientRect().top,
+      ),
+      '进化状态应在模拟收益和收益曲线之前',
+    )
+    await evolution.locator('summary').click()
+    assert.equal(await evolution.locator('[data-strategy-route]').isVisible(), false)
+    assert.match(await evolution.locator('summary').innerText(), /当前观察中/)
+    assert.ok(await dialog.getByText('建议升级至跟踪中，待你确认').isVisible())
+    await evolution.locator('summary').click()
+    pass('进化状态默认展开，收起仍保留当前阶段与待确认建议')
     assert.equal(await dialog.locator('[data-route-node="watch"][aria-current="true"]').count(), 1)
     assert.equal(
       await dialog.locator('[data-route-node="tracking"][data-pending="true"]').count(),
@@ -202,8 +251,56 @@ try {
       'true',
     )
     assert.equal(await dialog.locator('[data-route-legend]').isVisible(), true)
+    assert.ok(
+      await dialog
+        .locator('[data-route-legend]')
+        .evaluate(
+          (el) =>
+            el.getBoundingClientRect().bottom <=
+            el.closest('[data-detail-body]').getBoundingClientRect().bottom,
+        ),
+      '高屏概览应完整显示状态路线和图例',
+    )
     const trendSvg = dialog.locator('figure svg')
     assert.equal(await trendSvg.getAttribute('preserveAspectRatio'), null)
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme })
+      await page.waitForFunction(
+        (dark) => document.body.hasAttribute('data-ds-dark-theme') === dark,
+        colorScheme === 'dark',
+      )
+      await page.mouse.move(0, 0)
+      await theme(chosenFilter, filterTheme)
+      await theme(dialog.getByRole('button', { name: '概览', exact: true }), {
+        color: 'state-business-primary',
+      })
+      const primaryTheme = {
+        backgroundColor: 'button-primary-fill',
+        color: 'label-primary-foreground',
+      }
+      await theme(page.locator('[data-strategy-page-actions] > button').first(), primaryTheme)
+      await theme(dialog.getByRole('button', { name: '查看调整', exact: true }), primaryTheme)
+      await theme(dialog.locator('[data-route-node][aria-current]'), {
+        borderTopColor: 'state-business-primary',
+        backgroundColor: 'state-business-tertiary',
+      })
+      await theme(dialog.locator('[data-route-node][data-pending]'), {
+        backgroundColor: 'state-warn-tertiary',
+      })
+      await theme(trendSvg.locator('path[fill="none"]'), { stroke: 'state-business-primary' })
+      const returns = page.locator('section[aria-label="我的策略"] td[data-label="模拟收益"]')
+      const rise = await returnColor(returns.getByText('+5.00%', { exact: true }), 'rise')
+      await returnColor(returns.getByText('-6.00%', { exact: true }), 'fall')
+      await theme(returns.filter({ hasText: '—' }).first(), { color: 'label-secondary' })
+      assert.equal(await returnColor(dialog.locator('dl dd span').first(), 'rise'), rise)
+      assert.equal(await returnColor(trendSvg.locator('circle'), 'rise'), rise)
+      await returnColor(dialog.locator('dl dd').nth(1), 'neutral')
+      pass(
+        colorScheme +
+          ' 下 DSH 筛选、页签、操作与路线保留主题，列表、指标和曲线读数涨红跌绿，回撤中性',
+      )
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
     const trendBox = await trendSvg.boundingBox()
     const viewBox = await trendSvg.getAttribute('viewBox')
     const [, , vbW, vbH] = (viewBox ?? '').split(/\s+/).map(Number)
@@ -214,6 +311,10 @@ try {
         Math.abs(trendBox.width / trendBox.height - vbW / vbH) <= 0.08,
       `走势图 SVG 比例失真: box=${JSON.stringify(trendBox)}, viewBox=${viewBox}`,
     )
+    await dialog.getByRole('button', { name: '查看调整', exact: true }).click()
+    await dialog.getByText('观察中 → 跟踪中', { exact: false }).waitFor()
+    await dialog.getByRole('button', { name: '查看并确认应用', exact: true }).waitFor()
+    pass('查看调整直达对应的进化预案，未执行应用')
     await page.keyboard.press('Escape')
     await page.evaluate((id) => {
       location.hash = `huohuo-view=evolution&strategy=${id}&preview=${'b'.repeat(32)}`
@@ -238,11 +339,114 @@ try {
     await page.keyboard.press('Escape')
     assert.ok(await changedReminder.isVisible(), '关闭二级弹窗后仍应能看到本次提醒的上下文')
     await page.keyboard.press('Escape')
+    assert.equal(await dialog.isVisible(), true)
+    await page.keyboard.press('Escape')
     await page.reload()
     await page.getByRole('button', { name: '验证与演进', exact: true }).click()
     await page.getByRole('heading', { name: '我的策略' }).waitFor()
     assert.equal(await page.locator('dialog[open]').count(), 0)
     pass('信号和进化提醒按策略定位，手动关闭消费定位，刷新不重开')
+    for (const [status, reason] of [
+      ['stale', '评估依据已变化'],
+      ['expired', '预案已过期'],
+    ]) {
+      const staleSnapshot = async (route) => {
+        const data = await (await route.fetch()).json()
+        Object.assign(data.previews[strategyId], { valid: false, preview_status: status })
+        const strategy = data.strategies.find((s) => s.id === strategyId)
+        strategy.execution_policy = {
+          ...strategy.execution_policy,
+          evolution_notifications: true,
+          auto_apply_evolution: status === 'stale',
+        }
+        await route.fulfill({ json: data })
+      }
+      await page.route('**/api/huohuo/strategies', staleSnapshot)
+      await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+      await pendingEntry.waitFor({ state: 'hidden' })
+      const row = page.locator('tr').filter({ hasText: '白酒动量评估' })
+      await row.getByText(reason, { exact: true }).waitFor()
+      const prepare = async (root, retry = false) => {
+        const trigger = root.getByRole('button', { name: '重新评估', exact: true })
+        if (retry) {
+          await page.route(
+            '**/api/huohuo/strategy-command',
+            (route) => route.fulfill({ status: 503, json: { detail: '预览暂时不可用' } }),
+            { times: 1 },
+          )
+          await trigger.click()
+          await dialog.getByRole('alert').filter({ hasText: '预览暂时不可用' }).waitFor()
+          assert.equal(await dialog.getByRole('button', { name: '确认执行' }).count(), 0)
+        }
+        const request = page.waitForRequest('**/api/huohuo/strategy-command')
+        if (retry) await dialog.getByRole('button', { name: '重新预览' }).click()
+        else await trigger.click()
+        const body = (await request).postDataJSON()
+        assert.equal(body.operation, 'prepare')
+        assert.equal(body.action, 'evolve')
+        assert.deepEqual(body.payload, { strategy_id: strategyId, revision: 1 })
+        const cancel = dialog.getByRole('button', { name: '暂不执行' })
+        await cancel.waitFor()
+        assert.equal(await dialog.getByText(/已开启自动应用/).count(), status === 'stale' ? 1 : 0)
+        await cancel.click()
+        assert.ok(await trigger.evaluate((el) => document.activeElement === el))
+      }
+      await prepare(row, status === 'expired')
+      await page.getByRole('button', { name: '白酒动量评估', exact: true }).click()
+      await dialog.getByText(reason, { exact: true }).waitFor()
+      assert.ok(await evolution.locator('[data-route-node="watch"][aria-current]').isVisible())
+      assert.equal(
+        await evolution.locator('[data-pending],[data-route-evidence="pending"]').count(),
+        0,
+      )
+      assert.equal(await dialog.getByRole('button', { name: '查看调整' }).count(), 0)
+      await evolution.locator('summary').click()
+      await prepare(dialog)
+      assert.equal(await evolution.evaluate((el) => el.open), false)
+      await dialog.getByRole('button', { name: '进化历史', exact: true }).click()
+      await dialog.getByText(reason, { exact: true }).waitFor()
+      assert.equal(await dialog.getByRole('button', { name: '查看并确认应用' }).count(), 0)
+      await prepare(dialog)
+      assert.equal(
+        await dialog
+          .getByRole('button', { name: '进化历史', exact: true })
+          .getAttribute('aria-pressed'),
+        'true',
+      )
+      await page.keyboard.press('Escape')
+      await page.unroute('**/api/huohuo/strategies', staleSnapshot)
+      await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+      await pendingEntry.waitFor()
+    }
+    pass('预案过期或依据变化后，列表、概览与进化历史均可重新评估，取消后返回原位置，不应用旧预案')
+    pass('准备评估失败后可重试，只有开启自动应用的策略才在执行前提示影响')
+    let poolVersion
+    await page.route(
+      '**/api/huohuo/strategies',
+      async (route) => {
+        const data = await (await route.fetch()).json()
+        poolVersion = data.state_version
+        data.preview = {
+          valid: false,
+          preview_status: 'expired',
+          actions: [{ sid: strategyId, reason: '旧全池预案' }],
+        }
+        await route.fulfill({ json: data })
+      },
+      { times: 1 },
+    )
+    await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+    const pool = page.getByRole('button', { name: '重新生成全池预案' })
+    await pool.waitFor()
+    const request = page.waitForRequest('**/api/huohuo/strategy-command')
+    await pool.click()
+    const command = (await request).postDataJSON()
+    assert.equal(command.action, 'evolve')
+    assert.equal(command.operation, 'prepare')
+    assert.deepEqual(command.payload, { scope: 'pool', state_version: poolVersion })
+    await dialog.getByRole('button', { name: '暂不执行' }).click()
+    await pool.waitFor({ state: 'hidden' })
+    pass('过期全池预案只使用当前策略池版本重新预览，与单条策略分开')
   }
   const search = page.getByLabel('搜索策略或证券')
   await search.fill('不存在的策略')
@@ -259,16 +463,50 @@ try {
   await page.getByRole('button', { name: '验证与演进', exact: true }).click()
   await page.getByRole('heading', { name: '我的策略' }).waitFor()
   pass('刷新后策略仍可读取')
+  await search.fill('银行')
+  await page.getByRole('button', { name: /^观察中（/ }).click()
+  await page.route(
+    '**/api/huohuo/strategies',
+    (route) => route.fulfill({ status: 503, json: { detail: '受控读取失败' } }),
+    { times: 1 },
+  )
+  await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+  const failure = page.getByRole('alert').filter({ hasText: '上次的内容' })
+  await failure.waitFor()
+  const watch = page.getByRole('button', { name: '银行动量观察', exact: true })
+  assert.ok(await watch.isVisible())
+  await page.getByRole('button', { name: '再试一次', exact: true }).click()
+  await failure.waitFor({ state: 'hidden' })
+  assert.equal(await search.inputValue(), '银行')
+  assert.match(await chosenFilter.innerText(), /^观察中/)
+  assert.ok(await watch.isVisible())
+  await search.fill('')
+  await page.locator('[data-route-region] [data-reset-filter]').click()
+  pass('读取失败保留已有列表，重试后仍保留搜索和阶段筛选')
 
   await page.screenshot({ path: join(out, 'strategy-layout-1440.png'), fullPage: true })
   report.screenshots.push('strategy-layout-1440.png')
   for (const width of [1024, 800, 768, 740, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 900 })
+    await page.locator('section[aria-label="我的策略"]').evaluate((el) => {
+      el.closest('main').scrollTop = 0
+    })
     await page.screenshot({ path: join(out, `strategy-layout-${width}.png`), fullPage: true })
     report.screenshots.push(`strategy-layout-${width}.png`)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
     pass(`${width}px 无页面横向溢出`)
     await page.getByRole('button', { name: '银行动量跟踪', exact: true }).click()
+    if (width <= 600) {
+      const dialogBox = await dialog.boundingBox()
+      assert.ok(
+        dialogBox &&
+          Math.abs(dialogBox.width - width) <= 1 &&
+          Math.abs(dialogBox.height - 900) <= 1,
+      )
+    }
+    assert.equal(await evolution.evaluate((el) => el.open), true)
+    assert.match(await evolution.locator('summary').innerText(), /进化状态/)
+    assert.ok(await evolution.locator('[data-strategy-route]').isVisible())
     const body = dialog.locator('[data-detail-body]')
     assert.ok(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     const route = dialog.locator('[data-strategy-route]')
@@ -322,26 +560,33 @@ try {
     )
     assert.ok(metricRects.every((r) => r.right <= width))
     for (const name of ['概览', '交易记录', '进化历史', '策略规则']) {
-      const rect = await dialog.getByRole('button', { name, exact: true }).boundingBox()
+      const tab = dialog.getByRole('button', { name, exact: true })
+      const rect = await tab.boundingBox()
       assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width)
+      assert.ok(
+        await tab.evaluate(
+          (el) =>
+            parseFloat(getComputedStyle(el).fontSize) >= 14 && el.scrollWidth <= el.clientWidth + 1,
+        ),
+        `${width}px ${name} 应保留常规页签字号且文字完整`,
+      )
     }
     await page.keyboard.press('Escape')
+    if (width === 320) {
+      await page.getByRole('button', { name: '白酒动量升级', exact: true }).click()
+      const gain = dialog.locator('dd').filter({ hasText: '+12.00%' })
+      assert.ok(
+        await gain.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        '最窄屏的两位数收益百分比应显示完整',
+      )
+      await page.keyboard.press('Escape')
+    }
     pass(`${width}px 详情与全部分区标签不溢出`)
   }
   const inventory = page.locator('section[aria-label="我的策略"]')
   const toolbar = inventory.locator('[data-inventory-toolbar]')
-  const reset = toolbar.locator('[data-reset-filter]')
   const region = inventory.locator('[data-route-region]')
-  const toggle = toolbar.getByRole('button', { name: /^(收起|展开)路线$/ })
-  const toolbarBoxes = () =>
-    toolbar.evaluate((el) =>
-      ['[data-reset-filter]', '[data-pending-shortcut]', '[aria-controls]'].map((selector) => {
-        const node = el.querySelector(selector)
-        if (!node) return null
-        const r = node.getBoundingClientRect()
-        return { x: r.x, y: r.y, width: r.width, height: r.height }
-      }),
-    )
+  const reset = region.locator('[data-reset-filter]')
   for (const viewport of [
     { width: 720, height: 694 },
     { width: 690, height: 694 },
@@ -354,53 +599,13 @@ try {
     await inventory.evaluate((el) => {
       el.closest('main').scrollTop = 0
     })
-    const names = await inventory.locator('tbody tr').allTextContents()
-    const before = await toolbarBoxes()
-    const controls = await toggle.getAttribute('aria-controls')
-    assert.equal(controls, await region.getAttribute('id'))
-    await toggle.click()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    assert.equal(await toggle.evaluate((el) => el === document.activeElement), true)
-    const after = await toolbarBoxes()
-    for (let i = 0; i < before.length; i++) {
-      assert.ok(before[i] && after[i])
-      for (const key of ['x', 'y', 'width', 'height'])
-        assert.ok(Math.abs(before[i][key] - after[i][key]) <= 1, `工具栏 ${key} 随视图变化`)
-    }
+    assert.ok(await toolbar.isVisible())
     assert.equal(
       await inventory.getByRole('button', { name: /^跟踪中（/ }).getAttribute('aria-pressed'),
       'true',
     )
     assert.equal(await page.getByLabel('搜索策略或证券').inputValue(), '银行')
-    assert.deepEqual(await inventory.locator('tbody tr').allTextContents(), names)
-    const compact = await region.getByRole('button').evaluateAll((nodes) =>
-      nodes.map((el) => {
-        const r = el.getBoundingClientRect()
-        return { x: r.x, y: r.y, width: r.width }
-      }),
-    )
-    assert.equal(compact.length, 4)
-    if (viewport.width <= 390) {
-      assert.ok(Math.abs(compact[0].y - compact[1].y) <= 1)
-      assert.ok(compact[2].y > compact[0].y)
-    }
-    const area = await region.boundingBox(),
-      table = await inventory.locator('table').boundingBox()
-    assert.ok(area && table && Math.abs(table.y - area.y - area.height - 16) <= 1)
-    await toggle.click()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
-    assert.equal(
-      await inventory.getByRole('button', { name: /^跟踪中（/ }).getAttribute('aria-pressed'),
-      'true',
-    )
-    assert.equal(await page.getByLabel('搜索策略或证券').inputValue(), '银行')
-    assert.deepEqual(await inventory.locator('tbody tr').allTextContents(), names)
     const route = region.locator('[data-strategy-route]')
-    await page.waitForFunction(() => {
-      const el = document.querySelector('section[aria-label="我的策略"] [data-strategy-route]')
-      return el && el.getBoundingClientRect().width < 568 === el.hasAttribute('data-mobile')
-    })
-    if (viewport.width >= 690) assert.equal(await route.getAttribute('data-mobile'), null)
     const railBoxes = await route.locator('[data-route-node]').evaluateAll((nodes) =>
       nodes.map((node) => {
         const r = node.getBoundingClientRect()
@@ -408,7 +613,13 @@ try {
       }),
     )
     assert.equal(railBoxes.length, 4)
-    assert.ok(railBoxes.every((r) => r.x >= 0 && r.x + r.width <= viewport.width))
+    if (viewport.width >= 690) {
+      assert.ok(railBoxes.every((r) => r.x >= 0 && r.x + r.width <= viewport.width))
+    } else {
+      assert.ok(
+        Math.max(...railBoxes.map((r) => r.y)) - Math.min(...railBoxes.map((r) => r.y)) <= 1,
+      )
+    }
     for (let i = 0; i < railBoxes.length; i++)
       for (let j = i + 1; j < railBoxes.length; j++) {
         const a = railBoxes[i],
@@ -425,6 +636,24 @@ try {
         .locator('svg')
         .evaluateAll((nodes) => nodes.filter((n) => n.getBoundingClientRect().width > 0).length)
       assert.equal(visibleArrows, 0)
+      const lastFilter = route.getByRole('button', { name: /^已停止（/ })
+      await lastFilter.click()
+      assert.equal(await lastFilter.getAttribute('aria-pressed'), 'true')
+      assert.ok(
+        await lastFilter.evaluate((el) => {
+          const track = el.parentElement
+          const filter = el.getBoundingClientRect()
+          const bounds = track.getBoundingClientRect()
+          return (
+            track.scrollLeft > 0 &&
+            filter.left >= bounds.left - 1 &&
+            filter.right <= bounds.right + 1
+          )
+        }),
+        '横向滚动后最后一个状态及数量应完整可见',
+      )
+      assert.equal(await page.getByLabel('搜索策略或证券').inputValue(), '银行')
+      await route.getByRole('button', { name: /^跟踪中（/ }).click()
     }
     const expandedArea = await region.boundingBox(),
       expandedTable = await inventory.locator('table').boundingBox()
@@ -436,22 +665,31 @@ try {
     await page.getByLabel('搜索策略或证券').fill('')
     await reset.click()
     assert.ok(await inventory.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    const returnCellLines = await inventory
+      .locator('tbody tr')
+      .first()
+      .locator('td')
+      .nth(2)
+      .evaluate((el) => getComputedStyle(el).whiteSpace)
+    assert.equal(returnCellLines, 'nowrap')
     if (viewport.width <= 390) {
-      const actions = await page
-        .locator('[data-strategy-page-actions] > button')
-        .evaluateAll((nodes) =>
-          nodes.map((el) => {
-            const r = el.getBoundingClientRect()
-            return { y: r.y, height: r.height }
-          }),
-        )
-      assert.equal(actions.length, 4)
+      const createBtn = page.locator('[data-strategy-page-actions] > button:visible').first()
+      const headerMore = page.getByLabel('更多页面操作')
+      const [cb, hb] = await Promise.all([createBtn.boundingBox(), headerMore.boundingBox()])
       assert.ok(
-        Math.abs(actions[0].y - actions[1].y) <= 1 &&
-          Math.abs(actions[2].y - actions[3].y) <= 1 &&
-          actions[2].y > actions[0].y,
+        cb &&
+          hb &&
+          Math.abs(cb.y - hb.y) <= 1 &&
+          cb.height >= 40 &&
+          hb.height >= 40 &&
+          hb.width >= 40,
       )
-      assert.ok(actions.every((r) => r.height >= 40))
+      await headerMore.click()
+      const headerPanel = page.locator('[data-strategy-page-actions] [data-menu-panel]')
+      const hBox = await headerPanel.boundingBox()
+      assert.ok(hBox && hBox.x >= 0 && hBox.x + hBox.width <= viewport.width)
+      await page.keyboard.press('Escape')
+      assert.equal(await headerPanel.isVisible(), false)
     }
     const more = page.getByLabel('银行动量跟踪的更多操作')
     await more.scrollIntoViewIfNeeded()
@@ -496,16 +734,153 @@ try {
       )
       assert.ok(actionBox && actionBox.y >= opened.y + opened.height)
       assert.ok(
+        await detailActions.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+        `${viewport.width}px 更多操作浮层不应裁剪内容`,
+      )
+      assert.ok(
         await dialog
           .locator('[data-detail-body]')
           .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       )
-      await detailMore.click()
+      await page.keyboard.press('Escape')
       assert.equal(await detailActions.isVisible(), false)
+      assert.equal(await dialog.isVisible(), true)
+      assert.equal(await detailMore.evaluate((el) => el === document.activeElement), true)
     }
     await page.keyboard.press('Escape')
     pass(`${viewport.width}×${viewport.height} 固定工具栏、16px间距、状态搜索保持与可见菜单`)
   }
+  // Before the first trade, a valid history can contain only unchanged net values.
+  await page.route(
+    '**/api/huohuo/strategies',
+    async (route) => {
+      const data = await (await route.fetch()).json()
+      const { id } = data.strategies.find((s) => s.name === '银行动量跟踪')
+      for (const point of data.strategy_shadow[id].history) point.nav = 1
+      const metrics = data.attribution.strategies.find((s) => s.strategy_id === id)
+      Object.assign(metrics, { return_pct: 0, max_drawdown_pct: 0 })
+      await route.fulfill({ json: data })
+    },
+    { times: 1 },
+  )
+  await page.getByLabel('更多页面操作').click()
+  await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+  await inventory
+    .locator('tr')
+    .filter({ hasText: '银行动量跟踪' })
+    .getByText('0.00%', { exact: true })
+    .first()
+    .waitFor()
+  await page.getByRole('button', { name: '银行动量跟踪', exact: true }).click()
+  const flat = dialog.getByRole('img', { name: /模拟累计收益 0\.00%$/ })
+  await flat.waitFor()
+  await returnColor(dialog.locator('dl dd span').first(), 'neutral')
+  const labels = await flat.locator('g text').evaluateAll((nodes) =>
+    nodes
+      .map((node) => {
+        const { top, bottom } = node.getBoundingClientRect()
+        return { top, bottom, text: node.textContent }
+      })
+      .sort((a, b) => a.top - b.top),
+  )
+  assert.ok(labels.some(({ text }) => text === '0%'))
+  assert.ok(
+    labels.every((item, i) => !i || item.top >= labels[i - 1].bottom),
+    '零收益曲线的纵轴刻度不重叠',
+  )
+  await page.keyboard.press('Escape')
+  pass('模拟收益全为零时仍显示平直走势，纵轴标签可读')
+  // A focused field can zoom a phone without changing the CSS layout viewport.
+  // Check the hit target before Playwright has a chance to scroll it into view.
+  await page.setViewportSize({ width: 430, height: 932 })
+  await page.getByRole('button', { name: '新增策略', exact: true }).click()
+  const create = page.getByRole('dialog', { name: '保存策略' })
+  const formBody = create.locator('[data-detail-body]')
+  const preview = create.getByRole('button', { name: '预览策略' })
+  const session = await page.context().newCDPSession(page)
+  const visibleTarget = (target) =>
+    target.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const v = window.visualViewport
+      return (
+        r.top >= v.offsetTop &&
+        r.bottom <= v.offsetTop + v.height &&
+        r.left >= v.offsetLeft &&
+        r.right <= v.offsetLeft + v.width &&
+        el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      )
+    })
+  try {
+    assert.ok(await preview.isDisabled())
+    await create.getByLabel('策略名称').fill('手机表单预览')
+    await create.getByRole('combobox', { name: '证券名称或代码' }).fill('600519')
+    await create.getByRole('option').filter({ hasText: '贵州茅台' }).click()
+    const rationale = create.getByLabel('研究假设')
+    await rationale.fill('比较快慢均线交叉后的趋势')
+    await setPageScale(page, session, 1.5)
+    assert.ok(await visibleTarget(rationale), '可见区缩小时，正在填写的研究假设应留在屏幕内')
+    assert.ok(await visibleTarget(preview), '输入时主操作不能被挤出可见区')
+    await setPageScale(page, session, 16 / 14)
+    await formBody.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    assert.ok(await preview.isEnabled())
+    assert.ok(await visibleTarget(preview), '放大后滚到底，预览策略仍须完整可点')
+    assert.ok(await visibleTarget(create.locator('header > button').first()), '关闭按钮须可点')
+    assert.ok(
+      await create
+        .locator('input:not([type=checkbox]), textarea')
+        .evaluateAll((fields) =>
+          fields.every((el) => parseFloat(getComputedStyle(el).fontSize) >= 16),
+        ),
+      '窄屏文本输入不触发自动放大',
+    )
+    await preview.click()
+    const cancel = create.getByRole('button', { name: '暂不执行' })
+    await cancel.waitFor()
+    assert.ok(await visibleTarget(cancel))
+    await cancel.click()
+    await create.waitFor({ state: 'hidden' })
+    pass('手机放大后的新增策略可预览、取消，全程不提交')
+  } finally {
+    await session.send('Emulation.resetPageScaleFactor')
+    await session.detach()
+  }
+  const feed = {
+    scope: 'a'.repeat(32),
+    items: [1, 2].map((n) => ({
+      id: 'strategy-dialog-' + n,
+      kind: 'test',
+      persistent: true,
+      created_at: Date.now() / 1000,
+      title: '合成提醒 ' + n,
+      body: '验证策略窗口不会被提醒遮挡',
+    })),
+  }
+  await page.route('**/api/huohuo/app-notifications*', (route) => route.fulfill({ json: feed }))
+  await page.evaluate(() => window.dispatchEvent(new Event('huohuo-attention-changed')))
+  const badge = page.locator('[data-huohuo-reminder="collapsed"]')
+  await badge.waitFor()
+  assert.equal(await badge.innerText(), '2 条提醒')
+  assert.ok(await badge.evaluate((el) => !!el.closest('header')))
+  await badge.click()
+  await page.getByRole('button', { name: '收起这条提醒，事项仍保留' }).click()
+  await badge.waitFor()
+  const count = await badge.innerText()
+  assert.equal(count, '1 条提醒')
+  pass('手机策略列表的新提醒收在顶部，手动收起只确认当前一条')
+  await page.getByRole('button', { name: '白酒动量候选', exact: true }).click()
+  await dialog.getByRole('button', { name: '运行回测', exact: true }).waitFor()
+  assert.equal(await badge.isVisible(), false, '提醒应为策略详情让位')
+  await dialog.getByRole('button', { name: '运行回测', exact: true }).click()
+  await dialog.getByRole('button', { name: '预览回测范围' }).waitFor()
+  assert.equal(await badge.isVisible(), false, '提醒角标不应覆盖二级弹窗')
+  await page.keyboard.press('Escape')
+  assert.equal(await badge.isVisible(), false)
+  await page.keyboard.press('Escape')
+  await badge.waitFor()
+  assert.equal(await badge.innerText(), count)
+  pass('提醒为策略详情和子弹窗让位，返回后恢复原数量')
   assert.deepEqual(errors, [])
   pass('浏览器无 pageerror')
   report.status = 'passed'

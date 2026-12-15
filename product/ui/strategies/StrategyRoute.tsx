@@ -6,7 +6,9 @@ import {
   type RouteState,
   type StrategyRouteModel,
 } from './strategy-route.js'
+import page from '../shared/Page.module.css'
 import local from './StrategyRoute.module.css'
+import net from './StrategyRouteNetwork.module.css'
 const states = Object.keys(routeLabels) as RouteState[]
 type Geometry = {
   width: number
@@ -18,13 +20,17 @@ type Geometry = {
 export function StrategyRoute({
   model,
   counts,
+  totalCount,
   selected,
   onSelect,
+  onReset,
 }: {
   model?: StrategyRouteModel
   counts?: Partial<Record<RouteState, number>>
+  totalCount?: number
   selected?: string
   onSelect?: (state: RouteState) => void
+  onReset?: () => void
 }) {
   const isRail = Boolean(onSelect)
   const root = useRef<HTMLDivElement>(null)
@@ -33,11 +39,11 @@ export function StrategyRoute({
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   useLayoutEffect(() => {
     const element = root.current
-    if (!element) return
+    if (!element || isRail) return
     const measure = () => {
       const rect = element.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
       setMobile(rect.width < 568)
-      if (isRail) return
       const boxes = {} as Record<RouteState, RouteBox>
       for (const state of states) {
         const node = element.querySelector<HTMLElement>(`[data-route-node="${state}"]`)!
@@ -62,9 +68,7 @@ export function StrategyRoute({
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
-    if (!isRail) {
-      element.querySelectorAll('[data-route-node]').forEach((node) => observer.observe(node))
-    }
+    element.querySelectorAll('[data-route-node]').forEach((node) => observer.observe(node))
     return () => observer.disconnect()
   }, [isRail, mobile])
   const connectors = !isRail && geometry ? routeConnectors(geometry.boxes, geometry.mobile) : []
@@ -77,8 +81,9 @@ export function StrategyRoute({
   const renderNode = (state: RouteState) => {
     const current = model?.current === state
     const pending = model?.pending?.to === state
+    const isManualStop = current && state === 'stopped' && model?.fact === 'manual-stop'
     const props = {
-      className: local.node,
+      className: isRail ? local.filter : net.node,
       'data-route-node': state,
       'data-pending': pending || undefined,
       'data-visited': model?.applied?.from === state || undefined,
@@ -101,14 +106,16 @@ export function StrategyRoute({
     }
     return (
       <div {...props} key={state} aria-current={current ? 'true' : undefined}>
-        {current && <span className={local.current}>当前</span>}
-        {pending && <span className={local.current}>待确认</span>}
+        {current && (
+          <span className={net.current}>{isManualStop ? '当前 · 手动停止' : '当前'}</span>
+        )}
+        {pending && <span className={net.current}>待确认</span>}
         <span>{routeLabels[state]}</span>
       </div>
     )
   }
   const description = (
-    <p id={`${id}-description`} className={local.srOnly}>
+    <p id={`${id}-description`} className={page.srOnly}>
       完成回测后进入跟踪；跟踪与观察可以经评估降级或升级，两者都可经评估淘汰。手动停止可发生在任意未停止阶段。
       {model?.current ? `当前${routeLabels[model.current]}。` : ''}
       {model?.pending ? `建议变为${routeLabels[model.pending.to]}，待确认。` : ''}
@@ -122,9 +129,7 @@ export function StrategyRoute({
   if (isRail) {
     return (
       <div
-        ref={root}
-        className={`${local.route} ${local.rail}`}
-        data-mobile={mobile || undefined}
+        className={local.route}
         data-strategy-route
         role="group"
         aria-label="按策略状态筛选路线"
@@ -132,9 +137,24 @@ export function StrategyRoute({
       >
         {description}
         <div className={local.railTrack}>
+          {onReset && totalCount != null && (
+            <>
+              <button
+                className={local.filter}
+                data-reset-filter
+                aria-pressed={selected === 'all'}
+                onClick={onReset}
+              >
+                <span>
+                  全部<span className={local.count}>（{totalCount}）</span>
+                </span>
+              </button>
+              <span className={local.railDivider} aria-hidden="true" />
+            </>
+          )}
           {states.map((state, index) => (
             <Fragment key={state}>
-              {index > 0 && (
+              {index === 1 && (
                 <svg
                   className={local.railArrow}
                   viewBox="0 0 14 10"
@@ -152,6 +172,25 @@ export function StrategyRoute({
                   />
                 </svg>
               )}
+              {index === 2 && (
+                <svg
+                  className={local.railArrow}
+                  viewBox="0 0 16 12"
+                  width="16"
+                  height="12"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 4h11m-2.5-2.5L13 4l-2.5 2.5M14 8H3m2.5-2.5L3 8l2.5 2.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+              {index === 3 && <span className={local.railDivider} aria-hidden="true" />}
               {renderNode(state)}
             </Fragment>
           ))}
@@ -160,10 +199,10 @@ export function StrategyRoute({
     )
   }
   return (
-    <div className={local.networkCard}>
+    <div className={net.networkCard} data-fact={model?.fact}>
       <div
         ref={root}
-        className={`${local.route} ${local.network}`}
+        className={`${local.route} ${net.network}`}
         data-mobile={mobile || undefined}
         data-strategy-route
         role="group"
@@ -173,13 +212,13 @@ export function StrategyRoute({
         {description}
         {geometry && (
           <svg
-            className={local.connectors}
+            className={net.connectors}
             width={geometry.width}
             height={geometry.height}
             aria-hidden="true"
           >
             <defs>
-              {['base', 'pending', 'applied'].map((tone) => (
+              {(['base', 'pending', 'applied'] as const).map((tone) => (
                 <marker
                   key={tone}
                   id={`${id}-${tone}`}
@@ -190,7 +229,7 @@ export function StrategyRoute({
                   markerHeight="6.5"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 0 L 8 4 L 0 8 Z" className={local[tone]} />
+                  <path d="M 0 0 L 8 4 L 0 8 Z" className={net[tone]} />
                 </marker>
               ))}
             </defs>
@@ -198,7 +237,7 @@ export function StrategyRoute({
               <path
                 key={connector.id}
                 d={connector.path}
-                className={local.line}
+                className={net.line}
                 markerEnd={`url(#${id}-base)`}
               />
             ))}
@@ -209,7 +248,7 @@ export function StrategyRoute({
                   <path
                     key={`${kind}-${connector.id}`}
                     d={connector.path}
-                    className={`${local.line} ${local[kind]}`}
+                    className={`${net.line} ${net[kind]}`}
                     data-route-edge={connector.edge}
                     data-route-evidence={kind}
                     markerEnd={`url(#${id}-${kind})`}
@@ -223,11 +262,7 @@ export function StrategyRoute({
                   key={`${connector.id}-label`}
                   x={connector.labelX}
                   y={connector.labelY}
-                  textAnchor={
-                    geometry.mobile && ['backtest', 'retire-end'].includes(connector.id)
-                      ? 'start'
-                      : 'middle'
-                  }
+                  textAnchor={geometry.mobile && connector.edge === 'backtest' ? 'start' : 'middle'}
                 >
                   {connector.label}
                 </text>
@@ -236,20 +271,26 @@ export function StrategyRoute({
         )}
         {states.map(renderNode)}
       </div>
-      <div className={local.legend} data-route-legend aria-hidden="true">
-        <span className={local.legendItem}>
-          <i className={`${local.legendLine} ${local.legendApplied}`} />
-          已发生迁移
-        </span>
-        <span className={local.legendItem}>
-          <i className={`${local.legendLine} ${local.legendPending}`} />
-          待确认调整
-        </span>
-        <span className={local.legendItem}>
-          <i className={`${local.legendLine} ${local.legendBase}`} />
-          可能路径
-        </span>
-      </div>
+      {(model?.pending || model?.applied) && (
+        <div className={net.legend} data-route-legend aria-hidden="true">
+          {model?.applied && (
+            <span className={net.legendItem}>
+              <i className={`${net.legendLine} ${net.legendApplied}`} />
+              已生效
+            </span>
+          )}
+          {model?.pending && (
+            <span className={net.legendItem}>
+              <i className={`${net.legendLine} ${net.legendPending}`} />
+              待确认
+            </span>
+          )}
+          <span className={net.legendItem}>
+            <i className={`${net.legendLine} ${net.legendBase}`} />
+            可能路径
+          </span>
+        </div>
+      )}
     </div>
   )
 }

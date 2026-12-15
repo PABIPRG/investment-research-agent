@@ -25,7 +25,7 @@
   pointer-events: none;
   color: var(--hh-ink);
   font-size: clamp(21px, 2.6vw, 30px);
-  font-weight: 600;
+  font-weight: 500;
   animation: message-out 1720ms both;
 }
 @keyframes message-out {

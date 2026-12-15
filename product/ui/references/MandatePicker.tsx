@@ -6,11 +6,13 @@ import { SearchInput } from '../shared/SearchInput.js'
 
 /** Transient search UI only. DSH owns selection CAS, reference tokens and drafts. */
 export function MandatePicker({
+  panelId,
   back,
   select,
   viewMandates,
   initialQuery = '',
 }: {
+  panelId: string
   back: () => void
   select: (candidate: MandateOption) => boolean
   viewMandates: () => void
@@ -70,7 +72,7 @@ export function MandatePicker({
     if (!select(row)) setError('草稿已变化，请关闭后重新选择委托。')
   }
   return (
-    <div className={`${css.menu} ${css.picker}`} role="dialog" aria-label="引用委托">
+    <div id={panelId} className={`${css.menu} ${css.picker}`} role="dialog" aria-label="引用委托">
       <div className={css.pickerHead}>
         <button type="button" onClick={back} aria-label="返回添加菜单">
           ‹

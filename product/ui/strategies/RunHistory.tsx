@@ -6,6 +6,7 @@ import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
 import { TableScroll } from '../shared/TableScroll.js'
 const runCols: ColKind[] = ['metric', 'entity', 'wide', 'medium']
+const runsFields = ['操作 / 时间', '范围', '结果', '关联记录']
 export function outcome(r: Run) {
   if (r.error) return r.error
   if (r.result?.skipped) return r.result.skipped
@@ -51,14 +52,17 @@ export function RunHistory({
     <details className={embedded ? local.historyEmbedded : `${panel.panel} ${local.history}`}>
       <summary>最近运行记录 · {view.runs.length} 条（最多 30 条）</summary>
       <TableScroll className={panel.bleed}>
-        <table className={css.table} style={{ minWidth: tableMinWidth(runCols) }}>
+        <table
+          data-records="runs"
+          className={css.table}
+          style={{ minWidth: tableMinWidth(runCols) }}
+        >
           <TableCols cols={runCols} />
           <thead>
             <tr>
-              <th>操作 / 时间</th>
-              <th>范围</th>
-              <th>结果</th>
-              <th>关联记录</th>
+              {runsFields.map((label) => (
+                <th key={label}>{label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -72,7 +76,7 @@ export function RunHistory({
                     {actionLabels[r.action]}
                     <small>{instant(r.created_at)}</small>
                   </td>
-                  <td>
+                  <td data-label={runsFields[1]} data-wide>
                     <ExpandableText
                       text={
                         r.action === 'schedule'
@@ -89,11 +93,11 @@ export function RunHistory({
                       lines={1}
                     />
                   </td>
-                  <td>
+                  <td data-label={runsFields[2]} data-wide>
                     <strong>{runLabels[r.status] || '状态待核对'}</strong>
                     <ExpandableText text={outcome(r)} label="运行结果" lines={2} tone="muted" />
                   </td>
-                  <td>
+                  <td data-label={runsFields[3]} data-wide>
                     {subjects.map((s) => (
                       <button key={s.id} onClick={() => open(s.id)}>
                         {s.name}

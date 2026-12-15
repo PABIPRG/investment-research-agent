@@ -5,17 +5,17 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  color: var(--hh-accent);
+  color: var(--hh-ink);
   font-size: 15px;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 500;
   margin-bottom: 12px;
 }
 .attentionLabel span {
   font-size: 12px;
   border-radius: var(--hh-radius-pill, 999px);
   padding: 1px 8px;
-  background: var(--hh-soft);
+  background: var(--dsw-alias-button-ghost-active-fill);
 }
 .rows {
   display: grid;
@@ -43,7 +43,7 @@
   margin: 0 0 4px;
   font-size: 15px;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 500;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -77,9 +77,9 @@
   padding: 6px 12px;
 }
 .attention button.primary {
-  color: var(--hh-on-accent);
-  background: var(--hh-accent);
-  border-color: var(--hh-accent);
+  color: var(--hh-on-action);
+  background: var(--hh-action);
+  border-color: var(--hh-action);
 }
 .attention button.auxiliary {
   background: transparent;
@@ -88,8 +88,8 @@
   padding-inline: 8px;
 }
 .attention button.auxiliary:hover:not(:disabled) {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--hh-ink);
 }
 .context {
   grid-row: 2;

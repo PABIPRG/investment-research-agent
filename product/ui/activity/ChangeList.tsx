@@ -1,3 +1,4 @@
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState } from 'react'
 import { time } from '../model.js'
 import type { ChangeGroup } from './group-changes.js'
@@ -154,9 +155,17 @@ function EventContent({
                   return (
                     <div className={css.receiptRow} key={`${r.channel}:${r.status}`}>
                       <span className={css.receiptChannel}>{item.name}</span>
-                      <span className={css.receiptBadge} data-tone={item.tone}>
+                      <Tag
+                        tone={
+                          item.tone === 'ok'
+                            ? 'success'
+                            : item.tone === 'warn'
+                              ? 'warning'
+                              : 'quiet'
+                        }
+                      >
                         {item.label}
-                      </span>
+                      </Tag>
                       {item.hint && <span className={css.receiptHint}>{item.hint}</span>}
                     </div>
                   )

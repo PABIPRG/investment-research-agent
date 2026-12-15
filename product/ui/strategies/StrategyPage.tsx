@@ -7,12 +7,14 @@ import { request, errorText } from '../shared/api.js'
 import {
   actionLabels,
   instant,
+  previewState,
   resultNotice,
   runLabels,
   type StrategyView,
   type Edit,
 } from './model.js'
 import { BackgroundPanel } from './BackgroundPanel.js'
+import { PageActions } from './PageActions.js'
 import { RunHistory } from './RunHistory.js'
 import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
@@ -50,6 +52,16 @@ export function StrategyPage() {
   const active = view?.strategies.filter((s) => s.status === 'active').length ?? 0
   const running = view?.runs.filter((run) => run.status === 'running') ?? []
   const backgroundJobs = view?.background_jobs?.length ?? 0
+  const pool = view?.preview
+  const outdatedPool = pool?.preview_status === 'stale' || pool?.preview_status === 'expired'
+  const pendingPool =
+    pool?.preview_status === 'pending' &&
+    pool.valid === true &&
+    typeof pool.preview_token === 'string' &&
+    !!pool.preview_token
+  const evaluatePool = () => {
+    if (view && active) setEdit({ action: 'evolve', poolVersion: view.state_version })
+  }
   const openStrategy = (id: string, tab?: 'overview' | 'evolution') => {
     navigation.open(id, tab)
     setDetailFeedback(undefined)
@@ -64,25 +76,16 @@ export function StrategyPage() {
         <div>
           <h1>验证与演进</h1>
         </div>
-        <div className={`${css.tools} ${local.pageActions}`} data-strategy-page-actions>
-          {hasStrategies && (
-            <button data-variant="primary" onClick={() => setEdit({ action: 'create' })}>
-              新增策略
-            </button>
-          )}
-          {active > 0 && (
-            <button
-              disabled={!active || loading}
-              onClick={() => setEdit({ action: 'evolve', poolVersion: view!.state_version })}
-            >
-              生成全池预案
-            </button>
-          )}
-          <button onClick={() => setPluginsOpen(true)}>策略包</button>
-          <button disabled={loading || snapshot.refreshing} onClick={snapshot.refresh}>
-            刷新记录
-          </button>
-        </div>
+        <PageActions
+          hasStrategies={hasStrategies}
+          active={active}
+          loading={loading}
+          refreshing={snapshot.refreshing}
+          onCreate={() => setEdit({ action: 'create' })}
+          onEvolvePool={evaluatePool}
+          onPlugins={() => setPluginsOpen(true)}
+          onRefresh={snapshot.refresh}
+        />
       </header>
       <ReadFeedback
         error={snapshot.error}
@@ -102,7 +105,11 @@ export function StrategyPage() {
             <section className={`${panel.panel} ${local.proposal}`}>
               <h2>全池进化预案</h2>
               <p>
-                {view.preview.valid ? '待你确认，尚未应用' : '数据已更新或预案已过期，请重新生成'}
+                {pendingPool
+                  ? '待你确认，尚未应用'
+                  : outdatedPool
+                    ? previewState(pool.preview_status)
+                    : '预案状态待核对'}
               </p>
               {view.preview.actions.map((a: any, i: number) => (
                 <p key={i}>
@@ -114,24 +121,24 @@ export function StrategyPage() {
                   · {a.reason || a.name}
                 </p>
               ))}
-              <button
-                disabled={
-                  !(
-                    view.preview.valid &&
-                    view.preview.preview_status === 'pending' &&
-                    view.preview.preview_token
-                  )
-                }
-                onClick={() =>
-                  setEdit({
-                    action: 'apply',
-                    poolVersion: view.state_version,
-                    token: view.preview.preview_token,
-                  })
-                }
-              >
-                查看并确认应用
-              </button>
+              {outdatedPool && active > 0 && (
+                <button disabled={loading} onClick={evaluatePool}>
+                  重新生成全池预案
+                </button>
+              )}
+              {pendingPool && (
+                <button
+                  onClick={() =>
+                    setEdit({
+                      action: 'apply',
+                      poolVersion: view.state_version,
+                      token: view.preview.preview_token,
+                    })
+                  }
+                >
+                  查看并确认应用
+                </button>
+              )}
             </section>
           )}
           {!view.strategies.length ? (

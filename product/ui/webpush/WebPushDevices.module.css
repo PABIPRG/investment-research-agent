@@ -17,7 +17,7 @@
   border: 1px solid var(--hh-line);
   color: var(--hh-muted);
   font-size: 0.7857rem;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -41,7 +41,7 @@
 
 .emptyState strong {
   font-size: 0.8571rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--hh-ink);
 }
 
@@ -68,7 +68,7 @@
 }
 
 .deviceCard[data-active='true'] {
-  border-color: color-mix(in srgb, var(--hh-accent) 28%, var(--hh-line));
+  border-color: var(--dsw-alias-border-l3);
 }
 
 .deviceCard[data-inactive='true'] {
@@ -93,7 +93,7 @@
 .deviceTitle strong {
   font-size: 0.9286rem;
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--hh-ink);
   overflow-wrap: anywhere;
 }
@@ -101,8 +101,8 @@
 .currentTag {
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--hh-soft);
-  color: var(--hh-accent);
+  background: var(--hh-paper);
+  color: var(--hh-ink);
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.45;
@@ -149,12 +149,12 @@
 .ghostBtn {
   border-color: transparent !important;
   background: transparent !important;
-  color: var(--hh-accent) !important;
+  color: var(--hh-ink) !important;
   padding: 4px 10px !important;
 }
 
 .ghostBtn:not(:disabled):hover {
-  background: var(--hh-soft) !important;
+  background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
 .ghostBtn:disabled {

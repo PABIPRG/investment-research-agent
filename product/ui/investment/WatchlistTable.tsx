@@ -9,6 +9,7 @@ import { serializeEntityContext } from '../selection/context-extract.js'
 import type { MandateView } from '../mandates/model.js'
 import { date, type EditTarget, type Facts, type Position, type Trade } from './types.js'
 const watchlistCols: ColKind[] = ['entity', 'wide', 'metric', 'compact']
+const watchlistFields = ['证券', '关注原因', '加入时间', '操作']
 export function WatchlistTable({
   facts,
   query,
@@ -33,24 +34,32 @@ export function WatchlistTable({
     edit({ kind, position, trade })
   return (
     <section aria-label="自选明细">
-      <TableScroll className={panel.bleed} stickyFirst stickyActions>
-        <table className={business.table} style={{ minWidth: tableMinWidth(watchlistCols) }}>
+      <TableScroll
+        className={panel.bleed}
+        empty={
+          !watchlist.length && (
+            <div className={business.empty}>
+              {query ? '没有匹配的自选，可清除搜索。' : '暂无自选。'}
+            </div>
+          )
+        }
+        stickyFirst
+        stickyActions
+      >
+        <table
+          data-records="watchlist"
+          className={business.table}
+          style={{ minWidth: tableMinWidth(watchlistCols) }}
+        >
           <TableCols cols={watchlistCols} />
           <thead>
             <tr>
-              {['证券', '关注原因', '加入时间', '操作'].map((label) => (
+              {watchlistFields.map((label) => (
                 <th key={label}>{label}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {!watchlist.length && (
-              <tr>
-                <td colSpan={4} className={business.empty}>
-                  {query ? '没有匹配的自选，可清除搜索。' : '暂无自选。'}
-                </td>
-              </tr>
-            )}
             {watchlist.map((p) => (
               <tr
                 key={p.ticker}
@@ -72,11 +81,11 @@ export function WatchlistTable({
                     {identityLabel(p) ? ` · ${identityLabel(p)}` : ''}
                   </small>
                 </td>
-                <td>
+                <td data-label={watchlistFields[1]} data-wide>
                   <ExpandableText text={p.reason || '未填写关注原因'} label="关注原因" lines={2} />
                 </td>
-                <td>{date(p.added_at)}</td>
-                <td>
+                <td data-label={watchlistFields[2]}>{date(p.added_at)}</td>
+                <td data-row-actions>
                   <button
                     disabled={false}
                     onClick={() => {

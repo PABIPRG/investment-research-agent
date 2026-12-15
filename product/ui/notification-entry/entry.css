@@ -2,10 +2,10 @@
 :root {
   color-scheme: light dark;
   --dsw-alias-bg-base: #ffffff;
-  --dsw-alias-text-primary: #243451;
-  --dsw-alias-text-secondary: #526079;
-  --dsw-alias-border-l2: #a1abba;
-  --dsw-alias-brand-primary: #245dd8;
+  --dsw-alias-text-primary: #0f1115;
+  --dsw-alias-text-secondary: #61666b;
+  --dsw-alias-border-l2: #00000029;
+  --dsw-alias-brand-primary: #0f1115;
   --dsw-alias-text-on-brand: #ffffff;
   font:
     14px/1.6 system-ui,
@@ -15,12 +15,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --dsw-alias-bg-base: #171c26;
-    --dsw-alias-text-primary: #edf1fa;
-    --dsw-alias-text-secondary: #b6c2d7;
-    --dsw-alias-border-l2: #7e8ba3;
-    --dsw-alias-brand-primary: #99baff;
-    --dsw-alias-text-on-brand: #132345;
+    --dsw-alias-bg-base: #151517;
+    --dsw-alias-text-primary: #f9fafb;
+    --dsw-alias-text-secondary: #b6b6ba;
+    --dsw-alias-border-l2: #ffffff29;
+    --dsw-alias-brand-primary: #f9fafb;
+    --dsw-alias-text-on-brand: #151517;
   }
 }
 * {
@@ -53,7 +53,7 @@ h1 {
 h2,
 label {
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 form {
   margin-top: 24px;
@@ -74,11 +74,17 @@ textarea {
   color: var(--dsw-alias-text-primary);
   background: var(--dsw-alias-bg-base);
 }
+@media (max-width: 600px), (pointer: coarse) {
+  input,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
 button,
 #recovery a {
   margin-top: 16px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 12px;
   cursor: pointer;
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-text-primary);

@@ -1,3 +1,4 @@
+import page from '../shared/Page.module.css'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
@@ -61,7 +62,7 @@ export function CapabilitiesSection({
             placeholder="名称、用途或内部名称"
           />
         </label>
-        <div className={css.types} role="group" aria-label="能力类型">
+        <div className={page.chips} role="group" aria-label="能力类型">
           {(['all', 'tool', 'skill'] as const).map((value) => (
             <button key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>
               {value === 'all' ? '全部' : value === 'tool' ? 'Tool' : 'Skill'}

@@ -20,7 +20,7 @@
 .failure summary {
   cursor: pointer;
   width: fit-content;
-  color: var(--hh-accent);
+  color: var(--hh-muted);
 }
 .failure ol {
   padding-left: 22px;

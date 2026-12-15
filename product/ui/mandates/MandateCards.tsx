@@ -2,7 +2,8 @@ import { matchesTrigger, nextTrigger } from './triggers.js'
 import { mandateName } from '../business-model.js'
 import { EntityTypeMark } from '../entities/EntityTypeMark.js'
 import { channelLabels } from '../notifications/model.js'
-import { sourceReason, statuses } from './model.js'
+import { sourceReason } from './model.js'
+import { MandateStatus } from './MandateStatus.js'
 import { detailProgress } from './detail-model.js'
 import type { MandateController } from './useMandates.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
@@ -66,9 +67,7 @@ export function MandateCards({ model }: { model: MandateController }) {
                 </h2>
                 <span className={css.code}>{x.revision.scope.entity_id.split(':').at(-1)}</span>
               </div>
-              <span className={css.status} data-state={x.mandate.status}>
-                {statuses[x.mandate.status] || '状态待核对'}
-              </span>
+              <MandateStatus state={x.mandate.status} />
             </header>
             <p className={css.goal}>{x.revision.goal}</p>
             <dl className={css.facts}>

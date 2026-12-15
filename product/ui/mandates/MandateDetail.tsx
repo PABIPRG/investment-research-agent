@@ -1,6 +1,7 @@
 import { parseProductLink } from '../navigation.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { useEffect, useRef, useState } from 'react'
+import { ViewSwitch } from '../shared/ViewSwitch.js'
 import { DetailPanel } from '../DetailPanel.js'
 import { EntityTypeMark } from '../entities/EntityTypeMark.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
@@ -201,35 +202,38 @@ export function MandateDetail({ model }: { model: MandateController }) {
       }
     >
       <section className={css.detail}>
-        <nav className={detail.tabs} aria-label="委托详情分区">
-          {[
-            ['overview', '概览', undefined],
-            ['research', '研究记录', current.counts?.research ?? current.executions.length],
-            [
-              'notifications',
-              '提醒记录',
-              current.counts?.notifications ?? (current.decisions?.length || 0),
-            ],
-            ['evidence', '参考资料', current.counts?.evidence ?? current.evidence.length],
-          ].map(([key, label, count]) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={section === key}
-              disabled={editing || busy || !!confirm}
-              onClick={(e) => {
-                setSection(String(key))
-                e.currentTarget
-                  .closest('dialog')
-                  ?.querySelector<HTMLElement>('[data-detail-body]')
-                  ?.scrollTo({ top: 0 })
-              }}
-            >
-              {label}
-              {count !== undefined && <small>{count}</small>}
-            </button>
-          ))}
-        </nav>
+        <ViewSwitch
+          label="委托详情分区"
+          className={detail.tabs}
+          value={section}
+          disabled={editing || busy || !!confirm}
+          options={{
+            overview: '概览',
+            research: (
+              <>
+                研究记录<small>{current.counts?.research ?? current.executions.length}</small>
+              </>
+            ),
+            notifications: (
+              <>
+                提醒记录
+                <small>{current.counts?.notifications ?? (current.decisions?.length || 0)}</small>
+              </>
+            ),
+            evidence: (
+              <>
+                参考资料<small>{current.counts?.evidence ?? current.evidence.length}</small>
+              </>
+            ),
+          }}
+          onChange={(key, button) => {
+            setSection(key)
+            button
+              .closest('dialog')
+              ?.querySelector<HTMLElement>('[data-detail-body]')
+              ?.scrollTo({ top: 0 })
+          }}
+        />
         {section === 'overview' ? (
           <MandateOverview model={model} disabled={disabled || !!confirm} recover={setConfirm} />
         ) : (

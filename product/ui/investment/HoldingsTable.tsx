@@ -34,6 +34,16 @@ const holdingCols: ColKind[] = [
   'wide',
   'actions',
 ]
+const holdingsFields = [
+  '证券',
+  '数量 / 成本',
+  '现价 / 涨跌',
+  '市值 / 占比',
+  '浮盈 / 收益率',
+  '来源 / 确认时间',
+  '研究关联',
+  '操作',
+]
 export function HoldingsTable({
   facts,
   query,
@@ -117,47 +127,46 @@ export function HoldingsTable({
       </div>
       <div className={panel.panel}>
         {toolbar}
-        <TableScroll className={panel.bleed} stickyFirst stickyActions>
-          <table className={business.table} style={{ minWidth: tableMinWidth(holdingCols, 168) }}>
+        <TableScroll
+          className={panel.bleed}
+          empty={
+            !holdings.length && (
+              <div className={business.empty}>
+                {query ? (
+                  '没有匹配的持仓，可清除搜索。'
+                ) : (
+                  <div className={business.emptyAction}>
+                    <strong>
+                      {facts.holdings_status === 'not_recorded'
+                        ? '还没有记录持仓'
+                        : '已记录的持仓为空'}
+                    </strong>
+                    <span>记录后，火火研究时会结合你的仓位；也可以在对话里直接告诉火火。</span>
+                    <button data-variant="primary" onClick={() => begin('holding')}>
+                      添加持仓
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          }
+          stickyFirst
+          stickyActions
+        >
+          <table
+            data-records="holdings"
+            className={business.table}
+            style={{ minWidth: tableMinWidth(holdingCols, 168) }}
+          >
             <TableCols cols={holdingCols} />
             <thead>
               <tr>
-                {[
-                  '证券',
-                  '数量 / 成本',
-                  '现价 / 涨跌',
-                  '市值 / 占比',
-                  '浮盈 / 收益率',
-                  '来源 / 确认时间',
-                  '研究关联',
-                  '操作',
-                ].map((label) => (
+                {holdingsFields.map((label) => (
                   <th key={label}>{label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {!holdings.length && (
-                <tr>
-                  <td colSpan={8} className={business.empty}>
-                    {query ? (
-                      '没有匹配的持仓，可清除搜索。'
-                    ) : (
-                      <div className={business.emptyAction}>
-                        <strong>
-                          {facts.holdings_status === 'not_recorded'
-                            ? '还没有记录持仓'
-                            : '已记录的持仓为空'}
-                        </strong>
-                        <span>记录后，火火研究时会结合你的仓位；也可以在对话里直接告诉火火。</span>
-                        <button data-variant="primary" onClick={() => begin('holding')}>
-                          添加持仓
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              )}
               {holdings.map((p) => (
                 <tr
                   key={p.ticker}
@@ -184,23 +193,23 @@ export function HoldingsTable({
                       {identityLabel(p) ? ` · ${identityLabel(p)}` : ''}
                     </small>
                   </td>
-                  <td>
+                  <td data-label={holdingsFields[1]}>
                     {hidden ? MASK : `${fmt(p.quantity)} ${quantityUnit(p)}`}
                     <small>{hidden ? MASK : `${money(p.cost_price)} 元/${quantityUnit(p)}`}</small>
                   </td>
-                  <td>
+                  <td data-label={holdingsFields[2]}>
                     —<small>暂无报价</small>
                   </td>
-                  <td>
+                  <td data-label={holdingsFields[3]}>
                     —<small>—</small>
                   </td>
-                  <td>
+                  <td data-label={holdingsFields[4]}>
                     —<small>—</small>
                   </td>
-                  <td>
+                  <td data-label={holdingsFields[5]} data-wide>
                     用户记录<small>{date(p.position_time)}</small>
                   </td>
-                  <td>
+                  <td data-label={holdingsFields[6]} data-wide>
                     {relationLoading ? (
                       '正在更新关联…'
                     ) : relationError ? (
@@ -216,7 +225,7 @@ export function HoldingsTable({
                       '未单独跟踪'
                     )}
                   </td>
-                  <td>
+                  <td data-row-actions>
                     <button disabled={false} onClick={() => begin('holding', p)}>
                       校正
                     </button>

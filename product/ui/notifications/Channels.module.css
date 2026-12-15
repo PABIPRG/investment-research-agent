@@ -4,177 +4,118 @@
   align-items: center;
   gap: 8px 10px;
   margin-left: auto;
-  font-size: 0.8571rem;
+  font-size: 13px;
   color: var(--hh-muted);
 }
 
 .channelGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
+  container-type: inline-size;
 }
-
+/* Align individual lines across the three columns, even when details wrap. */
 .channelCard {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(172px, auto);
+  grid-template-areas:
+    'title meta actions'
+    'description detail hint';
+  align-items: center;
+  gap: 4px 24px;
   min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--hh-line);
-  border-radius: 10px;
-  background: var(--hh-surface);
-  transition:
-    border-color 140ms ease,
-    background-color 140ms ease;
+  padding: 16px 0;
 }
-
-.channelCard[data-active='true'] {
-  border-color: color-mix(in srgb, var(--hh-accent) 32%, var(--hh-line));
-  background: color-mix(in srgb, var(--hh-soft) 20%, var(--hh-surface));
+.channelCard + .channelCard {
+  border-top: 0.5px solid var(--hh-line);
 }
-
-.channelCard:hover {
-  border-color: color-mix(in srgb, var(--hh-accent) 44%, var(--hh-line));
+.channelCard:last-child {
+  padding-bottom: 4px;
 }
-
 .cardHead {
+  grid-area: title;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.cardIdentity {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-
-.channelIcon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--hh-paper);
-  color: var(--hh-muted);
-  border: 1px solid var(--hh-line);
-}
-
-.channelCard[data-active='true'] .channelIcon {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  border-color: color-mix(in srgb, var(--hh-accent) 26%, transparent);
-}
-
-.cardTitleGroup {
-  min-width: 0;
-}
-
-.cardTitleRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
-
-.cardTitleRow strong {
-  font-size: 0.9643rem;
-  line-height: 1.35;
-  font-weight: 600;
-  color: var(--hh-ink);
+.cardHead > svg {
+  margin-right: 4px;
+  color: var(--hh-muted);
 }
-
+.cardHead strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
 .kindTag {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--hh-paper);
-  border: 1px solid var(--hh-line);
   color: var(--hh-muted);
-  font-size: 0.7857rem;
-  line-height: 1.4;
+  font-size: 12px;
 }
-
+.cardDesc,
+.cardMetaDetail,
+.cardHint {
+  align-self: start;
+  color: var(--hh-muted);
+  line-height: 18px;
+}
 .cardDesc {
-  margin: 2px 0 0;
-  font-size: 0.8571rem;
-  line-height: 1.45;
-  color: var(--hh-muted);
+  grid-area: description;
+  margin: 0;
+  padding-left: 28px;
+  font-size: 13px;
 }
-
 .cardMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--hh-paper);
-  font-size: 0.8571rem;
-  line-height: 1.45;
-  color: var(--hh-ink);
-}
-
-.cardMeta[data-muted='true'] {
-  color: var(--hh-muted);
-}
-
-.cardMeta span {
+  grid-area: meta;
   overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 20px;
 }
-
-.cardMetaDetail {
+.cardMeta[data-muted] {
   color: var(--hh-muted);
-  font-size: 0.7857rem;
+}
+.cardMetaDetail {
+  grid-area: detail;
+  font-size: 12px;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-
-.cardFoot {
-  margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 10px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--hh-line) 75%, transparent);
-}
-
 .cardHint {
-  min-width: 0;
-  font-size: 0.7857rem;
-  line-height: 1.4;
-  color: var(--hh-muted);
+  grid-area: hint;
+  text-align: right;
+  font-size: 12px;
 }
-
 .cardActions {
+  grid-area: actions;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: none;
-  margin-left: auto;
 }
-
-.cardActions button {
-  min-height: 30px;
-  padding: 4px 12px;
-  font-size: 0.8571rem;
-  white-space: nowrap;
+@container (max-width: 750px) {
+  .channelCard {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title actions'
+      'description hint'
+      'meta meta'
+      'detail detail';
+  }
+  .cardMeta,
+  .cardMetaDetail {
+    padding-left: 28px;
+  }
 }
-
-.cardActions .testBtn {
-  border-color: transparent;
-  background: transparent;
-  color: var(--hh-accent);
-  padding: 4px 10px;
-}
-
-.cardActions .testBtn:not(:disabled):hover {
-  background: var(--hh-soft);
-}
-
-.cardActions .testBtn:disabled {
-  color: var(--hh-muted);
+@container (max-width: 540px) {
+  .channelCard {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'title' 'description' 'meta' 'detail' 'actions' 'hint';
+  }
+  .cardActions {
+    justify-self: start;
+    margin-top: 4px;
+    padding-left: 28px;
+    flex-wrap: wrap;
+  }
+  .cardHint {
+    text-align: left;
+    padding-left: 28px;
+  }
 }

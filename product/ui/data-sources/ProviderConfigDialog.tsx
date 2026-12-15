@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { runDataPlaneCommand, type ConfigFieldSpec, type ProviderView } from './model.js'
 import css from './DataPlane.module.css'
 
@@ -186,7 +186,11 @@ export function ProviderConfigDialog({
           </label>
         </div>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p ref={revealDialogAlert} role="alert">
+          {error}
+        </p>
+      )}
       <div className={css.dialogActions}>
         <button disabled={busy} onClick={save}>
           {busy ? '正在保存…' : '保存配置'}

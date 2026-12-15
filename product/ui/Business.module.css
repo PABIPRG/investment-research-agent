@@ -1,7 +1,10 @@
+@import './shared/RecordTable.module.css';
+
 .page {
+  composes: buttons from './shared/Controls.module.css';
   overflow: auto;
   scrollbar-gutter: stable;
-  padding: 24px 28px;
+  padding: 20px 28px;
 }
 .page *,
 .dialog * {
@@ -9,7 +12,7 @@
 }
 .header {
   justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 .note,
 .page small {
@@ -40,30 +43,6 @@
 .metrics b {
   margin-left: 8px;
   font-variant-numeric: tabular-nums;
-}
-.page button,
-.dialog button {
-  box-sizing: border-box;
-  font: inherit;
-  line-height: 1.4;
-  cursor: pointer;
-  border: 1px solid var(--hh-line);
-  background: var(--hh-surface);
-  color: var(--hh-ink);
-  border-radius: var(--hh-radius-pill, 999px);
-  padding: 6px 14px;
-  min-height: var(--hh-control-height, 36px);
-  corner-shape: round;
-}
-.page button[aria-pressed='true'],
-.page button[role='tab'][aria-selected='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-}
-.page button:disabled,
-.dialog button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .tableWrap {
   max-width: 100%;
@@ -103,54 +82,61 @@
   display: block;
   margin-top: 3px;
 }
-.table td:not(.empty) button {
+.table td button {
   border: 0;
   background: transparent;
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   padding: 3px 8px;
   min-height: 28px;
   white-space: nowrap;
 }
-.table td:not(.empty) button:first-child {
+.table td button:first-child {
   margin-left: -8px;
 }
-.table td:not(.empty) button:hover:not(:disabled) {
-  background: var(--hh-soft);
+@media (hover: hover) {
+  .table td button:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+  .table tbody tr:hover {
+    background: var(--hh-paper);
+  }
 }
-.table tbody tr:hover {
-  background: var(--hh-paper);
-}
-.table .empty {
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
   padding: 32px 16px;
-  max-width: none;
   color: var(--hh-muted);
 }
 .dialog {
   padding: 0;
-  width: min(880px, calc(100vw - 32px));
-  max-height: 85dvh;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-md, 16px);
+  inset: var(--hh-dialog-inset, 0);
+  width: min(880px, calc(var(--hh-dialog-width, 100vw) - 32px));
+  max-height: calc(var(--hh-dialog-height, 100dvh) * 0.85);
+  border: 0;
+  border-radius: var(--dsw-radius-panel);
   background: var(--hh-surface);
   color: var(--hh-ink);
-  box-shadow: 0 20px 80px #16234835;
+  box-shadow: var(--dsw-elevation-prominent);
   overflow: hidden;
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
 }
 .dialog[open] {
   display: flex;
   flex-direction: column;
 }
 .dialog[data-compact] {
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(var(--hh-dialog-width, 100vw) - 32px));
 }
 .dialog[data-stable-height] {
-  height: min(700px, 85dvh);
+  height: min(700px, calc(var(--hh-dialog-height, 100dvh) * 0.85));
+}
+.dialog[data-stable-height='tall'] {
+  height: min(820px, calc(var(--hh-dialog-height, 100dvh) * 0.85));
 }
 .dialog::backdrop {
-  background: #1b274855;
+  background: var(--dsw-alias-bg-mask-1);
 }
 .dialog:has(~ .dialog[open])::backdrop {
   background: transparent;
@@ -181,7 +167,7 @@
   margin: 0;
   font-size: 1.2143rem;
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 500;
 }
 .dialogBody {
   flex: 1 1 auto;
@@ -207,13 +193,42 @@
 .dialogBody small {
   color: var(--hh-muted);
 }
+:global([data-huohuo-short-viewport]) .dialog > header {
+  padding-block: 4px;
+}
+:global([data-huohuo-short-viewport]) .dialogBody {
+  padding-bottom: 16px;
+}
+:global([data-huohuo-short-viewport]) .dialogFooter {
+  max-height: 48%;
+  overflow-y: auto;
+  padding-block: 6px;
+  overscroll-behavior: contain;
+}
+:global([data-huohuo-short-viewport]) .dialogBody textarea {
+  min-height: 44px;
+  max-height: clamp(44px, calc(0.92 * var(--hh-dialog-height, 100dvh) - 108px), 88px);
+}
+@media (max-width: 600px), (pointer: coarse) {
+  :where(.page, .dialogBody)
+    :where(details:not([data-inventory-menu]))
+    > summary:where(:not([class])) {
+    box-sizing: border-box;
+    min-height: 40px;
+    padding-block: 9px;
+  }
+  .table td button {
+    min-height: 40px;
+  }
+}
 @media (max-width: 600px) {
   .page {
+    composes: buttons from './shared/Controls.module.css';
     padding: 16px 12px;
   }
   .header {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
+    flex-wrap: wrap;
     margin-bottom: 16px;
   }
   .table {
@@ -228,11 +243,24 @@
   }
   .dialog,
   .dialog[data-compact] {
-    width: calc(100vw - 16px);
-    max-height: 92dvh;
+    width: calc(var(--hh-dialog-width, 100vw) - 16px);
+    max-width: calc(var(--hh-dialog-width, 100vw) - 16px);
+    max-height: calc(var(--hh-dialog-height, 100dvh) * 0.92);
+  }
+  .dialog[data-stable-height] {
+    width: var(--hh-dialog-width, 100vw);
+    max-width: none;
+    height: var(--hh-dialog-height, 100dvh);
+    /* Keep the title below retracting browser chrome when WebKit reports its small viewport. */
+    max-height: 100svh;
+    margin: auto 0 0;
+    border-radius: 0;
   }
   .dialog > header {
     padding: 14px 16px;
+  }
+  .dialog > header > button {
+    min-height: 40px;
   }
   .dialogBody {
     padding: 16px;
@@ -240,23 +268,7 @@
   .metrics {
     gap: 10px 18px;
   }
-  .page button {
-    min-height: 40px;
-  }
 }
-.page button[data-variant='primary'],
-.dialog button[data-variant='primary'] {
-  background: var(--hh-accent);
-  border-color: var(--hh-accent);
-  color: var(--hh-on-accent);
-  font-weight: 600;
-}
-.page button[data-variant='danger'],
-.dialog button[data-variant='danger'] {
-  color: var(--hh-danger);
-  border-color: currentColor;
-}
-
 .dialogFooter {
   flex: none;
   padding: 16px 24px;
@@ -278,9 +290,9 @@
 .emptyAction strong {
   color: var(--hh-ink);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
-.table .emptyAction button {
+.emptyAction button {
   align-self: center;
   margin-top: 4px;
   padding-inline: 12px;

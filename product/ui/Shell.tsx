@@ -1,5 +1,6 @@
 import { HomeEntry } from './shell/home-entry.js'
 import type { DshUiContext } from './dsh-face.js'
+import { installEvidencePane } from './dsh/EvidencePane.js'
 import { Conversation } from './shell/Conversation.js'
 import './shell/Dsh.module.css'
 import './shared/Focus.module.css'
@@ -10,6 +11,7 @@ import { ProductRoot } from './shell/ProductRoot.js'
 import { mountRc2Composer } from './dsh/rc2-composer.js'
 export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
   ctx.layout.closeRightbar()
+  const preview = installEvidencePane(ctx)
   const homeEntry = new HomeEntry(!window.location.hash)
   if (homeEntry.getSnapshot() === 'waiting') ctx.layout.selectPanel(null)
   ctx.slots.inject('settings.general.item', () =>
@@ -34,6 +36,7 @@ export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
   )
   const actions = () => ({
     agentPreset,
+    preview,
     homeEntry,
     home: async (sessionId?: string) => {
       const items = ctx.workspaces.list.getSnapshot().items
