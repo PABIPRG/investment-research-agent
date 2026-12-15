@@ -15,7 +15,7 @@ const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','
   'scripts/serve-dsh-plugin-uat.mjs','packages/dsh-plugin/package.json','packages/dsh-plugin/cordis.patch.yml','packages/dsh-plugin/README.md','docs/DSH插件首版设计与验收.md','scripts/check-runtime-compatibility.mjs','.gitignore','.prettierrc.json','scripts/check-capabilities.mjs','scripts/check-ui-source.mjs','AGENTS.md','README.md','package.json','npm-shrinkwrap.json','tsconfig.json',
  'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
  'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
- 'scripts/uat-notification-recovery.mjs','scripts/uat-strategy-layout.mjs','scripts/uat-dialog-return.mjs','scripts/uat-phone-layout.mjs','scripts/uat-phone-entries.mjs',
+ 'scripts/uat-notification-recovery.mjs','scripts/uat-strategy-layout.mjs','scripts/uat-strategy-kit.mjs','scripts/uat-dialog-return.mjs','scripts/uat-phone-layout.mjs','scripts/uat-phone-entries.mjs',
  'scripts/prepare-windows-preview.mjs','scripts/pack-npm-preview.mjs','docs/Windows安装与验收.md',
  'scripts/server/update-huohuo','docs/服务器批量更新与下载恢复.md','scripts/build-chat-ui.mjs','scripts/generate-research-tools.mjs','scripts/start.mjs','scripts/update-instance.mjs','scripts/smoke.mjs','scripts/smoke-provenance.mjs','scripts/smoke-skills.mjs','scripts/migration-strategy-profile.mjs','scripts/smoke-strategy-runtime.mjs','scripts/uat-skills.mjs','scripts/package-release.mjs','scripts/export-handoff.mjs','scripts/export-handoff-guard.mjs','scripts/render-architecture.py','scripts/verify-release.mjs',
  'scripts/export-brand-assets.py','docs/火火外观接入.md','scripts/uat-deliverables.mjs','scripts/uat-deliverables-restart.mjs','scripts/uat-reminders.mjs','scripts/uat-reminder-clarity.mjs','scripts/uat-integrated-failures.mjs','scripts/uat-mandate-detail.mjs','scripts/uat-mandate-chat.mjs','scripts/uat-mandate-history-pages.mjs','scripts/seed-mandate-history-uat.py','scripts/check-dsh-composer.mjs','scripts/uat-activity-density.mjs','scripts/uat-activity-history.mjs','scripts/uat-activity-summary.mjs','scripts/uat-evidence.mjs','scripts/uat-home-arrival.mjs','scripts/uat-question-overflow.mjs','scripts/uat-dsh-browser.mjs','scripts/uat-dsh-controls.mjs','scripts/uat-notification-entry.mjs',
@@ -33,7 +33,7 @@ async function walk(rel){for(const item of await readdir(join(root,rel),{withFil
 }}
 for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
 files.push(...publicDocs)
-files.push('scripts/generate-entity-presentation.mjs')
+files.push('scripts/generate-entity-presentation.mjs', 'scripts/strategy-downloads.mjs', 'scripts/build-strategy-kit.py')
 const manifest=[]
 const fixedReplayTimePattern=/Date\.parse\(['"]20[0-9]{2}-/i
 for(const path of [...new Set(files)].sort()){

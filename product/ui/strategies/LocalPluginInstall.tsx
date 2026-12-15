@@ -5,6 +5,7 @@ import {
   trustLabels,
   type InstallPreview,
 } from './plugin-model.js'
+import { StrategyDownloads } from './StrategyDownloads.js'
 import css from './StrategyPlugins.module.css'
 
 const MAX_ZIP_BYTES = 2 * 1024 * 1024
@@ -17,7 +18,13 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** 本地 .hhstrat.zip 两阶段安装：先预览确认卡，用户确认后才提交安装。 */
-export function LocalPluginInstall({ onInstalled }: { onInstalled: (notice: string) => void }) {
+export function LocalPluginInstall({
+  onSelect,
+  onInstalled,
+}: {
+  onSelect: () => void
+  onInstalled: (notice: string) => void
+}) {
   const [busy, setBusy] = useState(false),
     [zipBase64, setZipBase64] = useState(''),
     [preview, setPreview] = useState<InstallPreview>(),
@@ -32,6 +39,9 @@ export function LocalPluginInstall({ onInstalled }: { onInstalled: (notice: stri
   const pickFile = async (picked?: File) => {
     clear()
     if (!picked) return
+    onSelect()
+    if (/^huohuo-strategy-author(?: ?\(\d+\))?\.zip$/i.test(picked.name))
+      return setError('请先解压开发资料包，再从 examples 目录选择单个 .hhstrat.zip 示例。')
     if (!/\.zip$/i.test(picked.name)) return setError('只接受 .zip 策略包文件（.hhstrat.zip）。')
     if (picked.size > MAX_ZIP_BYTES) return setError('策略包超过 2 MB 上限，请精简包内容后重试。')
     setBusy(true)
@@ -61,74 +71,73 @@ export function LocalPluginInstall({ onInstalled }: { onInstalled: (notice: stri
   }
   return (
     <>
-      <h3 className={css.sectionHead}>本地安装 .hhstrat.zip</h3>
-      <div className={css.install}>
-        <label>
-          选择策略包文件（不超过 2 MB）
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".zip,.hhstrat.zip"
-            disabled={busy}
-            onChange={(event) => void pickFile(event.target.files?.[0])}
-          />
-        </label>
-        {error && (
-          <p role="alert" className={css.error}>
-            {error}
-          </p>
-        )}
-        {busy && !preview && (
-          <p role="status" className={css.note}>
-            正在校验并生成安装预览…
-          </p>
-        )}
-        {preview && (
-          <div className={css.previewCard}>
-            <dl>
-              {(
-                [
-                  ['策略包名称', preview.display_name],
-                  ['包标识', `${preview.package_id}@${preview.version}`],
-                  ['提供者', preview.author?.name || '未知'],
-                  ['许可证', preview.license],
-                  ['执行层级', tierLabels[preview.tier] ?? preview.tier],
-                  ['信任级别', trustLabels[preview.trust_level] ?? preview.trust_level],
-                  ['风险标签', preview.risk_tags?.length ? preview.risk_tags.join('、') : '无'],
-                ] as [string, string][]
-              ).map(([label, value]) => (
-                <Fragment key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </Fragment>
+      <StrategyDownloads busy={busy} choose={() => fileInput.current?.click()} />
+      <input
+        ref={fileInput}
+        hidden
+        aria-label="选择策略包文件"
+        type="file"
+        accept=".zip,.hhstrat.zip"
+        disabled={busy}
+        onChange={(event) => void pickFile(event.target.files?.[0])}
+      />
+      {error && (
+        <p role="alert" className={css.error}>
+          {error}
+        </p>
+      )}
+      {busy && !preview && (
+        <p role="status" className={css.note}>
+          正在校验并生成安装预览…
+        </p>
+      )}
+      {preview && (
+        <div className={css.previewCard}>
+          <h3 className={css.sectionHead}>安装预览</h3>
+          <dl>
+            {(
+              [
+                ['策略包名称', preview.display_name],
+                ['规则摘要', preview.summary],
+                ['包标识', `${preview.package_id}@${preview.version}`],
+                ['提供者', preview.author?.name || '未知'],
+                ['许可证', preview.license],
+                ['执行层级', tierLabels[preview.tier] ?? preview.tier],
+                ['信任级别', trustLabels[preview.trust_level] ?? preview.trust_level],
+                ['风险标签', preview.risk_tags?.length ? preview.risk_tags.join('、') : '无'],
+              ] as [string, string][]
+            ).map(([label, value]) => (
+              <Fragment key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </Fragment>
+            ))}
+            <dt>内容指纹</dt>
+            <dd className={css.fingerprint}>SHA-256 {preview.checksum_sha256}</dd>
+          </dl>
+          {!!preview.params_summary?.length && (
+            <ul className={css.previewParams}>
+              {preview.params_summary.map((param) => (
+                <li key={param.key}>
+                  {param.title}（{param.type}）
+                  {param.default !== undefined ? ` · 默认 ${param.default}` : ''}
+                  {typeof param.minimum === 'number' ? ` · 最小 ${param.minimum}` : ''}
+                  {typeof param.maximum === 'number' ? ` · 最大 ${param.maximum}` : ''}
+                </li>
               ))}
-              <dt>内容指纹</dt>
-              <dd className={css.fingerprint}>SHA-256 {preview.checksum_sha256}</dd>
-            </dl>
-            {!!preview.params_summary?.length && (
-              <ul className={css.previewParams}>
-                {preview.params_summary.map((param) => (
-                  <li key={param.key}>
-                    {param.title}（{param.type}）
-                    {param.default !== undefined ? ` · 默认 ${param.default}` : ''}
-                    {typeof param.minimum === 'number' ? ` · 最小 ${param.minimum}` : ''}
-                    {typeof param.maximum === 'number' ? ` · 最大 ${param.maximum}` : ''}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className={css.meta}>免责声明：{preview.disclaimer}</p>
-            <div className={css.dialogActions}>
-              <button data-variant="primary" disabled={busy} onClick={() => void confirmInstall()}>
-                {busy ? '正在安装…' : '确认安装'}
-              </button>
-              <button disabled={busy} onClick={clear}>
-                取消
-              </button>
-            </div>
+            </ul>
+          )}
+          <p className={css.meta}>免责声明：{preview.disclaimer}</p>
+          <div className={css.dialogActions}>
+            <button data-variant="primary" disabled={busy} onClick={() => void confirmInstall()}>
+              {busy ? '正在安装…' : '确认安装'}
+            </button>
+            <button disabled={busy} onClick={clear}>
+              取消
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </>
   )
 }

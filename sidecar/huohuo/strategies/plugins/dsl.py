@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
-import pandas as pd
+# 打包工具也使用本模块的静态审计。仅计算信号时加载数值库。
+if TYPE_CHECKING:
+    import pandas as pd
 
-from .builtins import PACKAGE_ID_TO_LEGACY_KIND
 from .contracts import (
     DslAuditError,
     RunnerOutput,
@@ -328,6 +328,8 @@ def _rsi(series: pd.Series, n: int) -> pd.Series:
 
 
 def _atr(high: pd.Series, low: pd.Series, close: pd.Series, n: int) -> pd.Series:
+    import pandas as pd
+
     prev_close = close.shift(1)
     true_range = pd.concat(
         [high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1
@@ -336,6 +338,8 @@ def _atr(high: pd.Series, low: pd.Series, close: pd.Series, n: int) -> pd.Series
 
 
 def _call_function(name: str, args: list) -> Any:
+    import pandas as pd
+
     spec = FUNCTIONS[name]
     if len(args) != spec.arity:
         raise DslAuditError(f'函数 {name} 需要 {spec.arity} 个参数')
@@ -387,6 +391,8 @@ def _scalar_condition(value: Any) -> bool:
 def _as_condition(value: Any) -> Any:
     """转布尔条件：NaN 一律 False，绝不把预热期 NaN 折叠为持仓。"""
 
+    import pandas as pd
+
     if isinstance(value, pd.Series):
         if pd.api.types.is_bool_dtype(value.dtype):
             return value
@@ -397,6 +403,8 @@ def _as_condition(value: Any) -> Any:
 
 
 def _negate_condition(value: Any) -> Any:
+    import pandas as pd
+
     condition = _as_condition(value)
     if isinstance(condition, pd.Series):
         return ~condition
@@ -404,6 +412,8 @@ def _negate_condition(value: Any) -> Any:
 
 
 def _binop(op: str, left: Any, right: Any) -> Any:
+    import pandas as pd
+
     if op == 'and' or op == 'or':
         left_cond = _as_condition(left)
         right_cond = _as_condition(right)
@@ -470,6 +480,24 @@ class AuditedProgram:
     param_names: frozenset
     entry_source: str
     exit_source: str | None
+
+    def validate_window_params(self, params: dict) -> None:
+        """用求值器的窗口约束检查一组已规范化参数，无需行情。"""
+        pending = [self.entry, *self.indicators.values()]
+        if self.exit is not None:
+            pending.append(self.exit)
+        while pending:
+            node = pending.pop()
+            pending.extend(_children(node))
+            if node[0] != 'call':
+                continue
+            name = node[1]
+            spec = FUNCTIONS[name]
+            if spec.window_index is not None:
+                window = node[2][spec.window_index]
+                if window[0] == 'param':
+                    key = window[1]
+                    _resolve_window(params[key], f'{name}(${key})', spec)
 
 
 class Tier1DslAuditor:
@@ -659,6 +687,8 @@ class _ExitEvaluator:
         return has
 
     def evaluate_at(self, t: int, path_env: dict) -> bool:
+        import pandas as pd
+
         value = self._evaluate(self._root, path_env)
         condition = _as_condition(value)
         if isinstance(condition, pd.Series):
@@ -700,6 +730,9 @@ class DeclarativeIRRunner:
     """Tier 1 声明式 IR Runner：审计 → 参数规范化 → 向量化指标 → 因果状态机。"""
 
     def run(self, df: Any, params: dict, manifest: dict) -> RunnerOutput:
+        import numpy as np
+        import pandas as pd
+
         program = Tier1DslAuditor().audit(manifest)
         if program is None:  # pragma: no cover - RunnerRegistry 已分流
             raise DslAuditError('该 manifest 无 ir_spec，不能由 DeclarativeIRRunner 执行')
@@ -775,6 +808,8 @@ class BuiltinLegacyRunner:
     """内置包 Runner：委托 legacy/strategies_01.py:signal_series，保持 100% 数值一致。"""
 
     def run(self, df: Any, params: dict, manifest: dict) -> RunnerOutput:
+        from .builtins import PACKAGE_ID_TO_LEGACY_KIND
+
         package_id = manifest.get('package_id')
         kind = PACKAGE_ID_TO_LEGACY_KIND.get(package_id)
         if kind is None:

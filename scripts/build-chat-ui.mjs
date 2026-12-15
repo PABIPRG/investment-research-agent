@@ -1,3 +1,4 @@
+import { strategyDownloads } from './strategy-downloads.mjs'
 import { build } from 'esbuild'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 // Reuse the official shell React singleton and rc2 menu primitives. Only our own code/CSS is bundled.
 const result = await build({ absWorkingDir: root, entryPoints: ['product/ui/client.tsx'], bundle: true,
   format: 'cjs', platform: 'browser', target: 'es2022', jsx: 'automatic', external: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'],
+  define: await strategyDownloads(),
   outfile: 'ui/client.js', write: false, loader: { '.module.css': 'local-css' }, legalComments: 'inline' })
 const js = result.outputFiles.find(file => file.path.endsWith('.js')).text
 const css = result.outputFiles.find(file => file.path.endsWith('.css'))?.text ?? ''

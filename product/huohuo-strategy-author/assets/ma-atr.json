@@ -1,0 +1,82 @@
+{
+  "manifest_version": "1.0",
+  "package_id": "demo.huohuo.ma_atr",
+  "version": "1.0.0",
+  "display_name": "双均线与 ATR 移动止损示例",
+  "summary": "快均线刚上穿慢均线时入场，收盘价低于持有期最高价减去指定倍数的 ATR 时退出。",
+  "author": {
+    "name": "火火投研伙伴"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0 + Huohuo-Personal-Investment-1.0.0",
+  "tier": "tier1_declarative",
+  "disclaimer": "仅用于学习规则写法和研究模拟，不构成投资建议或收益承诺。",
+  "supported_asset_classes": [
+    "cn_a_share",
+    "cn_equity_etf"
+  ],
+  "universe_mode": "fixed_basket",
+  "data_requirements": {
+    "frequency": "1d",
+    "fields": [
+      "open",
+      "high",
+      "low",
+      "close"
+    ],
+    "requires_volume_verified": false,
+    "min_warmup_bars": 21,
+    "adjustment": "qfq"
+  },
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "fast": {
+        "type": "integer",
+        "title": "快均线天数",
+        "default": 5,
+        "minimum": 2,
+        "maximum": 30
+      },
+      "slow": {
+        "type": "integer",
+        "title": "慢均线天数",
+        "default": 20,
+        "minimum": 5,
+        "maximum": 120
+      },
+      "atr_n": {
+        "type": "integer",
+        "title": "ATR 周期",
+        "default": 14,
+        "minimum": 2,
+        "maximum": 60
+      },
+      "atr_k": {
+        "type": "number",
+        "title": "ATR 倍数",
+        "default": 2,
+        "minimum": 0.5,
+        "maximum": 5
+      }
+    },
+    "cross_constraints": [
+      {
+        "op": "lt",
+        "left": "fast",
+        "right": "slow",
+        "message": "快均线天数必须小于慢均线天数"
+      }
+    ]
+  },
+  "ir_spec": {
+    "indicators": {
+      "fast_ma": "SMA(close, $fast)",
+      "slow_ma": "SMA(close, $slow)",
+      "atr": "ATR(high, low, close, $atr_n)"
+    },
+    "entry": "fast_ma > slow_ma AND REF(fast_ma, 1) <= REF(slow_ma, 1)",
+    "exit": "close < HIGH_SINCE_ENTRY - $atr_k * atr",
+    "timing": "evaluate_at_close_execute_next_open"
+  }
+}

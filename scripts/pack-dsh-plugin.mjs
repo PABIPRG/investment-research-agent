@@ -1,3 +1,4 @@
+import { strategyDownloads } from './strategy-downloads.mjs'
 import { assertPluginBoundary } from './plugin-package-boundary.mjs'
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdir, mkdtemp, cp, copyFile, rm, readdir } from 'node:fs/promises'
@@ -66,6 +67,7 @@ try {
   await copyFile(join(root, 'product/profile/huohuo-strategy-worker.yml'), join(stage, 'strategy.patch.yml'))
   const ui = await build({
     absWorkingDir: root,
+    define: await strategyDownloads(),
     entryPoints: ['product/dsh-plugin/client.tsx'],
     outfile: join(stage, 'client.js'),
     bundle: true,

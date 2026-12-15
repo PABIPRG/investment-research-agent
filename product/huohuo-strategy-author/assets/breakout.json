@@ -1,0 +1,59 @@
+{
+  "manifest_version": "1.0",
+  "package_id": "demo.huohuo.breakout",
+  "version": "1.0.0",
+  "display_name": "通道突破示例",
+  "summary": "收盘价突破此前一段时间的最高价时入场，跌破退出均线时退出。",
+  "author": {
+    "name": "火火投研伙伴"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0 + Huohuo-Personal-Investment-1.0.0",
+  "tier": "tier1_declarative",
+  "disclaimer": "仅用于学习规则写法和研究模拟，不构成投资建议或收益承诺。",
+  "supported_asset_classes": [
+    "cn_a_share",
+    "cn_equity_etf"
+  ],
+  "universe_mode": "fixed_basket",
+  "data_requirements": {
+    "frequency": "1d",
+    "fields": [
+      "open",
+      "high",
+      "low",
+      "close"
+    ],
+    "requires_volume_verified": false,
+    "min_warmup_bars": 21,
+    "adjustment": "qfq"
+  },
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "lookback": {
+        "type": "integer",
+        "title": "通道天数",
+        "default": 20,
+        "minimum": 5,
+        "maximum": 120
+      },
+      "exit_days": {
+        "type": "integer",
+        "title": "退出均线天数",
+        "default": 10,
+        "minimum": 2,
+        "maximum": 120
+      }
+    }
+  },
+  "ir_spec": {
+    "indicators": {
+      "prior_high": "REF(MAX(high, $lookback), 1)",
+      "exit_ma": "SMA(close, $exit_days)"
+    },
+    "entry": "close > prior_high",
+    "exit": "close < exit_ma",
+    "timing": "evaluate_at_close_execute_next_open"
+  }
+}

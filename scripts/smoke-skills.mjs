@@ -19,7 +19,8 @@ const investment=process.argv.includes('--security-investment')
 const security=process.argv.includes('--security')||investment||strategy
 if(security&&!process.argv.includes('--serve'))throw Error('证券身份验收需要 --serve')
 const activity=process.argv.includes('--activity'),failures=process.argv.includes('--failures')
-const strategyMode=process.argv.includes('--strategy')
+const strategyKit=process.argv.includes('--strategy-kit-uat')
+const strategyMode=process.argv.includes('--strategy')||strategyKit
 const strategySignalMode=process.argv.includes('--strategy-signal')
 if(failures&&!process.argv.includes('--serve'))throw Error('失败分支验收需要 --serve')
 const evidence=process.argv.includes('--evidence')
@@ -33,7 +34,7 @@ if(deliverables&&!process.argv.includes('--serve'))throw Error('成果交付回�
 if(migration&&!process.argv.includes('--serve'))throw Error('迁移组合验收需要 --serve')
 const chatBundleName=background?'@huohuo/chat-bundle-security-background':strategy?'@huohuo/chat-bundle-security-strategy':investment?'@huohuo/chat-bundle-security-investment':security?'@huohuo/chat-bundle-security':failures?'@huohuo/chat-bundle-failures':evidence?'@huohuo/chat-bundle-evidence':migration?'@huohuo/chat-bundle-migration':deliverables?'@huohuo/chat-bundle-deliverables':'@huohuo/chat-bundle'
 if(business&&!process.argv.includes('--serve'))throw Error('业务交互回放必须 --serve，由真实用户交互确认')
-const keep=process.argv.includes('--serve'),port=Number(process.env.HUOHUO_SMOKE_PORT??18810),webPort=Number(process.env.HUOHUO_SMOKE_WEB_PORT??18811)
+const keep=process.argv.includes('--serve')||strategyKit,port=Number(process.env.HUOHUO_SMOKE_PORT??18810),webPort=Number(process.env.HUOHUO_SMOKE_WEB_PORT??18811)
 assert.notEqual(port,webPort)
 await mkdir(out,{recursive:true});await checkChatPort(port);await checkChatPort(webPort)
 const base=resolve(process.env.HUOHUO_SMOKE_TMP??join(out,'instances'));await mkdir(base,{recursive:true})
@@ -96,7 +97,8 @@ try{
  for(let i=0;i<300&&!launchUrl;i++){if(web.exitCode!==null)throw Error('Web exited: '+webLog.slice(-4000));await delay(100)}
  assert.ok(launchUrl,'Web startup timed out: '+webLog.slice(-4000))
  await writeFile(join(out,'runtime.json'),JSON.stringify({instance,launchUrl,api:port,web:webPort,model:'controlled',provider:'synthetic',source_linked:true}),{mode:0o600})
- if(keep){console.log('内部回放环境已就绪：仅接受回放编号，不支持自然语言或填写真实 API Key。用户冒烟请使用 docs/启动指引.md 的持久实例入口。回放入口存于 artifacts/skills-smoke/runtime.json；Ctrl+C 只停止本次服务。');if(!controller.signal.aborted)await new Promise(r=>controller.signal.addEventListener('abort',r,{once:true}));if(workerError)throw workerError}
+ if(strategyKit){const {verifyStrategyKit}=await import('./uat-strategy-kit.mjs');await verifyStrategyKit(out)}
+ else if(keep){console.log('内部回放环境已就绪：仅接受回放编号，不支持自然语言或填写真实 API Key。用户冒烟请使用 docs/启动指引.md 的持久实例入口。回放入口存于 artifacts/skills-smoke/runtime.json；Ctrl+C 只停止本次服务。');if(!controller.signal.aborted)await new Promise(r=>controller.signal.addEventListener('abort',r,{once:true}));if(workerError)throw workerError}
  else{
   let result
   for(let i=0;i<1200;i++){try{result=JSON.parse(await readFile(report,'utf8'));break}catch{}await delay(100)}
