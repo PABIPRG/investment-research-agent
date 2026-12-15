@@ -1,9 +1,7 @@
 .root {
   color: var(--hh-ink);
   background: var(--hh-surface);
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
   min-width: 0;
 }
 .root * {
@@ -31,10 +29,6 @@
 .header p {
   margin: 0;
 }
-.root button[aria-pressed='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-}
 .filters {
   display: flex;
   gap: 12px;
@@ -58,17 +52,16 @@
   min-width: 0;
   width: 100%;
 }
-.types {
-  display: flex;
-  gap: 4px;
-}
 .state {
   margin-left: auto;
+  max-width: 100%;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
 }
 .state > span {
-  min-width: 136px;
+  min-width: min(136px, 100%);
+  max-width: 100%;
 }
 .caption {
   margin: 16px 0 8px;
@@ -108,7 +101,7 @@
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-  font-weight: 600;
+  font-weight: 500;
 }
 .status {
   font-size: 0.8571rem;
@@ -189,12 +182,6 @@
   }
   .header h2 {
     font-size: 1.1429rem;
-  }
-  .types {
-    gap: 2px;
-  }
-  .types button {
-    padding: 6px 10px;
   }
   .state {
     gap: 6px;

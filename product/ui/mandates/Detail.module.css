@@ -1,40 +1,34 @@
-.tabs {
+nav.tabs {
   position: sticky;
   top: -20px;
   z-index: 2;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
   margin: -4px 0 16px;
-  padding: 4px 0 12px;
-  background: var(--hh-surface);
-  border-bottom: 1px solid var(--hh-line);
+  padding-top: 4px;
 }
-.tabs button {
+/* A disabled tab strip must not pin itself over the field being edited. */
+nav.tabs:has(button:disabled),
+:global([data-huohuo-short-viewport]) nav.tabs {
+  position: relative;
+  top: auto;
+}
+nav.tabs > button {
   display: flex;
+  flex: 1;
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 2px 5px;
   min-width: 0;
-  min-height: 34px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--hh-radius-pill, 999px);
-  background: transparent;
-  color: var(--hh-muted);
+  padding: 6px 2px;
   font-size: 0.9286rem;
-  line-height: 1.4;
 }
-.tabs button:hover:not(:disabled):not([aria-pressed='true']) {
-  background: var(--hh-paper);
-  color: var(--hh-ink);
-}
-.tabs button[aria-pressed='true'] {
-  background: var(--hh-soft);
-  border-color: color-mix(in srgb, var(--hh-accent) 26%, transparent);
-  color: var(--hh-accent);
-  font-weight: 600;
+@media (max-width: 600px) {
+  nav.tabs {
+    top: -16px;
+  }
+  nav.tabs > button {
+    font-size: 0.8571rem;
+  }
 }
 .tabs small {
   font-size: 0.7857rem;
@@ -62,7 +56,7 @@
   background: var(--hh-paper);
 }
 .progressCard[data-tone='accent'] {
-  border-left: 3px solid var(--hh-accent);
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
 }
 .progressCard[data-tone='warn'] {
   border-left: 3px solid var(--hh-warning);
@@ -72,7 +66,7 @@
   margin: 8px 0 0;
   font-size: 1.1429rem;
   line-height: 1.45;
-  font-weight: 600;
+  font-weight: 500;
 }
 .pillRow,
 .primaryActions,
@@ -82,34 +76,15 @@
   align-items: center;
   gap: 6px 8px;
 }
-.metaPill,
-.status {
+.metaPill {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--hh-radius-pill, 999px);
   font-size: 0.7857rem;
   line-height: 1.45;
-}
-.metaPill {
   border: 1px solid var(--hh-line);
   background: var(--hh-surface);
-  color: var(--hh-muted);
-}
-.status {
-  flex: none;
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  font-weight: 600;
-}
-.status[data-state='pending_requirements'] {
-  background: var(--hh-warning-bg);
-  color: var(--hh-warning);
-}
-.status[data-state='paused'],
-.status[data-state='ended'] {
-  background: var(--hh-surface);
-  border: 1px solid var(--hh-line);
   color: var(--hh-muted);
 }
 .ruleBox {
@@ -137,19 +112,27 @@
 }
 .ruleLink,
 .note a {
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   font-size: 0.7857rem;
   text-decoration: none;
 }
 .ruleLink:hover {
   text-decoration: underline;
 }
+@media (max-width: 600px), (pointer: coarse) {
+  .ruleLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    margin-block: -10px;
+  }
+}
 .rule,
 .sectionHead h3,
 .progressTitle,
 .failure h3 {
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
 }
 .rule {
   font-size: 1rem;
@@ -183,7 +166,7 @@
 .disclosure > summary {
   width: fit-content;
   max-width: 100%;
-  color: var(--hh-accent);
+  color: var(--hh-muted);
   cursor: pointer;
 }
 .fullText {

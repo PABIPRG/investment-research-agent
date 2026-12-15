@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import {
   adjustmentLabels,
   assetClassLabels,
@@ -251,7 +251,11 @@ export function CustomProviderDialog({
           </label>
           {input('description', '简介（可选）', '', false, 200)}
         </fieldset>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p ref={revealDialogAlert} role="alert">
+            {error}
+          </p>
+        )}
         <div className={css.dialogActions}>
           <button disabled={busy} type="submit">
             {busy ? '正在添加…' : '添加数据源'}

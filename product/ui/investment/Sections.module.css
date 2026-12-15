@@ -43,7 +43,7 @@
   margin: 0;
   font-size: 1.1429rem;
   line-height: 1.45;
-  font-weight: 600;
+  font-weight: 500;
 }
 .headerMeta {
   color: var(--hh-muted);
@@ -124,7 +124,7 @@
 .calibrationLabel {
   color: var(--hh-muted);
   font-size: 0.8571rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .calibrationText {
   color: var(--hh-ink);
@@ -133,7 +133,7 @@
   margin: 0;
   font-size: 1.2857rem;
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -170,7 +170,7 @@
 }
 .disclosure > summary {
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 24px;
 }
 .disclosure[open] > summary {
@@ -256,11 +256,11 @@
 }
 .severity[data-severity='高'] {
   color: var(--hh-danger);
-  font-weight: 600;
+  font-weight: 500;
 }
 .severity[data-severity='中'] {
   color: var(--hh-warning);
-  font-weight: 600;
+  font-weight: 500;
 }
 .severity[data-severity='sample'] {
   color: var(--hh-muted);

@@ -24,8 +24,34 @@ export function evidenceKey(href: string, origin: string, rootOnly = false) {
   } catch {}
 }
 
+// Only embed URLs returned by the authenticated answer index. The original
+// session can differ from the viewed session for a turn inherited by a branch.
+export function previewHref(href: string, origin: string) {
+  if (!evidenceKey(href, origin)) return
+  const url = new URL(href, origin)
+  const query = url.searchParams
+  if (
+    url.username ||
+    url.password ||
+    url.hash ||
+    query.has('session') === query.has('execution') ||
+    [...query.keys()].some(
+      (key) =>
+        !['id', 'path', 'session', 'execution', 'huohuoInstance'].includes(key) ||
+        query.getAll(key).length !== 1,
+    )
+  )
+    return
+  return url.pathname + url.search
+}
+
 /** Enhance native Markdown links without changing its text, stored content or renderer. */
-export function installCitationNavigation(index: HTMLElement, turn: number, running: boolean) {
+export function installCitationNavigation(
+  index: HTMLElement,
+  turn: number,
+  running: boolean,
+  onLocate?: (href: string, trigger: HTMLElement) => void,
+) {
   const conversation = index.closest('[data-huohuo-conversation]')
   if (!conversation) return
   const enhanced = new Set<HTMLAnchorElement>()
@@ -63,6 +89,7 @@ export function installCitationNavigation(index: HTMLElement, turn: number, runn
       }
     }
   }
+  let scrollFrame = 0
   const click = (event: Event) => {
     const mouse = event as MouseEvent
     if (mouse.button !== 0 || mouse.metaKey || mouse.ctrlKey || mouse.shiftKey || mouse.altKey)
@@ -85,9 +112,16 @@ export function installCitationNavigation(index: HTMLElement, turn: number, runn
     )
       disclosure.open = true
     row.focus({ preventScroll: true })
-    row.scrollIntoView({
-      block: 'center',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    if (row.dataset.evidenceHref) onLocate?.(row.dataset.evidenceHref, link)
+    // Opening the native right column changes wrapping above the index.
+    // Let the frame settle before resolving the destination in the chat scroller.
+    cancelAnimationFrame(scrollFrame)
+    scrollFrame = requestAnimationFrame(() => {
+      if (document.activeElement !== row) return
+      row.scrollIntoView({
+        block: 'center',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
     })
   }
   decorate()
@@ -100,6 +134,7 @@ export function installCitationNavigation(index: HTMLElement, turn: number, runn
   })
   conversation.addEventListener('click', click, true)
   return () => {
+    cancelAnimationFrame(scrollFrame)
     observer.disconnect()
     conversation.removeEventListener('click', click, true)
     for (const link of enhanced) {

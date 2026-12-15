@@ -112,22 +112,22 @@ export function resolveSelectionSource(
 export function computePopoverPosition(
   rect: SelectionRect,
   bar: { width: number; height: number },
-  viewport: { width: number; height: number },
+  viewport: { width: number; height: number; left?: number; top?: number },
   margin = 12,
   gap = 10,
 ): { left: number; top: number; placement: 'top' | 'bottom' } {
   const centerX = rect.left + rect.width / 2 - bar.width / 2
-  const maxLeft = Math.max(margin, viewport.width - bar.width - margin)
-  const left = Math.max(margin, Math.min(centerX, maxLeft))
+  const { left: x = 0, top: y = 0 } = viewport
+  const left = Math.max(x + margin, Math.min(centerX, x + viewport.width - bar.width - margin))
+  const maxTop = Math.max(y + margin, y + viewport.height - bar.height - margin)
   const above = rect.top - bar.height - gap
-  if (above >= margin) {
-    return { left, top: above, placement: 'top' }
+  if (above >= y + margin) {
+    return { left, top: Math.min(above, maxTop), placement: 'top' }
   }
   const below = rect.bottom + gap
-  const maxTop = Math.max(margin, viewport.height - bar.height - margin)
   return {
     left,
-    top: Math.max(margin, Math.min(below, maxTop)),
+    top: Math.max(y + margin, Math.min(below, maxTop)),
     placement: 'bottom',
   }
 }

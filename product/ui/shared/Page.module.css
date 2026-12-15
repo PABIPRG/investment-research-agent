@@ -9,10 +9,7 @@
   min-height: 0;
   background: var(--hh-surface);
   color: var(--hh-ink);
-  border: 1px solid var(--hh-line);
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
 }
 .header {
   display: flex;
@@ -21,10 +18,10 @@
   gap: 16px;
 }
 .header h1 {
-  font-size: 1.5714rem;
+  font-size: 1.2857rem;
   line-height: 1.4;
   margin: var(--hh-heading-margin, 0);
-  font-weight: 600;
+  font-weight: 500;
 }
 .srOnly {
   position: absolute;
@@ -41,11 +38,11 @@
   flex: none;
   overflow: auto;
   color: var(--hh-muted);
-  font-size: 0.8571rem;
+  font-size: 0.9286rem;
   line-height: 24px;
 }
 /* Page-level view switch: the sliding underline rides on a hairline rule. */
-:is(nav, div).views {
+.views {
   position: relative;
   display: flex;
   gap: 4px;
@@ -53,9 +50,11 @@
   background: var(--hh-surface);
   border-bottom: 1px solid var(--hh-line);
 }
-:is(nav, div).views > button {
+.views > button {
   flex: none;
   white-space: nowrap;
+  font: inherit;
+  cursor: pointer;
   border: 0;
   border-radius: var(--hh-radius-sm, 8px) var(--hh-radius-sm, 8px) 0 0;
   background: transparent;
@@ -67,14 +66,14 @@
     color 150ms ease,
     background-color 150ms ease;
 }
-:is(nav, div).views > button:not([aria-pressed='true']):not([aria-selected='true']):hover {
+.views > button:not([aria-pressed='true']):not([aria-selected='true']):hover {
   color: var(--hh-ink);
   background: var(--hh-paper);
 }
-:is(nav, div).views > button:is([aria-pressed='true'], [role='tab'][aria-selected='true']) {
+.views > button:is([aria-pressed='true'], [role='tab'][aria-selected='true']) {
   background: transparent;
-  color: var(--hh-accent);
-  font-weight: 600;
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 500;
 }
 /* In-content filters, one size on every page. */
 div.chips {
@@ -82,21 +81,47 @@ div.chips {
   flex-wrap: wrap;
   gap: 8px;
 }
-div.chips > button {
+div.chips > button,
+button.filter {
   padding: 5px 12px;
   min-height: 32px;
   font-size: 0.9286rem;
+  border: 0;
+  border-radius: var(--hh-radius-pill);
+  color: var(--dsw-alias-label-tertiary);
+  background: transparent;
 }
-div.chips > button[aria-pressed='true'] {
-  border-color: transparent;
-  background: var(--hh-soft);
-  color: var(--hh-accent);
+div.chips > button:enabled:hover,
+button.filter:enabled:hover,
+div.chips > button[aria-pressed='true'],
+button.filter[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--hh-ink);
 }
 @media (max-width: 600px) {
   .surface {
     --hh-control-height: 40px;
   }
-  div.chips > button {
+  div.chips > button,
+  button.filter {
     min-height: 40px;
+  }
+  div.chips {
+    gap: 4px;
+  }
+  div.chips > button {
+    padding-inline: 8px;
+  }
+  nav.pagination {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    width: 100%;
+    gap: 6px;
+    font-size: 12px;
+    text-align: center;
+  }
+  nav.pagination button {
+    min-height: 40px;
+    padding-inline: 8px;
   }
 }

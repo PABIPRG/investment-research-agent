@@ -1,4 +1,5 @@
-import { pct, type Strategy, type StrategyView } from './model.js'
+import { ReturnValue } from './ReturnValue.js'
+import type { Strategy, StrategyView } from './model.js'
 import { assetPoolRotationProgress, type StrategyInventoryItem } from './strategy-progress.js'
 import css from '../Business.module.css'
 
@@ -57,7 +58,11 @@ export function EvolutionProgress({
             </div>
             <div>
               末日收益{' '}
-              <b>{pct(latestArchivedNav == null ? null : (latestArchivedNav - 1) * 100)}</b>
+              <b>
+                <ReturnValue
+                  value={latestArchivedNav == null ? null : (latestArchivedNav - 1) * 100}
+                />
+              </b>
             </div>
             <div>
               已应用进化 <b>{archive.evolutions.length} 项</b>

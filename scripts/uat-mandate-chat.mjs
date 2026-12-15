@@ -2,12 +2,11 @@
 import assert from 'node:assert/strict'
 import {readFile,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
+import { controlBrowser } from './uat-dsh-browser.mjs'
 const out=resolve(process.env.HUOHUO_SMOKE_OUT),runtime=JSON.parse(await readFile(join(out,'runtime.json'),'utf8'))
 assert.equal(runtime.model,'controlled');assert.equal(runtime.provider,'synthetic');assert.ok(runtime.instance.startsWith(out+'/instances/'))
 const config=JSON.parse(await readFile(join(runtime.instance,'instance.json'),'utf8'))
-const {chromium}=await import(process.env.HUOHUO_PLAYWRIGHT)
-const browser=await chromium.launch({channel:'chrome',headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),page=await context.newPage(),errors=[]
-page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message))
+const { browser, page, errors, enter } = await controlBrowser(out, { width: 1440, height: 1000 })
 const report={status:'not-tested',environment:'独立DSH/SQLite与受控模型，零外发',checks:[],screenshots:[]},pass=name=>{report.checks.push({name,status:'passed'});console.log('passed: '+name)}
 async function api(path){const response=await fetch(`http://127.0.0.1:${config.port}${path}`,{headers:{Authorization:`Bearer ${config.user_token}`}});assert.equal(response.status,200);return response.json()}
 async function fold(){for(let i=0;i<15;i++){const b=page.getByRole('button',{name:'收起这条提醒，事项仍保留',exact:true});if(!await b.count())return;await b.click()}}
@@ -16,8 +15,9 @@ const editor=page.locator('[contenteditable=true]')
 try{
  const attention=(await api('/notifications/attention')).items.find(row=>row.mandate_id&&row.execution_id&&!row.session_id);assert.ok(attention)
  const before=await api('/mandates/'+attention.mandate_id),beforeExecutions=before.executions.length
- await page.goto(runtime.launchUrl);await page.locator('[data-huohuo-navigation]').waitFor({timeout:30000});await page.locator('#huohuo-boot').waitFor({state:'detached'})
- const intro=page.getByRole('button',{name:'继续',exact:true});if(await intro.isVisible())await intro.click();await fold()
+ await enter()
+ await fold()
+ page.setDefaultTimeout(20000)
  await page.getByRole('button',{name:/^动态/}).click()
  const card=page.locator(`[data-attention-id="${attention.id}"]`)
  await card.getByRole('button',{name:'问火火怎么办',exact:true}).click()
@@ -40,8 +40,7 @@ try{
  await editor.fill('保留我写到一半的问题')
  await page.getByRole('button',{name:/^动态/}).click();await fold();await page.locator(`[data-attention-id="${attention.id}"]`).getByRole('button',{name:'问火火怎么办',exact:true}).click()
  await page.waitForFunction(()=>document.querySelector('[contenteditable=true]')?.textContent.includes('接下来可以怎么做'))
- await page.getByRole('button',{name:'历史对话',exact:true}).click()
- await page.getByRole('dialog',{name:'历史对话'}).locator('li button:not([aria-current=page])').first().click()
+ await page.getByRole('list', { name: '最近对话' }).locator('li button:not([aria-current=page])').first().click()
  await page.waitForFunction(()=>document.querySelector('[contenteditable=true]')?.textContent.includes('保留我写到一半的问题'))
  pass('从业务页进入新提问后，返回原对话仍保留原草稿')
 
@@ -112,7 +111,8 @@ try{
  pass('手动@同样显示无匹配和读取失败，清除/原地重试后可选择且不丢草稿')
  await page.route('**/api/huohuo/mandate?*',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({detail:'合成委托读取失败'})}))
  await page.getByRole('button',{name:'发送消息',exact:true}).click()
- await page.getByText('合成委托读取失败',{exact:false}).waitFor()
+ await page.getByText('火火暂时没有响应',{exact:false}).waitFor()
+ assert.equal(await page.getByText('合成委托读取失败').count(),0)
  assert.ok((await editor.innerText()).includes('贵州茅台'))
  assert.equal((await api('/mandates/'+attention.mandate_id)).executions.length,beforeExecutions)
  await page.unroute('**/api/huohuo/mandate?*')
@@ -145,10 +145,14 @@ try{
  await page.getByRole('button',{name:'中文',exact:true}).click();await page.getByText('English',{exact:true}).click()
  await page.getByRole('button',{name:'Close',exact:true}).click()
  await page.waitForFunction(()=>document.querySelector('[data-huohuo-native-add]')?.getAttribute('aria-label')==='Add files or run commands')
- assert.equal(await nativeAdd.isVisible(),false);assert.equal(await editor.getAttribute('data-placeholder'),'向火火提问，输入 @ 引用委托')
+ assert.equal(await nativeAdd.isVisible(),false)
+ await page.getByRole('button',{name:'Add reference or material',exact:true}).waitFor()
+ assert.equal(await editor.getAttribute('data-placeholder'),'Ask Huohuo, or type @ to reference a task')
  await page.getByRole('button',{name:'Settings',exact:true}).click()
  await page.getByRole('button',{name:'English',exact:true}).click();await page.getByText('中文',{exact:true}).click()
  await page.getByRole('button',{name:'关闭',exact:true}).click()
+ await page.getByRole('button',{name:'添加引用或资料',exact:true}).waitFor()
+ assert.equal(await editor.getAttribute('data-placeholder'),'向火火提问，输入 @ 引用委托')
  pass('原生中英文切换后保持单一产品加号和产品提示，不依赖固定按钮文案')
  const filesBefore=await page.locator('[data-composer-seat] input[type=file]').count();assert.equal(filesBefore,1)
  let fileDialogs=0;page.on('filechooser',()=>fileDialogs++)

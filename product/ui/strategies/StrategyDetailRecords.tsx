@@ -1,3 +1,8 @@
+import { ReturnValue } from './ReturnValue.js'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { StatusTag } from '../shared/StatusTag.js'
+import { OutdatedProposal } from './StrategyLifecycle.js'
+import type { StrategyInventoryItem } from './strategy-progress.js'
 import { backtestRecordState, strategyRuleSummary } from './strategy-records.js'
 import {
   StrategyEvolutionHistory,
@@ -26,38 +31,49 @@ const proposalTypeLabels: Record<string, string> = {
   mutate: '建议生成候选',
 }
 
+const samplesFields = ['范围', '成交数', '胜率', '平均成交收益', '组合收益', '组合最大回撤']
 export function StrategyDetailRecords({
   strategy: s,
   view,
   runs,
   preview,
-  ownPreview,
+  item,
+  primary,
   edit,
-  actionable,
   section,
 }: {
   section: 'evolution' | 'rules'
-  actionable: boolean
+  item: StrategyInventoryItem
+  primary: () => void
   strategy: Strategy
   view: StrategyView
   runs: readonly Run[]
   preview: any
-  ownPreview: boolean
   edit: (e: Edit) => void
 }) {
   const backtest = backtestRecordState(s)
+  const actionable = item.actionCount > 0 && !item.runningAction
   return (
     <>
-      {section === 'evolution' && ownPreview && preview.actions?.length > 0 && (
+      {section === 'evolution' && preview.actions?.length > 0 && (
         <section className={local.section}>
           <div className={local.sectionHead}>
             <h3>进化预案</h3>
-            <span className={local.pill}>{previewState(preview)}</span>
+            {item.outdated ? (
+              <OutdatedProposal item={item} primary={primary} />
+            ) : (
+              <StatusTag tone={actionable ? 'warn' : 'muted'}>
+                {previewState(preview.preview_status)}
+              </StatusTag>
+            )}
           </div>
           <div className={local.actionList}>
             {preview.actions?.map((a: any, i: number) => (
               <p key={i}>
-                <strong>{proposalTypeLabels[a.type] ?? '候选动作'}</strong>{' '}
+                <strong>
+                  {item.outdated && '上次'}
+                  {proposalTypeLabels[a.type] ?? '候选动作'}
+                </strong>{' '}
                 {actionable && a.sid === s.id && a.type === 'promote' && s.evolve?.state === 'watch'
                   ? '观察中 → 跟踪中'
                   : a.from && a.to
@@ -68,14 +84,14 @@ export function StrategyDetailRecords({
             ))}
             {actionable && (
               <div>
-                <button
-                  data-variant="primary"
+                <Button
+                  variant="primary"
                   onClick={() =>
                     edit({ action: 'apply', strategy: s, token: preview.preview_token })
                   }
                 >
                   查看并确认应用
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -98,15 +114,12 @@ export function StrategyDetailRecords({
               <>
                 <p className={local.policyNote}>{s.backtest.reason}</p>
                 <div className={css.tableWrap}>
-                  <table className={css.table}>
+                  <table data-records="samples" className={css.table}>
                     <thead>
                       <tr>
-                        <th>范围</th>
-                        <th>成交数</th>
-                        <th>胜率</th>
-                        <th>平均成交收益</th>
-                        <th>组合收益</th>
-                        <th>组合最大回撤</th>
+                        {samplesFields.map((label) => (
+                          <th key={label}>{label}</th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
@@ -118,11 +131,17 @@ export function StrategyDetailRecords({
                         return (
                           <tr key={key}>
                             <td>{name}</td>
-                            <td>{r?.n_evaluated ?? '—'}</td>
-                            <td>{pct(r?.win_rate_pct)}</td>
-                            <td>{pct(r?.avg_simulated_return_pct)}</td>
-                            <td>{pct(r?.portfolio?.portfolio_return_pct)}</td>
-                            <td>{pct(r?.portfolio?.portfolio_max_drawdown_pct)}</td>
+                            <td data-label={samplesFields[1]}>{r?.n_evaluated ?? '—'}</td>
+                            <td data-label={samplesFields[2]}>{pct(r?.win_rate_pct)}</td>
+                            <td data-label={samplesFields[3]}>
+                              <ReturnValue value={r?.avg_simulated_return_pct} />
+                            </td>
+                            <td data-label={samplesFields[4]}>
+                              <ReturnValue value={r?.portfolio?.portfolio_return_pct} />
+                            </td>
+                            <td data-label={samplesFields[5]}>
+                              {pct(r?.portfolio?.portfolio_max_drawdown_pct)}
+                            </td>
                           </tr>
                         )
                       })}

@@ -97,7 +97,12 @@ export interface DshUiContext {
       component: ComponentType<P>,
     ): () => void
   }
-  layout: { selectPanel(id: string | null): void; toggleSidebar(): void; closeRightbar(): void }
+  layout: {
+    selectPanel(id: string | null): void
+    toggleSidebar(): void
+    openRightbar(track: boolean, fullscreen: boolean): void
+    closeRightbar(): void
+  }
   workspaces: {
     list: {
       getSnapshot(): { items: readonly { workspaceId: string; sessionIds: readonly string[] }[] }

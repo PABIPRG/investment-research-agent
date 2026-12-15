@@ -24,3 +24,11 @@
   height: 15px;
   display: block;
 }
+@media (max-width: 600px), (pointer: coarse) {
+  main .eyeBtn.eyeBtn[aria-pressed] {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    margin: -9px;
+  }
+}

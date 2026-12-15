@@ -19,12 +19,14 @@ export function Navigation({
   select,
   variant = 'rail',
   collapsed = false,
+  sessionSelected = false,
   className,
 }: {
   panel: string | null
   select: Actions['select']
   variant?: 'rail' | 'drawer' | 'top'
   collapsed?: boolean
+  sessionSelected?: boolean
   className?: string
 }) {
   const t = useText()
@@ -41,14 +43,14 @@ export function Navigation({
         return (
           <button
             key={id ?? 'chat'}
-            aria-current={panel === id ? 'page' : undefined}
+            aria-current={panel === id && !(id === null && sessionSelected) ? 'page' : undefined}
             aria-label={rail && collapsed ? (activityHint ?? title) : activityHint}
             title={title}
             onClick={() => select(id)}
           >
             {rail && (
               <span className={sidebarCss.navIcon} aria-hidden="true">
-                <Icon />
+                <Icon size={16} />
               </span>
             )}
             <span className={rail ? sidebarCss.navLabel : undefined}>{title}</span>

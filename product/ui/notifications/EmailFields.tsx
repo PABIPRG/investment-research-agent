@@ -1,8 +1,7 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import page from '../shared/Page.module.css'
-import { SlidingPill } from '../shared/SlidingPill.js'
 import notifyCss from './Editor.module.css'
 import emailCss from './EmailFields.module.css'
 import type { NotificationDraft } from './editor-model.js'
@@ -43,7 +42,7 @@ export function EmailFields({
   const [showAllPresets, setShowAllPresets] = useState(
     () => !!activePreset && !activePreset.featured,
   )
-  const securityGroup = useRef<HTMLDivElement>(null)
+  const securityGroup = useId()
 
   const setExternal = (patch: Record<string, string | number>) =>
     change({ external: { ...draft.external, ...patch } })
@@ -157,7 +156,6 @@ export function EmailFields({
             <button
               type="button"
               disabled={clearing}
-              className={emailCss.moreToggle}
               aria-expanded={showAllPresets}
               onClick={() => setShowAllPresets((v) => !v)}
             >
@@ -199,22 +197,22 @@ export function EmailFields({
             加密方式
           </span>
           <div
-            ref={securityGroup}
-            className={emailCss.segmented}
-            role="group"
+            className={emailCss.securityOptions}
+            role="radiogroup"
             aria-labelledby="hh-email-security-label"
           >
-            <SlidingPill container={securityGroup} selected={security} />
             {securityOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={clearing}
-                aria-pressed={security === opt.value}
-                onClick={() => setExternal({ security: opt.value })}
-              >
+              <label key={opt.value}>
+                <input
+                  type="radio"
+                  name={securityGroup}
+                  value={opt.value}
+                  disabled={clearing}
+                  checked={security === opt.value}
+                  onChange={() => setExternal({ security: opt.value })}
+                />
                 {opt.label}
-              </button>
+              </label>
             ))}
           </div>
         </div>

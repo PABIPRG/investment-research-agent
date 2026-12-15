@@ -12,6 +12,7 @@ import {
   type SelectionSnapshot,
 } from './detect.js'
 import { copyPlainText, openSelectionPreview } from './preview.js'
+import { viewportChange, visibleViewport } from '../shared/visibleViewport.js'
 import css from './SelectionPopover.module.css'
 
 function supportsManualPopover(element: HTMLElement): boolean {
@@ -165,7 +166,7 @@ export function mountSelectionPopover(): () => void {
     const pos = computePopoverPosition(
       snapshot.rect,
       { width: size.width || 156, height: size.height || 40 },
-      { width: window.innerWidth, height: window.innerHeight },
+      visibleViewport(),
     )
     bar.style.left = `${Math.round(pos.left)}px`
     bar.style.top = `${Math.round(pos.top)}px`
@@ -271,7 +272,7 @@ export function mountSelectionPopover(): () => void {
   document.addEventListener('keyup', onKeyUp, true)
   document.addEventListener('selectionchange', onSelectionChange)
   window.addEventListener('scroll', onViewportChange, true)
-  window.addEventListener('resize', onViewportChange)
+  window.addEventListener(viewportChange, onViewportChange)
   window.addEventListener(selectionPreviewEventName, onPreview)
   window.addEventListener(selectionAskReadyEventName, hidePending)
 
@@ -285,7 +286,7 @@ export function mountSelectionPopover(): () => void {
     document.removeEventListener('keyup', onKeyUp, true)
     document.removeEventListener('selectionchange', onSelectionChange)
     window.removeEventListener('scroll', onViewportChange, true)
-    window.removeEventListener('resize', onViewportChange)
+    window.removeEventListener(viewportChange, onViewportChange)
     window.removeEventListener(selectionPreviewEventName, onPreview)
     window.removeEventListener(selectionAskReadyEventName, hidePending)
     bar.remove()

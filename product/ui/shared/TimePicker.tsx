@@ -1,8 +1,8 @@
+import { TimeColumn } from './TimeColumn.js'
+import { MINUTES } from './date-picker-model.js'
+import { useAnchoredPanel } from './useAnchoredPanel.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import css from './Picker.module.css'
-
-const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
-const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
 
 function parseTime(v: string): [string, string] {
   const m = /^(\d{2}):(\d{2})/.exec(v)
@@ -40,11 +40,10 @@ export function TimePicker({
   const controlled = value !== undefined
   const [inner, setInner] = useState(defaultValue)
   const [open, setOpen] = useState(false)
-  const [dropUp, setDropUp] = useState(false)
-  const [alignRight, setAlignRight] = useState(false)
   const rootRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
+  useAnchoredPanel(triggerRef, panelId, open, 'picker')
 
   const current = controlled ? value : inner
   const [curH, curM] = parseTime(current)
@@ -65,11 +64,6 @@ export function TimePicker({
 
   const openPanel = () => {
     if (disabled) return
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect) {
-      setDropUp(window.innerHeight - rect.bottom < 290 && rect.top > 290)
-      setAlignRight(window.innerWidth - rect.left < 224 && rect.right > 224)
-    }
     setOpen(true)
   }
 
@@ -144,8 +138,8 @@ export function TimePicker({
           role="dialog"
           aria-label="选择时间"
           className={`${css.popover} ${css.timePopover}`}
-          data-placement={dropUp ? 'top' : 'bottom'}
-          data-align={alignRight ? 'right' : 'left'}
+          // A wrapping label can click the trigger again when this action swaps or closes the panel.
+          onClick={(event) => event.preventDefault()}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault()
@@ -156,42 +150,8 @@ export function TimePicker({
           }}
         >
           <div className={css.timeCols}>
-            <div className={css.timeCol}>
-              <div className={css.timeColTitle}>时</div>
-              <div className={css.timeList} role="listbox" aria-label="小时">
-                {HOURS.map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    role="option"
-                    className={css.timeItem}
-                    disabled={!hourAllowed(h)}
-                    aria-selected={curH === h}
-                    onClick={() => pickHour(h)}
-                  >
-                    {h}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className={css.timeCol}>
-              <div className={css.timeColTitle}>分</div>
-              <div className={css.timeList} role="listbox" aria-label="分钟">
-                {MINUTES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="option"
-                    className={css.timeItem}
-                    disabled={!minuteAllowed(m)}
-                    aria-selected={curM === m}
-                    onClick={() => pickMinute(m)}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <TimeColumn unit="时" value={curH} allowed={hourAllowed} pick={pickHour} />
+            <TimeColumn unit="分" value={curM} allowed={minuteAllowed} pick={pickMinute} />
           </div>
           <div className={css.footer}>
             {!required && current && (

@@ -9,6 +9,8 @@ import {
   strategyInventory,
 } from '../product/ui/strategies/strategy-progress.js'
 import { pct, type Strategy, type StrategyView } from '../product/ui/strategies/model.js'
+import { strategyStopFact } from '../product/ui/strategies/strategy-records.js'
+import { returnDirection } from '../product/ui/strategies/strategy-metrics.js'
 const strategy = (overrides: Partial<Strategy> = {}): Strategy => ({
   id: 'STR_parent',
   revision: 1,
@@ -355,6 +357,66 @@ test('pending route follows owned actions; tier promotion restores watch only as
     to: 'tracking',
   })
 })
+test('outdated suggestions explain the missing adjustment without drawing a transition', async () => {
+  const { strategyRoute } = await import('../product/ui/strategies/strategy-route.js')
+  const s = strategy({ evolve: { state: 'watch' } })
+  const model = (status: string, sid = s.id) => {
+    const v = view({
+      strategies: [s],
+      preview: {
+        strategy_id: s.id,
+        preview_status: status,
+        valid: false,
+        actions: [{ sid, type: 'promote', from: 'tier1', to: 'tier2' }],
+      },
+    })
+    return strategyRoute(v, strategyInventory(v)[0])
+  }
+  for (const status of ['stale', 'expired']) {
+    assert.deepEqual(model(status), { current: 'watch', outdated: status })
+    assert.deepEqual(model(status, 'other'), { current: 'watch' })
+  }
+  assert.deepEqual(model('unknown'), { current: 'watch' })
+})
+test('expired and stale proposals offer a new evaluation without reusing the old action', () => {
+  const s = strategy({ evolve: { state: 'watch' } })
+  const item = (status: string, extra: Partial<StrategyView> = {}, action = { sid: s.id }) =>
+    strategyInventory(
+      view({
+        strategies: [s],
+        automation: { enabled: true, strategy_ids: [s.id], actions: ['evolve', 'shadow'] } as any,
+        attribution: { strategies: [{ strategy_id: s.id, days_of_data: 5 }] },
+        preview: {
+          strategy_id: s.id,
+          valid: false,
+          preview_status: status,
+          preview_token: 'unusable',
+          actions: [action],
+        },
+        ...extra,
+      }),
+    )[0]
+  for (const status of ['expired', 'stale']) {
+    const current = item(status)
+    assert.equal(current.actionCount, 0)
+    assert.equal(current.nextAction, 'evolve')
+    assert.equal(current.nextLabel, '重新评估')
+    assert.equal(current.statusText, status === 'expired' ? '预案已过期' : '评估依据已变化')
+    assert.equal(item(status, {}, { sid: 'other' }).nextAction, 'records')
+    assert.equal(item(status, { strategies: [{ ...s, status: 'retired' }] }).nextAction, 'records')
+    assert.equal(
+      item(status, { strategies: [{ ...s, status: 'candidate' }] }).nextAction,
+      'backtest',
+    )
+    assert.equal(
+      item(status, { runs: [{ strategy_id: s.id, action: 'evolve', status: 'running' } as any] })
+        .nextLabel,
+      '查看运行',
+    )
+  }
+  assert.equal(item('unknown').nextAction, 'records')
+  assert.equal(item('applied').nextAction, 'records')
+})
 test('applied route requires matching subject, action sid, token and successful applied result', async () => {
   const { strategyRoute } = await import('../product/ui/strategies/strategy-route.js')
   const s = strategy({ evolve: { state: 'watch' } })
@@ -467,6 +529,19 @@ test('pct formats fixed two decimals with optional sign and avoids negative zero
   assert.equal(pct(-6), '-6.00%')
   assert.equal(pct(-6, true), '-6.00%')
   assert.equal(pct(null, true), '—')
+  assert.equal(pct(Number.NaN, true), '—')
+  assert.equal(pct(Number.POSITIVE_INFINITY, true), '—')
+})
+
+test('market direction follows the displayed sign, keeping zero and missing values neutral', () => {
+  for (const value of [0, -0, 0.0049, -0.0049, null, undefined, NaN, Infinity])
+    assert.equal(returnDirection(value), undefined)
+  for (const value of [0.005, 5, 123.45]) {
+    assert.equal(returnDirection(value), 'rise')
+    assert.equal(returnDirection(-value), 'fall')
+    assert.match(pct(value, true), /^\+/)
+    assert.match(pct(-value, true), /^-/)
+  }
 })
 
 test('automated evaluation ready copy explains background evaluation when button is hidden', () => {
@@ -483,4 +558,46 @@ test('automated evaluation ready copy explains background evaluation when button
   })[0]
   assert.equal(automated.statusText, '已满足条件，等待后台评估')
   assert.equal(automated.nextAction, 'records')
+})
+
+test('strategyStopFact distinguishes eliminated vs manual stop and never folds unknown', () => {
+  assert.equal(
+    strategyStopFact(strategy({ status: 'retired', evolve: { state: 'retired' } })),
+    'eliminated',
+  )
+  assert.equal(
+    strategyStopFact(strategy({ status: 'active', evolve: { state: 'retired' } })),
+    'eliminated',
+  )
+  assert.equal(
+    strategyStopFact(strategy({ status: 'retired', evolve: { state: 'active' } })),
+    'manual',
+  )
+  assert.equal(strategyStopFact(strategy({ status: 'unknown' })), undefined)
+  assert.equal(strategyStopFact(strategy({ status: 'active' })), undefined)
+})
+
+test('routeConnectors separates restore and retire labels on desktop and mobile', async () => {
+  const { routeConnectors } = await import('../product/ui/strategies/strategy-route.js')
+  const box = (x: number, y: number) => ({ x, y, width: 104, height: 46 })
+  for (const [boxes, isMobile] of [
+    [
+      {
+        candidate: box(0, 18),
+        tracking: box(160, 18),
+        watch: box(320, 18),
+        stopped: box(240, 118),
+      },
+      false,
+    ],
+    [
+      { candidate: box(0, 8), tracking: box(0, 92), watch: box(144, 92), stopped: box(72, 196) },
+      true,
+    ],
+  ] as const) {
+    const connectors = routeConnectors(boxes, isMobile)
+    const restore = connectors.find((c) => c.id === 'restore')!
+    const retire = connectors.find((c) => c.label === '评估淘汰')!
+    assert.ok((retire.labelY ?? 0) - (restore.labelY ?? 0) >= 24)
+  }
 })

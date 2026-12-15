@@ -1,8 +1,9 @@
+import controls from '../shared/Controls.module.css'
+import { StatusTag } from '../shared/StatusTag.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { InfoTip } from '../shared/InfoTip.js'
-import panel from '../shared/Panel.module.css'
 import { useState } from 'react'
 import { request, errorText } from '../shared/api.js'
 import { InvestmentSection as FieldGroup } from './InvestmentSection.js'
@@ -225,9 +226,9 @@ export function PortfolioRiskPanel({
                   <article key={item.id} className={cards.alertCard}>
                     <div className={cards.alertMeta}>
                       <div className={cards.alertBadges}>
-                        <span className={panel.badge} data-tone={tone}>
+                        <StatusTag tone={tone}>
                           {sample ? '参考试算' : `${item.severity}风险`}
-                        </span>
+                        </StatusTag>
                         <span className={cards.alertSource}>
                           {sources[item.source] || item.source}
                         </span>
@@ -247,6 +248,7 @@ export function PortfolioRiskPanel({
                     )}
                     <div className={cards.alertActions}>
                       <button
+                        className={controls.toggle}
                         disabled={busy || !data.learning_enabled}
                         title={data.learning_enabled ? undefined : learningOff}
                         aria-pressed={item.feedback?.current === 'useful'}
@@ -255,6 +257,7 @@ export function PortfolioRiskPanel({
                         值得关注
                       </button>
                       <button
+                        className={controls.toggle}
                         disabled={busy || !data.learning_enabled}
                         title={data.learning_enabled ? undefined : learningOff}
                         aria-pressed={item.feedback?.current === 'useless'}

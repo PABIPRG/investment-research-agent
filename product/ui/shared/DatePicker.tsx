@@ -1,3 +1,4 @@
+import { useAnchoredPanel } from './useAnchoredPanel.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import { nowTime, parseYm, splitDateTime, todayIso } from './date-picker-model.js'
 import { DatePickerPanel } from './DatePickerPanel.js'
@@ -30,8 +31,6 @@ export function DatePicker({
   const controlled = value !== undefined
   const [inner, setInner] = useState(defaultValue)
   const [open, setOpen] = useState(false)
-  const [dropUp, setDropUp] = useState(false)
-  const [alignRight, setAlignRight] = useState(false)
   const current = controlled ? value : inner
   const parts = splitDateTime(current)
   const [view, setView] = useState<[number, number]>(() => parseYm(parts.date))
@@ -39,6 +38,7 @@ export function DatePicker({
   const rootRef = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
+  useAnchoredPanel(triggerRef, panelId, open, 'picker')
   const today = todayIso()
 
   useEffect(() => {
@@ -59,12 +59,6 @@ export function DatePicker({
     if (disabled) return
     setView(parseYm(parts.date))
     setStep('calendar')
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect) {
-      const needed = withTime ? 360 : 310
-      setDropUp(window.innerHeight - rect.bottom < needed && rect.top > needed)
-      setAlignRight(window.innerWidth - rect.left < 288 && rect.right > 288)
-    }
     setOpen(true)
   }
 
@@ -161,8 +155,6 @@ export function DatePicker({
           today={today}
           view={view}
           step={step}
-          dropUp={dropUp}
-          alignRight={alignRight}
           dateDisabled={dateDisabled}
           shiftMonth={shiftMonth}
           pickDate={pickDate}

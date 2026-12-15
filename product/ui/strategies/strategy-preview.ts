@@ -6,6 +6,22 @@ export function ownPreview(view: StrategyView, strategyId: string) {
       : undefined) ?? (view.preview?.strategy_id === strategyId ? view.preview : undefined)
   )
 }
+export function outdatedPreview(
+  view: StrategyView,
+  strategy: Strategy,
+): 'expired' | 'stale' | undefined {
+  const preview = ownPreview(view, strategy.id)
+  const status = preview?.preview_status
+  if (strategy.status !== 'active' || strategy.evolve?.state === 'retired') return
+  if (status !== 'expired' && status !== 'stale') return
+  if (
+    Array.isArray(preview.actions) &&
+    preview.actions.some(
+      (action: any) => action?.sid === strategy.id || action?.parent === strategy.id,
+    )
+  )
+    return status
+}
 export function actionablePreview(view: StrategyView, strategy: Strategy) {
   const preview = ownPreview(view, strategy.id)
   return strategy.status === 'active' &&

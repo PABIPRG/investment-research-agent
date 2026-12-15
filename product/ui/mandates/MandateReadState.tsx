@@ -1,4 +1,3 @@
-import panel from '../shared/Panel.module.css'
 import css from './MandateReadState.module.css'
 import cards from './Cards.module.css'
 
@@ -62,7 +61,7 @@ const examples = [
 
 export function MandateReadEmpty({ goChat }: { goChat: () => void }) {
   return (
-    <section className={`${panel.panel} ${css.empty}`}>
+    <section className={css.empty}>
       <div className={css.emptyHead}>
         <h2>还没有持续跟进的委托</h2>
         <p>在对话里说出关注对象和提醒条件，确认后火火会在后台按约定持续跟进并适时提醒你。</p>
@@ -75,8 +74,8 @@ export function MandateReadEmpty({ goChat }: { goChat: () => void }) {
           </div>
         ))}
       </div>
-      <div className={css.emptyActions}>
-        <button type="button" className={css.primary} onClick={goChat}>
+      <div>
+        <button type="button" data-variant="primary" onClick={goChat}>
           和火火聊聊
         </button>
       </div>

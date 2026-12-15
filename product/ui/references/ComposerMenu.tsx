@@ -7,7 +7,8 @@ import {
   primeSelectionReferences,
   selectionSourceName,
 } from './selection-context.js'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useAnchoredPanel } from '../shared/useAnchoredPanel.js'
 import type { ComposerMenuProps } from './types.js'
 import { listenPicker } from './picker-events.js'
 import { MandatePicker } from './MandatePicker.js'
@@ -81,47 +82,8 @@ export function ComposerMenu({
       notifySelectionDraftReady()
     }
   }, [input?.draft, input?.draftRev, input?.occurrences, insertReference, focusInput])
-  useLayoutEffect(() => {
-    const anchor = root.current
-    const popover = anchor?.querySelector<HTMLElement>('[role=menu], [role=dialog]')
-    if (!open || !anchor || !popover) return
-    const ancestors: HTMLElement[] = []
-    for (let element = anchor.parentElement; element; element = element.parentElement)
-      ancestors.push(element)
-    const place = () => {
-      const a = anchor.getBoundingClientRect(),
-        p = popover.getBoundingClientRect()
-      let left = 12,
-        right = innerWidth - 12,
-        top = 12
-      for (const element of ancestors) {
-        const style = getComputedStyle(element),
-          rect = element.getBoundingClientRect()
-        if (/(auto|scroll|hidden|clip)/.test(style.overflowX)) {
-          left = Math.max(left, rect.left + element.clientLeft + 8)
-          right = Math.min(right, rect.left + element.clientLeft + element.clientWidth - 8)
-        }
-        if (/(auto|scroll|hidden|clip)/.test(style.overflowY))
-          top = Math.max(top, rect.top + element.clientTop + 8)
-      }
-      const x = Math.max(left, Math.min(a.left, right - p.width))
-      anchor.style.setProperty('--hh-reference-offset-x', `${x - a.left}px`)
-      anchor.style.setProperty(
-        '--hh-reference-max-height',
-        `${Math.max(44, a.bottom - 44 - top)}px`,
-      )
-    }
-    place()
-    const observer = new ResizeObserver(place)
-    for (const element of [anchor, popover, ...ancestors]) observer.observe(element)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open])
+  const panelId = useId() + '-' + open
+  useAnchoredPanel(root, panelId, !!open, 'picker', 'start', 'top')
   useEffect(() => {
     if (!open) return
     if (open === 'actions')
@@ -167,6 +129,7 @@ export function ComposerMenu({
       </button>
       {open === 'actions' && (
         <div
+          id={panelId}
           className={css.menu}
           role="menu"
           aria-label={t('composer.menu')}
@@ -211,6 +174,7 @@ export function ComposerMenu({
       )}
       {open === 'mandates' && (
         <MandatePicker
+          panelId={panelId}
           initialQuery={query}
           back={() => {
             setOpen('actions')

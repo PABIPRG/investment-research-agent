@@ -22,13 +22,11 @@
   min-height: 40px;
   padding: 8px 36px 8px 12px;
   border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-sm, 8px);
+  border-radius: var(--dsw-radius-md);
   corner-shape: auto;
   background: var(--hh-surface);
   color: var(--hh-ink);
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
   font-variant-numeric: tabular-nums;
   text-align: left;
   display: flex;
@@ -37,19 +35,15 @@
   gap: 8px;
   cursor: pointer;
 }
-.root .trigger:hover:not(:disabled) {
-  background: var(--hh-surface);
-  border-color: color-mix(in srgb, var(--hh-accent) 45%, var(--hh-line));
+.root .trigger:hover:enabled {
+  border-color: var(--dsw-alias-border-l4);
 }
-.root .trigger[aria-expanded='true'],
 .root .trigger:focus-visible {
-  border-color: var(--hh-accent);
-  background: color-mix(in srgb, var(--hh-soft) 35%, var(--hh-surface));
-  text-decoration: none;
+  border-color: var(--dsw-alias-state-business-primary);
 }
 .root .trigger:disabled {
   color: var(--hh-muted);
-  background: var(--hh-paper);
+  background: var(--dsw-alias-interactive-bg-hover);
   cursor: not-allowed;
   opacity: 0.65;
 }
@@ -66,30 +60,21 @@
   pointer-events: none;
   color: var(--hh-muted);
 }
-.trigger[aria-expanded='true'] .icon {
-  color: var(--hh-accent);
-}
 .popover {
-  position: absolute;
+  position: fixed;
+  inset: auto;
   z-index: 24;
-  left: 0;
-  top: calc(100% + 6px);
+  margin: 0;
   width: 280px;
-  max-width: min(300px, calc(100vw - 32px));
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   border-radius: var(--hh-radius-md, 12px);
-  border: 1px solid var(--hh-line);
-  background: var(--hh-surface);
-  box-shadow: 0 8px 24px #16234818;
+  border: 0;
+  color: var(--hh-ink);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-panel);
   box-sizing: border-box;
-}
-.popover[data-align='right'] {
-  left: auto;
-  right: 0;
-}
-.popover[data-placement='top'] {
-  top: auto;
-  bottom: calc(100% + 6px);
 }
 .timePopover {
   width: 216px;
@@ -104,7 +89,7 @@
 }
 .calHead strong {
   font-size: 0.9286rem;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .root .navBtn {
@@ -122,7 +107,7 @@
   justify-content: center;
 }
 .root .navBtn:hover:not(:disabled) {
-  background: var(--hh-paper);
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--hh-ink);
 }
 .weekRow,
@@ -157,16 +142,12 @@
   justify-content: center;
 }
 .root .dayCell:hover:not(:disabled) {
-  background: var(--hh-paper);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .root .dayCell[data-today='true'] {
-  color: var(--hh-accent);
   font-weight: 600;
-}
-.root .dayCell[aria-selected='true'] {
-  background: var(--hh-accent);
-  color: var(--hh-on-accent);
-  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .root .dayCell:disabled {
   opacity: 0.35;
@@ -191,7 +172,7 @@
   margin-bottom: 4px;
 }
 .timeList {
-  max-height: 196px;
+  max-height: clamp(64px, calc(var(--hh-dialog-height, 100dvh) - 130px), 196px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -212,12 +193,13 @@
   text-align: center;
 }
 .root .timeItem:hover:not(:disabled) {
-  background: var(--hh-paper);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
+.root .dayCell[aria-selected='true'],
 .root .timeItem[aria-selected='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  font-weight: 600;
+  background: var(--dsw-alias-button-ghost-active-fill);
+  color: var(--hh-ink);
+  font-weight: 500;
 }
 .root .timeItem:disabled {
   opacity: 0.35;
@@ -251,6 +233,11 @@
   font-variant-numeric: tabular-nums;
 }
 .footer {
+  position: sticky;
+  bottom: -10px;
+  background: var(--dsw-alias-bg-layer-2);
+  padding-bottom: 8px;
+  margin-bottom: -8px;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--hh-line);
@@ -260,26 +247,43 @@
   gap: 8px;
 }
 .root .footBtn {
-  min-height: 28px;
-  height: 28px;
+  min-height: 36px;
+  height: 36px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--hh-radius-sm, 8px);
   corner-shape: auto;
   background: transparent;
-  color: var(--hh-accent);
+  color: var(--hh-ink);
   font-size: 0.8571rem;
 }
 .root .footBtn:hover:not(:disabled) {
-  background: var(--hh-soft);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .calHead {
+    gap: 2px;
+  }
+  .root .navBtn {
+    width: 36px;
+  }
+  .root .navBtn,
+  .root .timeItem,
+  .root .dayCell {
+    height: 36px;
+    min-height: 36px;
+  }
+  .root .footBtn {
+    height: 40px;
+    min-height: 40px;
+  }
 }
 .root .footDone {
   margin-left: auto;
-  background: var(--hh-accent);
-  color: var(--hh-on-accent);
+  background: var(--hh-action);
+  color: var(--hh-on-action);
   font-weight: 500;
 }
 .root .footDone:hover:not(:disabled) {
-  background: var(--hh-accent);
-  opacity: 0.92;
+  background: var(--dsw-alias-button-primary-hover);
 }

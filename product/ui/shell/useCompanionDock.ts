@@ -82,6 +82,8 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
         }
         const native = body.querySelector<HTMLElement>('[data-content-phase="hero"]')
         if (native) resize.observe(native)
+        const quick = body.querySelector<HTMLElement>('[data-huohuo-quick]')
+        if (quick) resize.observe(quick)
         if (account && getComputedStyle(account).position === 'absolute') {
           set(
             body,
@@ -90,6 +92,7 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
               bodyHeight: body.clientHeight,
               arrivalHeight: arrival.offsetHeight,
               composerHeight: native?.offsetHeight ?? 140,
+              quickHeight: quick?.offsetHeight,
               accountBottom: account.offsetTop + account.offsetHeight,
             }),
           )
@@ -97,12 +100,14 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
           body.style.removeProperty('--hh-arrival-offset')
         }
         if (quiet) return
-        const height = parseFloat(getComputedStyle(el).getPropertyValue('--hh-arrival-height'))
-        const top =
-          arrival.getBoundingClientRect().top -
-          bodyRect.top +
-          body.scrollTop +
-          (arrival.offsetHeight - height) / 2
+        const marker = arrival.querySelector<HTMLElement>('[data-huohuo-welcome-mark]')
+        if (!marker) return
+        const rect = marker.getBoundingClientRect()
+        const height = rect.height
+        const top = rect.top - bodyRect.top + body.scrollTop
+        const left = rect.left - bodyRect.left
+        set(body, '--hh-arrival-left', left)
+        set(body, '--hh-greet-start', body.clientWidth / 2 - left - rect.width / 2)
         set(body, '--hh-arrival-top', top)
         set(body, '--hh-greet-y', body.clientHeight / 2 - top - height / 2)
         el.dataset.companionPositioned = 'true'
@@ -111,11 +116,10 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
           const origin = welcomeTransition()
           if (dock && origin) {
             const width = dock.offsetWidth
-            const finalLeft = body.clientWidth <= 600 ? 16 : (body.clientWidth - width) / 2
             set(
               body,
               '--hh-return-x',
-              origin.x + origin.width / 2 - bodyRect.left - finalLeft - width / 2,
+              origin.x + origin.width / 2 - bodyRect.left - left - width / 2,
             )
             set(
               body,

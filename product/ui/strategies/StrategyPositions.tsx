@@ -1,7 +1,9 @@
+import { StatusTag } from '../shared/StatusTag.js'
 import type { Strategy, StrategyPosition } from './model.js'
 import css from '../Business.module.css'
 import local from './StrategyDetails.module.css'
 
+const positionsFields = ['证券', '数量', '平均成本', '最新价', '现金 / 权益', '状态']
 export function StrategyPositions({
   strategy: s,
   positions,
@@ -16,23 +18,20 @@ export function StrategyPositions({
         <div className={local.sectionHead}>
           <h3>策略研究持仓</h3>
           <div className={local.sectionMeta}>
-            <span
-              className={local.pill}
-              data-tone={s.execution_policy?.paper_trade ? 'accent' : undefined}
-            >
+            <StatusTag tone={s.execution_policy?.paper_trade ? 'active' : 'muted'}>
               虚拟持仓：{s.execution_policy?.paper_trade ? '自动更新' : '已关闭'}
-            </span>
-            <span className={local.pill}>
+            </StatusTag>
+            <StatusTag tone={s.execution_policy?.signal_notifications ? 'active' : 'muted'}>
               买卖信号：{s.execution_policy?.signal_notifications ? '按渠道提醒' : '不提醒'}
-            </span>
-            <span className={local.pill}>
+            </StatusTag>
+            <StatusTag tone={s.execution_policy?.evolution_notifications ? 'active' : 'muted'}>
               自进化：
               {s.execution_policy?.evolution_notifications
                 ? s.execution_policy?.auto_apply_evolution
                   ? '自动应用（仅应用内）'
                   : '应用内提醒确认'
                 : '不提醒'}
-            </span>
+            </StatusTag>
           </div>
         </div>
         <p className={local.policyNote}>
@@ -44,15 +43,12 @@ export function StrategyPositions({
           </p>
         ) : (
           <div className={css.tableWrap}>
-            <table className={css.table}>
+            <table data-records="positions" className={css.table}>
               <thead>
                 <tr>
-                  <th>证券</th>
-                  <th>数量</th>
-                  <th>平均成本</th>
-                  <th>最新价</th>
-                  <th>现金 / 权益</th>
-                  <th>状态</th>
+                  {positionsFields.map((label) => (
+                    <th key={label}>{label}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -62,13 +58,19 @@ export function StrategyPositions({
                       {p.name}
                       <small>{p.symbol}</small>
                     </td>
-                    <td>{p.quantity.toLocaleString('zh-CN', { maximumFractionDigits: 4 })}</td>
-                    <td>{p.avg_cost == null ? '—' : `${p.avg_cost.toFixed(2)} 元`}</td>
-                    <td>{p.last_price == null ? '—' : `${p.last_price.toFixed(2)} 元`}</td>
-                    <td>
+                    <td data-label={positionsFields[1]}>
+                      {p.quantity.toLocaleString('zh-CN', { maximumFractionDigits: 4 })}
+                    </td>
+                    <td data-label={positionsFields[2]}>
+                      {p.avg_cost == null ? '—' : `${p.avg_cost.toFixed(2)} 元`}
+                    </td>
+                    <td data-label={positionsFields[3]}>
+                      {p.last_price == null ? '—' : `${p.last_price.toFixed(2)} 元`}
+                    </td>
+                    <td data-label={positionsFields[4]}>
                       {p.cash.toFixed(2)} / {p.equity.toFixed(2)} 元
                     </td>
-                    <td>
+                    <td data-label={positionsFields[5]} data-wide>
                       {p.status === 'holding' ? '模拟持仓' : '空仓'} · {p.updated_day}
                     </td>
                   </tr>

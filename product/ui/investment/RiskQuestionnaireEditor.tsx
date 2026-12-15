@@ -1,6 +1,6 @@
 import { Select } from '../shared/Select.js'
 import { useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import form from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { ApiError, errorText, request } from '../shared/api.js'
@@ -99,7 +99,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
     >
       <div className={form.form}>
         {error && (
-          <p role="alert" className={form.error}>
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
             {error}
           </p>
         )}

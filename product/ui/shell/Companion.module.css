@@ -1,13 +1,13 @@
 :global([data-huohuo-conversation]) {
-  --hh-arrival-width: 340px;
-  --hh-arrival-left: calc(50% - 170px);
-  --hh-dock-width: 96px;
-  --hh-dock-height: 112px;
+  --hh-arrival-width: 96px;
+  --hh-arrival-height: 112px;
+  --hh-dock-width: 54px;
+  --hh-dock-height: 62px;
 }
 :global([data-huohuo-conversation][data-question='true']) {
-  --hh-dock-width: 112px;
-  --hh-dock-height: 128px;
-  --hh-question-space: 102px;
+  --hh-dock-width: 74px;
+  --hh-dock-height: 86px;
+  --hh-question-space: 68px;
 }
 .dock {
   position: absolute;
@@ -124,35 +124,20 @@
     width var(--hh-history-duration, 560ms) cubic-bezier(0.2, 0.8, 0.2, 1),
     height var(--hh-history-duration, 560ms) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-@media (max-width: 1024px) {
-  :global([data-huohuo-conversation]) {
-    --hh-arrival-width: 300px;
-    --hh-arrival-left: calc(50% - 150px);
-  }
-}
-@media (min-width: 601px) and (max-width: 900px) {
-  :global([data-huohuo-conversation]) {
-    --hh-arrival-left: calc(50% - 125px);
-    --hh-arrival-width: 250px;
-  }
-}
 @media (max-width: 600px) {
   :global([data-huohuo-conversation]) {
-    --hh-dock-width: 64px;
-    --hh-dock-height: 76px;
+    --hh-arrival-width: 72px;
+    --hh-arrival-height: 84px;
+    --hh-dock-width: 36px;
+    --hh-dock-height: 44px;
   }
   :global([data-huohuo-conversation][data-question='true']) {
-    --hh-dock-width: 72px;
-    --hh-dock-height: 88px;
-    --hh-question-space: 74px;
+    --hh-dock-width: 54px;
+    --hh-dock-height: 64px;
+    --hh-question-space: 52px;
   }
   .dock {
     left: var(--hh-dock-left, 4px);
-  }
-  :global([data-huohuo-conversation]) {
-    --hh-arrival-left: 16px;
-    --hh-arrival-width: 128px;
-    --hh-greet-start: calc(50vw - 80px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

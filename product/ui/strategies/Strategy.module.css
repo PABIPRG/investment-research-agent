@@ -1,3 +1,14 @@
+.rise {
+  color: var(--hh-rise);
+}
+.fall {
+  color: var(--hh-fall);
+}
+.empty h2,
+.running h2,
+.operations > summary strong {
+  font-weight: 500;
+}
 .routeHeader {
   margin-bottom: 20px;
 }
@@ -26,22 +37,13 @@
   margin: 0 0 6px;
   font-size: 1.1429rem;
   line-height: 1.45;
-  font-weight: 600;
+  font-weight: 500;
 }
 .backgroundHead p {
   margin: 0;
 }
 .backgroundHead > button {
   flex-shrink: 0;
-}
-.status {
-  padding: 2px 8px;
-  border-radius: var(--hh-radius-pill, 999px);
-  background: var(--hh-paper);
-  color: var(--hh-muted);
-  font-size: 0.8571rem;
-  line-height: 1.5;
-  font-weight: 400;
 }
 .background > :not(:first-child) {
   margin-top: 20px;
@@ -56,7 +58,7 @@
   line-height: 1.5;
 }
 .history > summary {
-  font-weight: 600;
+  font-weight: 500;
 }
 .history[open] > summary {
   margin-bottom: 12px;
@@ -130,7 +132,7 @@
 .historyEmbedded > summary {
   cursor: pointer;
   font-size: 0.9286rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .historyEmbedded[open] > summary {
   margin-bottom: 12px;
@@ -211,6 +213,12 @@
   line-height: 1.65;
   color: var(--hh-ink);
 }
+.autoApplyNotice {
+  display: block;
+  margin-top: 6px;
+  font-weight: 500;
+  color: var(--hh-warning);
+}
 .previewActions {
   display: flex;
   align-items: center;
@@ -232,17 +240,57 @@
     gap: 8px;
   }
 }
+.mobileMenu {
+  display: none;
+}
+/* A collapsed in-app browser toolbar can cover the title even when the
+   whole dialog fits. Keep a second exit outside the scrolling tab content. */
+footer:has(> .mobileReturn) {
+  display: none;
+}
+@media (max-width: 600px), (pointer: coarse) and (max-width: 1100px) {
+  .detailTitle {
+    display: block;
+    max-height: 2.8em;
+    overflow-y: auto;
+  }
+  footer:has(> .mobileReturn) {
+    display: block;
+    padding: 8px 16px 12px;
+  }
+  footer > button.mobileReturn {
+    width: 100%;
+    min-height: 44px;
+  }
+}
 @media (max-width: 600px) {
   main.strategyPage {
     padding: 16px 10px;
   }
   .pageActions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    align-items: center;
     gap: 8px;
     width: 100%;
   }
-  .pageActions > button:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  .pageActions > button.desktopOnly {
+    display: none;
+  }
+  .pageActions > button.primaryAction {
+    min-height: 40px;
+    flex: 1;
+  }
+  .mobileMenu {
+    display: block;
+    flex: none;
+    margin-left: 0;
+  }
+  .mobileMenu summary {
+    width: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    border: 1px solid var(--hh-line);
+    border-radius: var(--hh-radius-md);
+    background: var(--hh-surface);
   }
 }

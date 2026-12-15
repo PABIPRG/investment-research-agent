@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { request, errorText } from '../shared/api.js'
 import { channelLabels, type Config } from './model.js'
 import { testStatuses, type NotificationTest } from './test-model.js'
@@ -112,7 +112,7 @@ export function NotificationTestDialog({
       <div className={form.form}>
         {busy && !receipt && <p role="status">正在核对已保存的渠道与接收目标…</p>}
         {error && (
-          <p role="alert" className={form.error}>
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
             {error}
           </p>
         )}

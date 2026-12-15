@@ -88,3 +88,10 @@ test('高窗口下欢迎区与输入框居中下移，短窗口仍避开账户�
   assert.ok(short >= group.accountBottom + 24)
   assert.ok(tall + group.arrivalHeight + group.composerHeight <= 890 - 24)
 })
+
+test('快捷问题换行后按整组高度居中，账户摘要仍有间距', () => {
+  const group = { bodyHeight: 800, arrivalHeight: 136, composerHeight: 120, accountBottom: 90 }
+  const quick = { ...group, quickHeight: 80 }
+  assert.equal(arrivalOffset(quick), arrivalOffset(group) - 40)
+  assert.equal(arrivalOffset({ ...quick, bodyHeight: 430 }), group.accountBottom + 24)
+})

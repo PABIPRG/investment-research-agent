@@ -27,8 +27,7 @@ try{
   assert.equal(createHash('sha256').update(await response.body()).digest('hex'),file.sha256)
  }
  report.checks.push({name:`重启后 ${baseline.files.length} 份既有文件通过认证下载，SHA256 均不变`,status:'passed'})
- await page.getByRole('button',{name:'历史对话',exact:true}).click()
- await page.getByRole('dialog').locator('li button').filter({hasText:'成果受控验收'}).first().click()
+ await page.getByRole('list', { name: '最近对话' }).locator('li button').filter({hasText:'成果受控验收'}).first().click()
  const card=page.locator('[data-presented-file]').filter({hasText:/\.xlsx/}).last();await card.waitFor({timeout:15000})
  const pending=page.waitForEvent('download');await card.getByRole('button',{name:'下载',exact:true}).click();const download=await pending
  const file=baseline.files.find(f=>f.filename===download.suggestedFilename())??previous.files.find(f=>f.name===download.suggestedFilename());assert.ok(file)

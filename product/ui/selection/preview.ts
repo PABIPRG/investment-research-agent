@@ -129,9 +129,8 @@ export function openSelectionPreview(target: SelectionReference): void {
   close.textContent = '关闭'
   close.onclick = () => dialog.close()
   foot.append(copy, close)
-  box.append(foot)
 
-  dialog.append(box)
+  dialog.append(box, foot)
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close()
   })

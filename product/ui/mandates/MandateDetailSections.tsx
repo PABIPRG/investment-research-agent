@@ -55,15 +55,20 @@ export function MandateDetailSections({
           <summary>资料检查记录</summary>
           <div className={detail.disclosureBody}>
             <HistoryPage current={current} section="sources">
-              {(data) => (
-                <ul>
-                  {data.sources?.map((row) => (
-                    <li key={row.event_id}>
-                      {sourceName(row.source)} · {time(row.observed_at)}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {({ sources }) => {
+                if (!Array.isArray(sources))
+                  return <p className={detail.note}>暂时无法核对资料检查记录。</p>
+                if (!sources.length) return <p className={detail.note}>还没有资料检查记录。</p>
+                return (
+                  <ul>
+                    {sources.map((row) => (
+                      <li key={row.event_id}>
+                        {sourceName(row.source)} · {time(row.observed_at)}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              }}
             </HistoryPage>
           </div>
         </details>

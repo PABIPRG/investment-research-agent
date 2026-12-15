@@ -1,4 +1,4 @@
-import panel from '../shared/Panel.module.css'
+import { StatusTag } from '../shared/StatusTag.js'
 import type { PushDevice } from './client.js'
 import deviceCss from './WebPushDevices.module.css'
 import css from './WebPushPanel.module.css'
@@ -86,9 +86,7 @@ export function WebPushDevices({
                       <span className={deviceCss.currentTag}>此浏览器</span>
                     )}
                   </div>
-                  <span className={panel.badge} data-tone={badgeTone}>
-                    {badgeText}
-                  </span>
+                  <StatusTag tone={badgeTone}>{badgeText}</StatusTag>
                 </div>
                 <span className={deviceCss.deviceOrigin}>{device.origin}</span>
                 {isActive && (

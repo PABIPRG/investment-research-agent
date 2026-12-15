@@ -1,4 +1,5 @@
-import panel from '../shared/Panel.module.css'
+import { StatusTag } from '../shared/StatusTag.js'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './Channels.module.css'
 import { channelPresentations } from './channel-presentation.js'
 import type { ChannelKey, EditSection } from './editor-model.js'
@@ -65,59 +66,41 @@ export function ChannelCards({
         <article
           key={item.key}
           className={css.channelCard}
+          aria-label={item.label}
           data-active={item.enabled && item.configured ? 'true' : undefined}
         >
           <div className={css.cardHead}>
-            <div className={css.cardIdentity}>
-              <span className={css.channelIcon}>
-                <ChannelIcon channel={item.key} />
-              </span>
-              <div className={css.cardTitleGroup}>
-                <div className={css.cardTitleRow}>
-                  <strong>{item.label}</strong>
-                  <span className={css.kindTag}>{item.kindLabel}</span>
-                </div>
-                <p className={css.cardDesc}>{item.description}</p>
-              </div>
-            </div>
-            <span className={panel.badge} data-tone={item.tone}>
-              {item.statusLabel}
-            </span>
+            <ChannelIcon channel={item.key} />
+            <strong>{item.label}</strong>
+            <span className={css.kindTag}>{item.kindLabel}</span>
+            <StatusTag tone={item.tone}>{item.statusLabel}</StatusTag>
           </div>
-
-          <div
-            className={css.cardMeta}
-            data-muted={item.configured || item.key === 'app' ? undefined : 'true'}
-          >
-            <span>{item.summary}</span>
-            {item.detail && <span className={css.cardMetaDetail}>{item.detail}</span>}
+          <p className={css.cardDesc}>{item.description}</p>
+          <span className={css.cardMeta} data-muted={!item.configured || undefined}>
+            {item.summary}
+          </span>
+          {item.detail && <span className={css.cardMetaDetail}>{item.detail}</span>}
+          <div className={css.cardActions}>
+            <Button
+              size="sm"
+              aria-label={`测试${item.label}提醒`}
+              title={item.testDisabledReason}
+              disabled={disabled || !item.testable}
+              onClick={() => (item.key === 'webpush' ? onConfigure('webpush') : onTest(item.key))}
+            >
+              {item.key === 'webpush' ? '选择测试设备' : '发送测试'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={`配置${item.label}`}
+              disabled={disabled}
+              onClick={() => onConfigure(item.key)}
+            >
+              配置
+            </Button>
           </div>
-
-          <div className={css.cardFoot}>
-            <span className={css.cardHint}>
-              {item.testDisabledReason || '配置就绪，可发送测试'}
-            </span>
-            <div className={css.cardActions}>
-              <button
-                type="button"
-                className={css.testBtn}
-                aria-label={`测试${item.label}提醒`}
-                title={item.testDisabledReason}
-                disabled={disabled || !item.testable}
-                onClick={() => (item.key === 'webpush' ? onConfigure('webpush') : onTest(item.key))}
-              >
-                {item.key === 'webpush' ? '选择测试设备' : '发送测试'}
-              </button>
-              <button
-                type="button"
-                aria-label={`配置${item.label}`}
-                disabled={disabled}
-                onClick={() => onConfigure(item.key)}
-              >
-                配置
-              </button>
-            </div>
-          </div>
+          <span className={css.cardHint}>{item.testDisabledReason || '配置就绪，可发送测试'}</span>
         </article>
       ))}
     </div>

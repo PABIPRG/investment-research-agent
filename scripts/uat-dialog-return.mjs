@@ -1,19 +1,13 @@
 // Run against the controlled --serve --strategy instance. No credentials or notifications are sent.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { controlBrowser } from './uat-dsh-browser.mjs'
 
 const out = process.env.HUOHUO_SMOKE_OUT ?? 'artifacts/skills-smoke'
-const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
-assert.equal(runtime.model, 'controlled')
-assert.equal(runtime.provider, 'synthetic')
-const origin = new URL(runtime.launchUrl).origin
-assert.equal(origin, 'http://127.0.0.1:' + runtime.web)
-const { chromium } = await import(process.env.HUOHUO_PLAYWRIGHT ?? 'playwright')
-const browser = await chromium.launch({ executablePath: process.env.HUOHUO_BROWSER_PATH })
-const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })
-const errors = []
-page.on('pageerror', (e) => errors.push(e.message))
+const { browser, page, errors, enter, origin } = await controlBrowser(
+  out,
+  { width: 1280, height: 800 },
+  { reducedMotion: 'no-preference' },
+)
 const dialogs = page.locator('dialog[open]')
 const top = dialogs.last()
 const button = (name, root = page) => root.getByRole('button', { name, exact: true })
@@ -157,6 +151,8 @@ async function checkStrategies() {
     await restored()
     assert.equal(await top.locator('[data-backtest-report][open]').count(), 1)
   }
+  await page.keyboard.press('Escape')
+  assert.equal(await dialogs.count(), 1)
   await close()
   await open('白酒动量评估')
   await button('进化历史', top).click()
@@ -243,9 +239,7 @@ async function checkPush() {
 }
 
 try {
-  await page.goto(runtime.launchUrl)
-  await page.locator('#huohuo-boot').waitFor({ state: 'hidden', timeout: 60000 })
-  if (await button('继续').isVisible()) await button('继续').click()
+  await enter()
   await checkStrategies()
   await checkSources()
   await checkPush()

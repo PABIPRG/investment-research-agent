@@ -1,3 +1,4 @@
+import { StatusTag } from '../shared/StatusTag.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
@@ -73,9 +74,8 @@ export function PositionRiskPlans({
       >
         <div className={panel.statusLine}>
           <span>全局配置</span>
-          <span
-            className={panel.badge}
-            data-tone={
+          <StatusTag
+            tone={
               !view.config.global
                 ? 'muted'
                 : view.global_status === 'active'
@@ -86,7 +86,7 @@ export function PositionRiskPlans({
             }
           >
             {view.config.global ? riskStatus[view.global_status] || view.global_status : '尚未配置'}
-          </span>
+          </StatusTag>
           <span className={ui.muted}>可在委托中回查触发依据与提醒记录。</span>
         </div>
         {!view.plans.length && (
@@ -108,9 +108,8 @@ export function PositionRiskPlans({
               <span className={cards.planSource}>
                 {plan.source === 'override' ? '单仓覆盖' : '继承全局'}
               </span>
-              <span
-                className={panel.badge}
-                data-tone={
+              <StatusTag
+                tone={
                   plan.status === 'active'
                     ? 'active'
                     : ['paused', 'ended', 'inactive'].includes(plan.status)
@@ -119,7 +118,7 @@ export function PositionRiskPlans({
                 }
               >
                 {riskStatus[plan.status] || plan.status}
-              </span>
+              </StatusTag>
             </span>
           }
           actions={
@@ -156,9 +155,8 @@ export function PositionRiskPlans({
                     <div className={cards.targetTitleGroup}>
                       <strong>{targetNames[kind]}</strong>
                       {target && (
-                        <span
-                          className={panel.badge}
-                          data-tone={
+                        <StatusTag
+                          tone={
                             target.status === 'active'
                               ? 'active'
                               : ['paused', 'ended', 'inactive'].includes(target.status)
@@ -167,7 +165,7 @@ export function PositionRiskPlans({
                           }
                         >
                           {riskStatus[target.status] || target.status}
-                        </span>
+                        </StatusTag>
                       )}
                     </div>
                     {target && (

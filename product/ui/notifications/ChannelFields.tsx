@@ -1,3 +1,4 @@
+import { NotificationSwitch } from './NotificationSwitch.js'
 import { useState } from 'react'
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
@@ -73,24 +74,17 @@ export function ChannelFields({
 
   return (
     <>
-      <label className={notifyCss.switchCard} data-checked={draft.channelEnabled && !clearing}>
-        <span className={notifyCss.switchCopy}>
-          <strong>启用{channelLabels[section]}提醒</strong>
-          <span>
-            {section === 'app'
-              ? '在火火界面内实时显示提醒，支持直接回访委托与证据。'
-              : '启用后按全局提醒设置同步发送；新增启用可对当前待处理提醒补投一次。'}
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className={notifyCss.switchInput}
-          disabled={clearing}
-          checked={draft.channelEnabled && !clearing}
-          onChange={(e) => change({ channelEnabled: e.target.checked })}
-        />
-      </label>
+      <NotificationSwitch
+        label={'启用' + channelLabels[section] + '提醒'}
+        description={
+          section === 'app'
+            ? '在火火界面内实时显示提醒，支持直接回访委托与证据。'
+            : '启用后按全局提醒设置同步发送；新增启用可对当前待处理提醒补投一次。'
+        }
+        checked={draft.channelEnabled && !clearing}
+        disabled={clearing}
+        onChange={(channelEnabled) => change({ channelEnabled })}
+      />
 
       {!config.enabled && (
         <p className={notifyCss.noticeBanner} data-tone="warn" role="status">

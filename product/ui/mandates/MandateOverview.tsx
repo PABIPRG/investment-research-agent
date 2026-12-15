@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { FailureRecovery } from './FailureRecovery.js'
 import { time } from '../model.js'
-import { statuses, sourceReason } from './model.js'
+import { sourceReason } from './model.js'
+import { MandateStatus } from './MandateStatus.js'
 import { detailProgress, detailScope, type RecoveryCommand } from './detail-model.js'
 import { mandateHooks, nextTrigger } from './triggers.js'
 import { AgreementForm } from './AgreementForm.js'
@@ -52,9 +53,7 @@ export function MandateOverview({
           <div>
             <div className={css.pillRow}>
               <span className={css.metaPill}>第 {current.mandate.current_revision} 版约定</span>
-              <span className={css.status} data-state={state}>
-                {statuses[state] || '状态待核对'}
-              </span>
+              <MandateStatus state={state} />
               {current.revision.scope.metric && (
                 <span className={css.metaPill}>指标：{current.revision.scope.metric}</span>
               )}

@@ -1,4 +1,5 @@
-import { buildCalendarDays, HOURS, MINUTES, nowTime, pad, WEEKS } from './date-picker-model.js'
+import { TimeColumn } from './TimeColumn.js'
+import { buildCalendarDays, nowTime, pad, WEEKS } from './date-picker-model.js'
 import css from './Picker.module.css'
 
 export function DatePickerPanel({
@@ -11,8 +12,6 @@ export function DatePickerPanel({
   today,
   view,
   step,
-  dropUp,
-  alignRight,
   dateDisabled,
   shiftMonth,
   pickDate,
@@ -31,8 +30,6 @@ export function DatePickerPanel({
   today: string
   view: [number, number]
   step: 'calendar' | 'time'
-  dropUp: boolean
-  alignRight: boolean
   dateDisabled: (iso: string) => boolean
   shiftMonth: (delta: number) => void
   pickDate: (iso: string) => void
@@ -51,8 +48,8 @@ export function DatePickerPanel({
       role="dialog"
       aria-label={withTime ? '选择日期与时间' : '选择日期'}
       className={css.popover}
-      data-placement={dropUp ? 'top' : 'bottom'}
-      data-align={alignRight ? 'right' : 'left'}
+      // A wrapping label can click the trigger again when this action swaps or closes the panel.
+      onClick={(event) => event.preventDefault()}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault()
@@ -135,38 +132,8 @@ export function DatePickerPanel({
         </>
       ) : (
         <div className={css.timeCols}>
-          <div className={css.timeCol}>
-            <div className={css.timeColTitle}>时</div>
-            <div className={css.timeList}>
-              {HOURS.map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  className={css.timeItem}
-                  aria-selected={curH === h}
-                  onClick={() => pickHm(h, curM)}
-                >
-                  {h}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className={css.timeCol}>
-            <div className={css.timeColTitle}>分</div>
-            <div className={css.timeList}>
-              {MINUTES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={css.timeItem}
-                  aria-selected={curM === m}
-                  onClick={() => pickHm(curH, m)}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
+          <TimeColumn unit="时" value={curH} pick={(h) => pickHm(h, curM)} />
+          <TimeColumn unit="分" value={curM} pick={(m) => pickHm(curH, m)} />
         </div>
       )}
       <div className={css.footer}>

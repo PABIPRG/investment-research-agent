@@ -173,7 +173,7 @@ export function InvestmentPage({ visit }: { visit?: (mandate: string) => void })
         aria-label="投资记录分类"
         onKeyDown={moveTab}
       >
-        <SlidingPill container={tabList} selected={tab} variant="underline" />
+        <SlidingPill container={tabList} selected={tab} />
         {Object.entries(tabs).map(([key, label]) => (
           <button
             key={key}

@@ -105,6 +105,23 @@ test('悬浮胶囊定位默认在选区上方，顶部不足时翻转下方并�
   assert.equal(nearTopLeft.top, 42)
 })
 
+test('移动端选区工具栏避开平移后的可见区边缘', () => {
+  const bar = { width: 160, height: 40 }
+  const visible = { left: 47, top: 108, width: 300, height: 190 }
+  const nearTop = computePopoverPosition(
+    { left: 48, top: 120, right: 94, bottom: 142, width: 46, height: 22 },
+    bar,
+    visible,
+  )
+  assert.deepEqual(nearTop, { left: 59, top: 152, placement: 'bottom' })
+  const nearRight = computePopoverPosition(
+    { left: 278, top: 250, right: 346, bottom: 272, width: 68, height: 22 },
+    bar,
+    visible,
+  )
+  assert.deepEqual(nearRight, { left: 175, top: 200, placement: 'top' })
+})
+
 test('摘录输入源不污染手动 @ 候选，点击问火火默认新开对话并透传 agentPreset', async () => {
   const originalWindow = globalThis.window
   const originalBroadcast = globalThis.BroadcastChannel

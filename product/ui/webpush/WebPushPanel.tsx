@@ -1,9 +1,10 @@
+import { StatusTag } from '../shared/StatusTag.js'
+import { NotificationSwitch } from '../notifications/NotificationSwitch.js'
 import { useId } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
 import notifyCss from '../notifications/Editor.module.css'
 import type { Config } from '../notifications/model.js'
 import { NotificationTestDialog } from '../notifications/NotificationTestDialog.js'
-import panel from '../shared/Panel.module.css'
 import { useWebPush } from './useWebPush.js'
 import { WebPushDevices } from './WebPushDevices.js'
 import { WebPushError } from './WebPushError.js'
@@ -84,24 +85,13 @@ export function WebPushPanel({
           </p>
         )}
 
-        <label
-          className={notifyCss.switchCard}
-          data-checked={enabled}
-          data-disabled={toggleDisabled || undefined}
-        >
-          <span className={notifyCss.switchCopy}>
-            <strong>启用浏览器推送提醒</strong>
-            <span>{switchDesc}</span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            className={notifyCss.switchInput}
-            checked={enabled}
-            disabled={toggleDisabled}
-            onChange={() => void state.toggle()}
-          />
-        </label>
+        <NotificationSwitch
+          label="启用浏览器推送提醒"
+          description={switchDesc}
+          checked={enabled}
+          disabled={toggleDisabled}
+          onChange={() => void state.toggle()}
+        />
 
         {!config.enabled && (
           <p role="status" className={notifyCss.noticeBanner} data-tone="warn">
@@ -112,12 +102,9 @@ export function WebPushPanel({
         <section className={css.section} aria-labelledby="hh-webpush-current">
           <div className={css.sectionHead}>
             <h3 id="hh-webpush-current">此浏览器</h3>
-            <span
-              className={panel.badge}
-              data-tone={registered ? (state.issue ? 'warn' : 'active') : 'muted'}
-            >
+            <StatusTag tone={registered ? (state.issue ? 'warn' : 'active') : 'muted'}>
               {registered ? (state.issue ? '订阅已保存 · 权限待处理' : '已订阅') : '未订阅'}
-            </span>
+            </StatusTag>
           </div>
           {state.issue && (
             <p role="status" className={notifyCss.noticeBanner} data-tone="warn">

@@ -1,13 +1,17 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DetailPanel } from '../DetailPanel.js'
 import { ViewSwitch } from '../shared/ViewSwitch.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
+import { StrategyDetailHeader } from './StrategyDetailHeader.js'
 import { StrategyOverview } from './StrategyOverview.js'
+import { StrategyTrades } from './StrategyTrades.js'
 import { StrategyDetailRecords } from './StrategyDetailRecords.js'
 import { EvolutionProgress } from './EvolutionProgress.js'
 import { strategyReturnTab, type StrategyReturnTarget } from './strategy-return.js'
 import { ownPreview, strategyInventory } from './strategy-progress.js'
-import { actionLabels, type Edit, type Strategy, type StrategyView } from './model.js'
+import type { Edit, Strategy, StrategyView } from './model.js'
+import page from './Strategy.module.css'
 import local from './StrategyDetails.module.css'
 
 type Tab = 'overview' | 'trades' | 'evolution' | 'rules'
@@ -41,7 +45,6 @@ export function StrategyDetails({
     clearReturn()
   }
   const [moreOpen, setMoreOpen] = useState(false)
-  const moreId = useId()
   const records = useRef<HTMLDivElement>(null)
   const proposal = useRef<HTMLDivElement>(null)
   const workflow = strategyInventory(view).find((i) => i.strategy.id === s.id)!
@@ -81,10 +84,17 @@ export function StrategyDetails({
   }
   return (
     <DetailPanel
-      stableHeight
+      deferReminders
+      stableHeight="tall"
       title={s.name}
+      titleContent={<span className={page.detailTitle}>{s.name}</span>}
       close={close}
       returnTo={returnTo}
+      footer={
+        <Button variant="outline" className={page.mobileReturn} onClick={close}>
+          {returnTo ? '返回上一级策略' : '返回策略列表'}
+        </Button>
+      }
       selectionContext={serializeEntityContext({
         kind: 'strategy',
         id: s.id,
@@ -95,50 +105,13 @@ export function StrategyDetails({
       })}
     >
       <div className={local.stack}>
-        <div className={local.heroTop}>
-          <span className={local.targets}>
-            {s.securities.map((x) => `${x.name} (${x.code})`).join('、')}
-          </span>
-          <button
-            className={local.moreToggle}
-            aria-expanded={moreOpen}
-            aria-controls={moreId}
-            onClick={() => setMoreOpen(!moreOpen)}
-          >
-            更多操作{' '}
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d={moreOpen ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <div id={moreId} hidden={!moreOpen} className={local.actionBar}>
-            {(['backtest', 'shadow', 'evolve'] as const).map((action) => (
-              <button
-                key={action}
-                disabled={
-                  !!workflow.runningAction ||
-                  (action !== 'backtest' && !['tracking', 'watch'].includes(workflow.band))
-                }
-                onClick={() => edit({ action, strategy: s })}
-              >
-                {actionLabels[action]}
-              </button>
-            ))}
-            <button onClick={() => edit({ action: 'signal_policy', strategy: s })}>跟踪设置</button>
-            {!['stopped', 'rejected'].includes(workflow.band) && (
-              <button onClick={() => edit({ action: 'retire', strategy: s })}>停止验证</button>
-            )}
-            <button data-variant="danger" onClick={() => edit({ action: 'delete', strategy: s })}>
-              删除策略
-            </button>
-          </div>
-        </div>
+        <StrategyDetailHeader
+          strategy={s}
+          workflow={workflow}
+          moreOpen={moreOpen}
+          setMoreOpen={setMoreOpen}
+          edit={edit}
+        />
         <ViewSwitch<Tab>
           className={local.tabs}
           label="策略详情分区"
@@ -146,12 +119,19 @@ export function StrategyDetails({
           options={{
             overview: '概览',
             trades: '交易记录',
-            evolution: '进化历史',
+            evolution: (
+              <>
+                进化历史
+                {workflow.actionCount > 0 && (
+                  <span className={local.pendingDot} aria-hidden="true" />
+                )}
+              </>
+            ),
             rules: '策略规则',
           }}
           onChange={setTab}
         />
-        <div ref={records} className={local.stack}>
+        <div ref={records} className={local.stack} data-detail-content>
           {feedback && (
             <p className={local.feedback} role="status">
               {feedback}
@@ -167,51 +147,7 @@ export function StrategyDetails({
               showRules={() => showRecord('[data-backtest-report]')}
             />
           )}
-          {tab === 'trades' && (
-            <section className={local.section} aria-label="模拟交易记录">
-              <h3>模拟交易记录</h3>
-              {!signals.length ? (
-                <p>尚无模拟成交。</p>
-              ) : (
-                <div className={local.signalList}>
-                  {signals.map((signal) => (
-                    <article
-                      key={signal.id}
-                      className={local.signalRow}
-                      data-returned-signal={signal.id === returnedSignal || undefined}
-                      tabIndex={signal.id === returnedSignal ? -1 : undefined}
-                    >
-                      {signal.id === returnedSignal && <span className={local.pill}>本次提醒</span>}
-                      <p>
-                        <strong>
-                          {signal.side === 'buy' ? '买入' : '卖出'} {signal.name}
-                        </strong>{' '}
-                        · {signal.trade_date} 开盘 {signal.price.toFixed(2)} 元 ×{' '}
-                        {signal.quantity.toLocaleString('zh-CN', { maximumFractionDigits: 4 })} 股
-                      </p>
-                      <small>
-                        信号日 {signal.signal_date} · 持仓 {signal.before_quantity.toFixed(4)} →{' '}
-                        {signal.after_quantity.toFixed(4)} 股
-                        {signal.realized_pnl == null
-                          ? ''
-                          : ` · 已实现 ${signal.realized_pnl.toFixed(2)} 元`}
-                      </small>
-                      <details>
-                        <summary>通知记录</summary>
-                        {signal.notifications.length
-                          ? signal.notifications.map((n, i) => (
-                              <p key={i}>
-                                {n.channel} · {n.status} {n.detail}
-                              </p>
-                            ))
-                          : signal.notification_state}
-                      </details>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+          {tab === 'trades' && <StrategyTrades signals={signals} returnedSignal={returnedSignal} />}
           {tab === 'evolution' && (
             <div ref={proposal} tabIndex={-1} className={local.stack}>
               {returnTarget?.strategy === s.id &&
@@ -227,9 +163,9 @@ export function StrategyDetails({
                 view={view}
                 runs={runs}
                 preview={preview ?? {}}
-                ownPreview={!!preview}
+                item={workflow}
+                primary={primary}
                 edit={edit}
-                actionable={workflow.actionCount > 0 && !workflow.runningAction}
               />
               <details className={local.disclosure}>
                 <summary>
@@ -252,9 +188,9 @@ export function StrategyDetails({
               view={view}
               runs={runs}
               preview={preview ?? {}}
-              ownPreview={!!preview}
+              item={workflow}
+              primary={primary}
               edit={edit}
-              actionable={false}
             />
           )}
         </div>

@@ -1,3 +1,4 @@
+import controls from '../shared/Controls.module.css'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
@@ -144,6 +145,7 @@ export function PersonalizationPage({
                 </details>
                 <div className={business.tools}>
                   <button
+                    className={controls.toggle}
                     disabled={busy || !data.learning.enabled}
                     aria-pressed={card.feedback_sentiment === 'useful'}
                     onClick={() =>
@@ -157,6 +159,7 @@ export function PersonalizationPage({
                     值得关注
                   </button>
                   <button
+                    className={controls.toggle}
                     disabled={busy || !data.learning.enabled}
                     aria-pressed={card.feedback_sentiment === 'useless'}
                     onClick={() =>

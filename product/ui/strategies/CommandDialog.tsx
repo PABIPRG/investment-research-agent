@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { DatePicker } from '../shared/DatePicker.js'
 import { request, errorText } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
@@ -39,7 +39,7 @@ export function CommandDialog({
       setBusy(false)
     }
   }
-  useEffect(() => {
+  const prepareCommand = () => {
     if (edit.payload) void prepare(edit.payload)
     else if (!['create', 'backtest', 'schedule', 'signal_policy'].includes(edit.action))
       void prepare({
@@ -48,7 +48,13 @@ export function CommandDialog({
           : { scope: 'pool', state_version: edit.poolVersion }),
         ...(edit.token ? { preview_token: edit.token } : {}),
       })
-  }, [])
+  }
+  useEffect(prepareCommand, [])
+  const policy = edit.strategy?.execution_policy
+  const autoApply =
+    edit.action === 'evolve' &&
+    policy?.evolution_notifications === true &&
+    policy.auto_apply_evolution === true
   const commit = async () => {
     setBusy(true)
     setError('')
@@ -67,11 +73,16 @@ export function CommandDialog({
   }
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
   return (
-    <DetailPanel compact title={actionLabels[edit.action]} close={close}>
+    <DetailPanel compact deferReminders title={actionLabels[edit.action]} close={close}>
       {error && (
-        <p className={form.error} role="alert">
+        <p ref={revealDialogAlert} className={form.error} role="alert">
           {error}
         </p>
+      )}
+      {error && !preview && edit.action === 'evolve' && (
+        <button disabled={busy} onClick={prepareCommand}>
+          重新预览
+        </button>
       )}
       {!preview && edit.action === 'schedule' && edit.schedule && (
         <ScheduleForm
@@ -175,7 +186,14 @@ export function CommandDialog({
       )}
       {preview && (
         <div className={local.previewConfirm}>
-          <p className={local.previewSummary}>{preview.summary}</p>
+          <p className={local.previewSummary}>
+            {preview.summary}
+            {autoApply && (
+              <strong className={local.autoApplyNotice}>
+                已开启自动应用。确认评估后，符合条件的新调整会自动生效。
+              </strong>
+            )}
+          </p>
           <div className={local.previewActions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
               确认执行

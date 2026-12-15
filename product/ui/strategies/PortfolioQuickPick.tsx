@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useId, useState } from 'react'
 import { useInvestment } from '../investment/useInvestment.js'
 import type { SearchResult } from '../investment/search-model.js'
 import type { Security } from '../investment/types.js'
@@ -31,7 +32,12 @@ export function PortfolioQuickPick({
   const { facts, loading, error, refresh } = useInvestment()
   const holdings = toQuickItems((facts?.holdings ?? []).filter((row) => row.quantity > 0))
   const watchlist = toQuickItems(facts?.watchlist ?? [])
+  const tabsId = useId()
   const [source, setSource] = useState<'holdings' | 'watchlist'>('holdings')
+  const options = [
+    { value: 'holdings', label: facts ? `我的持仓 (${holdings.length})` : '我的持仓' },
+    { value: 'watchlist', label: facts ? `我的自选 (${watchlist.length})` : '我的自选' },
+  ] as const
   const [userPickedSource, setUserPickedSource] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [pendingCode, setPendingCode] = useState<string>()
@@ -75,109 +81,113 @@ export function PortfolioQuickPick({
     <div className={css.quickBox} aria-label="从持仓或自选快捷选择">
       <div className={css.quickHead}>
         <span className={css.quickTitle}>快捷选择</span>
-        <div className={css.quickTabs} role="tablist" aria-label="持仓或自选来源">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={source === 'holdings'}
-            disabled={disabled}
-            onClick={() => {
-              setUserPickedSource(true)
-              setSource('holdings')
-              setKeyword('')
-              setNotice('')
-            }}
-          >
-            我的持仓{facts ? ` (${holdings.length})` : ''}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={source === 'watchlist'}
-            disabled={disabled}
-            onClick={() => {
-              setUserPickedSource(true)
-              setSource('watchlist')
-              setKeyword('')
-              setNotice('')
-            }}
-          >
-            我的自选{facts ? ` (${watchlist.length})` : ''}
-          </button>
-        </div>
-      </div>
-      {items.length > 0 && (
-        <SearchInput
-          compact
-          value={keyword}
+        <SegmentedControl<typeof source>
+          id={tabsId}
+          label="持仓或自选来源"
+          value={source}
           disabled={disabled}
-          aria-label={source === 'holdings' ? '筛选我的持仓' : '筛选我的自选'}
-          placeholder={`筛选 ${items.length} 只${source === 'holdings' ? '持仓' : '自选'}（名称或代码）`}
-          onChange={(e) => setKeyword(e.target.value)}
+          options={options}
+          onChange={(next) => {
+            setUserPickedSource(true)
+            setSource(next)
+            setKeyword('')
+            setNotice('')
+          }}
         />
-      )}
-      {loading && !facts ? (
-        <p className={css.quickEmpty} role="status">
-          正在读取持仓与自选…
-        </p>
-      ) : error && !facts ? (
-        <p className={css.quickStatus} role="status">
-          <span>持仓与自选暂时无法读取，可直接使用下方搜索。</span>
-          <button type="button" className={css.quickRetry} onClick={refresh} disabled={disabled}>
-            重试
-          </button>
-        </p>
-      ) : items.length === 0 ? (
-        <p className={css.quickEmpty}>
-          {source === 'holdings'
-            ? '暂无已录入持仓，可切换自选或在下方搜索添加。'
-            : '暂无已录入自选，可切换持仓或在下方搜索添加。'}
-        </p>
-      ) : visibleItems.length === 0 ? (
-        <p className={css.quickEmpty}>
-          当前{source === 'holdings' ? '持仓' : '自选'}中未匹配到「{keyword.trim()}
-          」，可在下方搜索全市场证券。
-        </p>
-      ) : (
+      </div>
+      {options.map(({ value }) => (
         <div
-          className={css.quickList}
-          role="group"
-          aria-label={source === 'holdings' ? '持仓证券' : '自选证券'}
+          key={value}
+          role="tabpanel"
+          id={`${tabsId}-${value}-panel`}
+          aria-labelledby={`${tabsId}-${value}`}
+          hidden={source !== value}
         >
-          {visibleItems.map((item) => {
-            const picked = selectedCodes.has(item.ticker)
-            const blocked = stocksOnly && !picked && isNonStockItem(item)
-            const busyItem = pendingCode === item.ticker
-            return (
-              <button
-                key={item.ticker}
-                type="button"
-                className={css.quickChip}
-                aria-pressed={picked}
-                disabled={
-                  disabled || Boolean(pendingCode && !busyItem) || (!picked && (atLimit || blocked))
-                }
-                title={
-                  blocked
-                    ? '动态资产池仅支持沪深 A 股'
-                    : picked
-                      ? `点击移除 ${item.label}`
-                      : `加入 ${item.label}（${item.ticker}）`
-                }
-                onClick={() => void toggle(item)}
-              >
-                {picked && (
-                  <span className={css.quickCheck} aria-hidden="true">
-                    ✓
-                  </span>
-                )}
-                <strong>{item.label}</strong>
-                <span>{busyItem ? '核验中…' : item.ticker}</span>
-              </button>
-            )
-          })}
+          {source === value && (
+            <div className={css.quickPanel}>
+              {items.length > 0 && (
+                <SearchInput
+                  compact
+                  value={keyword}
+                  disabled={disabled}
+                  aria-label={source === 'holdings' ? '筛选我的持仓' : '筛选我的自选'}
+                  placeholder={`筛选 ${items.length} 只${source === 'holdings' ? '持仓' : '自选'}（名称或代码）`}
+                  onChange={(e) => setKeyword(e.target.value)}
+                />
+              )}
+              {loading && !facts ? (
+                <p className={css.quickEmpty} role="status">
+                  正在读取持仓与自选…
+                </p>
+              ) : error && !facts ? (
+                <p className={css.quickStatus} role="status">
+                  <span>持仓与自选暂时无法读取，可直接使用下方搜索。</span>
+                  <button
+                    type="button"
+                    className={css.quickRetry}
+                    onClick={refresh}
+                    disabled={disabled}
+                  >
+                    重试
+                  </button>
+                </p>
+              ) : items.length === 0 ? (
+                <p className={css.quickEmpty}>
+                  {source === 'holdings'
+                    ? '暂无已录入持仓，可切换自选或在下方搜索添加。'
+                    : '暂无已录入自选，可切换持仓或在下方搜索添加。'}
+                </p>
+              ) : visibleItems.length === 0 ? (
+                <p className={css.quickEmpty}>
+                  当前{source === 'holdings' ? '持仓' : '自选'}中未匹配到「{keyword.trim()}
+                  」，可在下方搜索全市场证券。
+                </p>
+              ) : (
+                <div
+                  className={css.quickList}
+                  role="group"
+                  aria-label={source === 'holdings' ? '持仓证券' : '自选证券'}
+                >
+                  {visibleItems.map((item) => {
+                    const picked = selectedCodes.has(item.ticker)
+                    const blocked = stocksOnly && !picked && isNonStockItem(item)
+                    const busyItem = pendingCode === item.ticker
+                    return (
+                      <button
+                        key={item.ticker}
+                        type="button"
+                        className={css.quickChip}
+                        aria-pressed={picked}
+                        disabled={
+                          disabled ||
+                          Boolean(pendingCode && !busyItem) ||
+                          (!picked && (atLimit || blocked))
+                        }
+                        title={
+                          blocked
+                            ? '动态资产池仅支持沪深 A 股'
+                            : picked
+                              ? `点击移除 ${item.label}`
+                              : `加入 ${item.label}（${item.ticker}）`
+                        }
+                        onClick={() => void toggle(item)}
+                      >
+                        {picked && (
+                          <span className={css.quickCheck} aria-hidden="true">
+                            ✓
+                          </span>
+                        )}
+                        <strong>{item.label}</strong>
+                        <span>{busyItem ? '核验中…' : item.ticker}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      ))}
       {notice && (
         <p className={css.quickNotice} role="status">
           {notice}

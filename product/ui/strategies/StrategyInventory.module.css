@@ -1,61 +1,39 @@
 .inventory {
+  --inset: 20px;
   min-width: 0;
   container-type: inline-size;
 }
 .inventoryHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px 12px;
 }
 .inventoryHead h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 1.1429rem;
+  font-weight: 500;
+}
+.inventoryHead .pendingBtn {
+  background: var(--hh-warning-bg);
+  border-color: var(--hh-warning-line);
+  color: var(--hh-warning);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 34px;
+  padding: 5px 12px;
+  white-space: nowrap;
 }
 .search {
-  width: min(280px, 44%);
-}
-.toolbar {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 14px;
-}
-.pendingArea:empty {
-  display: none;
-}
-.pendingArea > button {
-  color: var(--hh-accent);
-}
-.toolbar .routeToggle {
-  grid-column: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--hh-muted);
-  padding-inline: 0;
-  white-space: nowrap;
+  width: min(260px, 100%);
 }
 .filterArea {
   margin: 12px 0 16px;
 }
-.compactFilters {
-  display: grid;
-  grid-template-columns: repeat(4, max-content);
-  justify-content: space-between;
-  gap: 8px;
-}
-.compactFilters > button {
-  width: min(112px, 100%);
-}
 .otherFilters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  composes: chips from '../shared/Page.module.css';
+  margin-top: 10px;
 }
 .table th,
 .table td {
@@ -68,25 +46,64 @@
   width: 26%;
 }
 .table th:nth-child(2) {
-  width: 28%;
+  width: 30%;
 }
-.table th:nth-child(3),
+.table th:nth-child(3) {
+  width: 13%;
+}
 .table th:nth-child(4) {
-  width: 12%;
+  width: 11%;
 }
 .table th:last-child {
-  width: 22%;
+  width: 20%;
+}
+.table th:nth-child(3),
+.table th:nth-child(4),
+.table td:nth-child(3),
+.table td:nth-child(4) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.table td[data-tone='value'] {
+  color: var(--hh-ink);
+  font-weight: 500;
+}
+.table td[data-tone='empty'] {
+  color: var(--hh-muted);
+  font-weight: 400;
 }
 .inventory .table td button.name {
   margin-left: 0;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--hh-accent);
-  font-weight: 600;
+  color: var(--hh-ink);
+  font-weight: 500;
   white-space: normal;
   max-width: 100%;
   text-align: left;
+}
+.name strong {
+  font-weight: inherit;
+}
+.inventory .table td button.name:hover {
+  color: var(--dsw-alias-link);
+  text-decoration: underline;
+  background: none;
+}
+.stateLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.stateNote {
+  display: block;
+}
+.stateNote[data-outdated] {
+  color: var(--hh-warning);
 }
 .rowActions {
   display: flex;
@@ -101,57 +118,90 @@
   gap: 12px;
   padding: 32px 0;
 }
-.table th:nth-child(3),
-.table th:nth-child(4),
-.table td:nth-child(3),
-.table td:nth-child(4) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.table td[data-tone='positive'] {
-  color: var(--hh-accent);
-  font-weight: 600;
-}
-.table td[data-tone='negative'] {
-  color: var(--hh-ink);
-  font-weight: 500;
-}
-.table td[data-tone='empty'] {
-  color: var(--hh-muted);
-}
 .state {
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
-.state::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--hh-muted);
-  flex: none;
-}
-.state[data-state='tracking']::before {
-  background: var(--hh-accent);
-}
-.state[data-state='watch']::before {
-  background: var(--hh-warning);
-}
-.state[data-state='candidate']::before {
-  background: transparent;
-  border: 1.5px solid var(--hh-muted);
-  box-sizing: border-box;
-}
 .state[data-state='stopped'] {
   color: var(--hh-muted);
-  font-weight: 500;
 }
-.state[data-state='stopped']::before {
-  display: none;
+@container (width > 680px) {
+  /* Keep the panel's edge alignment without clipping the last row's menu. */
+  .inventory .table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: calc(100% + 2 * var(--inset));
+    margin: 0 calc(-1 * var(--inset)) -16px;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  .table th {
+    border-top: 1px solid var(--hh-line);
+  }
+  .table :is(th, td):first-child {
+    padding-left: var(--inset);
+  }
+  .table :is(th, td):last-child {
+    padding-right: var(--inset);
+  }
+  .table th:last-child {
+    text-align: right;
+  }
+  .table td {
+    padding-block: 10px;
+    vertical-align: middle;
+  }
+  .table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  @media (hover: hover) {
+    .table tbody tr:last-child:hover {
+      background: transparent;
+    }
+    .table tbody tr:last-child:hover td {
+      background: var(--hh-paper);
+    }
+  }
+  .table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: var(--hh-radius-lg);
+  }
+  .table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: var(--hh-radius-lg);
+  }
+  .inventory .table td button.name {
+    display: block;
+    min-height: 0;
+    margin-bottom: 2px;
+    font: inherit;
+    font-weight: 500;
+  }
+  .table .stateNote {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .stateLine {
+    min-height: 21px;
+  }
+  .rowActions {
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .inventory .table .rowActions > button:first-child {
+    margin-left: 0;
+  }
+  .inventory .rowActions details {
+    margin-left: 0;
+  }
+  .table tr[data-pending-row='true'] td:first-child {
+    box-shadow: inset 3px 0 0 var(--hh-warning);
+  }
 }
 @media (max-width: 900px) {
   .inventory {
+    --inset: 16px;
     padding: 16px;
   }
 }
@@ -159,14 +209,20 @@
   .inventory {
     padding: 14px;
   }
-  .inventoryHead {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 12px;
-  }
   .search {
+    flex: 1 0 100%;
     width: 100%;
   }
+  .inventory .table td button.name,
+  .inventory .rowActions > button,
+  .inventory .pendingBtn {
+    min-height: 40px;
+  }
+  .inventory .table td button.name {
+    font-size: 14px;
+  }
+}
+@container (max-width: 680px) {
   .table,
   .table tbody {
     display: block;
@@ -177,19 +233,49 @@
   }
   .table tr {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 14px 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 40px;
+    padding: 12px 0;
     border-top: 1px solid var(--hh-line);
-    gap: 10px;
+    gap: 8px 12px;
+  }
+  .table tr[data-pending-row='true'] {
+    margin-left: -10px;
+    padding-left: 10px;
+    box-shadow: inset 3px 0 0 var(--hh-warning);
+  }
+  .table tr[data-menu-only][data-empty-metrics] td:nth-child(2) {
+    grid-column: 1 / 3;
+  }
+  .table tr[data-menu-only] td:last-child {
+    grid-column: 3;
+    align-self: center;
+  }
+  .table tr[data-empty-metrics='true'] td:nth-child(3),
+  .table tr[data-empty-metrics='true'] td:nth-child(4) {
+    display: none;
   }
   .table td {
     display: block;
+    height: auto;
     padding: 0;
     border: 0;
     background: none;
   }
-  .table td:first-child,
-  .table td:nth-child(2),
+  .table td:first-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 10px;
+  }
+  .table td:nth-child(2) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
   .table td:last-child {
     grid-column: 1 / -1;
   }
@@ -203,33 +289,6 @@
     display: block;
     color: var(--hh-muted);
     font-size: 0.8571rem;
-  }
-}
-@container (max-width: 567px) {
-  .compactFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width: 300px) {
-  .toolbar {
-    grid-template-columns: minmax(0, 1fr) max-content;
-    gap: 8px;
-  }
-  .toolbar > button:first-child {
-    justify-self: start;
-  }
-  .toolbar .routeToggle {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .pendingArea {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
-@media (min-width: 641px) {
-  .table td {
-    height: 40px;
-    padding-block: 4px;
+    font-weight: 400;
   }
 }
