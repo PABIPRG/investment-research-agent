@@ -64,27 +64,13 @@
   line-height: 1.55;
 }
 .sectionHead {
-  margin: 18px 0 8px;
+  margin: 0 0 8px;
   font-size: 0.9286rem;
   font-weight: 500;
   color: var(--hh-ink);
 }
-.install {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px dashed var(--hh-line);
-  border-radius: var(--hh-radius-sm, 8px);
-  padding: 12px 14px;
-  background: var(--hh-paper);
-}
-.install label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.8571rem;
-}
 .previewCard {
+  margin: 12px 0;
   border: 1px solid var(--hh-line);
   border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-surface);
@@ -119,19 +105,22 @@
   margin-top: 2px;
 }
 .dialogActions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 10px;
   margin-top: 12px;
 }
 .error {
-  margin: 8px 0 0;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
   color: var(--hh-warning);
   font-size: 0.8571rem;
   line-height: 1.55;
 }
 .notice {
-  margin: 8px 0 0;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
   color: var(--hh-muted);
   font-size: 0.8571rem;
   line-height: 1.55;
@@ -140,4 +129,93 @@
   font-family: ui-monospace, monospace;
   font-size: 0.7857rem;
   overflow-wrap: anywhere;
+}
+
+.resources {
+  margin-bottom: 12px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.toolbar button[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.toolbar button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.downloads {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hh-line);
+  overflow-wrap: anywhere;
+}
+.downloads > .meta:first-child {
+  margin: 0;
+}
+.examples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.examples li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.examples li + li {
+  border-top: 1px solid var(--hh-line);
+}
+.examples li:last-child {
+  padding-bottom: 0;
+}
+.examples li button {
+  flex: none;
+}
+.exampleTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+}
+.downloads strong {
+  font-weight: 500;
+}
+.examples span {
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  white-space: nowrap;
+}
+.steps {
+  margin: 8px 0;
+  padding-left: 1.4em;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+  line-height: 1.6;
+}
+.steps li + li {
+  margin-top: 4px;
+}
+@media (max-width: 600px) {
+  .toolbar {
+    gap: 6px;
+  }
+  .toolbar button {
+    padding-inline: 8px;
+    min-height: 40px;
+    font-size: 0.9286rem;
+    flex: auto;
+  }
+  .examples button,
+  .dialogActions button {
+    min-height: 40px;
+  }
 }

@@ -10,6 +10,7 @@ import {
   type StrategyPluginView,
 } from './plugin-model.js'
 import { LocalPluginInstall } from './LocalPluginInstall.js'
+import { downloadStrategyZip } from './StrategyDownloads.js'
 import css from './StrategyPlugins.module.css'
 
 const rowKey = (plugin: StrategyPluginView) => `${plugin.package_id}@${plugin.version}`
@@ -68,15 +69,7 @@ export function StrategyPluginsDialog({ close }: { close: () => void }) {
         package_id: plugin.package_id,
         version: plugin.version,
       })
-      const bytes = Uint8Array.from(atob(String(result.zip_base64)), (c) => c.charCodeAt(0))
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `${rowKey(plugin)}.hhstrat.zip`
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(url)
+      downloadStrategyZip(`${rowKey(plugin)}.hhstrat.zip`, String(result.zip_base64))
       setNotice(`已导出 ${plugin.display_name}（${rowKey(plugin)}）。`)
     } catch (e) {
       setError(e instanceof Error ? e.message : '导出未完成，请重试。')
@@ -86,10 +79,15 @@ export function StrategyPluginsDialog({ close }: { close: () => void }) {
   }
   return (
     <DetailPanel title="策略包" close={close} compact deferReminders>
-      <p className={css.note}>
-        官方内置包只读，不可停用或卸载；本地安装仅接受 .hhstrat.zip，先预览确认再安装。Tier 2/3
-        策略包当前版本暂不支持。
-      </p>
+      <LocalPluginInstall
+        onSelect={() => {
+          setError('')
+          setNotice('')
+          setConfirmUninstall('')
+        }}
+        onInstalled={announce}
+      />
+      <p className={css.note}>仅支持不超过 2 MB 的 Tier 1 声明式 .hhstrat.zip。官方内置包只读。</p>
       {error && (
         <p ref={revealDialogAlert} role="alert" className={css.error}>
           {error}
@@ -191,7 +189,6 @@ export function StrategyPluginsDialog({ close }: { close: () => void }) {
           )
         })}
       </ul>
-      <LocalPluginInstall onInstalled={announce} />
     </DetailPanel>
   )
 }
