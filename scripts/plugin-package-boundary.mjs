@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 /** Shared by pack and CI; a runtime artifact must not carry alternate product entrypoints. */
 export function assertPluginBoundary(manifest, paths) {
   assert.equal(manifest.name, '@pab-iprg/huohuo-dsh')
-  assert.ok(!manifest.bin, '插件不能安装独立产品命令')
+  assert.deepEqual(manifest.bin, { 'huohuo-dsh': 'setup.js' }, '只允许显式安装 Profile 的入口')
+  assert.ok(paths.includes('setup.js'), '缺少 Profile 安装入口')
+  for (const name of Object.keys(manifest.peerDependencies ?? {}))
+    assert.equal(manifest.peerDependenciesMeta?.[name]?.optional, true, `npx 不能自动安装宿主依赖：${name}`)
   assert.ok(!manifest.scripts || !Object.keys(manifest.scripts).some(key => /^(preinstall|install|postinstall)$/.test(key)), '插件不使用隐式安装器')
   const workerEntries = new Set(['lib/product/tools/index.js', 'lib/product/strategy-worker.js'])
   for (const path of paths) {

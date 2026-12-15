@@ -1,17 +1,49 @@
 # 火火 DSH 插件预览版
 
-[中文产品介绍](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md) · [English introduction](https://github.com/PABIPRG/investment-research-agent/blob/main/README.en.md)
+[中文产品介绍](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md) · [English introduction](https://github.com/PABIPRG/investment-research-agent/blob/main/README.en.md) · [老用户切换指南](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/老用户切换指南.md) · [Guide for existing users](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/老用户切换指南.en.md)
 
 在 DSH 中使用火火投研工作空间。插件准备私有 Python 业务环境并保存研究、持仓、自选与委托数据。本包为单插件预览实现；研究、来源发现、策略计划和通知循环已通过受控联通验证，真实模型及完整产品验收仍待后续完成。是否已发布以 npm 注册表为准。
 
-## 安装候选
+## 首次安装
 
-宿主锁定 `@deepseek-ai/dsh@0.2.1-rc.2`，Node 24.8+（24.x 或 26.x）。先安装 DSH，再用原生包管理安装经核验的候选 tarball：
+> 如果原来通过 `dsh web` 使用火火，请先看[老用户切换指南](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/老用户切换指南.md)。保留记录请直接使用下方的 `migrate`，跳过 `setup`。
+
+需要 Node.js 24.x（至少 24.8.0）或 26.x。已有对应版本的 DSH 和 pnpm 可跳过第一行。下方命令适用于已包含 `setup` 与 `migrate` 的 npm 默认版。若该版本仍在预览标签，请把 `@latest` 换成该版本的精确版本号。
 
 ```sh
-dsh plugin --profile web add /absolute/path/to/huohuo-dsh-candidate.tgz
-dsh web
+npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
+npx @pab-iprg/huohuo-dsh@latest setup
+dsh huohuo
 ```
+
+`setup` 只需运行一次。它根据 DSH 自带的 Web 模板创建 `huohuo`，通过 DSH 安装同一版本的火火。已有完整安装会保留，遇到同名但无法识别的目录会停止。`setup` 不会改动 `web` 或启动后台。
+
+使用已核验的本地包时，将 `pkg` 换成实际路径，保留文件以供 pnpm 后续使用。
+
+```sh
+pkg=/absolute/path/to/huohuo-dsh-candidate.tgz
+npx "file:$pkg" setup --tarball "$pkg"
+dsh huohuo
+```
+
+## 迁移旧 Web 安装
+
+保持原账号和 `DSH_HOME`，停止相关 DSH 进程，保留旧插件。执行一次以下命令，检测到旧安装后输入 `y` 确认。已有本地包时，使用 `npx "file:$pkg" migrate --tarball "$pkg"`。
+
+```sh
+npx @pab-iprg/huohuo-dsh@latest migrate
+```
+
+程序会备份整个 DSH 目录，迁入业务库和成果，保留实例身份与旧数据，验证后从 `web` 移除火火插件。没有旧安装会直接退出。独立环境已有业务记录时停止。请保留私有备份和原有工作区，首次启动后核对记录和提醒。
+
+## 日常启动
+
+| 要打开的环境 | 在终端运行 |
+| --- | --- |
+| 火火投研工作空间 | `dsh huohuo` |
+| 原生 DSH Web | `dsh web` |
+
+切换时，在原终端按 Ctrl+C 停止当前进程，再运行另一个命令。两个 Profile 的业务目录各自独立，同一个 `DSH_HOME` 下仍共享工作区列表等宿主资源。
 
 首次进入必须打开当前进程打印的完整带 token 地址。准备期间页面显示阶段及下载进度；失败后可重试，取消后保留数据。安装会下载已固定并校验摘要的 Python（当系统无兼容解释器）与业务依赖；无需另装独立火火产品。本轮实机验收平台以仓库阶段验证记录为准。
 
@@ -25,13 +57,18 @@ dsh web
 
 ## 数据、更新与回退
 
-业务数据位于对应 DSH Profile 的 `huohuo-data`，与插件安装目录分开。DSH 原生卸载插件保留该目录；同一 Profile 重装后复用。不要直接编辑运行锁、环境完成标记或业务数据库。
+业务数据默认位于 `~/.dsh/profiles/huohuo/huohuo-data`，设置过 `DSH_HOME` 时用该目录替代 `~/.dsh`。DSH 卸载插件会保留业务目录，在同一 Profile 重装后可以复用。不要直接编辑运行锁、环境完成标记或业务数据库。
 
 首次启动会通过 DSH 原生工作区登记表自动准备 `huohuo-data/conversation-workspace`，无需服务器提供桌面“文稿”目录。已有工作区、会话历史或主动删除的默认工作区不会被自动替换；对话文件随 Profile 保留。目录准备失败会明确显示错误，修复写入权限或磁盘空间后可点击“重试准备”。
 
-本版本不会自动发现、接管或迁移旧独立产品的 `~/.huohuo`。旧用户直接安装本插件会进入该 Profile 的新业务目录；不要通过替换数据库、复制旧 `instance.json` 或符号链接自行接管。已有用户数据迁移尚未提供。
+在终端按 Ctrl+C 停止火火，确认目标版本兼容。独立版成为 npm 默认版后，用 DSH 更新并重新启动。
 
-更新或回退均由 DSH 原生插件管理重新安装明确的包。先停止 DSH，再执行 `dsh plugin --profile web add @pab-iprg/huohuo-dsh@latest`，然后重新启动；`npm update -g` 不更新 Profile 中的插件。普通升级只更新该插件，无需全量重装 DSH。npm 包安装完成与业务环境就绪是两个状态。
+```sh
+dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
+dsh huohuo
+```
+
+指定版本时把 `latest` 换成精确版本号。本地包可将包名和版本换成已核验的绝对路径。普通升级无需全量重装 DSH，重复 `setup` 或 `npm update -g` 都不会更新 Profile 中的插件。
 
 本次源码候选会复用通过检查的 Python 环境。已记录的依赖契约会按当前 Python 与平台计算；注释、排序或不适用平台依赖的变化不单独触发重装。依赖确实变化时，新建独立环境，复用同一 Python 下版本和允许摘要均未变化、安装文件通过校验的依赖，重新生成该环境的命令入口，仅安装剩余依赖。无法校验、非标准安装布局或复制失败时，保留旧环境并走原有的带摘要安装；不在旧环境原地升级，不硬链接共享可写文件。
 

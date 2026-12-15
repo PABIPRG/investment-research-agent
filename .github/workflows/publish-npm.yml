@@ -83,6 +83,8 @@ jobs:
           lib/tests/plugin-runtime-control.test.js
           lib/tests/preparation-progress.test.js
           tests/plugin-package-boundary.test.mjs
+          tests/profile-setup.test.mjs
+          tests/profile-migration.test.mjs
           tests/verify-npm-release.test.mjs
           tests/github-release.test.mjs
       - name: 打包并记录源码提交与摘要

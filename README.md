@@ -4,23 +4,52 @@
 
 火火是运行在 DeepSeek Harness（DSH）里的 A 股投研插件。你可以在对话里查财报、看行情和核对资料出处，也可以把需要反复查看的事项存成委托，让火火按约定继续跟进。你录入的持仓和自选可以作为研究参考。
 
-[快速开始](#快速开始) · [在火火里做什么](#在火火里做什么) · [开发者指导](#开发者指导)
+[快速开始](#快速开始) · [日常启动](#日常启动) · [老用户切换指南](docs/老用户切换指南.md) · [更新火火](#更新) · [在火火里做什么](#在火火里做什么) · [开发者指导](#开发者指导)
 
 ## 快速开始
 
-需要 Node.js 24.x（至少 24.8.0）或 26.x，按下方命令安装 DSH 和火火插件的当前默认预览版。已有所需的 DSH 和 pnpm，可以跳过第一行。[npm 安装包](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)
+> **以前用 `dsh web` 打开火火？** 请先看[老用户切换指南](docs/老用户切换指南.md)。保留旧记录请直接用 `migrate`，跳过首次安装。
+
+### 首次安装
+
+需要 Node.js 24.x（至少 24.8.0）或 26.x。已安装下列版本的 DSH 和 pnpm 可以跳过第一行。
+
+独立 Profile 功能尚未发布。以下 `@latest` 命令适用于包含 `setup` 和 `migrate` 的 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)。发布前可[使用本地构建的包](#开发者指导)。
 
 ```sh
 npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
-dsh plugin --profile web add @pab-iprg/huohuo-dsh
-dsh web --host 127.0.0.1
+npx @pab-iprg/huohuo-dsh@latest setup
+dsh huohuo
 ```
+
+`setup` 只需运行一次。它会创建独立的 `huohuo` Profile 并安装火火，保留原来的 Web 配置。看到创建成功的提示后再运行 `dsh huohuo`。
+
+### 从旧版迁移
+
+保持原账号和 `DSH_HOME`，先停止所有使用该目录的 DSH 进程。保留旧插件，按[老用户切换指南](docs/老用户切换指南.md)核对后执行一次。
+
+```sh
+npx @pab-iprg/huohuo-dsh@latest migrate
+```
+
+检测到 `web` 中启用的火火后，输入 `y` 确认。程序会备份完整的 DSH 数据目录，迁移并验证业务记录，再从 `web` 移除火火插件。旧数据保留。没有旧安装时直接退出。目标已有业务记录时停止，避免覆盖。看到「迁移完成」后再启动火火。
+
+### 日常启动
+
+| 要打开的环境 | 在终端运行 |
+| --- | --- |
+| 火火投研工作空间 | `dsh huohuo` |
+| 原生 DSH Web | `dsh web` |
+
+切换时，在原终端按 Ctrl+C 停止当前进程，再运行另一个命令。每次都使用新进程打印的完整认证网址。
+
+### 首次进入
 
 1. 打开终端打印的完整网址，保留其中的 `?token=…`。认证后浏览器会自动去掉 `token`。
 2. 等待首次准备完成，DSH Web 会显示火火工作空间。准备失败或取消后可以在页面重试。
 3. 在「设置 → 模型」配置 API Key，再回到「对话」选择模型。第一条可以问「帮我查贵州茅台 2025 年年报里的营业收入和归母净利润，附上出处」。回答里的出处可以打开核对。
 
-本机启动已在 macOS（Apple 芯片）验证；维护者已完成 Linux 内部运行验证，确认运行稳定、资源占用不大。这是内部使用结论，尚未形成可公开复现的定量性能基准。Windows 原生安装、真实模型与资料的完整研究链路及外部提醒送达，按各自证据记录，不由稳定运行结果推定。[运行验证状态](docs/运行验证状态.md)
+独立 Profile 已在 Linux x64 上完成[受控安装、切换与重启验证](docs/实现记录/火火独立Profile安装.md)。此前版本在 macOS（Apple 芯片）完成过本机启动验证，维护者也已确认 Linux 内部运行稳定、资源占用不大。新版的 macOS 和 Windows 原生安装、真实模型与资料的完整研究链路、外部提醒送达及定量性能基准，详见[运行验证状态](docs/运行验证状态.md)。
 
 2026-12-02，本次源码将 `ws` 升至 `8.23.0`，本地 npm 审计为 0 条已知漏洞，源码与 Git 历史凭据扫描通过；上述结果对应源码验证，发行状态需单独核对。已发布插件与用户独立安装的 DSH 宿主不自动获得本仓库的依赖覆盖，详见[安全维护记录](docs/安全维护.md)。
 
@@ -38,14 +67,14 @@ dsh web --host 127.0.0.1
 
 ## 更新
 
-先停止正在运行的 DSH，再更新同一个 Web Profile 中的插件：
+在运行火火的终端按 Ctrl+C 停止进程。独立版成为 npm 默认版后，更新 `huohuo` Profile 中的插件并重新启动。
 
 ```sh
-dsh plugin --profile web add @pab-iprg/huohuo-dsh@latest
-dsh web --host 127.0.0.1
+dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
+dsh huohuo
 ```
 
-`npm update -g` 不会更新 Web Profile 中的火火插件。打开本次启动打印的完整带 token 网址。
+`npm update -g` 和 `setup` 都不会更新已有 Profile 中的插件。打开本次启动打印的完整带 token 网址。
 
 本次源码候选优化了升级准备：依赖未变化时复用已有环境；依赖变化时，在独立的新环境中复用可验证且未变化的依赖，只安装剩余部分。无法安全复用时走完整准备，旧环境和业务数据保留。准备页区分首次安装、升级准备和日常启动。此优化尚未发布，较早环境缺少复用记录时仍可能完整准备一次。[更新与回退说明](packages/dsh-plugin/README.md)
 
@@ -53,9 +82,9 @@ dsh web --host 127.0.0.1
 
 当前源码候选新增「浏览器推送」渠道：在「提醒方式」为每个浏览器授权订阅，可管理设备并发送单设备测试。关闭页面后接收需要火火后台持续运行及浏览器推送网络可达；iPhone/iPad 需要从主屏幕 Web App 启用。推送只显示简短提示，点击后经原认证查看详情。本次尚未发布；真实送达与平台验证边界见 [Web Push 设计与验证](docs/设计基线/WebPush/设计与验证.md)。
 
-关闭浏览器后，只要电脑保持唤醒且 DSH 仍在运行，已启用的后台任务可以继续。退出 DSH 会停止后台执行。下次运行 `dsh web --host 127.0.0.1`，用这次启动打印的完整网址进入。
+关闭浏览器后，只要电脑保持唤醒且 `dsh huohuo` 进程仍在，已启用的后台任务就可以继续。按 Ctrl+C 停止火火后，新装或已完成迁移的用户单独运行 `dsh web` 时，火火的后台任务会保持停止。
 
-业务数据保存在运行 DSH 的设备上，位于 Web Profile 的 `huohuo-data`。使用同一个 `DSH_HOME` 与 Profile 即可继续使用原有记录，卸载插件会保留这些数据。旧独立版 `~/.huohuo` 的数据迁移仍待支持。[更新、回退与数据说明](packages/dsh-plugin/README.md)
+火火业务记录默认保存在 `~/.dsh/profiles/huohuo/huohuo-data`。设置过 `DSH_HOME` 时，用该目录替代 `~/.dsh`。插件配置和业务库按 Profile 分开，同一 `DSH_HOME` 下的工作区列表等宿主资源仍会共享。卸载插件会保留业务数据。[更新、回退与数据说明](packages/dsh-plugin/README.md)
 
 模型服务、资料查询、外部提醒及 DSH 反馈分别有自己的联网和数据处理行为。发送内容、反馈遥测、日志保留、备份恢复和数据清理见[数据与隐私说明](docs/数据与隐私.md)。
 
@@ -69,12 +98,18 @@ npm run build
 npm run plugin:pack
 ```
 
-包路径和 SHA-256 记录在 `artifacts/dsh-plugin/package-report.json`。安装本次构建的包时，使用报告里的 `.tgz` 路径作为 `dsh plugin --profile web add` 的参数，再启动 DSH Web。
+包路径和 SHA-256 记录在 `artifacts/dsh-plugin/package-report.json`。下方命令用于 macOS 或 Linux 新装。已有 Web 安装请改用[本地包迁移步骤](docs/老用户切换指南.md#使用本地构建包)。保留该文件，供 DSH 后续管理本地依赖。
+
+```sh
+pkg=$(node -p 'require("./artifacts/dsh-plugin/package-report.json").tarball')
+npx "file:$pkg" setup --tarball "$pkg"
+dsh huohuo
+```
 
 - 本地检查、Python 测试环境与打包流程见[开发指引](docs/开发指引.md)。
 - npm 预览版打包与发布见[GitHub Actions 手动发布说明](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版)。
 - 了解组件分工、聊天入口与能力注册，见[当前架构与装配](docs/当前架构与装配.md)和[Skill 与 Tool 能力目录](docs/Skill与Tool能力目录.md)。
-- 复现安装、后台流程和重启，见使用受控模型与合成资料的[本地组合验证](docs/单插件本地组合验证.md)及[逐步安装与一键验收](docs/单插件双入口亲自验收.md)。
+- 独立 Profile 的安装保护、失败重试和重启验证见[安装与验收记录](docs/实现记录/火火独立Profile安装.md)和[迁移与恢复记录](docs/实现记录/火火独立Profile迁移.md)。
 - 更多设计、发布准备和历史验收记录见[文档阅读入口](docs/阅读入口.md)和[预览版发布准备](docs/单插件preview13发布准备.md)。
 - 凭据与依赖扫描、当前依赖告警和维护流程见[安全维护记录](docs/安全维护.md)。
 

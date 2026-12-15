@@ -4,23 +4,52 @@
 
 Huohuo is a Chinese A-share investment research plugin for DeepSeek Harness (DSH). Use chat to explore financial reports, check market data and inspect sources. Save recurring questions as research mandates for Huohuo to follow up on your instructions. Your holdings and watchlist can provide context for that research.
 
-[Quick start](#quick-start) · [What you can do](#what-you-can-do) · [For developers](#for-developers)
+[Quick start](#quick-start) · [Daily use](#daily-use) · [Guide for existing users](docs/老用户切换指南.en.md) · [Updates](#updates) · [What you can do](#what-you-can-do) · [For developers](#for-developers)
 
 ## Quick start
 
-Use Node.js 24.x (at least 24.8.0) or 26.x. These commands install DSH and the current default preview of Huohuo. Skip the first line if the required DSH and pnpm versions are already installed. [Package on npm](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)
+> **Did you use `dsh web` to open Huohuo?** Read the [guide for existing users](docs/老用户切换指南.en.md) first. To keep your records, skip first installation and go straight to `migrate`.
+
+### First installation
+
+Use Node.js 24.x (at least 24.8.0) or 26.x. Skip the first line if you already have the DSH and pnpm versions below.
+
+The dedicated profile is unreleased. Use the `@latest` commands below once the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh) includes `setup` and `migrate`. Until then, [install a local build](#for-developers).
 
 ```sh
 npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
-dsh plugin --profile web add @pab-iprg/huohuo-dsh
-dsh web --host 127.0.0.1
+npx @pab-iprg/huohuo-dsh@latest setup
+dsh huohuo
 ```
+
+Run `setup` once. It creates the dedicated `huohuo` profile and installs Huohuo while preserving your Web configuration. Wait for setup to succeed before running `dsh huohuo`.
+
+### Migrate from Web
+
+Keep the same OS account and `DSH_HOME`. Stop all DSH processes using that directory and leave the old plugin installed. Review the [guide for existing users](docs/老用户切换指南.en.md), then run this command once.
+
+```sh
+npx @pab-iprg/huohuo-dsh@latest migrate
+```
+
+If the command detects Huohuo enabled in `web`, enter `y` to confirm. It backs up the entire DSH data directory, migrates and verifies the business records, then removes Huohuo from `web`. The original data stays in place. The command exits if there is no old installation. It stops if the destination already contains business records. Wait for the success message before starting Huohuo.
+
+### Daily use
+
+| What to open | Terminal command |
+| --- | --- |
+| Huohuo research workspace | `dsh huohuo` |
+| Native DSH Web | `dsh web` |
+
+To switch, press Ctrl+C in the original terminal to stop the current process, then run the other command. Always open the complete authentication URL printed by the new process.
+
+### First visit
 
 1. Open the complete URL printed in your terminal, including `?token=…`. The browser removes the token from the address after authentication.
 2. Wait for initial preparation. DSH Web will show the Huohuo workspace. If preparation fails or is cancelled, retry from the page.
 3. Add your API key in Settings → Models (「设置 → 模型」), then select a model in Chat (「对话」). Try: “Find revenue and net profit attributable to shareholders in Kweichow Moutai's 2025 annual report, with sources.” Open the cited sources to check the answer.
 
-Local startup has been verified on macOS with Apple silicon. The maintainer has also completed internal Linux operation checks and reports stable operation with modest resource use. This is an internal usage result, not yet a publicly reproducible quantitative benchmark. Native Windows installation, complete research with real models and sources, and external notification delivery are tracked separately; stable operation does not establish those outcomes. [Validation status (Chinese)](docs/运行验证状态.md)
+The dedicated profile passed [controlled installation, switching and restart checks on Linux x64 (Chinese)](docs/实现记录/火火独立Profile安装.md). Earlier versions passed local startup checks on macOS with Apple silicon. The maintainer also reports stable internal Linux operation with modest resource use. See [validation status (Chinese)](docs/运行验证状态.md) for the scope of native macOS and Windows installation tests for this release, research with real models and sources, external notification delivery and quantitative benchmarks.
 
 On December 2, 2026, this source candidate upgraded `ws` to `8.23.0`. The local npm audit reported zero known vulnerabilities, and credential scans of the source and Git history passed. These results apply to source validation; release status must be checked separately. Published plugins and separately installed DSH hosts do not automatically inherit this repository’s dependency overrides. [Security maintenance (Chinese)](docs/安全维护.md)
 
@@ -38,14 +67,14 @@ Further reading in Chinese: [Strategy guide](docs/策略能力使用指南.md) �
 
 ## Updates
 
-Stop the running DSH process, then update the plugin in the same Web Profile:
+Press Ctrl+C in the terminal running Huohuo. Once the dedicated profile release is the default on npm, update the plugin in the `huohuo` profile and restart it.
 
 ```sh
-dsh plugin --profile web add @pab-iprg/huohuo-dsh@latest
-dsh web --host 127.0.0.1
+dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
+dsh huohuo
 ```
 
-`npm update -g` does not update Huohuo in the Web Profile. Open the complete URL, including its token, printed by the new process.
+Neither `npm update -g` nor `setup` updates the plugin in an existing profile. Open the complete URL, including its token, printed by the new process.
 
 This source candidate improves upgrade preparation: unchanged dependencies reuse the existing environment; changed dependencies use a separate new environment, copying verified, unchanged dependencies and installing the remainder. Full preparation remains the fallback when safe reuse is unavailable; the previous environment and business data are preserved. The preparation page distinguishes first installation, upgrade preparation and ordinary startup. This improvement is not released. Older environments without reuse records may still need one full preparation. [Updates and rollback (Chinese)](packages/dsh-plugin/README.md)
 
@@ -53,9 +82,9 @@ This source candidate improves upgrade preparation: unchanged dependencies reuse
 
 The current source candidate adds a Browser Push channel. In Notification Preferences, authorize each browser, manage devices, and test one selected device. Receiving notifications after closing the page requires Huohuo's backend to keep running and access to the browser's push network; iPhone/iPad users must enable it from a Home Screen web app. Push messages show a brief prompt; details remain behind the existing authentication flow. This change is not released. See [Web Push design and validation (Chinese)](docs/设计基线/WebPush/设计与验证.md) for delivery and platform validation limits.
 
-Enabled background tasks can continue after you close the browser, provided the computer stays awake and DSH keeps running. Exiting DSH stops background execution. On the next start, run `dsh web --host 127.0.0.1` and open the complete URL printed by that process.
+Enabled background tasks can continue after you close the browser while your computer stays awake and `dsh huohuo` keeps running. After a fresh installation or a completed migration, stop Huohuo with Ctrl+C. Running `dsh web` alone will leave Huohuo’s background tasks stopped.
 
-Business data stays on the device running DSH, in the Web Profile's `huohuo-data` directory. Keep the same `DSH_HOME` and Profile to continue using your records. Uninstalling the plugin preserves that data. Migration from the old standalone `~/.huohuo` installation is not yet supported. [Updates, rollback and data (Chinese)](packages/dsh-plugin/README.md)
+Huohuo stores business records in `~/.dsh/profiles/huohuo/huohuo-data` by default. If you set `DSH_HOME`, that directory replaces `~/.dsh`. Each profile has separate plugin settings and business data. Host resources such as the workspace list are shared under the same `DSH_HOME`. Uninstalling the plugin preserves business data. [Updates, rollback and data (Chinese)](packages/dsh-plugin/README.md)
 
 Model providers, research sources, external notifications and DSH feedback each have their own network and data-processing behavior. See [Data and privacy (Chinese)](docs/数据与隐私.md) for transmitted content, feedback telemetry, log retention, backup, restoration and deletion.
 
@@ -69,14 +98,20 @@ npm run build
 npm run plugin:pack
 ```
 
-The package path and SHA-256 are recorded in `artifacts/dsh-plugin/package-report.json`. To install this build, pass the `.tgz` path from the report to `dsh plugin --profile web add`, then start DSH Web.
+The package path and SHA-256 are recorded in `artifacts/dsh-plugin/package-report.json`. The following commands are for a new installation on macOS or Linux. For an existing Web installation, follow the [local migration steps](docs/老用户切换指南.en.md#using-a-local-package). Keep the file so DSH can manage the local dependency later.
+
+```sh
+pkg=$(node -p 'require("./artifacts/dsh-plugin/package-report.json").tarball')
+npx "file:$pkg" setup --tarball "$pkg"
+dsh huohuo
+```
 
 The following technical documents are currently in Chinese:
 
 - [Development guide](docs/开发指引.md): local checks, Python test environment and packaging.
 - [Manual npm preview publishing with GitHub Actions](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版).
 - [Current architecture](docs/当前架构与装配.md) and [Skill and Tool catalog](docs/Skill与Tool能力目录.md): ownership, chat entry points and capability registration.
-- [Local combined validation](docs/单插件本地组合验证.md) and [step-by-step installation and acceptance](docs/单插件双入口亲自验收.md): reproducible checks with controlled models and synthetic data.
+- [Dedicated profile installation](docs/实现记录/火火独立Profile安装.md) and [migration and recovery](docs/实现记录/火火独立Profile迁移.md) cover safeguards, retries and restarts.
 - [Documentation index](docs/阅读入口.md) and [preview release preparation](docs/单插件preview13发布准备.md): design, release preparation and historical acceptance records.
 - [Security maintenance](docs/安全维护.md): credential and dependency scans, current findings and maintenance procedures.
 
