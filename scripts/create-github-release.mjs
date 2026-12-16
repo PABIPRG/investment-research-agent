@@ -29,6 +29,17 @@ export function checkSource(run, repository) {
 }
 const tableText = value => String(value).replaceAll('|', '&#124;').replaceAll('\n', ' ')
 export function releaseBody({ version, filename, sha256, source, repository, runId, manifest, changes }) {
+  // Promotion can point at an older artifact that predates the setup command.
+  const setup = manifest.bin?.['huohuo-dsh'] === 'setup.js'
+  const migrate = setup && manifest.huohuo?.profileMigration === 1
+    ? `**旧版用户**请先停止使用同一 DSH 数据目录的进程，保留旧插件，运行 \`npx ${packageName}@${version} migrate\` 并确认。程序会备份、迁移记录并恢复原生 Web。没有旧安装时直接退出，已有业务记录时不会覆盖目标。见[老用户切换指南](https://github.com/${repository}/blob/${source}/docs/老用户切换指南.md)。\n\n`
+    : ''
+  const install = setup
+    ? `npx ${packageName}@${version} setup\ndsh huohuo --host 127.0.0.1`
+    : `dsh plugin --profile web add ${packageName}@${version}\ndsh web`
+  const update = setup
+    ? `首次安装自动创建独立的 \`huohuo\` Profile。已有安装请先停止火火，再用 \`dsh plugin --profile huohuo add ${packageName}@${version}\` 更新。仍使用旧 \`web\` 安装时，将升级命令中的 Profile 名换成 \`web\`，再运行 \`dsh web\`。setup 保留旧安装，不迁移业务数据。\n\n`
+    : ''
   return `# 火火 ${version} · 默认安装版
 
 此版本已设为 npm 的默认安装版本（latest）。版本号保留 preview，不代表已转换为稳定版语义版本。
@@ -39,12 +50,13 @@ ${changes || '本次提交未提供单独的产品更新摘要；请查看下方
 
 ## 安装与升级
 
+${migrate}请先确认已安装兼容的 DSH 和 pnpm。以下为首次安装命令。
+
 \`\`\`sh
-dsh plugin --profile web add ${packageName}@${version}
-dsh web
+${install}
 \`\`\`
 
-安装后重启对应 DSH 进程，打开当前进程打印的完整认证地址。模型在 DSH 设置中配置。未指定版本时可用 \`dsh plugin --profile web add ${packageName}\` 安装当时的 latest。
+${update}打开当前 DSH 进程打印的完整认证地址。模型在 DSH 设置中配置。
 
 ## 下载产物与适用环境
 

@@ -31,8 +31,6 @@ ready_timeout=900
 account=huohuo-"$instance"
 unit=huohuo-trial@"$instance".service
 dsh_home="$state_dir/dsh"
-profile="$dsh_home/profiles/web"
-status_file="$profile/huohuo-data/status.json"
 package=@pab-iprg/huohuo-dsh
 
 as_instance() {
@@ -74,16 +72,55 @@ unit_environment=$(systemctl show -p Environment --value "$unit")
 [[ " $unit_environment " == *" HOME=$state_dir "* && " $unit_environment " == *" DSH_HOME=$dsh_home "* ]] ||
   fail 'systemd 单元的 HOME 或 DSH_HOME 与试用部署模板不一致。'
 unit_start=$(systemctl show -p ExecStart --value "$unit")
-[[ "$unit_start" == *"path=$prefix/host/node_modules/.bin/dsh "* ]] ||
-  fail 'systemd 单元的 DSH 启动路径与试用部署模板不一致。'
+# A post-migration Web tree may still contain the previous ready status. Use the
+# unit's one explicit DSH invocation, never directory existence or a shell eval.
+launcher="$prefix/host/node_modules/.bin/dsh"
+[[ "$unit_start" == "{ path=$launcher ; argv[]=$launcher "*' ; '* &&
+   "$unit_start" != *'argv[]='*'argv[]='* && "$unit_start" != *$'\n'* ]] ||
+  fail 'systemd 单元必须直接启动一个已知路径的 DSH 进程。'
+args=${unit_start#*"argv[]=$launcher "}
+read -r -a argv <<< "${args%%" ; "*}"
+case "${argv[0]:-}" in
+  web|huohuo) profile_name=${argv[0]}; offset=1 ;;
+  --profile) profile_name=${argv[1]:-}; offset=2 ;;
+  --profile=*) profile_name=${argv[0]#--profile=}; offset=1 ;;
+  *) fail '无法从 ExecStart 确认 DSH Profile，未停服。' ;;
+esac
+[[ "$profile_name" == web || "$profile_name" == huohuo ]] ||
+  fail '仅支持 web 或 huohuo Profile，未停服。'
+for arg in "${argv[@]:offset}"; do
+  case "$arg" in
+    web|huohuo|--profile|--profile=*|--from-default-profile|--from-default-profile=*|*'$'*)
+      fail 'ExecStart 含重复、动态或重置 Profile 的参数，未停服。' ;;
+  esac
+done
+for marker in .huohuo-migrate.lock .huohuo-migration.json; do
+  [[ ! -e "$dsh_home/profiles/$marker" && ! -L "$dsh_home/profiles/$marker" ]] ||
+    fail '该实例正在迁移或需要恢复，未停服。请先核对迁移结果。'
+done
+profile="$dsh_home/profiles/$profile_name"
+status_file="$profile/huohuo-data/status.json"
 systemctl is-active --quiet "$unit" || fail "$unit 当前未运行。请先确认实例状态。"
 
 install -d -m 0700 "$backup_root"
 exec 9>"$backup_root/.update.lock"
 flock -n 9 || fail '已有火火升级在运行。请等它完成。'
 
-old_version=$(as_instance node -p 'require(process.argv[1]).version' "$profile/node_modules/$package/package.json")
-old_spec=$(as_instance node -p 'require(process.argv[1]).dependencies?.[process.argv[2]] ?? ""' "$profile/package.json" "$package")
+old_version=$(as_instance node -e '
+  const { readFileSync, lstatSync } = require("node:fs")
+  const [dir, profile, pkg] = process.argv.slice(1)
+  const read = file => JSON.parse(readFileSync(file, "utf8"))
+  try {
+    const manifest = read(dir + "/package.json")
+    const plugin = read(dir + "/node_modules/" + pkg + "/package.json")
+    const bundles = manifest.dsh?.profile?.bundles
+    if (!lstatSync(dir).isDirectory() || manifest.name !== "dsh-profile-" + profile ||
+        !manifest.dependencies?.[pkg] || !Array.isArray(bundles) || !bundles.includes(pkg) ||
+        plugin.name !== pkg || !plugin.version) process.exit(1)
+    console.log(plugin.version)
+  } catch { process.exit(1) }
+' "$profile" "$profile_name" "$package") || fail "无法确认 $profile_name Profile 中的火火安装，未停服。"
+old_spec=$(as_instance node -p 'require(process.argv[1]).dependencies[process.argv[2]]' "$profile/package.json" "$package")
 host_version=$(as_instance dsh --version)
 metadata=$(as_instance npm view "$package@$requested" name version engines --json --fetch-retries=1 --fetch-timeout=20000)
 resolved=$(as_instance node -e '
@@ -110,7 +147,7 @@ resolved=$(as_instance node -e '
   console.log(version, version === oldVersion && oldSpec && registrySpec ? "reuse" : "install")
 ' "$prefix/node/bin/npm" "$package" "$host_version" "$old_version" "$old_spec" <<< "$metadata")
 read -r target action <<< "$resolved"
-printf '实例 %s，当前 %s，目标 %s\n' "$instance" "$old_version" "$target"
+printf '实例 %s，Profile %s，当前 %s，目标 %s\n' "$instance" "$profile_name" "$old_version" "$target"
 
 if [[ "$action" == reuse && $(read_runtime 2>/dev/null || true) == "ready $target" ]]; then
   printf '%s 已就绪，跳过重启。\n' "$target"
@@ -131,7 +168,7 @@ if [[ "$action" == install ]]; then
   printf '备份 %s\n' "$backup"
   backup_note="备份保留在 ${backup}。"
   printf '正在更新插件包到 %s。\n' "$target"
-  if ! as_instance dsh plugin --profile web add "$package@$target" --save-exact --ignore-scripts; then
+  if ! as_instance dsh plugin --profile "$profile_name" add "$package@$target" --save-exact --ignore-scripts; then
     fail "插件包安装失败，$unit 已停止。请核对旧版 $old_version 和备份 $backup 后恢复。"
   fi
   installed_version=$(as_instance node -p 'require(process.argv[1]).version' "$profile/node_modules/$package/package.json")

@@ -276,6 +276,23 @@ test('notes map actual assets to installation and explicitly preserve preview an
   assert.ok(body.includes('^24.8.0 &#124;&#124; ^26.0.0'))
   assert.ok(!body.includes('^24.8.0 || ^26.0.0'))
   for(const text of [filename,sha256,source,'自动准备对话工作区','SHA256SUMS','Source code','不是独立桌面程序','版本号保留 preview','不代表新的各平台原生安装',`${packageName}@${version}`]) assert.ok(body.includes(text),text)
+  assert.ok(body.includes(`dsh plugin --profile web add ${packageName}@${version}`))
+  assert.ok(!body.includes('npx '))
+})
+test('a release with setup installs its own version and keeps updates in the original profile', () => {
+  const body = releaseBody({ version,filename,sha256,source,repository,runId:42,
+    manifest:{...manifest, bin:{'huohuo-dsh':'setup.js'}} })
+  for (const text of [`npx ${packageName}@${version} setup`, 'dsh huohuo', 'dsh web',
+    `dsh plugin --profile huohuo add ${packageName}@${version}`, '不迁移']) assert.ok(body.includes(text),text)
+  assert.ok(!body.includes('npx '+packageName+'@latest'))
+})
+test('only artifacts advertising migration explain the old Web switch and pin the exact version', () => {
+  const build = { ...manifest, bin: { 'huohuo-dsh': 'setup.js' } }
+  const body = extra => releaseBody({ version, filename, sha256, source, repository, runId:42,
+    manifest: { ...build, ...extra } })
+  const command = `npx ${packageName}@${version} migrate`
+  assert.ok(!body({}).includes(command))
+  assert.ok(body({huohuo:{profileMigration:1}}).includes(command))
 })
 test('workflow gates GitHub Release after latest promotion and final npm verification, with scoped permissions', async () => {
   const yaml=await readFile(new URL('../.github/workflows/publish-npm.yml',import.meta.url),'utf8')

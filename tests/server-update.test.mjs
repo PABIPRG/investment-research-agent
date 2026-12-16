@@ -27,7 +27,11 @@ if(cmd==='systemctl'){
     if(key==='User')output(f.mode==='bad-unit'?'wrong':'huohuo-'+f.instance)
     if(key==='WorkingDirectory')output(f.state+'/workspace')
     if(key==='Environment')output('HOME='+f.state+' DSH_HOME='+f.state+'/dsh')
-    if(key==='ExecStart')output('{ path='+f.prefix+'/host/node_modules/.bin/dsh ; argv[]= ... }')
+    if(key==='ExecStart'){
+      const path=f.prefix+'/host/node_modules/.bin/dsh'
+      const unit='{ path='+path+' ; argv[]='+path+' '+f.argv+' ; ignore_errors=no ; start_time=[...] ; }'
+      output(f.mode==='multi-command'?unit+' ; '+unit:unit)
+    }
   }else if(a[0]==='is-active'){
     process.exit(fs.readFileSync(f.active,'utf8')==='yes'?0:3)
   }else if(a[0]==='is-failed'){
@@ -80,11 +84,11 @@ if(cmd==='systemctl'){
 
 function scenario(name, settings = {}) {
   const { instance = 'xx', target = '0.1.0-preview.15', old = '0.1.0-preview.14',
-    source = old, running = old, mode = 'ok', requested } = settings
+    source = old, running = old, mode = 'ok', requested, profileName='web', argv=profileName+' --host 127.0.0.1 --port 3789 --no-open' } = settings
   const root = join(testRoot, name)
   const prefix = join(root, 'opt')
   const state = join(root, 'var/lib/huohuo-' + instance)
-  const profile = join(state, 'dsh/profiles/web')
+  const profile = join(state, 'dsh/profiles',profileName)
   const installed = join(profile, 'node_modules', pkg, 'package.json')
   const manifest = join(profile, 'package.json')
   const status = join(profile, 'huohuo-data/status.json')
@@ -93,12 +97,20 @@ function scenario(name, settings = {}) {
   for (const path of [dirname(installed), dirname(status), join(prefix, 'node/bin'), join(state, 'workspace'), bin]) fs.mkdirSync(path, { recursive: true })
   const config = join(root, 'config.json')
   const log = join(root, 'log')
-  fs.writeFileSync(installed, JSON.stringify({ version: old }))
-  fs.writeFileSync(manifest, JSON.stringify({ dependencies: { [pkg]: source } }))
+  fs.writeFileSync(installed, JSON.stringify({ name:pkg,version: old }))
+  fs.writeFileSync(manifest, JSON.stringify({ name:'dsh-profile-'+profileName, dependencies: { [pkg]: source },dsh:{profile:{bundles:mode==='inactive'?[]:[pkg]}} }))
   fs.writeFileSync(status, JSON.stringify({ status: 'ready', version: running }))
   fs.writeFileSync(join(profile, 'huohuo-data/preserved.txt'), 'instance data')
+  if(mode==='migration')fs.writeFileSync(join(state,'dsh/profiles/.huohuo-migration.json'),'{}')
+  if(mode==='migration-lock')fs.writeFileSync(join(state,'dsh/profiles/.huohuo-migrate.lock'),'{}')
+  if(profileName==='huohuo'){
+    // A migrated instance can still have a ready status and old data in Web.
+    const other=join(state,'dsh/profiles/web/huohuo-data')
+    fs.mkdirSync(other,{recursive:true})
+    fs.writeFileSync(join(other,'status.json'),JSON.stringify({status:'ready',version:target}))
+  }
   fs.writeFileSync(active, 'yes')
-  fs.writeFileSync(config, JSON.stringify({ mode, instance, state, prefix, installed, manifest, status, target, active, pkg }))
+  fs.writeFileSync(config, JSON.stringify({ mode, instance, state, prefix, installed, manifest, status, target, active, pkg, argv }))
   fs.writeFileSync(log, '')
   // The wrapper resolves npm-bundled semver; use a local module anchor in the fixture.
   const anchor = join(prefix, 'node/bin/npm')
@@ -133,11 +145,35 @@ checked('default-xx', {}, ['view','stop','backup','install','start'], result => 
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /火火 xx 已就绪，插件版本 0\.1\.0-preview\.15/)
   assert.equal(result.events[0][1], pkg+'@latest')
+  assert.deepEqual(result.events[3].slice(1,4),['plugin','--profile','web'])
   assert.deepEqual(result.events[3].slice(-3), [pkg+'@0.1.0-preview.15','--save-exact','--ignore-scripts'])
   const backup = result.stdout.match(/备份 (.*dsh\.tgz)/)[1]
   const list = spawnSync('/usr/bin/tar', ['-tzf',backup],{encoding:'utf8'})
   assert.equal(list.status, 0, list.stderr)
   assert.match(list.stdout,/huohuo-data\/preserved\.txt/)
+})
+for(const [label,argv] of [['named','huohuo --port 4321 --no-open'],['explicit','--profile huohuo --host 127.0.0.1'],['equals','--profile=huohuo']]){
+  checked('dedicated-'+label,{profileName:'huohuo',instance:'lcj',argv},['view','stop','backup','install','start'],r=>{
+    assert.equal(r.status,0,r.stderr)
+    assert.deepEqual(r.events[3].slice(1,4),['plugin','--profile','huohuo'])
+    assert.match(r.stdout,/Profile huohuo/)
+  })
+}
+checked('explicit-web',{argv:'--profile web --port 4321'},['view','stop','backup','install','start'],r=>{
+  assert.equal(r.status,0,r.stderr)
+  assert.deepEqual(r.events[3].slice(1,4),['plugin','--profile','web'])
+})
+checked('same-version-using-wrong-stale-status',{profileName:'huohuo',old:'0.1.0-preview.15',running:'0.1.0-preview.14'},['view','stop','start'],r=>assert.equal(r.status,0,r.stderr))
+for(const [label,settings] of [
+  ['unrelated',{argv:'other --port 4321'}],['missing',{argv:'--host 127.0.0.1'}],
+  ['ambiguous',{argv:'web --profile huohuo'}],['override',{argv:'--profile=huohuo --profile=web'}],
+  ['variable',{argv:'$PROFILE'}],['indirect',{argv:'plugin --profile web add test'}],
+  ['unsafe',{argv:'web --from-default-profile huohuo'}],['multi',{mode:'multi-command'}],
+  ['pending-migration',{mode:'migration'}],['migrating',{mode:'migration-lock'}],
+  ['inactive',{mode:'inactive'}],['wrong-profile',{argv:'huohuo --port 4321'}]
+])checked('reject-'+label,settings,[],r=>{
+  assert.notEqual(r.status,0,r.stdout)
+  assert.equal(r.active,'yes')
 })
 checked('same-version-no-restart',{old:'0.1.0-preview.15'},['view'], r=>assert.equal(r.status,0))
 checked('same-version-local-package',{old:'0.1.0-preview.15',source:'file:/prior.tgz'},['view','stop','backup','install','start'], r=>assert.equal(r.status,0))

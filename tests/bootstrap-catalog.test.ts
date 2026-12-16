@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { assetsDirectory } from '../distribution/bootstrap/assets.js'
 import { pathToFileURL } from 'node:url'
 import { validateRelease } from '../distribution/bootstrap/release.js'
+import { npmCommand } from '../runtime/npm.mjs'
 
 const execute = promisify(execFile)
 const licenseFiles = ['LICENSE', 'LICENSING.md', 'LICENSES/PolyForm-Noncommercial-1.0.0.md',
@@ -197,6 +198,16 @@ test('the native plugin tarball preserves licenses and bounded component entries
     assert.equal(packed.name, '@pab-iprg/huohuo-dsh'); assert.equal(packed.published, false)
     assert.equal(createHash('sha256').update(await readFile(packed.tarball)).digest('hex'), packed.sha256)
     assert.ok(packed.files.includes('component-release.json'))
+    // Exercise npm's bin resolution from the real tarball in an empty offline home.
+    const npm = npmCommand()
+    const helper = [...npm.prefix, 'exec', '--offline', '--yes', '--', 'file:' + packed.tarball]
+    const options = { cwd: root, env: { ...env, DSH_HOME: join(root, 'dsh'), npm_config_cache: join(root, 'cache') } }
+    assert.match((await execute(npm.command, [...helper, '--help'], options)).stdout, /dsh huohuo/)
+    assert.match((await execute(npm.command, [...helper, 'migrate'], options)).stdout, /无需迁移/)
+    await assert.rejects(execute(npm.command, [...helper, 'migrate', '--profile', 'web'], options), /用法/)
+    await assert.rejects(execute(npm.command, [...helper, 'setup', '--yes'], options), /用法/)
+    await assert.rejects(execute(npm.command, [...helper, 'setup', '--profile', 'web'], options), /用法/)
+    await assert.rejects(access(options.env.DSH_HOME), {code: 'ENOENT'})
     assert.deepEqual(packed.files.filter((path: string) => path.startsWith('lib/')).sort(), ['lib/product/strategy-worker.js', 'lib/product/tools/index.js'])
     assert.ok(!packed.files.some((path: string) => /(?:credentials|instance)\.json$|product\.tgz$/.test(path)))
   } finally { await rm(root, {recursive: true, force: true}) }

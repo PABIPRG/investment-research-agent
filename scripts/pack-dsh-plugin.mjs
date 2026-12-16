@@ -1,7 +1,7 @@
 import { strategyDownloads } from './strategy-downloads.mjs'
 import { assertPluginBoundary } from './plugin-package-boundary.mjs'
 import { build } from 'esbuild'
-import { readFile, writeFile, mkdir, mkdtemp, cp, copyFile, rm, readdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, mkdtemp, cp, copyFile, rm, readdir, chmod } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
@@ -28,6 +28,21 @@ try {
   if (explicitTag) manifest.publishConfig = { access: 'public', tag: explicitTag }
   if (manifest.publishConfig?.tag === 'latest' && manifest.version.includes('-'))
     throw new Error('latest 标签仅允许正式稳定版本号')
+  // npm exec must use the user's DSH, not install a temporary host ahead of it on PATH.
+  // DSH still checks the declared host peer versions when activating this bundle.
+  manifest.peerDependenciesMeta = Object.fromEntries(
+    Object.keys(manifest.peerDependencies).map(name => [name, { optional: true }]),
+  )
+  await build({
+    absWorkingDir: root,
+    entryPoints: ['distribution/profile-cli.ts'],
+    outfile: join(stage, 'setup.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+  })
+  await chmod(join(stage, 'setup.js'), 0o755)
   const external = []
   const hostPeers = { name: 'host-peers', setup(builder) {
     builder.onResolve({ filter: /^@deepseek-ai\// }, args => args.path === '@deepseek-ai/dsh-sdk-client' ? undefined : { path: args.path, external: true })
