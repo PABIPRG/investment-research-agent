@@ -1,5 +1,6 @@
 import { Select } from '../shared/Select.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
+import { draftNumber, type DraftNumber } from '../shared/draft-number.js'
 import { useEffect, useId, useState } from 'react'
 import type { Security } from '../investment/types.js'
 import { defaults, paramLabels, ruleLabels } from './model.js'
@@ -28,7 +29,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
       weighting: 'equal',
     }),
     [ruleOption, setRuleOption] = useState('ma_cross'),
-    [params, setParams] = useState(defaults.ma_cross),
+    [params, setParams] = useState<Record<string, DraftNumber>>(defaults.ma_cross),
     [plugins, setPlugins] = useState<StrategyPluginView[]>([]),
     [pluginParams, setPluginParams] = useState<Record<string, ParamValue>>({})
   // 策略包目录失败或加载中不阻断表单；平滑回退到既有 6 条内置规则。
@@ -72,7 +73,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
   const previewHint = () => {
     if (unsupported) return '请移除非 A 股证券，或切回固定篮子。'
     if (poolEnabled && securities.length < 2) return '动态资产池至少需要 2 只股票。'
-    if (poolEnabled && pool.top_n > securities.length)
+    if (poolEnabled && pool.top_n !== '' && pool.top_n > securities.length)
       return `已选 ${securities.length} 只股票，请补足到 ${pool.top_n} 只或调低最多持仓数。`
     if (!securities.length) return '请先选择证券。'
     if (pluginErrors.length) return '请检查策略包参数。'
@@ -204,7 +205,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
                   required
                   value={params[key]}
                   disabled={busy}
-                  onChange={(e) => setParams({ ...params, [key]: Number(e.target.value) })}
+                  onChange={(e) => setParams({ ...params, [key]: draftNumber(e.currentTarget) })}
                 />
               </label>
             ))}

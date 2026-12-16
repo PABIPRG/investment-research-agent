@@ -92,7 +92,7 @@ export function AgreementForm({
       <p className={css.note}>保存后取消旧约定下的任务，按新约定研究。</p>
       {!externalActions && (
         <div className={form.actions}>
-          <button className={css.button} data-variant="primary" disabled={busy}>
+          <button className={css.button} data-variant="primary" disabled={busy || !model.ruleReady}>
             确认保存
           </button>
           <button type="button" className={css.textButton} onClick={() => setEditing(false)}>

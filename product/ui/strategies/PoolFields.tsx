@@ -1,9 +1,10 @@
 import form from '../Form.module.css'
+import { draftNumber, type DraftNumber } from '../shared/draft-number.js'
 
 export type AssetPoolDraft = {
-  top_n: number
-  rebalance_days: number
-  ranking_days: number
+  top_n: DraftNumber
+  rebalance_days: DraftNumber
+  ranking_days: DraftNumber
   weighting: 'equal'
 }
 
@@ -28,7 +29,7 @@ export function PoolFields({
           required
           value={pool.top_n}
           disabled={busy}
-          onChange={(event) => setPool({ ...pool, top_n: Number(event.target.value) })}
+          onChange={(event) => setPool({ ...pool, top_n: draftNumber(event.currentTarget) })}
         />
       </label>
       <label>
@@ -40,7 +41,9 @@ export function PoolFields({
           required
           value={pool.rebalance_days}
           disabled={busy}
-          onChange={(event) => setPool({ ...pool, rebalance_days: Number(event.target.value) })}
+          onChange={(event) =>
+            setPool({ ...pool, rebalance_days: draftNumber(event.currentTarget) })
+          }
         />
       </label>
       <label>
@@ -52,7 +55,7 @@ export function PoolFields({
           required
           value={pool.ranking_days}
           disabled={busy}
-          onChange={(event) => setPool({ ...pool, ranking_days: Number(event.target.value) })}
+          onChange={(event) => setPool({ ...pool, ranking_days: draftNumber(event.currentTarget) })}
         />
       </label>
       <label>

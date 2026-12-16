@@ -25,10 +25,7 @@ export function AttentionSection({
   visit: (mandate: string, decision: string) => void
   items?: AttentionItem[]
 }) {
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(''),
-    [confirm, setConfirm] = useState(''),
-    [limit, setLimit] = useState(6)
+  const [limit, setLimit] = useState(6)
   const unsynced = items
     ? conversations.filter((r) => !items.some((item) => item.session_id === r.id))
     : []
@@ -47,14 +44,13 @@ export function AttentionSection({
           action: r.session_id ? '查看并回答' : '查看记录',
           blocked: stale,
           run: () => {
-            void respondAttention(r.id, 'view').catch(() =>
-              setError('查看状态暂未保存，事项仍保留。'),
-            )
+            const viewed = respondAttention(r.id, 'view')
             const a = document.createElement('a')
             a.href = attentionTarget(r)
             document.body.append(a)
             a.click()
             a.remove()
+            return viewed
           },
         }))
       : [
@@ -98,123 +94,20 @@ export function AttentionSection({
       </div>
     )
   }
-  const content = (row: (typeof rows)[number]) => {
-    const item = items?.find((item) => item.id === row.id)
-    return (
-      <article className={css.attentionRow} key={row.id} data-attention-id={row.id}>
-        <div className={css.copy}>
-          <h3 title={row.title}>{row.title}</h3>
-          <p className={css.preview}>{row.detail}</p>
-        </div>
-        <div className={css.actions} role="group" aria-label={`${row.title}的操作`}>
-          {item?.mandate_id && item.execution_id && !item.session_id && (
-            <AskMandate
-              mandate={item.mandate_id}
-              execution={item.execution_id}
-              disabled={row.blocked || !!busy || !!confirm}
-            />
-          )}
-          <button
-            className={
-              item?.mandate_id && item.execution_id && !item.session_id
-                ? css.auxiliary
-                : css.primary
-            }
-            data-variant={
-              item?.mandate_id && item.execution_id && !item.session_id ? undefined : 'primary'
-            }
-            disabled={row.blocked || !!busy || !!confirm}
-            onClick={row.run}
-          >
-            {row.action}
-          </button>
-          {item && row.id.startsWith('ATN_') && (
-            <>
-              <button
-                className={css.auxiliary}
-                disabled={!!busy || stale || !!confirm}
-                onClick={() => {
-                  setBusy(row.id)
-                  setError('')
-                  void respondAttention(row.id, 'snooze')
-                    .catch(() => setError('稍后提醒是否保存暂未确认，请刷新核对。'))
-                    .finally(() => setBusy(''))
-                }}
-              >
-                1 小时后提醒
-              </button>
-              {!item.session_id && (
-                <button
-                  className={css.auxiliary}
-                  disabled={!!busy || stale || !!confirm}
-                  onClick={() => setConfirm(row.id)}
-                >
-                  忽略此项
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        <div className={css.context}>
-          <small className={css.source}>
-            {['原对话', '持续跟进'].includes(row.source)
-              ? `来自${row.source}`
-              : `来自「${row.source}」`}
-          </small>
-          <details className={css.details}>
-            <summary>
-              说明与送达{item?.deliveries?.length ? ` · ${item.deliveries.length} 个渠道` : ''}
-            </summary>
-            <div className={css.expanded}>
-              <p>{row.title}</p>
-              <p>{row.detail}</p>
-              {item?.deliveries?.map((d, index) => (
-                <small key={`${d.channel}:${index}`} className={css.source}>
-                  {channelLabels[d.channel] || '提醒渠道'} ·{' '}
-                  {deliveryLabels[d.status] || '状态待核对'}
-                </small>
-              ))}
-            </div>
-          </details>
-        </div>
-        {confirm === row.id && (
-          <div className={css.confirm} role="group" aria-label="确认忽略此项">
-            <p>忽略后不再提醒此项，原研究和记录会保留。</p>
-            <div className={css.actions}>
-              <button
-                disabled={!!busy}
-                onClick={() => {
-                  setBusy(row.id)
-                  void respondAttention(row.id, 'ignore')
-                    .then(() => setConfirm(''))
-                    .catch(() => setError('忽略操作暂未确认，请刷新核对。'))
-                    .finally(() => setBusy(''))
-                }}
-              >
-                确认忽略
-              </button>
-              <button disabled={!!busy} onClick={() => setConfirm('')}>
-                取消
-              </button>
-            </div>
-          </div>
-        )}
-      </article>
-    )
-  }
   return (
     <section className={css.attention} aria-label="需要你处理">
       <div className={css.attentionLabel}>
         需要你处理 <span>{certain ? rows.length : `至少 ${rows.length}`} 项</span>
       </div>
-      {error && <p role="alert">{error}</p>}
       {stale && (
         <p role="status" className={css.warning}>
-          委托资料可能过期，请先刷新，再处理相关事项。
+          待处理事项可能已变化，请先点击「刷新动态」再处理。
         </p>
       )}
       <div className={css.rows} data-count={Math.min(rows.length, limit)}>
-        {rows.slice(0, limit).map(content)}
+        {rows.slice(0, limit).map((row) => (
+          <AttentionRow key={row.id} row={row} item={items?.find((item) => item.id === row.id)} />
+        ))}
       </div>
       {rows.length > limit && (
         <ShowMore
@@ -225,5 +118,125 @@ export function AttentionSection({
         />
       )}
     </section>
+  )
+}
+
+// 以事项 ID 为组件键。换序、后台刷新和另一行的异步回执都不改变本行的确认状态。
+function AttentionRow({
+  row,
+  item,
+}: {
+  row: Omit<Attention, 'mandateId'> & { blocked: boolean; run: () => void | Promise<unknown> }
+  item?: AttentionItem
+}) {
+  type Action = 'view' | 'snooze' | 'ignore'
+  const [busy, setBusy] = useState<Action>()
+  const [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState('')
+  const locked = row.blocked || !!busy || confirm
+  const act = async (action: Action) => {
+    setBusy(action)
+    setError('')
+    try {
+      if (action === 'view') await row.run()
+      else await respondAttention(row.id, action)
+      setConfirm(false)
+    } catch {
+      setError(
+        {
+          view: '查看状态暂未保存，事项仍保留。',
+          snooze: '稍后提醒是否保存暂未确认，请刷新核对。',
+          ignore: '忽略操作暂未确认，请刷新核对。',
+        }[action],
+      )
+    } finally {
+      setBusy(undefined)
+    }
+  }
+  return (
+    <article className={css.attentionRow} data-attention-id={row.id} aria-busy={!!busy}>
+      <div className={css.copy}>
+        <h3 title={row.title}>{row.title}</h3>
+        <p className={css.preview}>{row.detail}</p>
+      </div>
+      <div className={css.actions} role="group" aria-label={`${row.title}的操作`}>
+        {item?.mandate_id && item.execution_id && !item.session_id && (
+          <AskMandate mandate={item.mandate_id} execution={item.execution_id} disabled={locked} />
+        )}
+        <button
+          className={
+            item?.mandate_id && item.execution_id && !item.session_id ? css.auxiliary : css.primary
+          }
+          data-variant={
+            item?.mandate_id && item.execution_id && !item.session_id ? undefined : 'primary'
+          }
+          disabled={locked}
+          onClick={() => void act('view')}
+        >
+          {row.action}
+        </button>
+        {item && row.id.startsWith('ATN_') && (
+          <>
+            <button className={css.auxiliary} disabled={locked} onClick={() => void act('snooze')}>
+              {busy === 'snooze' ? '正在设置…' : '1 小时后提醒'}
+            </button>
+            {!item.session_id && (
+              <button
+                className={css.auxiliary}
+                disabled={locked}
+                onClick={() => {
+                  setError('')
+                  setConfirm(true)
+                }}
+              >
+                忽略此项
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className={css.context}>
+        <small className={css.source}>
+          {['原对话', '持续跟进'].includes(row.source)
+            ? `来自${row.source}`
+            : `来自「${row.source}」`}
+        </small>
+        <details className={css.details}>
+          <summary>
+            说明与送达{item?.deliveries?.length ? ` · ${item.deliveries.length} 个渠道` : ''}
+          </summary>
+          <div className={css.expanded}>
+            <p>{row.title}</p>
+            <p>{row.detail}</p>
+            {item?.deliveries?.map((d, index) => (
+              <small key={`${d.channel}:${index}`} className={css.source}>
+                {channelLabels[d.channel] || '提醒渠道'} ·{' '}
+                {deliveryLabels[d.status] || '状态待核对'}
+              </small>
+            ))}
+          </div>
+        </details>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {confirm && (
+        <div className={css.confirm} role="group" aria-label="确认忽略此项">
+          <p>忽略后不再提醒此项，原研究和记录会保留。</p>
+          <div className={css.actions}>
+            <button disabled={!!busy || row.blocked} onClick={() => void act('ignore')}>
+              {busy === 'ignore' ? '正在忽略…' : '确认忽略'}
+            </button>
+            <button
+              disabled={!!busy}
+              onClick={() => {
+                setError('')
+                setConfirm(false)
+              }}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      )}
+    </article>
   )
 }

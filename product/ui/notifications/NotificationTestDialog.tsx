@@ -21,6 +21,7 @@ export function NotificationTestDialog({
     revision = useRef(config.revision)
   const [receipt, setReceipt] = useState<NotificationTest>(),
     [busy, setBusy] = useState(true),
+    [attempt, setAttempt] = useState(0),
     [error, setError] = useState('')
   const attempted = useRef(false)
   useEffect(() => {
@@ -46,7 +47,7 @@ export function NotificationTestDialog({
         if (!abort.signal.aborted) setBusy(false)
       })
     return () => abort.abort()
-  }, [channel, subscriptionId])
+  }, [channel, subscriptionId, attempt])
   const send = async () => {
     if (!receipt || attempted.current) return
     attempted.current = true
@@ -137,6 +138,21 @@ export function NotificationTestDialog({
           </>
         )}
         <div className={form.actions}>
+          {!receipt && error && !attempted.current && (
+            <button
+              type="button"
+              data-variant="primary"
+              disabled={busy}
+              onClick={() => {
+                // 复用原请求标识核对同一条记录，不进入发送流程。
+                setBusy(true)
+                setError('')
+                setAttempt((n) => n + 1)
+              }}
+            >
+              重试核对
+            </button>
+          )}
           {receipt?.status === 'prepared' && !attempted.current && (
             <button
               type="button"

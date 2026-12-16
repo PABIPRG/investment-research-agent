@@ -101,6 +101,8 @@ try {
   })
   await backtestLink.click()
   const backtestReport = dialog.locator('[data-backtest-report]')
+  // 详情在下一帧展开并聚焦报告，点击完成时可能尚未执行。
+  await backtestReport.locator('summary:focus').waitFor()
   assert.equal(await backtestReport.evaluate((el) => el.open), true)
   assert.equal(
     await backtestReport.locator('summary').evaluate((el) => el === document.activeElement),
@@ -513,6 +515,11 @@ try {
     assert.equal(
       await route.locator('[data-route-node="tracking"][aria-current="true"]').count(),
       1,
+    )
+    // 等路线图完成首次测量和窄屏重排，避免对竖排节点套用横排间距检查。
+    await route.locator('svg text').filter({ hasText: '完成回测' }).waitFor()
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     )
     const routeBoxes = await route.locator('[data-route-node]').evaluateAll((nodes) =>
       nodes.map((node) => {

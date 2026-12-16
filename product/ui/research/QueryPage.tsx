@@ -51,37 +51,39 @@ export function QueryPanel({
     focusHeading,
     changeFilter,
   } = once
-  const pagination = (position: string) => (
-    <nav
-      className={`${business.tools} ${page.pagination}`}
-      aria-label={`研究记录翻页（${position}）`}
-    >
-      <button
-        disabled={!cursors.length || list.loading || list.refreshing || switching}
-        onClick={() => {
-          setCursors((old) => old.slice(0, -1))
-          focusHeading()
-        }}
+  const hasPagination = cursors.length > 0 || Boolean(data?.next_cursor)
+  const pagination = (position: string) =>
+    hasPagination && (
+      <nav
+        className={`${business.tools} ${page.pagination}`}
+        aria-label={`研究记录翻页（${position}）`}
       >
-        上一页
-      </button>
-      <span>
-        第 {cursors.length + 1} 页 ·{' '}
-        {data ? `本页 ${rows.length} 条` : list.loading ? '正在加载…' : '本页 — 条'}
-      </span>
-      <button
-        disabled={
-          !data?.next_cursor || list.loading || list.refreshing || switching || !!list.error
-        }
-        onClick={() => {
-          if (data?.next_cursor) setCursors((old) => [...old, data.next_cursor!])
-          focusHeading()
-        }}
-      >
-        下一页
-      </button>
-    </nav>
-  )
+        <button
+          disabled={!cursors.length || list.loading || list.refreshing || switching}
+          onClick={() => {
+            setCursors((old) => old.slice(0, -1))
+            focusHeading()
+          }}
+        >
+          上一页
+        </button>
+        <span>
+          第 {cursors.length + 1} 页 ·{' '}
+          {data ? `本页 ${rows.length} 条` : list.loading ? '正在加载…' : '本页 — 条'}
+        </span>
+        <button
+          disabled={
+            !data?.next_cursor || list.loading || list.refreshing || switching || !!list.error
+          }
+          onClick={() => {
+            if (data?.next_cursor) setCursors((old) => [...old, data.next_cursor!])
+            focusHeading()
+          }}
+        >
+          下一页
+        </button>
+      </nav>
+    )
   const openedFrom = useRef<HTMLButtonElement | null>(null)
   const back = () => {
     setSelected(undefined)
