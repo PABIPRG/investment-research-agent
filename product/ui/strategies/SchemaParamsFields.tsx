@@ -1,4 +1,5 @@
 import { Select } from '../shared/Select.js'
+import { draftNumber } from '../shared/draft-number.js'
 import {
   validateSchemaCrossConstraints,
   validateSchemaField,
@@ -50,9 +51,7 @@ export function SchemaParamsFields({
               <Select
                 value={String(current ?? '')}
                 disabled={disabled}
-                onChange={(event) =>
-                  set(name, numeric(prop) ? Number(event.target.value) : event.target.value)
-                }
+                onChange={(event) => set(name, event.target.value)}
               >
                 {prop.enum.map((item) => (
                   <option key={String(item)} value={String(item)}>
@@ -70,7 +69,7 @@ export function SchemaParamsFields({
                 value={current === undefined || current === null ? '' : String(current)}
                 disabled={disabled}
                 onChange={(event) =>
-                  set(name, numeric(prop) ? Number(event.target.value) : event.target.value)
+                  set(name, numeric(prop) ? draftNumber(event.currentTarget) : event.target.value)
                 }
               />
             )}

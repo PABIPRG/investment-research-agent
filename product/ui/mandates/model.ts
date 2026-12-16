@@ -1,5 +1,5 @@
 import type { ResearchConclusion } from '../model.js'
-import type { ContactRule } from './ContactRuleEditor.js'
+import type { ContactRule } from './contact-rule.js'
 import type { Evidence, Execution, ResearchResult } from '../model.js'
 export type Scope = {
   entity_id: string

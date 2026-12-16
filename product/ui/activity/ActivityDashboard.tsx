@@ -70,10 +70,11 @@ export function ActivityDashboard(props: ActivityProps) {
     if (notifications.loaded && !notifications.error && !notifications.loading)
       markActivitySeen(JSON.parse(shownKey))
   }, [shownKey, notifications.loaded, notifications.error, notifications.loading])
-  const manualRefreshing = notifications.refreshing || mandates.refreshing
+  const manualRefreshing = notifications.refreshing || mandates.refreshing || attention.refreshing
   const reload = () => {
     void refreshActivity(true)
     mandates.refresh()
+    attention.refresh()
     setRefresh((n) => n + 1)
   }
   return (

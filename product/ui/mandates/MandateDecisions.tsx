@@ -71,6 +71,7 @@ export function MandateDecisions({
                     <p className={css.readBody}>{linked.result.summary}</p>
                   </details>
                 )}
+                {deliveryStatus}
               </>
             ) : (
               <>
@@ -126,7 +127,6 @@ export function MandateDecisions({
             <details className={css.meta}>
               <summary>执行与排查信息</summary>
               {conclusion && version}
-              {conclusion && deliveryStatus}
               <p>原始判断：{d.detail || '未记录'}</p>
               {!conclusion && linked.result?.summary && <p>执行说明：{linked.result.summary}</p>}
               <p>复核编号：{d.decision_id}</p>

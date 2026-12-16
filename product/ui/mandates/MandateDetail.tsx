@@ -11,7 +11,7 @@ import { sameRecovery, type RecoveryCommand } from './detail-model.js'
 import { MandateOverview } from './MandateOverview.js'
 import { MandateDetailSections } from './MandateDetailSections.js'
 import detail from './Detail.module.css'
-import { semanticCondition } from './ContactRuleEditor.js'
+import { semanticCondition } from './contact-rule.js'
 import type { MandateController } from './useMandates.js'
 export function MandateDetail({ model }: { model: MandateController }) {
   const [confirm, setConfirm] = useState<'pause' | 'end' | RecoveryCommand>()
@@ -121,7 +121,7 @@ export function MandateDetail({ model }: { model: MandateController }) {
                 type="submit"
                 form="huohuo-mandate-agreement"
                 data-variant="primary"
-                disabled={busy || loading || !!error}
+                disabled={busy || loading || !!error || !model.ruleReady}
               >
                 确认保存
               </button>

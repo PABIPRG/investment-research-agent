@@ -68,6 +68,7 @@ export function MandatePicker({
   }, [active])
   const action = rows[0]?.kind === 'action' ? rows[0] : undefined
   const options = rows.filter((row): row is MandateOption => row.kind === 'reference')
+  const expanded = !loading && !action && options.length > 0
   const pick = (row: MandateOption) => {
     if (!select(row)) setError('草稿已变化，请关闭后重新选择委托。')
   }
@@ -83,18 +84,19 @@ export function MandatePicker({
         ref={search}
         className={css.search}
         role="combobox"
-        aria-expanded="true"
+        aria-expanded={expanded}
         aria-autocomplete="list"
         aria-label="搜索委托"
         placeholder="搜索名称、代码或目标"
         value={query}
-        aria-controls={id}
+        aria-controls={expanded ? id : undefined}
         aria-activedescendant={!loading && options.length ? `${id}-${active}` : undefined}
         onChange={(e) => {
           setQuery(e.target.value)
           setLoading(true)
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
           if (e.key === 'Enter') e.preventDefault()
           if (loading || action || !options.length) return
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { sameRecovery, type RecoveryCommand } from './detail-model.js'
 import type { MandateView } from './model.js'
-import { semanticCondition, type ContactRule } from './ContactRuleEditor.js'
+import { canSaveCondition, semanticCondition, type ContactRule } from './contact-rule.js'
+import type { DraftNumber } from '../shared/draft-number.js'
 async function api(path: string, signal?: AbortSignal, body?: unknown) {
   const response = await productFetch(`api/huohuo/${path}`, {
     method: body ? 'POST' : 'GET',
@@ -43,7 +44,7 @@ export function useMandates() {
     [note, setNote] = useState('')
   const [reminder, setReminder] = useState(false),
     [reminderTime, setReminderTime] = useState('09:00')
-  const [contactRule, setContactRule] = useState<ContactRule>({
+  const [contactRule, setContactRule] = useState<ContactRule<DraftNumber>>({
     mode: 'condition',
     condition: semanticCondition,
   })
@@ -115,6 +116,9 @@ export function useMandates() {
     }
   })()
   const current = items.find((x) => x.mandate.mandate_id === selected)
+  const ruleReady =
+    current?.rule_read_only ||
+    (canSaveCondition(contactRule.condition, operation) && contactRule.cooldown_minutes !== '')
   const locateReturn = useCallback(() => {
     const key = `${selected}:${returnDecision}:${returnExecution}`
     if (current && (returnDecision || returnExecution) && located.current !== key) {
@@ -132,7 +136,7 @@ export function useMandates() {
     if (!returnDecision && !returnExecution) heading.current?.focus()
   }, [selected, returnDecision, returnExecution])
   const command = async (input: 'pause' | 'end' | 'resume' | 'revise' | RecoveryCommand) => {
-    if (!current) return
+    if (!current || (input === 'revise' && !ruleReady)) return
     if (typeof input === 'object' && !sameRecovery(current, input)) {
       setFeedback('委托或失败记录已更新，请核对后重新确认。')
       return
@@ -213,6 +217,7 @@ export function useMandates() {
     note,
     setNote,
     contactRule,
+    ruleReady,
     setContactRule,
     operation,
     setOperation,
