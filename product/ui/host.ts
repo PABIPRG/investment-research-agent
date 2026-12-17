@@ -154,7 +154,8 @@ export function installProductHost(
   for (const path of strategyPaths)
     ctx.connection.fetch.register({
       path,
-      methods: [path.endsWith('command') ? 'POST' : 'GET'],
+      methods:
+        path === strategyPaths[0] ? ['GET', 'POST'] : [path.endsWith('command') ? 'POST' : 'GET'],
       requestBody: 'buffered',
       fetch: strategy,
     })

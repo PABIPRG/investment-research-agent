@@ -326,6 +326,14 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 当前用户流程见 [插件说明](../packages/dsh-plugin/README.md)，装配契约见 [单插件架构](单插件架构与阶段验收.md)，受控消费者验收见 [本地组合验证](单插件本地组合验证.md)。旧 [完整界面接入](插件完整界面接入.md)记录独立产品加连接插件的历史方案，不作为当前操作步骤。
 
+## 策略阶段与风险警示
+
+`read_strategy_records` 与页面共用「待回测 → 跟踪中 → 已停止」三个阶段。跟踪中的 `evolve.state=watch` 表示风险警示，精简列表仍保留进化标记与等级。策略池的 `counts` 和 `lifecycle` 只按阶段归类，带警示的策略纳入 `active`。可从 `per_strategy[].risk_warning` 查看警示，从 `evolution_counts.watch` 查看警示数量。
+
+`manage_strategy` 仍通过现有的 `evolve` 和 `apply` 处理调整。风险警示生效后保留已有模拟记录，按原设置继续跟踪。已升级策略的 `promote` 从 `watch` 回到 `active` 时仅解除警示。调整建议应用前保留当前标签。
+
+在 `read_strategy_records` 中同时传 `strategy_id` 和 `evolution_page` 可按策略查看进化记录。页码从 1 开始，每页 3 条，按时间倒序排列。传 `changes_only: true` 只看已生效的变化。这种查询不能同时传 `request_key`。同一次评估的预案和成功应用只展示一次，失败记录保留在全部记录中。策略家族树通过已有的 `mutated_from` 和 `gene.meta` 记录关联来源，选择、展开和收起仅影响页面显示。
+
 ## 后台验证默认安排
 
 后台验证默认开启，工作日北京时间 17:00 运行回测、影子验证和演进预案，回测间隔 7 天，样本 365 天。无策略时等待，后台设置入口始终可用。`read_strategy_records` 与页面读取同一 `automation`，`default_enrollment` 是只读的默认纳入标识。已确认保存的策略在同一事务内加入默认计划；用户保存明确范围或关闭后保留该选择。`manage_strategy` 的 schedule 使用既有参数，空实例可以先保存等待计划；新闻候选及归档召回仍需明确范围。正式计划与任务继续由委托核心持有。

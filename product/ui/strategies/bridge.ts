@@ -40,7 +40,11 @@ export function createStrategyBridge(address: string, token: string) {
       pluginRoute = false,
       timeout = 15000
     if (request.method === 'GET' && url.pathname === strategyPaths[0] && !url.search) {
-    } else if (request.method === 'POST' && url.pathname === strategyPaths[1] && !url.search) {
+    } else if (
+      request.method === 'POST' &&
+      [strategyPaths[0], strategyPaths[1]].includes(url.pathname) &&
+      !url.search
+    ) {
       if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json')
         return reply(400, { detail: '需要 JSON 请求' })
       const raw = await request.text()
@@ -50,18 +54,34 @@ export function createStrategyBridge(address: string, token: string) {
       } catch {
         return reply(400, { detail: '请求格式无效' })
       }
-      if (
-        !body ||
-        typeof body !== 'object' ||
-        Array.isArray(body) ||
-        !['prepare', 'commit', 'cancel'].includes(body.operation) ||
-        'session_id' in body
-      )
-        return reply(400, { detail: '操作无效' })
-      const { operation, ...payload } = body
-      path += '/' + operation
-      body = operation === 'cancel' ? payload : { ...payload, session_id: 'ui-strategy-owner' }
-      timeout = 115000
+      if (url.pathname === strategyPaths[0]) {
+        if (
+          !body ||
+          typeof body.strategy_id !== 'string' ||
+          !body.strategy_id ||
+          !Number.isSafeInteger(body.evolution_page) ||
+          body.evolution_page < 1 ||
+          ('changes_only' in body && typeof body.changes_only !== 'boolean') ||
+          Object.keys(body).some(
+            (k) => !['strategy_id', 'evolution_page', 'changes_only'].includes(k),
+          )
+        )
+          return reply(400, { detail: '进化记录查询条件无效' })
+        path += '/query'
+      } else {
+        if (
+          !body ||
+          typeof body !== 'object' ||
+          Array.isArray(body) ||
+          !['prepare', 'commit', 'cancel'].includes(body.operation) ||
+          'session_id' in body
+        )
+          return reply(400, { detail: '操作无效' })
+        const { operation, ...payload } = body
+        path += '/' + operation
+        body = operation === 'cancel' ? payload : { ...payload, session_id: 'ui-strategy-owner' }
+        timeout = 115000
+      }
     } else if (request.method === 'GET' && url.pathname === strategyPaths[2] && !url.search) {
       path = '/strategies/plugins'
       pluginRoute = true
@@ -114,13 +134,16 @@ export function createStrategyBridge(address: string, token: string) {
       return reply(
         503,
         {
-          detail: body
-            ? pluginRoute
-              ? '连接中断，本次安装或变更结果未知；请刷新策略包列表核对，勿重复提交。'
-              : '连接中断，本次操作可能已接受。请先刷新运行记录核对，勿重复提交。'
-            : pluginRoute
-              ? '策略包目录暂时无法读取，请重试。'
-              : '策略记录暂时无法读取，请重试。',
+          detail:
+            path === '/strategies/query'
+              ? '进化记录暂时无法读取，请重试。'
+              : body
+                ? pluginRoute
+                  ? '连接中断，本次安装或变更结果未知；请刷新策略包列表核对，勿重复提交。'
+                  : '连接中断，本次操作可能已接受。请先刷新运行记录核对，勿重复提交。'
+                : pluginRoute
+                  ? '策略包目录暂时无法读取，请重试。'
+                  : '策略记录暂时无法读取，请重试。',
         },
         pluginRoute,
       )

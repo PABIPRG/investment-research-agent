@@ -68,11 +68,11 @@ test('backtest classification does not stop active tracking or forbid evaluation
     assert.equal(item.upgraded, false)
   }
 })
-test('watch, upgraded, manually stopped, eliminated, rejected and unknown remain distinct', () => {
+test('risk is a tracking tag, retired and unknown strategies never inherit it', () => {
   const strategies = [
     strategy({ evolve: { state: 'watch' } }),
     strategy({ id: 'tier', evolve: { tier: 2 } }),
-    strategy({ id: 'manual', status: 'retired' }),
+    strategy({ id: 'manual', status: 'retired', evolve: { state: 'watch' } }),
     strategy({ id: 'retired', evolve: { state: 'retired' } }),
     strategy({ id: 'rejected', status: 'rejected' }),
     strategy({ id: 'unknown', status: 'unknown' }),
@@ -80,13 +80,18 @@ test('watch, upgraded, manually stopped, eliminated, rejected and unknown remain
   const items = strategyInventory(view({ strategies }))
   assert.deepEqual(
     items.map((i) => i.band),
-    ['watch', 'tracking', 'stopped', 'stopped', 'rejected', 'unknown'],
+    ['tracking', 'tracking', 'stopped', 'stopped', 'rejected', 'unknown'],
   )
-  assert.match(items[0].statusText, /继续.*暂停推荐/)
-  assert.match(items[1].statusText, /已升级/)
+  assert.equal(items[0].statusText, '保留原来的模拟记录，继续跟踪')
+  assert.equal(items[1].statusText, '已升级，继续模拟跟踪')
   assert.match(items[2].statusText, /手动/)
   assert.match(items[3].statusText, /淘汰/)
-  assert.equal(filterStrategyInventory(items, 'watch', '平安银行').length, 1)
+  assert.deepEqual(
+    items.map((i) => i.riskWarning),
+    [true, false, false, false, false, false],
+  )
+  assert.equal(filterStrategyInventory(items, 'tracking', '平安银行').length, 2)
+  assert.deepEqual(filterStrategyInventory(items, 'tracking', '风险警示'), [items[0]])
 })
 test('confirmation requires owned valid pending preview with actions and token', () => {
   const s = strategy({ verification_status: 'not_passed' })
@@ -119,7 +124,8 @@ test('running and confirmation are additional tasks, not lifecycle states', () =
       runs: [{ strategy_id: s.id, action: 'shadow', status: 'running' } as any],
     }),
   )[0]
-  assert.equal(item.band, 'watch')
+  assert.equal(item.band, 'tracking')
+  assert.ok(item.riskWarning)
   assert.equal(item.nextAction, 'records')
   assert.equal(item.runningAction, 'shadow')
 })
@@ -218,8 +224,9 @@ test('pending suggestions override evaluated copy without changing actual lifecy
       },
     })
     const item = strategyInventory(v)[0]
-    assert.equal(item.statusText, '建议升级，待你确认')
-    assert.equal(item.band, evolve.state === 'watch' ? 'watch' : 'tracking')
+    assert.equal(item.statusText, '建议升级，等你决定')
+    assert.equal(item.band, 'tracking')
+    assert.equal(item.riskWarning, evolve.state === 'watch')
     assert.equal(item.upgraded, evolve.tier === 2)
     const running = strategyInventory({
       ...v,
@@ -230,44 +237,6 @@ test('pending suggestions override evaluated copy without changing actual lifecy
   }
 })
 
-test('successful application replaces only matching token receipts and preserves failures', async () => {
-  const { evolutionHistory } = await import('../product/ui/strategies/strategy-records.js')
-  const run = (
-    id: string,
-    action: string,
-    status: string,
-    token?: string,
-    applied = false,
-  ): any => ({ id, action, status, result: { evolution: { preview_token: token, applied } } })
-  const runs = [
-    run('applied', 'apply', 'completed', 'same', true),
-    run('failure', 'apply', 'failed', 'same'),
-    run('generated', 'evolve', 'completed', 'same'),
-    run('other', 'evolve', 'completed', 'other'),
-    run('legacy', 'evolve', 'completed'),
-  ]
-  assert.deepEqual(
-    evolutionHistory(runs).map((r) => r.id),
-    ['applied', 'failure', 'other', 'legacy'],
-  )
-  assert.deepEqual(
-    evolutionHistory(
-      [
-        run('generated', 'evolve', 'completed', 'pending'),
-        run('failure', 'apply', 'failed', 'pending'),
-      ],
-      'pending',
-    ).map((r) => r.id),
-    ['failure'],
-  )
-  assert.deepEqual(
-    evolutionHistory([
-      run('auto', 'evolve', 'completed', 'auto', true),
-      run('prior', 'evolve', 'completed', 'auto'),
-    ]).map((r) => r.id),
-    ['auto'],
-  )
-})
 test('old active backtests preserve conclusions when reports are missing', async () => {
   const { backtestRecordState, strategyRuleSummary } = await import(
     '../product/ui/strategies/strategy-records.js'
@@ -277,7 +246,7 @@ test('old active backtests preserve conclusions when reports are missing', async
     assert.equal(state.completed, true)
     assert.equal(state.hasReport, false)
     assert.doesNotMatch(state.label, /待回测/)
-    assert.match(state.missing, /缺少详细报告/)
+    assert.match(state.missing, /只留下了结论/)
   }
   assert.equal(
     backtestRecordState(strategy({ status: 'candidate', verification_status: 'insufficient' }))
@@ -294,89 +263,40 @@ test('reminder landing is scoped and manual opens have no old signal or preview'
   assert.equal(strategyReturnTab(undefined, 'a'), undefined)
 })
 
-test('route shows current business state without assuming previous stages or inherited success', async () => {
-  const { strategyRoute } = await import('../product/ui/strategies/strategy-route.js')
+test('only the saved lifecycle selects a node. A proposal never changes the graph', async () => {
+  const { strategyRoute, routeLabels, routeTransitions } = await import(
+    '../product/ui/strategies/strategy-route.js'
+  )
+  assert.deepEqual(Object.values(routeLabels), ['待回测', '跟踪中', '已停止'])
+  assert.deepEqual(routeTransitions, {
+    backtest: '完成回测',
+    evolution: '持续进化',
+    stop: '淘汰或手动停止',
+  })
   for (const [overrides, current] of [
     [{ status: 'candidate', mutated_from: 'parent' }, 'candidate'],
     [{ verification_status: 'not_passed' }, 'tracking'],
     [{ evolve: { tier: 2, state: 'active' } }, 'tracking'],
-    [{ evolve: { state: 'watch' } }, 'watch'],
+    [{ evolve: { state: 'watch' } }, 'tracking'],
     [{ status: 'retired', evolve: { state: 'retired' } }, 'stopped'],
     [{ status: 'rejected' }, undefined],
     [{ status: 'unknown' }, undefined],
   ] as const) {
     const s = strategy(overrides)
-    const v = view({ strategies: [s] })
-    const model = strategyRoute(v, strategyInventory(v)[0])
-    assert.equal(model.current, current)
-    assert.equal(model.applied, undefined)
-  }
-  const s = strategy({ status: 'retired', evolve: { state: 'active' } }),
-    v = view({ strategies: [s] })
-  const manual = strategyRoute(v, strategyInventory(v)[0])
-  assert.equal(manual.fact, 'manual-stop')
-  assert.equal(manual.applied, undefined)
-})
-test('pending route follows owned actions; tier promotion restores watch only as a current suggestion', async () => {
-  const { strategyRoute } = await import('../product/ui/strategies/strategy-route.js')
-  const model = (s: Strategy, action: any) => {
-    const v = view({
-      strategies: [s],
-      previews: {
-        [s.id]: {
+    for (const status of ['pending', 'expired', 'stale']) {
+      const v = view({
+        strategies: [s],
+        preview: {
           strategy_id: s.id,
-          valid: true,
-          preview_status: 'pending',
-          preview_token: 'token',
-          actions: [action],
+          preview_token: 'x',
+          valid: status === 'pending',
+          preview_status: status,
+          actions: [{ type: 'retire', sid: s.id }],
         },
-      },
-    })
-    return strategyRoute(v, strategyInventory(v)[0])
+      })
+      assert.equal(strategyRoute(strategyInventory(v)[0]), current)
+    }
   }
-  const s = strategy()
-  assert.deepEqual(model(s, { sid: s.id, type: 'demote', from: 'active', to: 'watch' }).pending, {
-    edge: 'demote',
-    from: 'tracking',
-    to: 'watch',
-  })
-  assert.deepEqual(model(s, { sid: s.id, type: 'retire', from: 'active', to: 'retired' }).pending, {
-    edge: 'retire',
-    from: 'tracking',
-    to: 'stopped',
-  })
-  assert.equal(
-    model(s, { sid: 'other', type: 'demote', from: 'active', to: 'watch' }).pending,
-    undefined,
-  )
-  const promote = { sid: s.id, type: 'promote', from: 'tier1', to: 'tier2' }
-  assert.equal(model(s, promote).pending, undefined)
-  assert.deepEqual(model({ ...s, evolve: { state: 'watch' } }, promote).pending, {
-    edge: 'restore',
-    from: 'watch',
-    to: 'tracking',
-  })
-})
-test('outdated suggestions explain the missing adjustment without drawing a transition', async () => {
-  const { strategyRoute } = await import('../product/ui/strategies/strategy-route.js')
-  const s = strategy({ evolve: { state: 'watch' } })
-  const model = (status: string, sid = s.id) => {
-    const v = view({
-      strategies: [s],
-      preview: {
-        strategy_id: s.id,
-        preview_status: status,
-        valid: false,
-        actions: [{ sid, type: 'promote', from: 'tier1', to: 'tier2' }],
-      },
-    })
-    return strategyRoute(v, strategyInventory(v)[0])
-  }
-  for (const status of ['stale', 'expired']) {
-    assert.deepEqual(model(status), { current: 'watch', outdated: status })
-    assert.deepEqual(model(status, 'other'), { current: 'watch' })
-  }
-  assert.deepEqual(model('unknown'), { current: 'watch' })
 })
 test('expired and stale proposals offer a new evaluation without reusing the old action', () => {
   const s = strategy({ evolve: { state: 'watch' } })
@@ -401,7 +321,7 @@ test('expired and stale proposals offer a new evaluation without reusing the old
     assert.equal(current.actionCount, 0)
     assert.equal(current.nextAction, 'evolve')
     assert.equal(current.nextLabel, '重新评估')
-    assert.equal(current.statusText, status === 'expired' ? '预案已过期' : '评估依据已变化')
+    assert.equal(current.statusText, status === 'expired' ? '建议已过期' : '评估数据有变化')
     assert.equal(item(status, {}, { sid: 'other' }).nextAction, 'records')
     assert.equal(item(status, { strategies: [{ ...s, status: 'retired' }] }).nextAction, 'records')
     assert.equal(
@@ -411,85 +331,75 @@ test('expired and stale proposals offer a new evaluation without reusing the old
     assert.equal(
       item(status, { runs: [{ strategy_id: s.id, action: 'evolve', status: 'running' } as any] })
         .nextLabel,
-      '查看运行',
+      '查看进度',
     )
   }
   assert.equal(item('unknown').nextAction, 'records')
   assert.equal(item('applied').nextAction, 'records')
 })
-test('applied route requires matching subject, action sid, token and successful applied result', async () => {
-  const { strategyRoute } = await import('../product/ui/strategies/strategy-route.js')
-  const s = strategy({ evolve: { state: 'watch' } })
-  const run: any = {
-    id: 'applied',
-    strategy_id: s.id,
-    action: 'apply',
+test('evolution summaries distinguish receipt outcomes and only describe children in this event', async () => {
+  const { evolutionCopy, recentEvolution } = await import(
+    '../product/ui/strategies/strategy-evolution.js'
+  )
+  const record = {
+    id: 'run',
+    action: 'evolve',
     status: 'completed',
-    result: {
-      evolution: {
-        preview_token: 'token',
-        applied: true,
-        actions: [{ sid: s.id, type: 'demote', from: 'active', to: 'watch' }],
-      },
-    },
+    changed: true,
+    automatic: true,
+    created_at: 1,
+    actions: [{ type: 'demote', nav: 0.94, sid: 'STR_parent' }],
   }
-  const model = (r: any, record = s) => {
-    const v = view({ strategies: [record], runs: [r] })
-    return strategyRoute(v, strategyInventory(v)[0])
+  const active = strategy({ evolve: { state: 'watch' } })
+  const v = view({ strategies: [active] })
+  const item = strategyInventory(v)[0]
+  assert.equal(recentEvolution(item, record, true), '模拟亏损 6%，继续按原计划跟踪。')
+  assert.equal(recentEvolution(item, record, false), '模拟亏损 6%，继续模拟跟踪。')
+  assert.doesNotMatch(recentEvolution(item, undefined, false), /6%|推荐|一级|二级/)
+  assert.match(evolutionCopy({ ...record, status: 'failed', changed: false }).title, /未完成/)
+  assert.match(evolutionCopy({ ...record, changed: false }).title, /没有生效/)
+  const upgrade = {
+    ...record,
+    actions: [
+      { type: 'promote', from: 'tier1', to: 'tier2', nav: 1.04 },
+      { type: 'mutate', sid: 'child' },
+      { type: 'mutate', sid: 'other' },
+    ],
   }
-  assert.deepEqual(model(run).applied, { edge: 'demote', from: 'tracking', to: 'watch' })
-  for (const changed of [
-    { ...run, strategy_id: 'other', subjects: ['other'] },
-    { ...run, status: 'failed' },
-    { ...run, result: { evolution: { ...run.result.evolution, applied: false } } },
-    { ...run, result: { evolution: { ...run.result.evolution, preview_token: undefined } } },
-    {
-      ...run,
-      result: {
-        evolution: {
-          ...run.result.evolution,
-          actions: [{ sid: 'other', type: 'demote', from: 'active', to: 'watch' }],
-        },
-      },
-    },
-  ])
-    assert.equal(model(changed).applied, undefined)
-  const upgraded = strategy({ evolve: { state: 'active', tier: 2 } })
-  const promotion = {
-    ...run,
-    result: {
-      evolution: {
-        ...run.result.evolution,
-        actions: [{ sid: s.id, type: 'promote', from: 'tier1', to: 'tier2' }],
-      },
-    },
-  }
-  assert.equal(model(promotion, upgraded).applied, undefined)
-  assert.equal(model(promotion, upgraded).fact, 'upgraded')
+  assert.equal(evolutionCopy(upgrade).title, '已升级，生成了 2 条新策略')
+  assert.equal(evolutionCopy({ ...upgrade, actions: [upgrade.actions[0]] }).title, '已升级')
+  assert.equal(
+    evolutionCopy({ ...record, actions: [{ type: 'promote', from: 'watch', to: 'active' }] }).title,
+    '风险警示已解除',
+  )
+  assert.equal(evolutionCopy({ ...record, actions: [], changed: false }).title, '这次没有调整')
+  assert.equal(
+    evolutionCopy({ ...record, actions: [{ type: 'retire' }] }).title,
+    '已被淘汰，停止跟踪',
+  )
 })
-test('route connectors follow actual node edges and let both tracking and watch reach stopped', async () => {
-  const { routeConnectors } = await import('../product/ui/strategies/strategy-route.js')
-  const box = (x: number, y: number) => ({ x, y, width: 100, height: 38 })
-  const desktop = routeConnectors(
-    { candidate: box(0, 34), tracking: box(200, 34), watch: box(400, 34), stopped: box(600, 34) },
-    false,
-  )
-  assert.match(desktop.find((p) => p.id === 'backtest')!.path, /^M 100 53 C .*200 53$/)
-  assert.match(desktop.find((p) => p.id === 'demote')!.path, /^M 300 43 C .*400 43$/)
-  assert.match(desktop.find((p) => p.id === 'restore')!.path, /^M 400 63 C .*300 63$/)
-  assert.deepEqual(
-    desktop.filter((p) => p.from).map((p) => p.from),
-    ['tracking', 'watch'],
-  )
-  const mobile = routeConnectors(
-    { candidate: box(0, 24), tracking: box(0, 98), watch: box(156, 98), stopped: box(78, 172) },
-    true,
-  )
-  assert.match(mobile.find((p) => p.id === 'backtest')!.path, /^M 50 62 C .*50 98$/)
-  assert.equal(mobile.filter((p) => p.edge === 'retire').length, 2)
-  assert.ok(mobile.every((p) => p.path.includes(' C ')))
+test('family uses recorded parent links, survives missing records and breaks cycles', async () => {
+  const { strategyFamily, ruleChange } = await import('../product/ui/strategies/strategy-family.js')
+  const parent = strategy({ id: 'a', params: { n: 5 } })
+  const child = strategy({ id: 'b', params: { n: 10 }, mutated_from: 'a' })
+  const other = strategy({ id: 'x' })
+  const grandchild = strategy({
+    id: 'c',
+    kind: 'breakout',
+    params: { n: 30 },
+    mutated_from: 'b',
+    gene: { meta: { parent_b: 'x' } },
+  })
+  const all = [parent, child, grandchild, other]
+  assert.equal(strategyFamily(all, grandchild).root.id, 'a')
+  assert.equal(strategyFamily(all, other).children.get('x')?.[0].id, 'c')
+  assert.equal(strategyFamily([child], child).missingParent, true)
+  assert.equal(ruleChange(parent, child), '把对比时间从 5 天改成 10 天。')
+  assert.match(ruleChange(child, grandchild), /30 天/)
+  const cycle = strategyFamily([{ ...parent, mutated_from: 'c' }, child, grandchild], child)
+  assert.equal(cycle.incomplete, true)
+  assert.equal([...cycle.children.values()].flat().length, 2)
 })
-
 test('sortStrategyInventory prioritizes pending proposals and active bands stably', () => {
   const strategies = [
     strategy({ id: 'stopped', status: 'retired' }),
@@ -577,27 +487,40 @@ test('strategyStopFact distinguishes eliminated vs manual stop and never folds u
   assert.equal(strategyStopFact(strategy({ status: 'active' })), undefined)
 })
 
-test('routeConnectors separates restore and retire labels on desktop and mobile', async () => {
-  const { routeConnectors } = await import('../product/ui/strategies/strategy-route.js')
-  const box = (x: number, y: number) => ({ x, y, width: 104, height: 46 })
-  for (const [boxes, isMobile] of [
-    [
-      {
-        candidate: box(0, 18),
-        tracking: box(160, 18),
-        watch: box(320, 18),
-        stopped: box(240, 118),
-      },
-      false,
-    ],
-    [
-      { candidate: box(0, 8), tracking: box(0, 92), watch: box(144, 92), stopped: box(72, 196) },
-      true,
-    ],
-  ] as const) {
-    const connectors = routeConnectors(boxes, isMobile)
-    const restore = connectors.find((c) => c.id === 'restore')!
-    const retire = connectors.find((c) => c.label === '评估淘汰')!
-    assert.ok((retire.labelY ?? 0) - (restore.labelY ?? 0) >= 24)
+test('warning follows confirmed data, including a pending or expired recovery', async () => {
+  const { adjustmentNotice } = await import('../product/ui/strategies/strategy-preview.js')
+  const s = strategy({ evolve: { state: 'watch', tier: 2 } })
+  const preview = {
+    strategy_id: s.id,
+    preview_status: 'pending',
+    valid: true,
+    preview_token: 'key',
+    actions: [{ sid: s.id, type: 'promote', from: 'watch', to: 'active' }],
   }
+  const item = strategyInventory(view({ strategies: [s], preview }))[0]
+  assert.equal(item.band, 'tracking')
+  assert.equal(item.riskWarning, true)
+  assert.equal(item.statusText, '建议解除风险警示，等你决定')
+  assert.equal(adjustmentNotice({ actions: [{ type: 'demote' }] }), '建议添加风险警示，等你决定')
+  assert.equal(
+    adjustmentNotice({ actions: [{ type: 'promote', clears_warning: true }] }),
+    '建议升级并解除风险警示，等你决定',
+  )
+  const stale = strategyInventory(
+    view({ strategies: [s], preview: { ...preview, valid: false, preview_status: 'stale' } }),
+  )[0]
+  assert.equal(stale.riskWarning, true)
+  assert.equal(stale.nextAction, 'evolve')
+  const ordinary = strategy({ evolve: { state: 'active' } })
+  const pending = strategyInventory(
+    view({
+      strategies: [ordinary],
+      preview: { ...preview, actions: [{ sid: s.id, type: 'demote' }] },
+      pool: {
+        per_strategy: [{ strategy_id: s.id, valid_shadow_days: 5, reason: '建议添加风险警示' }],
+      },
+    }),
+  )[0]
+  assert.equal(pending.riskWarning, false)
+  assert.deepEqual(filterStrategyInventory([item, pending], 'all', '风险警示'), [item])
 })

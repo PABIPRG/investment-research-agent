@@ -8,11 +8,12 @@ import {
   actionLabels,
   instant,
   previewState,
-  resultNotice,
   runLabels,
   type StrategyView,
   type Edit,
 } from './model.js'
+import { resultNotice } from './strategy-notice.js'
+import { adjustmentExplanation } from './strategy-adjustment.js'
 import { BackgroundPanel } from './BackgroundPanel.js'
 import { PageActions } from './PageActions.js'
 import { RunHistory } from './RunHistory.js'
@@ -103,22 +104,22 @@ export function StrategyPage() {
         <>
           {!view.preview.strategy_id && view.preview.actions?.length > 0 && (
             <section className={`${panel.panel} ${local.proposal}`}>
-              <h2>全池进化预案</h2>
+              <h2>全部策略的调整建议</h2>
               <p>
                 {pendingPool
-                  ? '待你确认，尚未应用'
+                  ? '以下调整会一起生效，是否采纳由你决定。'
                   : outdatedPool
                     ? previewState(pool.preview_status)
-                    : '预案状态待核对'}
+                    : '暂时无法确认这份建议是否有效'}
               </p>
               {view.preview.actions.map((a: any, i: number) => (
                 <p key={i}>
                   <strong>
                     {view.strategies.find((s) => s.id === (a.sid || a.parent))?.name ||
                       a.name ||
-                      '新候选'}
+                      '新策略'}
                   </strong>{' '}
-                  · {a.reason || a.name}
+                  · 建议{adjustmentExplanation(a).label}。{adjustmentExplanation(a).why}
                 </p>
               ))}
               {outdatedPool && active > 0 && (
@@ -133,10 +134,12 @@ export function StrategyPage() {
                       action: 'apply',
                       poolVersion: view.state_version,
                       token: view.preview.preview_token,
+                      adjustments: view.preview.actions,
+                      strategies: view.strategies,
                     })
                   }
                 >
-                  查看并确认应用
+                  查看调整详情
                 </button>
               )}
             </section>
@@ -196,7 +199,7 @@ export function StrategyPage() {
               strategy={strategy}
               view={view}
               close={navigation.close}
-              returnTo={navigation.details[index - 1]?.name}
+              returnTo={index > 0 ? '策略家族树' : undefined}
               edit={setEdit}
               open={navigation.open}
               feedback={detailFeedback?.id === strategy.id ? detailFeedback.text : undefined}

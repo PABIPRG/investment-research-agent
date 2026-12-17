@@ -198,41 +198,6 @@
     grid-template-columns: 1fr;
   }
 }
-.previewConfirm {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.previewSummary {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-sm, 8px);
-  background: var(--hh-paper);
-  font-size: 0.9286rem;
-  line-height: 1.65;
-  color: var(--hh-ink);
-}
-.autoApplyNotice {
-  display: block;
-  margin-top: 6px;
-  font-weight: 500;
-  color: var(--hh-warning);
-}
-.previewActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hh-line);
-}
-.busyStatus {
-  margin: 12px 0 0;
-  color: var(--hh-muted);
-  font-size: 0.8571rem;
-  line-height: 1.5;
-}
 @media (min-width: 601px) and (max-width: 900px) {
   main.strategyPage {
     padding: 18px 16px;

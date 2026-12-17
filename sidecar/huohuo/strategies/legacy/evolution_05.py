@@ -15,7 +15,12 @@ def _apply_action(store: JsonStore, a: dict, *, plugin_registry=None) -> None:
             rec = dict(current or {})
             ev = dict(rec.get('evolve') or {})
             if a['type'] == 'promote':
-                ev.update({'tier': 2, 'state': 'active', 'updated_at': ts, 'note': a['reason']})
+                if a.get('from') == 'watch' and a.get('to') == 'active':
+                    if rec.get('status') != 'active' or ev.get('state') != 'watch':
+                        raise EvolutionPreviewConflict('策略风险警示已变化，请重新评估')
+                else:
+                    ev['tier'] = 2
+                ev.update({'state': 'active', 'updated_at': ts, 'note': a['reason']})
             elif a['type'] == 'demote':
                 ev.update({'state': 'watch', 'updated_at': ts, 'note': a['reason']})
             else:
@@ -94,17 +99,18 @@ def _lifecycle_entry(record: dict) -> dict:
 
 def _lifecycle(store: JsonStore, strategy_id: str | None=None) -> dict[str, list[dict]]:
     from .evolution_02 import _strategy_record
-    groups = {key: [] for key in ('active', 'candidate', 'retired', 'watch', 'rejected')}
+    # watch is an evolution flag on an active strategy, counted in evolution_counts only.
+    groups = {key: [] for key in ('active', 'candidate', 'retired', 'rejected')}
     for record in (store.all('strategies') or {}).values():
         if not isinstance(record, dict):
             continue
         entry = _lifecycle_entry(record)
         status_value = str(record.get('status') or '')
         evolve_state = str((record.get('evolve') or {}).get('state') or '')
+        if status_value == 'active' and evolve_state == 'retired':
+            status_value = 'retired'
         if status_value in groups:
             groups[status_value].append(entry)
-        if status_value == 'active' and evolve_state in {'watch', 'retired'}:
-            groups[evolve_state].append(entry)
     if strategy_id is None:
         return groups
     _strategy_record(store, strategy_id)
@@ -193,6 +199,9 @@ def status(store: JsonStore | None=None, strategy_id: str | None=None, include_h
             reason = '当前没有满足条件的衍生候选；需核对影子净值、样本外阈值、变异冷却和策略相关性'
             behavior = '无可衍生动作'
         per_strategy.append({'strategy_id': s.get('id'), 'name': s.get('name'), 'kind': s.get('kind'), 'tier': int(ev.get('tier') or 1), 'symbols': s.get('symbols'), 'nav': None, 'valid_shadow_days': valid_days, 'minimum_shadow_days': settings.evolve_min_days, 'remaining_shadow_days': remaining, 'closed_win_rate_pct': None, 'closed_trades': 0, 'decision': 'none', 'reason': reason, 'behavior': behavior})
+    for entry in per_strategy:
+        record = strats.get(entry['strategy_id']) or {}
+        entry['risk_warning'] = record.get('status') == 'active' and (record.get('evolve') or {}).get('state') == 'watch'
     runtime = store.get(_PREVIEW_COLLECTION, _CLOSED_LOOP_RUNTIME_KEY) or {}
     from .scheduler import next_closed_loop_run_at
     last_applied = _last_applied_at(store, strategy_id)

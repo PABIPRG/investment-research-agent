@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createStrategyTools,losslessJson,strategyConfirmed,strategyChatView} from '../product/chat/strategy-tools.js'
+import {boundedStrategyChatView,createStrategyTools,losslessJson,strategyConfirmed,strategyChatView} from '../product/chat/strategy-tools.js'
 import {createStrategyBridge} from '../product/ui/strategies/bridge.js'
 import {heldPositionCount} from '../product/ui/strategies/model.js'
 const approved={answers:[{id:'strategy-confirm',selected:['确认执行']}]}
@@ -10,6 +10,35 @@ test('策略确认只接受原生单选；自由回答/跳过/伪造不提交',(
 })
 test('策略工具回执规范化为无损 JSON',()=>{
   assert.deepEqual(losslessJson({zero:-0,missing:Number.NaN,infinite:Infinity,rows:[{value:-0}]}),{zero:0,missing:null,infinite:null,rows:[{value:0}]})
+})
+test('聊天精简策略列表仍区分跟踪、风险警示与等级，不附带进化长文',()=>{
+ const strategies=[
+   {id:'A',status:'active',evolve:{state:'watch',tier:2,note:'x'.repeat(19000)}},
+   {id:'B',status:'active',evolve:{state:'active',tier:2}},
+   {id:'C',status:'candidate'},
+ ]
+ const view=boundedStrategyChatView({strategies})
+ assert.equal(view.truncated,true)
+ assert.equal(view.strategies[0].status,'active')
+ assert.deepEqual(view.strategies[0].evolve,{state:'watch',tier:2})
+ assert.deepEqual(view.strategies[1].evolve,{state:'active',tier:2})
+ assert.equal(view.strategies[2].evolve,undefined)
+})
+test('聊天查询与页面使用同一进化记录接口，保留分页和筛选且不发起确认',async()=>{
+ const previous=globalThis.fetch
+ const query={strategy_id:'STR_test',evolution_page:2,changes_only:true}
+ const response={page:2,total:100,changed_total:4,events:[{id:'latest',changed:true}]}
+ const seen:any[]=[]
+ globalThis.fetch=async(url:any,init:any)=>{seen.push([String(url),JSON.parse(init.body)]);return Response.json(response)}
+ try{
+  const tool=createStrategyTools('http://127.0.0.1:18840','fixture').find(x=>x.name==='read_strategy_records') as any
+  const exec={agent:{session:{id:'chat'}},callId:'read-page',signal:new AbortController().signal}
+  assert.equal(tool.parameters.properties.evolution_page.minimum,1)
+  assert.equal(tool.parameters.properties.changes_only.type,'boolean')
+  assert.deepEqual(await tool.execute(query,exec),response)
+  await assert.rejects(tool.execute({...query,principal:'other'},exec))
+  assert.deepEqual(seen,[['http://127.0.0.1:18840/strategies/query',query]])
+ }finally{globalThis.fetch=previous}
 })
 test('策略持仓摘要只计算实际持有，不把空仓监控行算成持仓',()=>{
   assert.equal(heldPositionCount([{status:'flat'},{status:'holding'}]),1)

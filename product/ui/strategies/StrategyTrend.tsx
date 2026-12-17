@@ -191,7 +191,7 @@ export function StrategyTrend({ shadow }: { shadow?: StrategyShadowState }) {
         <span>{points.at(-1)!.date}</span>
       </div>
       <details className={detailsCss.disclosure}>
-        <summary>查看每日收益</summary>
+        <summary>查看每天的累计收益</summary>
         <div className={detailsCss.disclosureBody}>
           <table>
             <thead>

@@ -507,6 +507,127 @@ class StrategySignalLoopTests(unittest.TestCase):
         self.assertEqual(row['status'], 'delivered')
         self.assertIn('自进化已自动应用', row['title'])
 
+    def test_warning_continues_the_same_simulation_on_the_next_shadow_update(self):
+        source = fixtures.bars
+
+        def with_drop(*args, **kwargs):
+            bars = source(*args, **kwargs)
+            for row in bars:
+                if row['date'] >= '2025-10-04':
+                    for field in ('open', 'high', 'low', 'close'):
+                        row[field] *= .93
+            return bars
+
+        sid = self.activate()['id']
+        docs = Documents(self.core.store, 'alice')
+
+        def run(action, **extra):
+            revision = docs.get('strategies', sid)['revision']
+            return self.command(action, {'strategy_id': sid, 'revision': revision, **extra})
+
+        with patch.object(fixtures, 'bars', with_drop):
+            for _ in range(5):
+                last = run('shadow')['snapshot']
+                self.time += 86400
+            self.assertTrue(.90 < last['nav'] <= .95)
+            history = docs.all('shadow_equity')
+            calls = len(self.calls)
+            preview = run('evolve')['evolution']
+            self.assertEqual([a['type'] for a in preview['actions']], ['demote'])
+            self.assertFalse(self.service.read('alice', sid)['pool']['per_strategy'][0]['risk_warning'])
+            run('apply', preview_token=preview['preview_token'])
+            self.assertEqual(len(self.calls), calls)
+            self.assertEqual(docs.all('shadow_equity'), history)
+            following = run('shadow')['snapshot']
+        self.assertEqual(following['trajectory_id'], last['trajectory_id'])
+        self.assertLess(following['nav'], last['nav'])
+        progress = self.service.read('alice', sid)['pool']['per_strategy'][0]
+        self.assertEqual(progress['valid_shadow_days'], 6)
+        self.assertTrue(progress['risk_warning'])
+
+    def test_warning_keeps_shadow_history_and_tier_two_can_recover_once(self):
+        from huohuo.strategies.evolution_records import read_evolution_page
+        from huohuo.personalization.legacy.personalize import _active_strategies
+        strategy, docs = self.seed_evolution_strategy([1, 1.01, 1.02, 1.03, 1.05])
+        self.enable_channels(['app'], {})
+        sid = strategy['id']
+
+        def assess():
+            current = docs.get('strategies', sid)
+            return self.command('evolve', {'strategy_id': sid, 'revision': current['revision']})
+
+        def append_nav(day, nav):
+            row = docs.get('shadow_equity', '2025-09-24')
+            row['overall_nav'] = nav
+            row['strategies'][sid].update(nav=nav, equity=nav * 100000)
+            with self.core.store.transaction():
+                docs.set('shadow_equity', f'2025-09-{day}', row)
+
+        self.assertTrue(assess()['evolution_auto_apply']['applied'])
+        original = docs.get('strategies', sid)
+        self.assertEqual(original['evolve']['tier'], 2)
+        children = set(docs.all('strategies'))
+        append_nav(25, 0.95)
+        history = docs.all('shadow_equity')
+        meta = docs.get('shadows', 'meta:' + sid)
+        warning = assess()
+        self.assertEqual([a['type'] for a in warning['evolution']['actions']], ['demote'])
+        self.assertEqual(docs.all('shadow_equity'), history)
+        self.assertEqual(docs.get('shadows', 'meta:' + sid), meta)
+        self.assertEqual(docs.get('strategies', sid)['status'], 'active')
+        self.assertNotIn(sid, [rec['id'] for rec in _active_strategies(docs)])
+        view = self.service.read('alice', sid)
+        self.assertIn(sid, view['automation']['strategy_ids'])
+        self.assertEqual(view['pool']['counts']['active'], 1)
+        self.assertEqual(sum(view['pool']['counts'].values()), 1)
+        self.assertEqual(view['pool']['evolution_counts']['watch'], 1)
+        self.assertTrue(view['pool']['per_strategy'][0]['risk_warning'])
+        self.assertEqual(assess()['evolution']['actions'], [])
+        append_nav(26, 1.01)
+        held = assess()['evolution']
+        self.assertEqual(held['actions'], [])
+        self.assertEqual(held['per_strategy'][0]['behavior'], '风险警示')
+        self.assertNotIn('≤', held['per_strategy'][0]['reason'])
+        append_nav(27, 1.03)
+        recovered = assess()
+        self.assertTrue(recovered['evolution_auto_apply']['applied'])
+        self.assertEqual([(a['type'], a['from'], a['to']) for a in recovered['evolution']['actions']],
+                         [('promote', 'watch', 'active')])
+        self.assertEqual(set(docs.all('strategies')), children)
+        self.assertEqual(docs.get('strategies', sid)['evolve']['tier'], 2)
+        self.assertIn(sid, [rec['id'] for rec in _active_strategies(docs)])
+        self.assertEqual(assess()['evolution']['actions'], [])
+        final = self.service.read('alice', sid)['pool']['per_strategy'][0]
+        self.assertFalse(final['risk_warning'])
+        self.assertEqual(final['valid_shadow_days'], 8)
+        changes = read_evolution_page(self.service, 'alice', {
+            'strategy_id': sid, 'evolution_page': 1, 'changes_only': True,
+        })
+        self.assertEqual((changes['total'], changes['changed_total']), (6, 3))
+        self.assertTrue(all(row['automatic'] for row in changes['events']))
+        self.assertEqual([row['actions'][0]['nav'] for row in changes['events']], [1.03, .95, 1.05])
+        self.assertNotIn('推荐', str(changes))
+        self.assertNotIn('推荐', held['per_strategy'][0]['reason'])
+        for result, label in [(warning, '风险警示'), (recovered, '解除风险警示')]:
+            notice = self.core.store._connect().execute(
+                'SELECT channel,body FROM notification_queue WHERE principal=? AND source_id=?',
+                ('alice', result['evolution']['preview_token']),
+            ).fetchall()
+            self.assertEqual([row['channel'] for row in notice], ['app'])
+            self.assertIn(label, notice[0]['body'])
+
+    def test_warning_does_not_block_retirement_or_survive_it(self):
+        strategy, docs = self.seed_evolution_strategy([1, 0.98, 0.97, 0.95, 0.90])
+        sid = strategy['id']
+        with self.core.store.transaction():
+            docs.set('strategies', sid, {**strategy, 'evolve': {'state': 'watch', 'tier': 2}})
+        result = self.command('evolve', {'strategy_id': sid, 'revision': strategy['revision']})
+        self.assertEqual([a['type'] for a in result['evolution']['actions']], ['retire'])
+        view = self.service.read('alice', sid)
+        self.assertEqual(view['strategies'][0]['status'], 'retired')
+        self.assertFalse(view['pool']['per_strategy'][0]['risk_warning'])
+        self.assertNotIn(sid, view['automation']['strategy_ids'])
+
     def test_poor_strategy_auto_retires_and_keeps_result_notice(self):
         strategy, docs = self.seed_evolution_strategy([0.98, 0.95, 0.92, 0.89, 0.85])
         self.enable_channels(

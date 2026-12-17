@@ -30,7 +30,7 @@ class SecurityBackground(SecurityFixture,unittest.TestCase):
         self.assertEqual(progress['valid_shadow_days'],1)
         self.assertEqual(progress['minimum_shadow_days'],5)
         self.assertEqual(progress['remaining_shadow_days'],4)
-        self.assertIn('还差 4 日',progress['reason'])
+        self.assertIn('再跟踪 4 个交易日就能评估',progress['reason'])
         self.time+=86400
         later=self.command('shadow',dict(strategy_id=s['id'],revision=s['revision']))
         self.assertEqual(later['snapshot']['trajectory_id'],snap['trajectory_id'])

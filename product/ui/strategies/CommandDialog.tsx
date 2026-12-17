@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { DatePicker } from '../shared/DatePicker.js'
-import { request, errorText } from '../shared/api.js'
+import { StrategyConfirmation, confirmationLabel } from './StrategyConfirmation.js'
+import { request, errorText, ApiError } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
 import { StrategyForm } from './StrategyForm.js'
 import { SignalPolicyForm } from './SignalPolicyForm.js'
 import { actionLabels, type Edit } from './model.js'
 import css from '../Business.module.css'
 import form from '../Form.module.css'
-import local from './Strategy.module.css'
+import local from './StrategyConfirmation.module.css'
 export function CommandDialog({
   edit,
   close,
@@ -23,7 +24,7 @@ export function CommandDialog({
     [error, setError] = useState('')
   const hasForm =
     !edit.payload && ['create', 'backtest', 'schedule', 'signal_policy'].includes(edit.action)
-  const summary = useRef<HTMLParagraphElement>(null)
+  const summary = useRef<HTMLDivElement>(null)
   const lastField = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     if (preview) summary.current?.focus()
@@ -33,14 +34,13 @@ export function CommandDialog({
     setBusy(true)
     setError('')
     try {
-      setPreview(
-        await request('strategy-command', {
-          operation: 'prepare',
-          request_key: crypto.randomUUID(),
-          action: edit.action,
-          payload,
-        }),
-      )
+      const response = await request<{ summary: string }>('strategy-command', {
+        operation: 'prepare',
+        request_key: crypto.randomUUID(),
+        action: edit.action,
+        payload,
+      })
+      setPreview({ ...response, proposed: payload })
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -58,11 +58,6 @@ export function CommandDialog({
       })
   }
   useEffect(prepareCommand, [])
-  const policy = edit.strategy?.execution_policy
-  const autoApply =
-    edit.action === 'evolve' &&
-    policy?.evolution_notifications === true &&
-    policy.auto_apply_evolution === true
   const commit = async () => {
     setBusy(true)
     setError('')
@@ -74,20 +69,33 @@ export function CommandDialog({
       })
       done(r)
     } catch (e) {
-      setError(errorText(e))
+      setError(
+        e instanceof ApiError && e.status < 500
+          ? errorText(e)
+          : '暂时无法确认操作结果。请先关闭窗口、刷新记录，核对结果后再决定是否重试。',
+      )
     } finally {
       setBusy(false)
     }
   }
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
   return (
-    <DetailPanel compact deferReminders title={actionLabels[edit.action]} close={close}>
+    <DetailPanel
+      compact
+      deferReminders
+      title={
+        edit.action === 'retire' && edit.strategy?.status === 'candidate'
+          ? '停止验证'
+          : actionLabels[edit.action]
+      }
+      close={close}
+    >
       {error && (
         <p ref={revealDialogAlert} className={form.error} role="alert">
           {error}
         </p>
       )}
-      {error && !preview && edit.action === 'evolve' && (
+      {error && !preview && !hasForm && (
         <button disabled={busy} onClick={prepareCommand}>
           重新预览
         </button>
@@ -140,7 +148,7 @@ export function CommandDialog({
               }}
             >
               <p>
-                <strong>{edit.strategy?.name}</strong> · 样本内/外 70 / 30
+                <strong>{edit.strategy?.name}</strong> · 用最后约 30% 的行情单独检验策略
               </p>
               <label>
                 开始日期
@@ -166,15 +174,19 @@ export function CommandDialog({
                   {[
                     [
                       'commission',
-                      '单边佣金（bps）',
+                      '每次买卖的佣金（万分之几）',
                       edit.strategy?.backtest?.costs?.commission_bps ?? 5,
                     ],
                     [
                       'slippage',
-                      '单边滑点（bps）',
+                      '每次成交的滑点（万分之几）',
                       edit.strategy?.backtest?.costs?.slippage_bps ?? 0,
                     ],
-                    ['tax', '卖出税假设（bps）', edit.strategy?.backtest?.costs?.sell_tax_bps ?? 0],
+                    [
+                      'tax',
+                      '卖出时的税费（万分之几）',
+                      edit.strategy?.backtest?.costs?.sell_tax_bps ?? 0,
+                    ],
                   ].map(([id, label, value]) => (
                     <label key={id}>
                       {label}
@@ -193,7 +205,11 @@ export function CommandDialog({
                 </div>
               )}
               <p className={css.note}>
-                40–1095个自然日。费用为研究假设；同标的买入持有使用相同费率，另列0/5/10bps。未完整模拟撮合、T+1及涨跌停。
+                可选择 40 至 1095 个自然日。
+                {edit.strategy?.definition_version === 2
+                  ? '滑点是预期价格与成交价格的差额。这里填 5，表示每成交 1 万元估算 5 元。对比一直持有的收益时也使用相同费率。'
+                  : '这条策略回测时不扣除交易费用。'}
+                回测无法完全模拟实际成交、T+1 和涨跌停限制。
               </p>
               <div className={form.actions}>
                 <button data-variant="primary" type="submit" disabled={busy}>
@@ -213,17 +229,12 @@ export function CommandDialog({
       )}
       {preview && (
         <div className={local.previewConfirm}>
-          <p ref={summary} tabIndex={-1} className={local.previewSummary}>
-            {preview.summary}
-            {autoApply && (
-              <strong className={local.autoApplyNotice}>
-                已开启自动应用。确认评估后，符合条件的新调整会自动生效。
-              </strong>
-            )}
-          </p>
+          <div ref={summary} tabIndex={-1} className={local.previewSummary}>
+            <StrategyConfirmation edit={edit} preview={preview} />
+          </div>
           <div className={local.previewActions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
-              确认执行
+              {confirmationLabel(edit)}
             </button>
             {hasForm && (
               <button
@@ -238,14 +249,16 @@ export function CommandDialog({
               </button>
             )}
             <button disabled={busy} onClick={close}>
-              暂不执行
+              {edit.action === 'apply' ? '先不调整' : '暂不执行'}
             </button>
           </div>
         </div>
       )}
       {busy && (
         <p className={local.busyStatus} role="status">
-          {preview ? '正在执行。可以关闭后从运行记录查看进度。' : '正在准备预览…'}
+          {preview
+            ? '正在处理。关闭窗口不会取消操作，可以在近期操作记录里查看结果。'
+            : '正在准备操作说明…'}
         </p>
       )}
     </DetailPanel>

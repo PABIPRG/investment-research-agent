@@ -79,7 +79,7 @@ export function StrategyInventory({
             aria-label={`${pending[0].strategy.name} · 查看调整`}
             onClick={() => open(pending[0].strategy.id, 'evolution')}
           >
-            1 项待确认 →
+            查看调整建议 →
           </button>
         ) : (
           pending.length > 1 && (
@@ -95,7 +95,7 @@ export function StrategyInventory({
                   setMenuId(menuId === 'pending' ? undefined : 'pending')
                 }}
               >
-                {pending.length} 项待确认 ▾
+                {pending.length} 条策略有调整建议 ▾
               </summary>
               <div data-menu-panel onClickCapture={() => setMenuId(undefined)}>
                 {pending.map((item) => (
@@ -125,7 +125,6 @@ export function StrategyInventory({
           counts={{
             candidate: items.filter((i) => i.band === 'candidate').length,
             tracking: items.filter((i) => i.band === 'tracking').length,
-            watch: items.filter((i) => i.band === 'watch').length,
             stopped: items.filter((i) => i.band === 'stopped').length,
           }}
           onSelect={setBand}
@@ -189,7 +188,7 @@ export function StrategyInventory({
                         />
                         {item.stateLabel}
                       </strong>
-                      {item.actionCount > 0 && <StatusTag tone="warn">待确认</StatusTag>}
+                      {item.riskWarning && <StatusTag tone="warn">风险警示</StatusTag>}
                       {item.band === 'stopped' && stopFact && (
                         <StatusTag tone="active">
                           {stopFact === 'eliminated' ? '评估淘汰' : '手动'}
@@ -246,7 +245,7 @@ export function StrategyInventory({
                             <button
                               onClick={() => edit({ action: 'retire', strategy: item.strategy })}
                             >
-                              停止验证
+                              {item.band === 'candidate' ? '停止验证' : '停止跟踪'}
                             </button>
                           )}
                           <div className={menuCss.menuDivider} role="separator" />

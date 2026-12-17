@@ -1,4 +1,6 @@
 import { actionLabels, runLabels, instant, type StrategyView, type Run } from './model.js'
+import { backtestConclusion } from './strategy-records.js'
+import { dataOrigin } from './strategy-run.js'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
@@ -22,21 +24,23 @@ export function outcome(r: Run) {
   if (r.action === 'recall')
     return `${r.result?.suggestions?.length ?? 0} 项召回建议；${r.result?.note || '等待确认，不沿用旧验证结论'}`
   if (r.result?.backtest)
-    return `${r.result.backtest.reason} · ${r.result.backtest.engine_version || 'legacy engine'} · ${r.result.backtest.data_mode?.join('/') || '旧口径'}`
+    return `${backtestConclusion(r.result.backtest.verification_status)} · ${dataOrigin(r.result.backtest.data_mode)}`
   if (r.result?.evolution) {
     const e = r.result.evolution
     return (
       e.data_note ||
       (e.applied
-        ? `${e.actions?.length ?? 0} 项调整已应用`
-        : `${e.actions?.length ?? 0} 项候选已生成；未在本次运行中应用`)
+        ? `${e.actions?.length ?? 0} 项调整已生效`
+        : e.actions?.length
+          ? `评估时提出了 ${e.actions.length} 项调整建议`
+          : '这次没有调整建议')
     )
   }
   return r.action === 'create'
     ? '已保存候选，等待回测'
     : r.action === 'retire'
       ? '已停止参与验证'
-      : '查看关联记录与依据'
+      : '查看操作记录'
 }
 export function RunHistory({
   view,

@@ -53,9 +53,6 @@
 .dot[data-state='tracking'] {
   background: var(--dsw-alias-state-business-primary);
 }
-.dot[data-state='watch'] {
-  background: var(--hh-warning);
-}
 .dot[data-state='stopped'] {
   display: none;
 }

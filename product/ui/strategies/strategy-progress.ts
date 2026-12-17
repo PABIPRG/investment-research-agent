@@ -13,17 +13,12 @@ export type StrategyEvolutionProgress = {
   derivativeStrategies: Strategy[]
 }
 
-export type StrategyWorkflowBand =
-  | 'candidate'
-  | 'tracking'
-  | 'watch'
-  | 'stopped'
-  | 'rejected'
-  | 'unknown'
+export type StrategyWorkflowBand = 'candidate' | 'tracking' | 'stopped' | 'rejected' | 'unknown'
 export type StrategyInventoryItem = {
   strategy: Strategy
   progress: StrategyEvolutionProgress
   band: StrategyWorkflowBand
+  riskWarning: boolean
   stateLabel: string
   actionCount: number
   outdated?: 'expired' | 'stale'
@@ -40,7 +35,6 @@ export type StrategyInventoryItem = {
 export const strategyWorkflowLabels: Record<StrategyWorkflowBand, string> = {
   candidate: '待回测',
   tracking: '跟踪中',
-  watch: '观察中',
   stopped: '已停止',
   rejected: '未采用',
   unknown: '状态待核对',
@@ -71,9 +65,9 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
             ? 'candidate'
             : strategy.status !== 'active'
               ? 'unknown'
-              : strategy.evolve?.state === 'watch'
-                ? 'watch'
-                : 'tracking'
+              : 'tracking'
+    // Only the applied flag is authoritative. A pending adjustment cannot change this tag.
+    const riskWarning = band === 'tracking' && strategy.evolve?.state === 'watch'
     const upgraded = Number(strategy.evolve?.tier) >= 2
     const evaluated = view.runs.some(
       (r) =>
@@ -91,7 +85,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       if (actionCount) nextAction = 'proposal'
       else if (outdated) nextAction = 'evolve'
       else if (band === 'candidate') nextAction = 'backtest'
-      else if (!automated && ['tracking', 'watch'].includes(band)) nextAction = needed
+      else if (!automated && band === 'tracking') nextAction = needed
     }
     const stopFact = band === 'stopped' ? strategyStopFact(strategy) : undefined
     const statusText = running
@@ -112,16 +106,16 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
                 ? '请核对策略记录'
                 : band === 'candidate'
                   ? strategy.mutated_from
-                    ? '衍生候选，需独立回测'
+                    ? '这条新策略需要单独回测'
                     : '先用历史行情检验规则'
-                  : band === 'watch'
-                    ? '继续模拟跟踪，暂停推荐'
+                  : riskWarning
+                    ? '保留原来的模拟记录，继续跟踪'
                     : upgraded
                       ? '已升级，继续模拟跟踪'
                       : evaluated
                         ? '已评估，继续模拟跟踪'
                         : progress.remainingShadowDays > 0
-                          ? `再跟踪 ${progress.remainingShadowDays} 个有效交易日可评估`
+                          ? `再跟踪 ${progress.remainingShadowDays} 个交易日就能评估`
                           : automated
                             ? '已满足条件，等待后台评估'
                             : '可以评估了'
@@ -129,6 +123,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       strategy,
       progress,
       band,
+      riskWarning,
       stateLabel: strategyWorkflowLabels[band],
       actionCount,
       outdated,
@@ -138,8 +133,8 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       nextLabel:
         nextAction === 'records'
           ? running
-            ? '查看运行'
-            : '查看记录'
+            ? '查看进度'
+            : '查看近期操作'
           : nextAction === 'proposal'
             ? '查看调整'
             : outdated
@@ -157,14 +152,14 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
 }
 
 const bandRank: Record<StrategyWorkflowBand, number> = {
-  watch: 1,
   tracking: 2,
   candidate: 3,
   unknown: 4,
   rejected: 5,
   stopped: 5,
 }
-const itemRank = (item: StrategyInventoryItem) => (item.actionCount > 0 ? 0 : bandRank[item.band])
+const itemRank = (item: StrategyInventoryItem) =>
+  item.actionCount > 0 ? 0 : item.riskWarning ? 1 : bandRank[item.band]
 export function sortStrategyInventory(items: readonly StrategyInventoryItem[]) {
   return [...items].sort((a, b) => itemRank(a) - itemRank(b))
 }
@@ -178,8 +173,10 @@ export function filterStrategyInventory(
   return items.filter((item) => {
     if (band !== 'all' && item.band !== band) return false
     if (!needle) return true
+    if (needle === '风险警示') return item.riskWarning
     const haystack = [
       item.strategy.name,
+      item.riskWarning ? '风险警示' : '',
       item.progress.reason,
       ...item.strategy.securities.flatMap((security) => [security.code, security.name]),
     ]
@@ -230,7 +227,7 @@ export function strategyEvolutionProgress(
       minimumShadowDays,
       remainingShadowDays,
       status: 'candidate',
-      reason: '策略尚未完成有效回测，先进入参与验证后才计算衍生门槛。',
+      reason: '策略完成有效回测、进入跟踪后才计算衍生门槛。',
       derivativeCandidates: derivativeCandidates.size,
       derivativeStrategies,
     }
@@ -262,7 +259,7 @@ export function strategyEvolutionProgress(
       minimumShadowDays,
       remainingShadowDays,
       status: 'waiting',
-      reason: `本策略已有 ${validShadowDays} 个有效影子日期，还差 ${remainingShadowDays} 个交易日才进入衍生判定。`,
+      reason: `已跟踪 ${validShadowDays} 个交易日，再跟踪 ${remainingShadowDays} 个交易日就能评估。`,
       derivativeCandidates: derivativeCandidates.size,
       derivativeStrategies,
     }
@@ -274,7 +271,7 @@ export function strategyEvolutionProgress(
       remainingShadowDays,
       status: 'derived',
       reason: derivativeCandidates.size
-        ? `已生成 ${derivativeCandidates.size} 个衍生候选，等待确认应用。`
+        ? `建议生成 ${derivativeCandidates.size} 条新策略，等你决定是否应用。`
         : `已产生 ${derivativeStrategies.length} 个衍生策略。`,
       derivativeCandidates: derivativeCandidates.size,
       derivativeStrategies,

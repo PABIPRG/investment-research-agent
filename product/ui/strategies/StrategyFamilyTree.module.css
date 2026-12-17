@@ -1,0 +1,167 @@
+button.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font-size: 13px;
+}
+.returnName {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tree {
+  container-type: inline-size;
+  text-align: left;
+  color: var(--hh-ink);
+  overflow-wrap: anywhere;
+}
+.tree p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--hh-muted);
+  line-height: 1.6;
+}
+.tree .roots,
+.tree .branches {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+.tree .branches {
+  padding-left: 30px;
+}
+.tree .branches:has(> [data-deep]) {
+  padding-left: 0;
+}
+.branches > .branch {
+  position: relative;
+  padding-top: 12px;
+  --line: color-mix(in srgb, var(--hh-ink) 35%, transparent);
+}
+.branches > .branch::before,
+.branches > .branch:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: 0;
+  height: 40px;
+  width: 18px;
+  border-left: 1.5px solid var(--line);
+}
+.branches > .branch::before {
+  border-bottom: 1.5px solid var(--line);
+  border-bottom-left-radius: 8px;
+}
+.branches > .branch:not(:last-child)::after {
+  height: 100%;
+  width: 0;
+}
+.branch[data-deep]::before,
+.branch[data-deep]:not(:last-child)::after {
+  display: none;
+}
+.relative {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 56px;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-surface);
+  border-radius: var(--hh-radius-md);
+  padding: 10px 13px;
+}
+.relative[aria-current] {
+  background: var(--dsw-alias-state-business-tertiary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent);
+}
+.relative[aria-current] .status {
+  color: var(--dsw-alias-state-business-primary);
+}
+.rule {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.rule strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.rule p {
+  margin: 3px 0 0;
+}
+.status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--hh-muted);
+}
+.rule button.name,
+.rule button.toggle {
+  min-height: 0;
+  height: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--hh-ink);
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+.rule button.name:hover {
+  color: var(--dsw-alias-link);
+  text-decoration: underline;
+}
+.rule p button.name,
+.rule button.toggle {
+  font-size: 13px;
+  color: var(--dsw-alias-link);
+}
+.rule button.toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin: -3px 0 0 3px;
+}
+.toggle[aria-expanded='true']::before {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+@container (max-width:450px) {
+  .tree .branches {
+    padding-left: 19px;
+  }
+  .branches > .branch::before,
+  .branches > .branch:not(:last-child)::after {
+    left: -13px;
+    width: 12px;
+  }
+  .relative {
+    padding: 9px;
+  }
+  .rule button.name,
+  .rule button.toggle {
+    min-height: 28px;
+  }
+}

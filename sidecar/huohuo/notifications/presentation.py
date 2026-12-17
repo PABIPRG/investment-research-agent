@@ -8,6 +8,7 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from ..research_partner.model_admission import rule_kind
+from ..strategies.confirmation import evolution_action_label
 from .brief_conclusion import brief_message
 
 
@@ -43,8 +44,7 @@ def strategy_signal_message(signal):
 def evolution_preview_message(strategy_name, preview, applied=False):
     actions = preview.get('actions') if isinstance(preview, dict) else None
     actions = actions if isinstance(actions, list) else []
-    labels = {'promote': '升级', 'demote': '转为观察', 'retire': '停止', 'mutate': '生成新候选'}
-    summary = '、'.join(labels.get(str(item.get('type')), '候选调整') for item in actions if isinstance(item, dict))
+    summary = '、'.join(evolution_action_label(item) for item in actions if isinstance(item, dict))
     summary = summary or '待确认的演进调整'
     if applied:
         return {

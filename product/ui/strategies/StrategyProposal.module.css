@@ -1,0 +1,39 @@
+.title {
+  font-weight: 550;
+}
+.change {
+  display: grid;
+  gap: 7px;
+  line-height: 1.65;
+}
+.explain {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.explain > div {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr);
+  gap: 8px;
+}
+.explain dt,
+.choose span {
+  color: var(--hh-muted);
+  font-size: 13px;
+}
+.explain dd {
+  margin: 0;
+}
+.choose {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+@container (max-width: 270px) {
+  .explain > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

@@ -148,9 +148,9 @@ export async function verifyStrategyKit(out) {
     const row = page.getByRole('row').filter({ has: button('示例包验收') })
     await row.getByRole('button', { name: '运行回测' }).click()
     await button('预览回测范围').click()
-    await button('确认执行').click()
+    await button('开始回测').click()
     await page
-      .getByText(/可以查看样本内外结果与行情依据/)
+      .getByText(/可以查看回测结果和用到的行情/)
       .first()
       .waitFor({ timeout: 20000 })
     await page.reload()
@@ -158,7 +158,7 @@ export async function verifyStrategyKit(out) {
     await button('示例包验收').click()
     await button('查看回测').first().click()
     await page
-      .getByText(/样本内与样本外回测/)
+      .getByText(/回测结果 ·/)
       .first()
       .waitFor()
     await page

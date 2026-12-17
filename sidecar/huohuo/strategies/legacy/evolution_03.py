@@ -129,7 +129,8 @@ def _maybe_crossover(store: JsonStore, actions: list[dict], strats: dict) -> Non
     默认 EVOLVE_RECOMBINE_ENABLED=false → 无动作；开启也只是在 promote 的变异子代
     之外**追加**一条带双亲谱系的子代，不动既有 mutate 分支（防行为漂移）。
     """
-    promos = [a for a in actions if a['type'] == 'promote']
+    # A watch → active action clears a warning on an existing tier, without promotion.
+    promos = [a for a in actions if a['type'] == 'promote' and a.get('to') == 'tier2']
     need = max(2, int(getattr(settings, 'evolve_recombine_min_parents', 2)))
     if len(promos) < need:
         return
@@ -168,8 +169,8 @@ def evolve(store: JsonStore | None=None, apply: bool=False, preview_token: str |
     规则（护栏 3 可配置）：
       - nav ≤ retire_nav          → retired（淘汰）
       - 平仓胜率 < 阈值 且 ≥3 笔平仓 → retired
-      - nav ≤ demote_nav          → watch（降级观察，仍跑影子、不推荐）
-      - nav ≥ promote_nav         → tier=2（升级）+ 若样本外达标且在冷却期外 → 变异回流候选
+      - nav ≤ demote_nav          → watch 风险标记，保持 active，继续模拟跟踪
+      - nav ≥ promote_nav         → 通过升级检查后解除警示，已达二级时不再升级或衍生
     """
     from .evolution_01 import _discard_current_preview, _preview_scope, _source_version, _store_preview, _validate_strategy_id
     from .evolution_04 import _apply_preview, _build_preview
