@@ -47,7 +47,8 @@ def controlled_search(query, *args, **kwargs):
         search.reset_cache()
         mode = 'partial' if '部分失败' in query else 'unavailable' if '全部失败' in query else 'stale' if '过期候选' in query else 'ok'
         if mode=='stale':
-            search._fund_cache.update(rows=[{'基金代码':'513180','基金简称':'过期候选ETF','基金类型':'指数型-海外股票' if r['code']=='513180' else '指数型-股票'}],loaded=time.time()-4000,retry=time.time()+600)
+            search.fund_catalog(lambda: [{'基金代码':'513180','基金简称':'过期候选ETF','基金类型':'指数型-海外股票'}],
+                                now=time.time()-search.TTL-1)
         result = real_search(query, *args, **kwargs)
         result['limitations'].append('当前为合成验收来源，不代表真实市场资料。')
         return result
