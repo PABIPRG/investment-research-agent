@@ -51,7 +51,7 @@ with Service(config) as service:
                   'momentum',{'n':4},'000001','平安银行')
     seed_strategy('STR_222222222222222222222222','白酒动量手动停止','retired','passed',
                   'momentum',{'n':6},'600519','贵州茅台')
-    seed_strategy('STR_eeeeeeeeeeeeeeeeeeeeeeee','银行动量观察','active','not_passed',
+    seed_strategy('STR_eeeeeeeeeeeeeeeeeeeeeeee','银行短期动量','active','not_passed',
                   'momentum',{'n':8},'000001','平安银行')
     seed_strategy('STR_ffffffffffffffffffffffff','白酒动量升级','active','passed',
                   'momentum',{'n':7},'600519','贵州茅台')
@@ -63,7 +63,7 @@ with Service(config) as service:
     if fresh:
         manual=docs.get('strategies','STR_222222222222222222222222');manual['evolve']['state']='active';docs.set('strategies',manual['id'],manual)
         watch['evolve']['state']='active';docs.set('strategies',watch['id'],watch)
-        recovering=docs.get('strategies','STR_cccccccccccccccccccccccc');recovering['evolve']['state']='watch';docs.set('strategies',recovering['id'],recovering)
+        recovering=docs.get('strategies','STR_cccccccccccccccccccccccc');recovering['evolve'].update(state='watch',tier=2);docs.set('strategies',recovering['id'],recovering)
     upgraded=docs.get('strategies','STR_ffffffffffffffffffffffff');
     if fresh:
         upgraded['evolve'].update(tier=2,note='模拟净值达到升级线，继续跟踪后续表现。');docs.set('strategies',upgraded['id'],upgraded)
@@ -92,6 +92,31 @@ with Service(config) as service:
         if fresh:docs.set('shadow_equity',day,{'overall_nav':1.02,'strategies':strategies_in_day})
     docs.set('strategy_ui_fixture','seeded',True)
     if fresh:
+        # Synthetic archived evaluations exercise paging beyond the 30 most recent runs.
+        def past_evaluation(sid, number, actions):
+            run_id=f'fixture-{sid}-{number}'
+            at=clock[0]-(101-number)*3600
+            result={'evolution':{'actions':actions,'applied':bool(actions),'preview_token':run_id}}
+            if actions:result['evolution_auto_apply']={'applied':True}
+            db=service.mandates.store._connect()
+            db.execute('INSERT INTO strategy_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (run_id,docs.principal,sid,run_id,'evolve','completed',at,at,'fixture',json.dumps(result),None,None))
+            db.execute('INSERT INTO strategy_run_subjects VALUES(?,?,?)',(run_id,docs.principal,sid))
+        with service.mandates.store.transaction():
+            past_evaluation(upgraded['id'],100,[
+                {'type':'promote','sid':upgraded['id'],'from':'tier1','to':'tier2','fitness':{'nav':1.12}},
+                {'type':'mutate','parent':upgraded['id'],'sid':child['id'],'name':child['name']}])
+            many=docs.get('strategies','STR_333333333333333333333333')
+            many['evolve'].update(tier=2)
+            docs.set('strategies',many['id'],many)
+            transitions={1:('promote','tier1','tier2',1.05),97:('demote','active','watch',.94),
+                         100:('promote','watch','active',1.04)}
+            for number in range(1,101):
+                actions=[]
+                if number in transitions:
+                    kind,before,after,nav=transitions[number]
+                    actions.append({'type':kind,'sid':many['id'],'from':before,'to':after,'fitness':{'nav':nav}})
+                past_evaluation(many['id'],number,actions)
         watch_id='STR_eeeeeeeeeeeeeeeeeeeeeeee'
         assessment=strategies.prepare(config['principal'],'fixture',{'request_key':'fixture-watch-assessment','action':'evolve','payload':{'strategy_id':watch_id,'revision':docs.get('strategies',watch_id)['revision']}})
         assessed=strategies.commit(config['principal'],'fixture',{'preview_id':assessment['preview_id'],'request_key':assessment['request_key']})

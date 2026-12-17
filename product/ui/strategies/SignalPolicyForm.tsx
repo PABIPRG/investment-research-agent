@@ -52,7 +52,7 @@ export function SignalPolicyForm({
                 if (!event.target.checked) setNotifications(false)
               }}
             />
-            <span>自动更新策略研究持仓</span>
+            <span>自动更新模拟持仓</span>
           </label>
           <label className={form.choice}>
             <input
@@ -61,7 +61,7 @@ export function SignalPolicyForm({
               disabled={busy || !paperTrade}
               onChange={(event) => setNotifications(event.target.checked)}
             />
-            <span>买卖信号按当前提醒渠道通知</span>
+            <span>有模拟买卖时，按已设置的方式提醒我</span>
           </label>
           <label className={form.choice}>
             <input
@@ -73,7 +73,7 @@ export function SignalPolicyForm({
                 if (!event.target.checked) setAutoApplyEvolution(false)
               }}
             />
-            <span>自进化结果保留为应用内通知</span>
+            <span>有策略调整时，在火火里提醒我</span>
           </label>
           <label className={form.choice}>
             <input
@@ -82,11 +82,11 @@ export function SignalPolicyForm({
               disabled={busy || !evolutionNotifications}
               onChange={(event) => setAutoApplyEvolution(event.target.checked)}
             />
-            <span>自动应用升级、降级、退休和衍生结果</span>
+            <span>允许火火自动调整策略</span>
           </label>
         </div>
         <p className={form.hint}>
-          自进化通知不外发；自动应用只修改策略自己的研究状态与候选，不触碰真实持仓、实际成交和券商账户，也不会自动下单。
+          开启自动调整后，火火可以升级策略、添加或解除风险警示、停止跟踪或生成新策略，无需逐次确认。调整提醒只在火火里显示。模拟交易不会下单，也不会改变你的真实持仓。
         </p>
       </div>
       <div className={form.actions}>

@@ -67,8 +67,13 @@ export function useStrategyReturn(strategies: Strategy[] | undefined) {
     clearSavedTarget()
     const ids = details.map((s) => s.id)
     const previous = ids.indexOf(id)
-    // A link back to an ancestor reveals its existing dialog instead of duplicating it.
-    setState({ ids: previous < 0 ? [...ids, id] : ids.slice(0, previous + 1), initialTab })
+    // Selecting an ancestor opens its details directly. Closing a child instead
+    // preserves the family tree and the button that opened it.
+    setState({
+      ids: previous < 0 ? [...ids, id] : ids.slice(0, previous + 1),
+      initialTab,
+      target: previous < 0 ? undefined : { strategy: id },
+    })
   }
   const close = () => {
     clearSavedTarget()

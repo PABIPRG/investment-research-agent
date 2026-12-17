@@ -231,7 +231,7 @@ async function settingsRoundTrip(search) {
   assert.equal(await search.inputValue(), '白酒')
   await search.fill('')
   await search.blur()
-  await button('银行动量观察').waitFor()
+  await button('银行短期动量').waitFor()
   const list = page.locator('main').filter({ has: title }).last()
   const position = await list.evaluate((el) => {
     el.scrollTop = 358
@@ -312,7 +312,7 @@ async function strategyWithCollapsedToolbar(search) {
     }),
     '测试应确实遮住顶部关闭按钮',
   )
-  for (const name of ['交易记录', '进化历史', '策略规则']) {
+  for (const name of ['交易记录', '进化记录', '策略规则']) {
     const tab = panels.getByRole('button', { name, exact: true })
     await touchVisible(tab, name)
     await panels.getByRole('button', { name, exact: true, pressed: true }).waitFor()
@@ -325,11 +325,24 @@ async function strategyWithCollapsedToolbar(search) {
   assert.equal(await search.inputValue(), '白酒')
   await button('白酒动量升级').tap()
   const parent = page.getByRole('dialog', { name: '白酒动量升级' })
-  const link = parent.getByRole('button', { name: '白酒动量衍生', exact: true })
+  await parent.getByRole('button', { name: '策略家族树' }).tap()
+  const tree = page.getByRole('dialog', { name: '策略家族树' })
+  const link = tree.getByRole('button', { name: '白酒动量衍生', exact: true })
   await link.tap()
-  await touchVisible(button('返回上一级策略'), '衍生策略底部返回')
+  await touchVisible(
+    page
+      .getByRole('dialog', { name: '白酒动量衍生' })
+      .getByRole('button', { name: '返回策略家族树' })
+      .last(),
+    '衍生策略底部返回',
+  )
   await page.getByRole('dialog', { name: '白酒动量衍生' }).waitFor({ state: 'hidden' })
-  await reachable(link, '返回后保留原策略阅读位置')
+  await reachable(link, '返回后保留家族树阅读位置')
+  await touchVisible(
+    tree.getByRole('button', { name: '返回白酒动量升级', exact: true }).last(),
+    '家族树底部返回',
+  )
+  await tree.waitFor({ state: 'hidden' })
   await touchVisible(back, '原策略底部返回')
   await panels.waitFor({ state: 'hidden' })
   await page.setViewportSize(phone)
@@ -674,9 +687,9 @@ try {
   assert.equal(await route.evaluate((el) => el.open), false, '旋转后保持主动收起的路线')
   await reachable(button('返回策略列表'), '横屏策略详情底部返回')
   await toggle.tap()
-  await route.locator('[data-strategy-route]:not([data-mobile]) svg').waitFor()
+  await route.locator('[data-route-edge="evolution"] svg').waitFor()
   await page.setViewportSize(phone)
-  await route.locator('[data-strategy-route][data-mobile] svg').waitFor()
+  await route.locator('[data-route-edge="evolution"] svg').waitFor()
   await bars(640, { top: 27, event: 'visual' })
   await reachable(route.locator('[data-route-node][aria-current]'), '旋转后恢复进化路线')
   console.log('策略进化路线随横竖屏切换，保留展开选择且当前阶段可见')
@@ -696,7 +709,7 @@ try {
       await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       `320px 放大 ${zoom} 倍后策略详情不能整体横向溢出`,
     )
-    for (const name of ['概览', '交易记录', '进化历史', '策略规则']) {
+    for (const name of ['概览', '交易记录', '进化记录', '策略规则']) {
       const tab = panels.getByRole('button', { name, exact: true })
       await tab.scrollIntoViewIfNeeded()
       await reachable(tab, '放大后的' + name)

@@ -156,16 +156,12 @@ nav.tabs > button {
   padding-left: 12px;
   background: var(--dsw-alias-state-business-tertiary);
 }
-.actionList,
-.runList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.disclosureBody details > summary {
+  cursor: pointer;
+  color: var(--dsw-alias-link);
 }
-.actionList p {
-  margin: 0;
-  font-size: 0.9286rem;
-  line-height: 1.55;
+.disclosureBody details[open] > :nth-child(2) {
+  margin-top: 6px;
 }
 .disclosure {
   border-radius: var(--hh-radius-md);
@@ -208,8 +204,8 @@ nav.tabs > button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 0.8571rem;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.65;
 }
 .disclosureBody p {
   margin: 0;

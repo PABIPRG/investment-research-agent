@@ -28,11 +28,6 @@
 .outdated > span {
   white-space: nowrap;
 }
-.stateRow h3 {
-  margin: 0;
-  font-size: 1.1429rem;
-  font-weight: 500;
-}
 .lifecycle p {
   margin: 4px 0 0;
   color: var(--hh-muted);
@@ -41,19 +36,11 @@
   color: var(--hh-muted);
   font-size: 13px;
 }
-.nextRun::before {
-  content: ' · ';
-}
 .trackProgress {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.progressHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  flex: 1;
   font-size: 13px;
 }
 .trackProgress progress {
@@ -92,13 +79,6 @@
   .stateRow .outdated {
     flex-direction: column;
     align-items: flex-end;
-  }
-  .nextRun {
-    display: block;
-    font-size: 13px;
-  }
-  .nextRun::before {
-    content: none;
   }
   .stateRow > button,
   .outdated > button {

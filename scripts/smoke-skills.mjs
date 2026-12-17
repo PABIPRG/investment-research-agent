@@ -32,7 +32,7 @@ if(activity)assert.ok(Number.isInteger(activityExtra)&&activityExtra>=3&&activit
 if(activity&&!process.argv.includes('--serve'))throw Error('动态页验收需要 --serve')
 if(deliverables&&!process.argv.includes('--serve'))throw Error('成果交付回放需要 --serve')
 if(migration&&!process.argv.includes('--serve'))throw Error('迁移组合验收需要 --serve')
-const chatBundleName=background?'@huohuo/chat-bundle-security-background':strategy?'@huohuo/chat-bundle-security-strategy':investment?'@huohuo/chat-bundle-security-investment':security?'@huohuo/chat-bundle-security':failures?'@huohuo/chat-bundle-failures':evidence?'@huohuo/chat-bundle-evidence':migration?'@huohuo/chat-bundle-migration':deliverables?'@huohuo/chat-bundle-deliverables':'@huohuo/chat-bundle'
+const chatBundleName=strategyMode&&process.env.HUOHUO_SMOKE_WEB_PORT?'@huohuo/chat-bundle-strategy-'+Number(process.env.HUOHUO_SMOKE_WEB_PORT):background?'@huohuo/chat-bundle-security-background':strategy?'@huohuo/chat-bundle-security-strategy':investment?'@huohuo/chat-bundle-security-investment':security?'@huohuo/chat-bundle-security':failures?'@huohuo/chat-bundle-failures':evidence?'@huohuo/chat-bundle-evidence':migration?'@huohuo/chat-bundle-migration':deliverables?'@huohuo/chat-bundle-deliverables':'@huohuo/chat-bundle'
 if(business&&!process.argv.includes('--serve'))throw Error('业务交互回放必须 --serve，由真实用户交互确认')
 const keep=process.argv.includes('--serve')||strategyKit,port=Number(process.env.HUOHUO_SMOKE_PORT??18810),webPort=Number(process.env.HUOHUO_SMOKE_WEB_PORT??18811)
 assert.notEqual(port,webPort)

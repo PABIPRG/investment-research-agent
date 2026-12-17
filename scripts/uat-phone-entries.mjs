@@ -176,12 +176,12 @@ async function strategies() {
     await title.tap()
     assert.equal(await dialog.getAttribute('aria-label'), name)
     const evolution = dialog.locator('[data-route-disclosure]')
-    assert.ok(await evolution.evaluate((el) => el.open), name + '应默认展示进化状态')
-    assert.equal(await evolution.locator('[data-route-node]:visible').count(), 4)
+    assert.ok(await evolution.evaluate((el) => el.open), name + '应默认展示策略状态')
+    assert.equal(await evolution.locator('[data-route-node]:visible').count(), 3)
     assert.equal(await evolution.locator('[data-route-node][aria-current]').count(), 1)
     await evolution.locator('summary').tap()
     assert.equal(await evolution.locator('[data-strategy-route]').isVisible(), false)
-    for (const tab of ['概览', '交易记录', '进化历史', '策略规则']) {
+    for (const tab of ['概览', '交易记录', '进化记录', '策略规则']) {
       const action = scope(dialog, tab)
       await action.tap()
       assert.equal(await action.getAttribute('aria-pressed'), 'true')

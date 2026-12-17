@@ -1,0 +1,46 @@
+.previewConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.previewSummary p {
+  margin: 4px 0;
+}
+.previewSummary summary {
+  cursor: pointer;
+  color: var(--dsw-alias-link);
+}
+.previewSummary {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+  font-size: 0.9286rem;
+  line-height: 1.65;
+  color: var(--hh-ink);
+}
+.autoApplyNotice {
+  display: block;
+  margin-top: 6px;
+  font-weight: 500;
+  color: var(--hh-warning);
+}
+.previewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hh-line);
+}
+.busyStatus {
+  margin: 12px 0 0;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  line-height: 1.5;
+}

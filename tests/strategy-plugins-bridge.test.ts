@@ -233,6 +233,15 @@ test('既有策略路由零回归：GET 目录、会话注入、方法白名单�
     assert.equal(seen.at(-1)?.url, '/strategies')
     assert.equal(seen.at(-1)?.method, 'GET')
     assert.equal((await bridge(new Request('http://dsh.internal/api/huohuo/strategies?x=1'))).status, 405)
+    const query = (payload: object) => bridge(new Request('http://dsh.internal/api/huohuo/strategies', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }))
+    const page = {strategy_id: 'STR_one', evolution_page: 2, changes_only: true}
+    assert.equal((await query(page)).status, 200)
+    assert.equal(seen.at(-1)?.url, '/strategies/query')
+    assert.deepEqual(seen.at(-1)?.body, page)
+    for (const extra of [{session_id:'forged'}, {principal:'bob'}, {operation:'apply'}, {evolution_page:0}, {changes_only:1}])
+      assert.equal((await query({...page, ...extra})).status, 400)
     assert.equal((await bridge(new Request('http://dsh.internal/api/huohuo/strategy-command'))).status, 405)
     const prepare = await bridge(legacyCommand({ operation: 'prepare', action: 'create', payload: {} }))
     assert.equal(prepare.status, 200)

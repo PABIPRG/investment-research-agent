@@ -58,6 +58,7 @@ await page.route('**/*', async (route) => {
     if (path === 'notifications' || path === 'notification-tests') return json({ items: [] })
     return route.continue()
   }
+  if (path === 'strategies') return route.continue()
   const command = request.postDataJSON()
   if (path === 'strategy-command' && command.operation === 'prepare')
     return json({ summary: '仅预览', preview_id: 'preview', request_key: command.request_key })
@@ -108,12 +109,15 @@ async function checkStrategies() {
     await top.getByRole('heading', { name, exact: true }).waitFor()
   }
   await open('白酒动量衍生')
+  const treeBack = await openChild(button('策略家族树', top), '策略家族树')
   const back = await openChild(button('白酒动量升级', top), '白酒动量升级')
   const closeThird = await openChild(button('评估策略', top), '评估策略')
   await close()
   await closeThird()
-  await button('返回白酒动量衍生', top).click()
+  await button('返回策略家族树', top).click()
   await back()
+  await close()
+  await treeBack()
   await close()
 
   for (const [name, action] of [
@@ -143,7 +147,7 @@ async function checkStrategies() {
     '更新模拟跟踪',
     '评估策略',
     '跟踪设置',
-    '停止验证',
+    '停止跟踪',
     '删除策略',
   ]) {
     const restored = await openChild(button(action, top), action)
@@ -155,13 +159,13 @@ async function checkStrategies() {
   assert.equal(await dialogs.count(), 1)
   await close()
   await open('白酒动量评估')
-  await button('进化历史', top).click()
-  await top.locator('summary').filter({ hasText: '跟踪依据' }).click()
-  const restored = await openChild(button('查看并确认应用', top), '应用预案')
-  await button('暂不执行', top).click()
+  await button('进化记录', top).click()
+  await top.locator('summary').filter({ hasText: '这条策略怎么评估' }).click()
+  const restored = await openChild(button('查看调整详情', top), '确认调整')
+  await button('先不调整', top).click()
   await restored()
   assert.equal(
-    await top.locator('details[open] summary').filter({ hasText: '跟踪依据' }).count(),
+    await top.locator('details[open] summary').filter({ hasText: '这条策略怎么评估' }).count(),
     1,
   )
   await close()
@@ -180,6 +184,7 @@ async function checkStrategies() {
     () => document.querySelectorAll('dialog[open] figure tbody tr').length === 2,
   )
   assert.equal(await caption.textContent(), hovered, '轨迹缩短后保留仍在记录中的悬停日期')
+  await button('策略家族树', top).click()
   await button('白酒动量衍生', top).click()
   await button('运行回测', top).click()
   await button('预览回测范围', top).waitFor()

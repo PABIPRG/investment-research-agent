@@ -35,20 +35,29 @@ try {
   await page.getByRole('heading', { name: '验证与演进' }).waitFor()
   await page.getByRole('heading', { name: '我的策略' }).waitFor()
   assert.equal(await page.locator('section[aria-label="我的策略"] thead').count(), 1)
-  for (const state of ['全部', '待回测', '跟踪中', '观察中', '已停止']) {
+  for (const state of ['全部', '待回测', '跟踪中', '已停止']) {
     assert.ok(await page.getByRole('button', { name: new RegExp(`^${state}（`) }).isVisible())
   }
   assert.equal(
     await page
       .locator('section[aria-label="我的策略"] [data-strategy-route] [data-route-node]')
       .count(),
-    4,
+    3,
   )
   assert.equal(
     await page.locator('section[aria-label="我的策略"] [data-pending-shortcut]').count(),
     1,
   )
-  pass('统一策略表、融合阶段轨筛选与待确认提醒入口')
+  assert.equal(await page.getByRole('button', { name: /^观察中（/ }).count(), 0)
+  assert.ok(await page.getByRole('button', { name: '跟踪中（5）' }).isVisible())
+  const tagged = page
+    .locator('section[aria-label="我的策略"] tbody tr')
+    .filter({ hasText: '风险警示' })
+  assert.equal(await tagged.count(), 2)
+  await page.getByLabel('搜索策略或证券').fill('风险警示')
+  assert.equal(await page.locator('section[aria-label="我的策略"] tbody tr').count(), 2)
+  await page.getByLabel('搜索策略或证券').fill('')
+  pass('跟踪中包含风险警示策略，三阶段计数不重复，可按标签查找')
   const chosenFilter = page.locator('[data-route-region] button[aria-pressed="true"]')
   const filterTheme = { color: 'label-primary', backgroundColor: 'interactive-bg-hover' }
   await theme(chosenFilter, filterTheme)
@@ -67,25 +76,33 @@ try {
     true,
   )
   pass('更多菜单互斥、点击外部和 Esc 关闭并恢复焦点')
-  await page.getByRole('button', { name: /^观察中（/ }).click()
-  await page.getByRole('button', { name: '银行动量观察', exact: true }).click()
+  await page.getByRole('button', { name: /^跟踪中（/ }).click()
+  await page.getByRole('button', { name: '银行短期动量', exact: true }).click()
   const dialog = page.locator('dialog[open]').last()
-  await dialog.getByRole('heading', { name: '观察中，继续跟踪' }).waitFor()
+  await dialog.getByText('模拟亏损 6%，继续按原计划跟踪。').waitFor()
   assert.equal(await dialog.locator(':scope > footer:visible').count(), 0, '桌面详情保留原有高度')
   const evolution = dialog.locator('[data-route-disclosure]')
-  assert.equal(await evolution.locator('summary:visible').count(), 1, '概览应直接展示进化状态')
-  assert.match(await evolution.locator('summary').innerText(), /跟踪中 → 观察中 · 已生效/)
-  assert.equal(await dialog.locator('[data-route-node="watch"][aria-current="true"]').count(), 1)
+  assert.equal(await evolution.locator('summary:visible').count(), 1, '概览应直接展示策略状态')
+  assert.match(await evolution.locator('summary').innerText(), /策略状态/)
+  assert.equal(await dialog.locator('[data-route-node="tracking"][aria-current="true"]').count(), 1)
   assert.equal(await dialog.locator('[data-route-node][aria-current]').count(), 1)
+  assert.ok(await dialog.getByText('风险警示', { exact: true }).isVisible())
+  assert.equal(await dialog.locator('[data-route-node="watch"]').count(), 0)
   assert.equal(await dialog.locator('[data-strategy-route] button').count(), 0)
-  assert.equal(
-    await dialog.locator('[data-route-edge="demote"][data-route-evidence="applied"]').count(),
-    1,
+  assert.deepEqual(await evolution.locator('[data-route-edge]').allInnerTexts(), [
+    '完成回测',
+    '持续进化',
+    '淘汰或手动停止',
+  ])
+  assert.doesNotMatch(await dialog.innerText(), /暂停推荐|观察中|一级策略|二级策略/)
+  const routeHeight = (await evolution.boundingBox()).height
+  await dialog.getByRole('button', { name: '查看进化记录（1）' }).click()
+  await dialog.getByText('触发风险警示', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.locator('[data-open-history]').waitFor()
+  assert.ok(
+    await dialog.locator('[data-open-history]').evaluate((el) => el === document.activeElement),
   )
-  await dialog
-    .getByText(/暂停推荐/)
-    .first()
-    .waitFor()
   assert.equal(await dialog.locator('progress').count(), 0)
   const backtestLink = dialog.getByRole('button', { name: '查看回测', exact: true })
   assert.deepEqual(
@@ -96,8 +113,8 @@ try {
     { borderTopWidth: '0px', backgroundColor: 'rgba(0, 0, 0, 0)' },
   )
   await theme(backtestLink, { color: 'link' })
-  await theme(dialog.locator('[data-route-evidence="applied"]'), {
-    stroke: 'state-business-primary',
+  await theme(dialog.locator('[data-route-edge="evolution"] svg'), {
+    color: 'state-business-primary',
   })
   await backtestLink.click()
   const backtestReport = dialog.locator('[data-backtest-report]')
@@ -109,29 +126,38 @@ try {
     true,
   )
   await dialog
-    .getByText('已保存回测结论：样本外未达标。当前记录缺少详细报告。', { exact: true })
+    .getByText('这次回测只留下了结论，无法查看当时的交易和收益明细。', { exact: true })
     .waitFor()
   await dialog.getByRole('region', { name: '策略规则说明' }).waitFor()
+  await dialog.getByText(/8 个交易日前的收盘价/).waitFor()
+  await dialog.getByText('回测结果 · 后段表现未达标').waitFor()
+  const operations = dialog.locator('[data-run-history]')
+  await operations.locator(':scope > summary').click()
+  await operations.getByText('评估后建议添加风险警示', { exact: true }).waitFor()
+  await operations.getByText('已添加风险警示', { exact: true }).waitFor()
+  assert.match(await operations.innerText(), /后来已生效/)
+  assert.doesNotMatch(await operations.innerText(), /尚未应用|候选动作|SRN_|legacy|待确认/)
+  await operations.getByText('查看记录详情').first().click()
+  assert.match(await operations.innerText(), /记录编号 SRN_/)
+  pass('规则说明交代买卖条件，历史评估与生效记录不冲突，编号按需展开')
   pass('回测复核直接展开并聚焦，保留老策略已有结论')
   await dialog.getByRole('button', { name: '交易记录', exact: true }).click()
   await dialog.getByRole('region', { name: '模拟交易记录' }).waitFor()
-  await dialog.getByText('尚无模拟成交', { exact: true }).waitFor()
-  await dialog.getByRole('button', { name: '进化历史', exact: true }).click()
-  await dialog.getByRole('heading', { name: '近期进化记录' }).waitFor()
+  await dialog.getByText('近期没有查到这条策略的模拟买卖', { exact: true }).waitFor()
+  await dialog.getByRole('button', { name: '进化记录', exact: true }).click()
+  await dialog.getByRole('region', { name: '进化记录' }).waitFor()
   await page.keyboard.press('Escape')
-  pass('观察仍跟踪，详情分区可访问，不画虚假线性终点')
+  pass('风险警示不暂停跟踪，详情和回测分区可访问')
   await page.getByRole('button', { name: /^已停止（/ }).click()
   await page.getByRole('button', { name: '白酒动量手动停止', exact: true }).click()
   assert.equal(await dialog.locator('[data-route-node="stopped"][aria-current="true"]').count(), 1)
-  assert.equal(await dialog.locator('[data-fact="manual-stop"]').count(), 1)
   assert.equal(await dialog.locator('[data-route-evidence="applied"]').count(), 0)
   await theme(dialog.locator('[data-route-node="stopped"][aria-current]'), {
     color: 'label-primary',
     backgroundColor: 'interactive-bg-hover',
   })
-  await dialog.getByRole('heading', { name: '已手动停止' }).waitFor()
-  await dialog.getByText('当前 · 手动停止', { exact: true }).waitFor()
-  await dialog.getByText('已手动停止模拟跟踪', { exact: true }).waitFor()
+  await dialog.getByText('已手动停止跟踪。', { exact: true }).waitFor()
+  assert.equal(await dialog.locator('[data-route-edge="evolution"]').count(), 1)
   await page.keyboard.press('Escape')
   pass('路线筛选已停止，手动停止不冒充评估淘汰')
   await page.getByRole('button', { name: /^全部（/ }).click()
@@ -174,6 +200,11 @@ try {
   await page.keyboard.press('Escape')
   pass('取消回测后保留分区、展开的报告和更多操作，焦点回到原按钮')
   await page.getByRole('button', { name: '白酒动量升级', exact: true }).click()
+  await dialog.getByText('已升级，生成了 1 条新策略。', { exact: true }).waitFor()
+  await dialog.getByRole('button', { name: '查看进化记录（1）' }).click()
+  await dialog.getByRole('button', { name: '查看这 1 条新策略' }).click()
+  await dialog.getByText('把对比时间从 7 天改成 12 天。', { exact: true }).waitFor()
+  await dialog.getByText('本次生成', { exact: true }).waitFor()
   await dialog.getByRole('button', { name: '白酒动量衍生', exact: true }).click()
   await dialog.getByRole('heading', { name: '白酒动量衍生', exact: true }).waitFor()
   assert.equal(
@@ -181,7 +212,7 @@ try {
     'true',
   )
   await page.keyboard.press('Escape')
-  assert.equal(await dialog.getAttribute('aria-label'), '白酒动量升级')
+  assert.equal(await dialog.getAttribute('aria-label'), '策略家族树')
   assert.equal(
     await dialog
       .getByRole('button', { name: '白酒动量衍生' })
@@ -189,8 +220,184 @@ try {
     true,
   )
   await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: '查看这 1 条新策略' }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: '策略家族树' }).click()
+  await dialog.getByText('原策略 · 跟踪中').waitFor()
+  await dialog.getByRole('button', { name: '白酒动量衍生', exact: true }).click()
+  await dialog.getByRole('button', { name: '策略家族树', exact: true }).click()
+  await dialog.getByRole('button', { name: '白酒动量升级', exact: true }).click()
+  await dialog.getByRole('heading', { name: '白酒动量升级', exact: true }).waitFor()
+  assert.equal(await page.locator('dialog[open]').count(), 1)
+  pass('从新策略的家族树选回原策略，直接显示原策略详情')
+  await page.keyboard.press('Escape')
   assert.equal(await page.locator('dialog[open]').count(), 0)
-  pass('关闭衍生策略先回到原策略，再关闭才回列表')
+  pass('升级记录只统计本次生成的策略，家族树和子策略逐层返回')
+  await page.getByRole('button', { name: '银行中期动量', exact: true }).click()
+  await dialog.getByText('风险警示已解除，继续跟踪。').waitFor()
+  assert.equal((await evolution.boundingBox()).height, routeHeight)
+  await dialog.getByRole('button', { name: '查看进化记录（100）' }).click()
+  await dialog.getByText('共 100 条记录').waitFor()
+  await dialog.getByRole('button', { name: '下一页' }).click()
+  await dialog.getByText('2 / 34', { exact: true }).waitFor()
+  assert.equal(await dialog.locator('article').count(), 3)
+  await dialog.getByRole('button', { name: '只看有变化的记录' }).click()
+  await dialog.getByText('有变化的 3 条').waitFor()
+  assert.deepEqual(await dialog.locator('article strong').allTextContents(), [
+    '风险警示已解除',
+    '触发风险警示',
+    '已升级',
+  ])
+  await dialog.getByRole('button', { name: '只看有变化的记录' }).click()
+  await dialog.getByText('1 / 34', { exact: true }).waitFor()
+  await dialog.getByRole('button', { name: '下一页' }).click()
+  await dialog.getByText('2 / 34', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.getByText('风险警示已解除，继续跟踪。').waitFor()
+  const summaryLink = dialog.getByRole('button', { name: '查看进化记录（100）' })
+  await summaryLink.waitFor()
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-open-history'))
+  await page.keyboard.press('Escape')
+  pass('100 次评估不撑大图，记录可翻页并只看生效变化')
+  const badHistory = async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({ status: 503, json: { detail: '模拟进化记录不可用' } })
+  }
+  await page.route('**/api/huohuo/strategies', badHistory)
+  await page.getByRole('button', { name: '银行短期动量', exact: true }).click()
+  const retryHistory = dialog.getByRole('button', { name: '重新读取进化记录' })
+  await retryHistory.waitFor()
+  assert.doesNotMatch(await dialog.locator('[data-latest-evolution]').innerText(), /暂无进化记录/)
+  await page.unroute('**/api/huohuo/strategies', badHistory)
+  await retryHistory.click()
+  await dialog.getByRole('button', { name: '查看进化记录（1）' }).waitFor()
+  await page.keyboard.press('Escape')
+  pass('进化记录读取失败可重试，不误报没有记录')
+  // Keep these edge cases in the browser. No real trades, reminders or records are written.
+  const oldReport = async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const data = await (await route.fetch()).json()
+    const s = data.strategies.find((entry) => entry.name === '银行短期动量')
+    s.name = '银行旧报告检查'
+    s.backtest = {
+      verification_status: 'not_passed',
+      in_sample: {},
+      out_of_sample: { n_evaluated: 6, win_rate_pct: 33.3 },
+      net: { out: {} },
+      costs: { commission_bps: 5 },
+      cost_sensitivity: [{ single_side_bps: 5 }],
+      sources: [
+        {
+          instrument_key: '000001',
+          adjustment: 'hfq',
+          gaps: { status: 'unknown', missing_sessions: [] },
+        },
+      ],
+    }
+    const fill = {
+      strategy_id: s.id,
+      name: '平安银行',
+      price: 12,
+      quantity: 100,
+      side: 'buy',
+      before_quantity: 0,
+      after_quantity: 100,
+      signal_date: '2026-12-14',
+      trade_date: '2026-12-15',
+      notifications: [],
+      notification_state: 'disabled',
+    }
+    data.strategy_signals = [
+      {
+        ...fill,
+        id: 'sell',
+        side: 'sell',
+        price: 11,
+        before_quantity: 100,
+        after_quantity: 0,
+        signal_date: '2026-12-15',
+        trade_date: '2026-12-16',
+        realized_pnl: -100,
+        notification_state: 'queued',
+        notifications: [
+          { channel: 'email', status: 'accepted' },
+          { channel: 'webpush', status: 'unknown' },
+        ],
+      },
+      { ...fill, id: 'buy' },
+      ...Array.from({ length: 98 }, (_, i) => ({ ...fill, id: 'extra' + i, strategy_id: 'other' })),
+    ]
+    await route.fulfill({ json: data })
+  }
+  await page.route('**/api/huohuo/strategies', oldReport)
+  await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+  await page.getByRole('button', { name: '银行旧报告检查', exact: true }).click()
+  await dialog.getByRole('button', { name: '策略规则', exact: true }).click()
+  await dialog.locator('[data-backtest-report] > summary').click()
+  await dialog.locator('summary').filter({ hasText: '查看行情来源和计算细节' }).first().click()
+  await dialog.locator('summary').filter({ hasText: '换一种佣金费率' }).first().click()
+  const oldText = await dialog.innerText()
+  assert.match(oldText, /后复权/)
+  assert.match(oldText, /无法确认每个交易日/)
+  assert.match(oldText, /33\.30%/)
+  assert.doesNotMatch(oldText, /NaN|undefined|缺少 0|无缺失/)
+  assert.equal(
+    await dialog
+      .locator('table[data-records="samples"] tbody tr')
+      .first()
+      .getByText('—', { exact: true })
+      .count(),
+    5,
+  )
+  pass('旧报告保留可核对的胜率，缺失项与未知交易日历不当成零或行情齐全')
+  await dialog.getByRole('button', { name: '交易记录', exact: true }).click()
+  const trades = dialog.getByRole('region', { name: '模拟交易记录' })
+  assert.equal(await trades.locator('article').count(), 2)
+  for (const disclosure of await trades
+    .locator('summary')
+    .filter({ hasText: '查看提醒情况' })
+    .all())
+    await disclosure.click()
+  const tradeText = await trades.innerText()
+  assert.match(tradeText, /最近 100 笔/)
+  assert.match(tradeText, /模拟卖出[\s\S]*-100\.00[\s\S]*模拟买入/)
+  assert.match(tradeText, /邮件.*无法确认是否送达/)
+  assert.match(tradeText, /浏览器推送.*无法确认是否发出/)
+  assert.match(tradeText, /当时没有开启买卖提醒/)
+  assert.doesNotMatch(tradeText, /已送达|已读|送达待确认/)
+  await page.keyboard.press('Escape')
+  await page.unroute('**/api/huohuo/strategies', oldReport)
+  pass('模拟买卖只显示本策略的记录，提醒受理、结果不明与未开启分开说明')
+  const descendants = async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const data = await (await route.fetch()).json()
+    const child = data.strategies.find((s) => s.name === '白酒动量衍生')
+    data.strategies.push({
+      ...child,
+      id: 'STR_444444444444444444444444',
+      name: '第三代动量',
+      mutated_from: child.id,
+      params: { n: 20 },
+    })
+    await route.fulfill({ json: data })
+  }
+  await page.route('**/api/huohuo/strategies', descendants)
+  await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+  await page.getByRole('button', { name: '第三代动量', exact: true }).waitFor()
+  await page.getByRole('button', { name: '白酒动量升级', exact: true }).click()
+  await dialog.getByRole('button', { name: '策略家族树' }).click()
+  const grandchild = dialog.getByRole('button', { name: '第三代动量' })
+  await grandchild.waitFor()
+  await dialog.getByRole('button', { name: '收起下一代' }).click()
+  assert.equal(await grandchild.count(), 0)
+  await dialog.getByRole('button', { name: '展开下一代（1）' }).click()
+  await grandchild.waitFor()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.unroute('**/api/huohuo/strategies', descendants)
+  await page.getByRole('button', { name: '刷新记录', exact: true }).click()
+  await page.getByRole('button', { name: '第三代动量', exact: true }).waitFor({ state: 'hidden' })
+  pass('用受控的第三代策略验证家族树的逐级展开和收起')
   const pendingEntry = page.locator('[data-pending-shortcut]')
   assert.equal(await pendingEntry.count(), 1, '固定样例应有一个可用的待确认入口')
   {
@@ -207,7 +414,7 @@ try {
     )
     await page.keyboard.press('Escape')
     await pendingEntry.click()
-    await dialog.getByText('观察中 → 跟踪中', { exact: false }).waitFor()
+    await dialog.getByText('建议解除风险警示', { exact: false }).waitFor()
     assert.equal(
       await dialog
         .locator('[data-detail-content] section')
@@ -217,13 +424,13 @@ try {
     )
     assert.equal(
       await dialog
-        .getByRole('button', { name: '进化历史', exact: true })
+        .getByRole('button', { name: '进化记录', exact: true })
         .getAttribute('aria-pressed'),
       'true',
     )
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '白酒动量评估', exact: true }).click()
-    await dialog.getByText('建议升级至跟踪中，待你确认', { exact: true }).waitFor()
+    await dialog.getByText('建议解除风险警示，等你决定', { exact: true }).waitFor()
     assert.ok(await evolution.evaluate((el) => el.open))
     assert.ok(
       await evolution.evaluate(
@@ -231,37 +438,37 @@ try {
           el.getBoundingClientRect().bottom <=
           el.closest('[data-detail-content]').querySelector('dl').getBoundingClientRect().top,
       ),
-      '进化状态应在模拟收益和收益曲线之前',
+      '策略状态应在模拟收益和收益曲线之前',
     )
     await evolution.locator('summary').click()
     assert.equal(await evolution.locator('[data-strategy-route]').isVisible(), false)
-    assert.match(await evolution.locator('summary').innerText(), /当前观察中/)
-    assert.ok(await dialog.getByText('建议升级至跟踪中，待你确认').isVisible())
+    assert.match(await evolution.locator('summary').innerText(), /当前跟踪中/)
+    assert.ok(await dialog.getByText('建议解除风险警示，等你决定').isVisible())
     await evolution.locator('summary').click()
-    pass('进化状态默认展开，收起仍保留当前阶段与待确认建议')
-    assert.equal(await dialog.locator('[data-route-node="watch"][aria-current="true"]').count(), 1)
+    pass('策略状态默认展开，收起仍保留当前阶段与待确认建议')
+    assert.equal(
+      await dialog.locator('[data-route-node="tracking"][aria-current="true"]').count(),
+      1,
+    )
     assert.equal(
       await dialog.locator('[data-route-node="tracking"][data-pending="true"]').count(),
-      1,
+      0,
     )
-    assert.equal(
-      await dialog.locator('[data-route-edge="restore"][data-route-evidence="pending"]').count(),
-      1,
-    )
+    assert.equal(await dialog.locator('[data-route-edge="evolution"]').count(), 1)
     assert.equal(
       await dialog.getByRole('button', { name: '概览', exact: true }).getAttribute('aria-pressed'),
       'true',
     )
-    assert.equal(await dialog.locator('[data-route-legend]').isVisible(), true)
+    assert.equal(await dialog.locator('[data-route-legend],[data-route-evidence]').count(), 0)
     assert.ok(
       await dialog
-        .locator('[data-route-legend]')
+        .locator('[data-latest-evolution]')
         .evaluate(
           (el) =>
             el.getBoundingClientRect().bottom <=
             el.closest('[data-detail-body]').getBoundingClientRect().bottom,
         ),
-      '高屏概览应完整显示状态路线和图例',
+      '高屏概览应完整显示状态路线和最近进化',
     )
     const trendSvg = dialog.locator('figure svg')
     assert.equal(await trendSvg.getAttribute('preserveAspectRatio'), null)
@@ -286,9 +493,9 @@ try {
         borderTopColor: 'state-business-primary',
         backgroundColor: 'state-business-tertiary',
       })
-      await theme(dialog.locator('[data-route-node][data-pending]'), {
-        backgroundColor: 'state-warn-tertiary',
-      })
+      assert.ok(await dialog.getByText('风险警示', { exact: true }).isVisible())
+      assert.ok(await dialog.getByText('建议解除风险警示，等你决定', { exact: true }).isVisible())
+      assert.equal(await dialog.locator('[data-route-evidence="pending"]').count(), 0)
       await theme(trendSvg.locator('path[fill="none"]'), { stroke: 'state-business-primary' })
       const returns = page.locator('section[aria-label="我的策略"] td[data-label="模拟收益"]')
       const rise = await returnColor(returns.getByText('+5.00%', { exact: true }), 'rise')
@@ -314,22 +521,33 @@ try {
       `走势图 SVG 比例失真: box=${JSON.stringify(trendBox)}, viewBox=${viewBox}`,
     )
     await dialog.getByRole('button', { name: '查看调整', exact: true }).click()
-    await dialog.getByText('观察中 → 跟踪中', { exact: false }).waitFor()
-    await dialog.getByRole('button', { name: '查看并确认应用', exact: true }).waitFor()
-    pass('查看调整直达对应的进化预案，未执行应用')
+    await dialog.getByText('建议解除风险警示', { exact: false }).waitFor()
+    await dialog.getByRole('button', { name: '查看调整详情', exact: true }).waitFor()
+    const proposal = dialog.getByRole('region', { name: '调整建议' })
+    await proposal.getByText('等你决定', { exact: true }).waitFor()
+    assert.match(await proposal.innerText(), /模拟累计收益为 5%.*3%/)
+    assert.match(await proposal.innerText(), /继续按原规则跟踪/)
+    assert.doesNotMatch(await dialog.innerText(), /尚未应用|进化预案|暂无进化记录|1.0500/)
+    await proposal.getByRole('button', { name: '查看调整详情' }).click()
+    await dialog.getByRole('button', { name: '确认解除风险警示', exact: true }).waitFor()
+    assert.ok(await dialog.getByText('白酒动量评估 · 版本 1', { exact: true }).isVisible())
+    await dialog.getByRole('button', { name: '先不调整' }).click()
+    await proposal.waitFor()
+    assert.ok(await dialog.getByText('风险警示', { exact: true }).isVisible())
+    pass('建议按当次评估显示收益、门槛和影响，查看及取消后保留原警示')
     await page.keyboard.press('Escape')
     await page.evaluate((id) => {
       location.hash = `huohuo-view=evolution&strategy=${id}&preview=${'b'.repeat(32)}`
     }, strategyId)
-    await dialog.getByRole('button', { name: '进化历史', exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '进化记录', exact: true }).waitFor()
     assert.equal(
       await dialog
-        .getByRole('button', { name: '进化历史', exact: true })
+        .getByRole('button', { name: '进化记录', exact: true })
         .getAttribute('aria-pressed'),
       'true',
     )
     const changedReminder = dialog.getByText(
-      '提醒对应的调整已发生变化，请查看当前预案和进化记录。',
+      '这条提醒里的建议已经变了。请查看最新建议和进化记录。',
       {
         exact: true,
       },
@@ -349,10 +567,11 @@ try {
     assert.equal(await page.locator('dialog[open]').count(), 0)
     pass('信号和进化提醒按策略定位，手动关闭消费定位，刷新不重开')
     for (const [status, reason] of [
-      ['stale', '评估依据已变化'],
-      ['expired', '预案已过期'],
+      ['stale', '评估数据有变化'],
+      ['expired', '建议已过期'],
     ]) {
       const staleSnapshot = async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
         const data = await (await route.fetch()).json()
         Object.assign(data.previews[strategyId], { valid: false, preview_status: status })
         const strategy = data.strategies.find((s) => s.id === strategyId)
@@ -378,7 +597,7 @@ try {
           )
           await trigger.click()
           await dialog.getByRole('alert').filter({ hasText: '预览暂时不可用' }).waitFor()
-          assert.equal(await dialog.getByRole('button', { name: '确认执行' }).count(), 0)
+          assert.equal(await dialog.getByRole('button', { name: '开始评估' }).count(), 0)
         }
         const request = page.waitForRequest('**/api/huohuo/strategy-command')
         if (retry) await dialog.getByRole('button', { name: '重新预览' }).click()
@@ -389,14 +608,14 @@ try {
         assert.deepEqual(body.payload, { strategy_id: strategyId, revision: 1 })
         const cancel = dialog.getByRole('button', { name: '暂不执行' })
         await cancel.waitFor()
-        assert.equal(await dialog.getByText(/已开启自动应用/).count(), status === 'stale' ? 1 : 0)
+        assert.equal(await dialog.getByText(/已开启自动调整/).count(), status === 'stale' ? 1 : 0)
         await cancel.click()
         assert.ok(await trigger.evaluate((el) => document.activeElement === el))
       }
       await prepare(row, status === 'expired')
       await page.getByRole('button', { name: '白酒动量评估', exact: true }).click()
       await dialog.getByText(reason, { exact: true }).waitFor()
-      assert.ok(await evolution.locator('[data-route-node="watch"][aria-current]').isVisible())
+      assert.ok(await evolution.locator('[data-route-node="tracking"][aria-current]').isVisible())
       assert.equal(
         await evolution.locator('[data-pending],[data-route-evidence="pending"]').count(),
         0,
@@ -405,13 +624,13 @@ try {
       await evolution.locator('summary').click()
       await prepare(dialog)
       assert.equal(await evolution.evaluate((el) => el.open), false)
-      await dialog.getByRole('button', { name: '进化历史', exact: true }).click()
+      await dialog.getByRole('button', { name: '进化记录', exact: true }).click()
       await dialog.getByText(reason, { exact: true }).waitFor()
-      assert.equal(await dialog.getByRole('button', { name: '查看并确认应用' }).count(), 0)
+      assert.equal(await dialog.getByRole('button', { name: '查看调整详情' }).count(), 0)
       await prepare(dialog)
       assert.equal(
         await dialog
-          .getByRole('button', { name: '进化历史', exact: true })
+          .getByRole('button', { name: '进化记录', exact: true })
           .getAttribute('aria-pressed'),
         'true',
       )
@@ -420,7 +639,7 @@ try {
       await page.getByRole('button', { name: '刷新记录', exact: true }).click()
       await pendingEntry.waitFor()
     }
-    pass('预案过期或依据变化后，列表、概览与进化历史均可重新评估，取消后返回原位置，不应用旧预案')
+    pass('预案过期或依据变化后，列表、概览与进化记录均可重新评估，取消后返回原位置，不应用旧预案')
     pass('准备评估失败后可重试，只有开启自动应用的策略才在执行前提示影响')
     let poolVersion
     await page.route(
@@ -457,7 +676,8 @@ try {
   pass('搜索空结果可恢复')
   await page.getByLabel('白酒动量候选的更多操作').click()
   await page.getByRole('button', { name: '删除策略', exact: true }).first().click()
-  await page.getByText('将从当前策略列表移除', { exact: false }).waitFor()
+  await dialog.getByText('将从当前策略列表移除这条策略', { exact: false }).waitFor()
+  await dialog.getByRole('button', { name: '确认删除策略', exact: true }).waitFor()
   await page.getByRole('button', { name: '暂不执行', exact: true }).click()
   assert.equal(await menus.count(), 0)
   pass('更多菜单选中后关闭，删除沿用原确认')
@@ -466,7 +686,7 @@ try {
   await page.getByRole('heading', { name: '我的策略' }).waitFor()
   pass('刷新后策略仍可读取')
   await search.fill('银行')
-  await page.getByRole('button', { name: /^观察中（/ }).click()
+  await page.getByRole('button', { name: /^跟踪中（/ }).click()
   await page.route(
     '**/api/huohuo/strategies',
     (route) => route.fulfill({ status: 503, json: { detail: '受控读取失败' } }),
@@ -475,12 +695,12 @@ try {
   await page.getByRole('button', { name: '刷新记录', exact: true }).click()
   const failure = page.getByRole('alert').filter({ hasText: '上次的内容' })
   await failure.waitFor()
-  const watch = page.getByRole('button', { name: '银行动量观察', exact: true })
+  const watch = page.getByRole('button', { name: '银行短期动量', exact: true })
   assert.ok(await watch.isVisible())
   await page.getByRole('button', { name: '再试一次', exact: true }).click()
   await failure.waitFor({ state: 'hidden' })
   assert.equal(await search.inputValue(), '银行')
-  assert.match(await chosenFilter.innerText(), /^观察中/)
+  assert.match(await chosenFilter.innerText(), /^跟踪中/)
   assert.ok(await watch.isVisible())
   await search.fill('')
   await page.locator('[data-route-region] [data-reset-filter]').click()
@@ -507,7 +727,7 @@ try {
       )
     }
     assert.equal(await evolution.evaluate((el) => el.open), true)
-    assert.match(await evolution.locator('summary').innerText(), /进化状态/)
+    assert.match(await evolution.locator('summary').innerText(), /策略状态/)
     assert.ok(await evolution.locator('[data-strategy-route]').isVisible())
     const body = dialog.locator('[data-detail-body]')
     assert.ok(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
@@ -516,8 +736,8 @@ try {
       await route.locator('[data-route-node="tracking"][aria-current="true"]').count(),
       1,
     )
-    // 等路线图完成首次测量和窄屏重排，避免对竖排节点套用横排间距检查。
-    await route.locator('svg text').filter({ hasText: '完成回测' }).waitFor()
+    // 窄屏和桌面采用同一条路线，检查两个说明都留在相邻节点之间。
+    await route.locator('[data-route-edge="backtest"] span').waitFor()
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     )
@@ -533,13 +753,14 @@ try {
         }
       }),
     )
-    assert.equal(routeBoxes.length, 4)
-    if (!(await route.getAttribute('data-mobile'))) {
-      const caption = await route.locator('svg text').filter({ hasText: '完成回测' }).boundingBox()
+    assert.equal(routeBoxes.length, 3)
+    for (const [index, edge] of ['backtest', 'stop'].entries()) {
+      const caption = await route.locator(`[data-route-edge="${edge}"] span`).boundingBox()
       assert.ok(
         caption &&
-          caption.x >= routeBoxes[0].x + routeBoxes[0].width + 3 &&
-          caption.x + caption.width <= routeBoxes[1].x - 3,
+          caption.x >= routeBoxes[index].x + routeBoxes[index].width + 1 &&
+          caption.x + caption.width <= routeBoxes[index + 1].x - 1,
+        `${width}px ${edge} 的说明超出箭头`,
       )
     }
     assert.ok(routeBoxes.every((r) => r.x >= 0 && r.x + r.width <= width && r.font >= 14))
@@ -566,7 +787,7 @@ try {
       Math.max(...metricRects.map((r) => r.top)) - Math.min(...metricRects.map((r) => r.top)) <= 1,
     )
     assert.ok(metricRects.every((r) => r.right <= width))
-    for (const name of ['概览', '交易记录', '进化历史', '策略规则']) {
+    for (const name of ['概览', '交易记录', '进化记录', '策略规则']) {
       const tab = dialog.getByRole('button', { name, exact: true })
       const rect = await tab.boundingBox()
       assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width)
@@ -619,7 +840,7 @@ try {
         return { x: r.x, y: r.y, width: r.width, height: r.height }
       }),
     )
-    assert.equal(railBoxes.length, 4)
+    assert.equal(railBoxes.length, 3)
     if (viewport.width >= 690) {
       assert.ok(railBoxes.every((r) => r.x >= 0 && r.x + r.width <= viewport.width))
     } else {
@@ -652,7 +873,7 @@ try {
           const filter = el.getBoundingClientRect()
           const bounds = track.getBoundingClientRect()
           return (
-            track.scrollLeft > 0 &&
+            (track.scrollWidth <= track.clientWidth + 1 || track.scrollLeft > 0) &&
             filter.left >= bounds.left - 1 &&
             filter.right <= bounds.right + 1
           )
@@ -723,7 +944,7 @@ try {
     )
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '银行动量跟踪', exact: true }).click()
-    for (const tab of ['概览', '交易记录', '进化历史', '策略规则']) {
+    for (const tab of ['概览', '交易记录', '进化记录', '策略规则']) {
       await dialog.getByRole('button', { name: tab, exact: true }).click()
       const detailMore = dialog.getByRole('button', { name: '更多操作', exact: true })
       const anchor = await detailMore.boundingBox()

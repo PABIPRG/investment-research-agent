@@ -168,14 +168,15 @@ class Strategies:
                         'date':day,'nav':nav,'history':history,
                         'asset_pool':snapshot.get('asset_pool'),
                     }
-            return {'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,
+            from .evolution_records import present_evolution
+            return present_evolution({'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,
                 'attribution':evolution.attribution(docs,sid),'preview':evolution.current_preview(docs,sid),
                 'strategy_positions':signal_loop['positions'],'strategy_signals':signal_loop['signals'],
                 'legacy_archive':legacy_archive,
                 'strategy_shadow':shadow_state,
                 'runs':[self.run_view(r) for r in rows],
                 'previews':{s['id']:evolution.current_preview(docs,s['id']) for s in records},
-                'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE}
+                'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE})
     def run_view(self,row):
         result=json.loads(row['result']) if row['result'] else None
         subjects=[r[0] for r in self.store._connect().execute('SELECT strategy_id FROM strategy_run_subjects WHERE run_id=? AND principal=? ORDER BY strategy_id',(row['id'],row['principal']))]

@@ -71,6 +71,9 @@ def handle(handler, parts):
             return handler.reply(400, {'detail': exc.message, 'code': exc.code})
     body = handler.body()
     if parts == ['strategies', 'query']:
+        if isinstance(body, dict) and 'evolution_page' in body:
+            from .evolution_records import read_evolution_page
+            return handler.reply(200, read_evolution_page(api, principal, body))
         exact(body, (), ('strategy_id', 'request_key')); return handler.reply(200, api.read(principal, body.get('strategy_id'), body.get('request_key')))
     if parts == ['strategies', 'cancel']:
         return handler.reply(200, api.cancel(principal, body))

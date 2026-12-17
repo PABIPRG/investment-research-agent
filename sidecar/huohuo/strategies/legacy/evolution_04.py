@@ -38,7 +38,7 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
             continue
         if valid_days.get(sid,0) < settings.evolve_min_days:
             remaining = settings.evolve_min_days - valid_days.get(sid, 0)
-            entry.update(decision='none',behavior='等待样本',reason=f"本策略仅 {valid_days.get(sid,0)} 个有效影子日期，还差 {remaining} 日才进入产生衍生等的进化判定")
+            entry.update(decision='none',behavior='等待样本',reason=f"已模拟跟踪 {valid_days.get(sid,0)} 个交易日，再跟踪 {remaining} 个交易日就能评估。")
             per_strategy.append(entry)
             continue
         if _cur_regime and bool(getattr(settings, 'evolve_hibernate_enabled', False)):
@@ -82,15 +82,27 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     per_strategy.append(entry)
                     continue
         if nav is not None and nav <= _demote_line and (ev.get('state', 'active') == 'active'):
-            reason = f'影子净值 {nav:.4f} ≤ 观察线 {settings.evolve_demote_nav}，降级为观察（停止推荐、继续跑影子）'
-            entry.update(decision='demote', behavior='降级观察', reason=reason)
+            reason = f'模拟净值 {nav:.4f} ≤ 警示线 {settings.evolve_demote_nav}，继续模拟跟踪'
+            entry.update(decision='demote', behavior='添加风险警示', reason=reason)
             actions.append({'type': 'demote', 'sid': sid, 'from': 'active', 'to': 'watch', 'reason': reason, 'fitness': entry['fitness']})
             per_strategy.append(entry)
             continue
-        if nav is not None and nav >= _promote_line and (not overfit.get('flag')) and (tier < 2):
+        warned = ev.get('state') == 'watch'
+        can_promote = nav is not None and nav >= _promote_line and not overfit.get('flag')
+        if warned and tier >= 2 and can_promote:
+            reason = f'模拟净值 {nav:.4f} 达到恢复条件，解除风险警示，继续模拟跟踪'
+            entry.update(decision='promote', behavior='解除风险警示', reason=reason)
+            actions.append({'type': 'promote', 'sid': sid, 'from': 'watch', 'to': 'active',
+                            'reason': reason, 'fitness': entry['fitness']})
+            per_strategy.append(entry)
+            continue
+        if can_promote and tier < 2:
             reason = f'影子净值 {nav:.4f} ≥ 升级线 {settings.evolve_promote_nav}'
             entry.update(decision='promote', behavior='升级', reason=reason)
             actions.append({'type': 'promote', 'sid': sid, 'from': f'tier{tier}', 'to': 'tier2', 'reason': reason, 'fitness': entry['fitness']})
+            if warned:
+                actions[-1]['clears_warning'] = True
+                entry['behavior'] = '升级并解除风险警示'
             oos_ok = rec.get('verification_status') == 'passed' and (rec.get('backtest') or {}).get('thresholds_pass') is True
             last_m = ev.get('mutated_at')
             cooled = not last_m or now - (_parse_ts(last_m) or now) > cooldown
@@ -144,15 +156,15 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     if ref:
                         actions[-1]['plugin_ref'] = dict(ref)
             if any((a.get('type') == 'mutate' and a.get('parent') == sid for a in actions)):
-                entry.update(behavior='升级+变异')
+                entry['behavior'] += '+变异'
             per_strategy.append(entry)
             continue
         if nav is None:
             entry.update(behavior='待判定', reason='影子净值缺失，暂不参与判定')
+        elif warned:
+            entry.update(behavior='风险警示', reason=f'模拟净值 {nav:.4f}，尚未满足解除警示的条件，继续模拟跟踪')
         elif tier >= 2:
-            entry.update(behavior='已升级', reason=f'影子净值 {nav:.4f}，已升级至 tier2，不重复升级')
-        elif ev.get('state') == 'watch':
-            entry.update(behavior='降级观察中', reason=f'影子净值 {nav:.4f} ≤ 观察线 {settings.evolve_demote_nav}，已在 watch 观察')
+            entry.update(behavior='已升级', reason=f'影子净值 {nav:.4f}，已升级，继续跟踪')
         else:
             _f = entry.get('fitness') or {}
             _abs_v = (_f.get('absolute') or {}).get('verdict')
@@ -166,9 +178,9 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                 else:
                     entry.update(behavior='正常运行', reason='绝对线达标，暂无进一步动作')
             elif _abs_v in ('retire', 'demote') and _fin == 'hold' and (_pct is not None):
-                entry.update(behavior='抗跌豁免', reason=f'净值跌破 v1 观察/淘汰线但同批分位 {_pct}%（高位抗跌），判为行情拖累而非能力问题，暂不降级/淘汰')
+                entry.update(behavior='抗跌豁免', reason=f'净值跌破警示线或淘汰线，但同批分位 {_pct}%（高位抗跌），暂不添加警示或淘汰')
             else:
-                entry.update(behavior='正常运行', reason=f'影子净值 {nav:.4f} 处于 {settings.evolve_demote_nav}~{settings.evolve_promote_nav} 带内，无升降级动作')
+                entry.update(behavior='正常运行', reason=f'模拟净值 {nav:.4f}，本次评估没有调整策略。')
         per_strategy.append(entry)
     if bool(getattr(settings, 'evolve_recombine_enabled', False)):
         _maybe_crossover(store, actions, strats)
@@ -181,7 +193,7 @@ def _build_preview(store: JsonStore, strategy_id: str | None=None, *, plugin_reg
     resp = {'as_of': _now(), 'days_of_data': n, 'min_days': settings.evolve_min_days, 'applied': False, 'count': 0, 'actions': [], 'per_strategy': [], 'last_applied_at': _last_applied_at(store, strategy_id)}
     if n < settings.evolve_min_days:
         resp['status'] = 'waiting_data'
-        resp['data_note'] = f'影子净值仅 {n} 日，需累积至 {settings.evolve_min_days} 日才执行升降级/变异；当前可先看 /evolution/attribution 归因报告'
+        resp['data_note'] = f'已模拟跟踪 {n} 个交易日，满 {settings.evolve_min_days} 个交易日后再评估。'
         return resp
     resp['status'] = 'ready'
     per_strategy, actions = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id, plugin_registry=plugin_registry)

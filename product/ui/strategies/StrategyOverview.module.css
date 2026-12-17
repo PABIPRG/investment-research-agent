@@ -96,13 +96,7 @@
   border: 1px solid var(--hh-warning-line);
   color: var(--hh-ink);
 }
-.relationship {
-  margin: 0;
-  font-size: 13px;
-  color: var(--hh-muted);
-}
-.warningNotice button.inlineLink,
-.relationship button.inlineLink {
+.warningNotice button.inlineLink {
   display: inline;
   border: 0;
   background: transparent;
@@ -115,10 +109,14 @@
   font-weight: 500;
   vertical-align: baseline;
 }
-.warningNotice button.inlineLink:hover,
-.relationship button.inlineLink:hover {
+.warningNotice button.inlineLink:hover {
   background: transparent;
   text-decoration: underline;
+}
+.routePanel {
+  border-radius: var(--hh-radius-md);
+  background: var(--hh-paper);
+  container-type: inline-size;
 }
 .routeSection[data-route-disclosure] {
   padding: 0 12px;
@@ -132,26 +130,69 @@
   flex: none;
   font-size: 1rem;
 }
-.routeSummary {
-  display: grid;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 400;
-  text-align: right;
-}
 .current {
   color: var(--hh-muted);
+  font-size: 13px;
+  font-weight: 400;
 }
 .routeSection[open] .current {
   display: none;
 }
-.applied {
-  color: var(--dsw-alias-state-business-primary);
+.latest {
+  margin: 0 12px;
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--hh-muted);
+  border-top: 1px solid var(--hh-line);
+}
+.latest span:nth-child(2) {
+  font-size: 14px;
+  color: var(--hh-ink);
+  line-height: 1.55;
+}
+.latest button.history {
+  border: 0;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+}
+.latest button.history:hover {
+  text-decoration: underline;
+}
+@container (max-width:530px) {
+  .latest {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding-top: 6px;
+  }
+  .latest span:nth-child(2) {
+    grid-area: 2/1/3/-1;
+  }
 }
 @container (max-width: 235px) {
   .routeSection[data-route-disclosure] {
     padding-inline: 6px;
-    margin-inline: -8px;
+    margin-inline: 0;
+  }
+  .latest {
+    margin: 0 6px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .latest button.history {
+    justify-self: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
   }
   .chartDates {
     padding: 0;

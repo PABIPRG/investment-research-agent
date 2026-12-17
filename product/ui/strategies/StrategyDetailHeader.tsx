@@ -7,16 +7,19 @@ import { positionPopover } from './inventory-menu.js'
 import type { StrategyInventoryItem } from './strategy-progress.js'
 import menuCss from './InventoryMenu.module.css'
 import local from './StrategyDetails.module.css'
+import familyCss from './StrategyFamilyTree.module.css'
 
 export function StrategyDetailHeader({
   strategy: s,
   workflow,
+  openFamily,
   moreOpen,
   setMoreOpen,
   edit,
 }: {
   strategy: Strategy
   workflow: StrategyInventoryItem
+  openFamily?: () => void
   moreOpen: boolean
   setMoreOpen: (open: boolean) => void
   edit: (e: Edit) => void
@@ -71,21 +74,35 @@ export function StrategyDetailHeader({
     }
   }, [moreOpen, setMoreOpen])
   const tone =
-    workflow.actionCount > 0 || workflow.band === 'watch' || workflow.band === 'unknown'
-      ? 'warn'
-      : workflow.band === 'tracking'
-        ? 'active'
-        : 'muted'
+    workflow.band === 'unknown' ? 'warn' : workflow.band === 'tracking' ? 'active' : 'muted'
   return (
     <div className={local.heroTop}>
       <div className={local.heroMeta}>
         <span className={local.targets}>
           {s.securities.map((x) => `${x.name} (${x.code})`).join('、')}
         </span>
-        <StatusTag tone={tone}>
-          {workflow.stateLabel}
-          {workflow.actionCount > 0 ? ' · 待确认' : ''}
-        </StatusTag>
+        <StatusTag tone={tone}>{workflow.stateLabel}</StatusTag>
+        {workflow.riskWarning && <StatusTag tone="warn">风险警示</StatusTag>}
+        {openFamily && (
+          <button type="button" className={familyCss.open} onClick={openFamily}>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.35"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="6" y="1" width="4" height="4" rx="1" />
+              <path d="M8 5v3M3 11V8h10v3" />
+              <rect x="1" y="11" width="4" height="4" rx="1" />
+              <rect x="11" y="11" width="4" height="4" rx="1" />
+            </svg>
+            策略家族树
+          </button>
+        )}
       </div>
       <div ref={menuRef} className={`${menuCss.menu} ${local.moreWrap}`}>
         <button
@@ -109,8 +126,7 @@ export function StrategyDetailHeader({
             <button
               key={action}
               disabled={
-                !!workflow.runningAction ||
-                (action !== 'backtest' && !['tracking', 'watch'].includes(workflow.band))
+                !!workflow.runningAction || (action !== 'backtest' && workflow.band !== 'tracking')
               }
               onClick={() => edit({ action, strategy: s })}
             >
@@ -120,7 +136,9 @@ export function StrategyDetailHeader({
           <button onClick={() => edit({ action: 'signal_policy', strategy: s })}>跟踪设置</button>
           <div className={menuCss.menuDivider} role="separator" />
           {!['stopped', 'rejected'].includes(workflow.band) && (
-            <button onClick={() => edit({ action: 'retire', strategy: s })}>停止验证</button>
+            <button onClick={() => edit({ action: 'retire', strategy: s })}>
+              {workflow.band === 'candidate' ? '停止验证' : '停止跟踪'}
+            </button>
           )}
           <button data-variant="danger" onClick={() => edit({ action: 'delete', strategy: s })}>
             删除策略
