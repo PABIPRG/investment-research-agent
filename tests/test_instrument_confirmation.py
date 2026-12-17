@@ -30,6 +30,10 @@ class InstrumentConfirmationTests(unittest.TestCase):
             'rows': [], 'status': 'ok', 'source': {'provider': '合成股票目录'}})
         self.calls = []
         self.funds = [{'基金代码': '513130', '基金简称': '合成恒生科技ETF', '基金类型': '指数型-股票'}]
+        directory = patch('huohuo.research_entities.security_search.load_fund_catalog',
+                          side_effect=lambda: self.funds)
+        directory.start()
+        self.addCleanup(directory.stop)
         self.bond = {'SECURITY_CODE': '127119', 'SECURITY_NAME_ABBR': '合成转债',
                      'CONVERT_STOCK_CODE': '000001', 'SECUCODE': '127119.SZ'}
         self.bridge = ResearchToolBridge(self.repo, self.entities, context_factory=self.context)
@@ -46,8 +50,6 @@ class InstrumentConfirmationTests(unittest.TestCase):
 
     def provider(self, name, **args):
         self.calls.append((name, args))
-        if name == 'fund_name_em':
-            return pd.DataFrame(self.funds)
         if name == 'bond_zh_cov_info':
             return pd.DataFrame([self.bond])
         if name in ('fund_etf_hist_sina', 'fund_open_fund_info_em'):
@@ -86,7 +88,7 @@ class InstrumentConfirmationTests(unittest.TestCase):
         self.assertEqual(self.entities.current('alice', 'chat'), [])
         confirmed = self.choose('513130', 'FUND:513130')
         self.assertEqual(confirmed['identifiers']['fund_code'], '513130')
-        self.assertIn('fund_name_em', confirmed['source_evidence']['source'])
+        self.assertEqual(confirmed['source_evidence']['source'], 'eastmoney.fund_directory')
         self.assertEqual(confirmed['source_evidence']['evidence_id'], result['evidence_id'])
         for tool in ('quote_history', 'financials_lookup', 'company_profile'):
             with self.assertRaises(Invalid):

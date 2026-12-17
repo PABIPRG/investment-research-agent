@@ -3,6 +3,7 @@ import unittest
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+from huohuo.research_entities import security_identity
 from huohuo.research_entities import security_search as search
 from huohuo.research_entities.resolution import DirectoryRepository
 from huohuo.research_entities.resolution import resolve
@@ -125,6 +126,87 @@ class TypedSearchTests(unittest.TestCase):
             r=search.search('513180',now=4000)
         fresh=[x for x in r['candidates'] if x['usable_for_confirmation']]
         self.assertEqual(fresh[0]['attributes']['underlying_asset_class'],'unknown')
+
+
+class FundSearchIndexTests(unittest.TestCase):
+    def setUp(self):
+        search.reset_cache()
+        self.addCleanup(search.reset_cache)
+
+    def test_new_terms_only_build_identities_for_a_bounded_shortlist(self):
+        rows = [{'基金代码': f'{i:06}', '基金简称': f'合成基金{i}号'} for i in range(1024, 0, -1)]
+        rows[0]['基金简称'] = '合成基金'
+        stock = {'code': '000002', 'name': '万科Ａ', 'kind': 'stock', 'exchange': 'SZSE'}
+
+        def fund_bindings(bind):
+            return sum(call.args[0]['attributes']['asset_type'] == 'fund' for call in bind.call_args_list)
+
+        with patch.object(search, 'load_fund_catalog', return_value=rows) as load, \
+             patch.object(search, 'suggest', return_value=[stock]), \
+             patch.object(security_identity, 'binding_version', wraps=security_identity.binding_version) as bind:
+            exact = search.search('０００００２', now=100)
+            self.assertEqual([(r['kind'], r['code']) for r in exact['candidates']],
+                             [('fund', '000002'), ('stock', '000002')])
+            self.assertFalse(exact['truncated'])
+            self.assertIsNone(exact['candidates'][0]['instrument_key'])
+            self.assertEqual(exact['candidates'][1]['instrument_key'], 'SZSE:000002')
+            self.assertEqual(fund_bindings(bind), 1)
+            bind.reset_mock()
+            broad = search.search('合成基金', now=101)
+            self.assertEqual([r['code'] for r in broad['candidates']],
+                             ['001024'] + [f'{i:06}' for i in range(1, 8)])
+            self.assertTrue(broad['truncated'])
+            self.assertLessEqual(fund_bindings(bind), search.RESULT_LIMIT + 1)
+        load.assert_called_once()
+
+    def test_name_search_keeps_registered_aliases_and_cross_source_classification(self):
+        rows = [{'基金代码': '510300', '基金简称': '目录名称甲', '基金类型': '指数型-股票'},
+                {'基金代码': '513180', '基金简称': '目录名称乙', '基金类型': '指数型-海外股票'},
+                {'基金代码': '123456', '基金简称': '联接1000002号'}]
+        suggestion = {'code': '513180', 'name': '恒生科技ETF', 'exchange': 'SSE',
+                      'kind': 'fund', 'fund_structure': 'etf'}
+        with patch.object(search, 'load_fund_catalog', return_value=rows), \
+             patch.object(search, 'suggest', return_value=[suggestion]):
+            alias = search.search('沪深300etf', now=100)
+            self.assertEqual([r['entity_id'] for r in alias['candidates']], ['FUND:CSI300ETF:510300'])
+            item = search.search('恒生科技', now=101)['candidates'][0]
+            self.assertEqual(item['attributes']['underlying_asset_class'], 'equity')
+            self.assertEqual(len(item['source_evidence']), 2)
+            self.assertIn('目录名称乙', item['aliases'])
+            self.assertEqual(search.search('000002', now=102)['candidates'][0]['code'], '123456')
+
+    def test_concurrent_different_terms_share_one_directory_and_keep_separate_results(self):
+        from concurrent.futures import ThreadPoolExecutor
+        rows = [{'基金代码': f'{i:06}', '基金简称': f'测试基金{i}号'} for i in range(1, 13)]
+        queries = ['000002', '基金1号', '00000', '基金12号']
+        with patch.object(search, 'load_fund_catalog', return_value=rows) as load, \
+             patch.object(search, 'suggest', return_value=[]), ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda q: search.search(q, now=100), queries))
+        load.assert_called_once()
+        self.assertEqual([r['candidates'][0]['code'] for r in results],
+                         ['000002', '000001', '000001', '000012'])
+        self.assertEqual([r['truncated'] for r in results], [False, False, True, False])
+
+    def test_refresh_replaces_search_keys_without_renewing_stale_evidence(self):
+        first = [{'基金代码': '000002', '基金简称': '原名'}]
+        updated = [{'基金代码': '000003', '基金简称': '新名'}]
+        with patch.object(search, 'load_fund_catalog', side_effect=[first, TimeoutError(), updated]) as load, \
+             patch.object(search, 'suggest', return_value=[]):
+            snapshot = search.fund_catalog(now=100)
+            snapshot['rows'][0]['基金简称'] = '篡改'
+            self.assertEqual(search.search('原名', now=101)['candidates'][0]['name'], '原名')
+            expired = 100 + search.TTL
+            with self.assertLogs(search.__name__, level='WARNING'):
+                result = search.search('原名', now=expired)
+            self.assertEqual(result['status'], 'stale')
+            self.assertFalse(result['candidates'][0]['usable_for_confirmation'])
+            self.assertEqual(result['candidates'][0]['expires_at'], expired)
+            self.assertEqual(search.search('新名', now=expired+1)['status'], 'unavailable')
+            self.assertEqual(load.call_count, 2)
+            retry = expired + search.CATALOG_RETRY
+            self.assertEqual(search.search('新名', now=retry)['candidates'][0]['code'], '000003')
+            self.assertEqual(search.search('原名', now=retry)['status'], 'empty')
+            self.assertEqual(load.call_count, 3)
 
 
 class CandidateConfirmationTests(unittest.TestCase):

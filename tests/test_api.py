@@ -115,12 +115,23 @@ class ApiTests(unittest.TestCase):
         from huohuo.research_entities.security_search import reset_cache
         reset_cache()
 
-        with patch("huohuo.research_entities.security_search.load_catalog", return_value=[{"code":"002518","name":"科士达"}]):
+        stocks = [{"code":"002518","name":"科士达"}, {"code":"000002","name":"万科Ａ"}]
+        funds = [{"基金代码":"000002", "基金简称":"合成同码基金"}]
+        with patch("huohuo.research_entities.security_search.suggest", side_effect=TimeoutError()), \
+             patch("huohuo.research_entities.security_search.load_catalog", return_value=stocks), \
+             patch("huohuo.research_entities.security_search.load_fund_catalog", return_value=funds) as load:
             self.assertEqual(403,self.call("/entities/search", {"query":"科士达"},token="worker-secret")[0])
+            load.assert_not_called()
             status,result=self.call("/entities/search", {"query":"科士达"})
             self.assertEqual(200,status)
             self.assertEqual("002518",result["candidates"][0]["code"])
             self.assertTrue(result["requires_confirmation"])
+            status,result=self.call("/entities/search", {"query":"000002"})
+            self.assertEqual(200,status)
+            self.assertEqual([(r["kind"], r["instrument_key"]) for r in result["candidates"]],
+                             [("fund", None), ("stock", "SZSE:000002")])
+            self.assertEqual(result["coverage"], "partial")
+            load.assert_called_once()
             self.assertEqual([],self.call("/mandates")[1]["items"])
             self.assertEqual([],self.call("/executions")[1]["executions"])
             self.assertEqual(400,self.call("/entities/search", {"query":"科士达","url":"https://evil.invalid"})[0])
