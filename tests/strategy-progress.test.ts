@@ -93,6 +93,70 @@ test('risk is a tracking tag, retired and unknown strategies never inherit it', 
   assert.equal(filterStrategyInventory(items, 'tracking', '平安银行').length, 2)
   assert.deepEqual(filterStrategyInventory(items, 'tracking', '风险警示'), [items[0]])
 })
+test('a complete strategy ID finds the same family from any generation before filtering by state', () => {
+  const root = strategy({ status: 'retired' })
+  const child = strategy({ id: 'strat-child', mutated_from: root.id })
+  const sibling = strategy({ id: 'strat-sibling', mutated_from: root.id })
+  const leaf = strategy({ id: 'strat-leaf', mutated_from: child.id, status: 'candidate' })
+  const other = strategy({ id: 'STR_unrelated', name: 'strat-leaf' })
+  const strategies = [leaf, sibling, other, root, child]
+  const items = strategyInventory(view({ strategies }))
+  const family = [items[0], items[1], items[3], items[4]]
+  for (const member of family) {
+    const query = '  ' + member.strategy.id.toUpperCase() + '  '
+    assert.deepEqual(filterStrategyInventory(items, 'all', query), family)
+  }
+  assert.deepEqual(filterStrategyInventory(items, 'tracking', leaf.id), [items[1], items[4]])
+  assert.deepEqual(filterStrategyInventory(items, 'stopped', child.id), [items[3]])
+  assert.deepEqual(filterStrategyInventory(items, 'all', other.id), [items[2]])
+})
+test('family search follows both recombination parents and terminates on cycles or missing records', () => {
+  const strategies = [
+    strategy({ id: 'a', mutated_from: 'b' }),
+    strategy({ id: 'b', mutated_from: 'a' }),
+    strategy({ id: 'cross', mutated_from: 'a', gene: { meta: { parent_a: 'a', parent_b: 'c' } } }),
+    strategy({ id: 'c', mutated_from: 'missing' }),
+    strategy({ id: 'd', gene: { meta: { parent_a: 'c' } } }),
+    strategy({ id: 'unrelated' }),
+  ]
+  const items = strategyInventory(view({ strategies }))
+  for (const id of ['a', 'cross', 'd']) {
+    assert.deepEqual(filterStrategyInventory(items, 'all', id), items.slice(0, 5))
+  }
+  assert.deepEqual(filterStrategyInventory(items, 'all', 'missing'), [])
+})
+test('text and security searches remain scoped to individually matching rows', () => {
+  const root = strategy({
+    name: '恒生科技华夏',
+    securities: [{ code: '513180', name: '恒生科技ETF华夏' }],
+  })
+  const child = strategy({ id: 'strat-513180', mutated_from: root.id })
+  const items = strategyInventory(view({ strategies: [root, child] }))
+  for (const query of ['恒生科技华夏', '513180', 'etf']) {
+    assert.deepEqual(filterStrategyInventory(items, 'all', query), [items[0]])
+  }
+  assert.deepEqual(filterStrategyInventory(items, 'all', '银行动量'), [items[1]])
+  assert.deepEqual(filterStrategyInventory(items, 'all', '  '), items)
+})
+test('fixed baskets and dynamic pools with identical securities have distinct searchable types', () => {
+  const securities = [
+    { name: '平安银行', code: '000001' },
+    { name: '贵州茅台', code: '600519' },
+  ]
+  const fixed = strategy({ securities, symbols: securities.map((s) => s.code) })
+  const pool = {
+    ...fixed,
+    id: 'STR_pool',
+    asset_pool: { top_n: 1, rebalance_days: 7, ranking_days: 20, weighting: 'equal' as const },
+  }
+  const items = strategyInventory(view({ strategies: [fixed, pool] }))
+  assert.deepEqual(
+    items.map((item) => item.strategyType),
+    ['固定篮子', '动态资产池'],
+  )
+  assert.deepEqual(filterStrategyInventory(items, 'all', '固定篮子'), [items[0]])
+  assert.deepEqual(filterStrategyInventory(items, 'all', '动态资产池'), [items[1]])
+})
 test('confirmation requires owned valid pending preview with actions and token', () => {
   const s = strategy({ verification_status: 'not_passed' })
   const pending = {

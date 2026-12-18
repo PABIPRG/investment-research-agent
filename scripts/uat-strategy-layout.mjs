@@ -34,7 +34,23 @@ try {
   await strategyNavigation.click()
   await page.getByRole('heading', { name: '验证与演进' }).waitFor()
   await page.getByRole('heading', { name: '我的策略' }).waitFor()
-  assert.equal(await page.locator('section[aria-label="我的策略"] thead').count(), 1)
+  const inventory = page.locator('section[aria-label="我的策略"]')
+  const search = inventory.getByLabel('搜索策略或证券')
+  const rows = inventory.locator('tbody tr')
+  assert.deepEqual(await inventory.locator('thead th').allTextContents(), [
+    '策略名称',
+    '策略类型',
+    '证券',
+    '当前状态',
+    '模拟收益',
+    '最大回撤',
+    '操作',
+  ])
+  const fixed = rows.filter({ hasText: '白酒动量衍生' })
+  assert.equal(await fixed.locator('td[data-label="策略名称"]').innerText(), '白酒动量衍生')
+  assert.equal(await fixed.locator('td[data-label="策略类型"]').innerText(), '固定篮子')
+  assert.equal(await fixed.locator('td[data-label="证券"]').innerText(), '贵州茅台 600519')
+  pass('策略名称、策略类型和证券名称与代码分列展示')
   for (const state of ['全部', '待回测', '跟踪中', '已停止']) {
     assert.ok(await page.getByRole('button', { name: new RegExp(`^${state}（`) }).isVisible())
   }
@@ -50,6 +66,24 @@ try {
   )
   assert.equal(await page.getByRole('button', { name: /^观察中（/ }).count(), 0)
   assert.ok(await page.getByRole('button', { name: '跟踪中（5）' }).isVisible())
+  await inventory.getByRole('button', { name: /^已停止（/ }).click()
+  await search.fill('str_111111111111111111111111')
+  assert.equal(await rows.count(), 2)
+  assert.equal(await fixed.getByText('匹配此 ID').count(), 1)
+  assert.ok(await inventory.getByRole('heading', { name: '策略家族' }).isVisible())
+  assert.equal(
+    await inventory.getByRole('button', { name: '全部（2）' }).getAttribute('aria-pressed'),
+    'true',
+  )
+  await inventory.getByRole('button', { name: '跟踪中（1）' }).click()
+  assert.equal(await rows.count(), 1)
+  assert.match(await rows.innerText(), /白酒动量升级/)
+  await search.fill('STR_ffffffffffffffffffffffff')
+  assert.equal(await rows.count(), 2)
+  await search.fill('白酒动量衍生')
+  assert.equal(await rows.count(), 1)
+  await search.fill('')
+  pass('按原策略或子策略 ID 查到同一家族，可再筛选状态，按名称只显示匹配的策略')
   const tagged = page
     .locator('section[aria-label="我的策略"] tbody tr')
     .filter({ hasText: '风险警示' })
@@ -99,10 +133,8 @@ try {
   await dialog.getByRole('button', { name: '查看进化记录（1）' }).click()
   await dialog.getByText('触发风险警示', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
-  await dialog.locator('[data-open-history]').waitFor()
-  assert.ok(
-    await dialog.locator('[data-open-history]').evaluate((el) => el === document.activeElement),
-  )
+  // 返回概览后，详情在下一帧恢复焦点。
+  await dialog.locator('[data-open-history]:focus').waitFor()
   assert.equal(await dialog.locator('progress').count(), 0)
   const backtestLink = dialog.getByRole('button', { name: '查看回测', exact: true })
   assert.deepEqual(
@@ -372,11 +404,20 @@ try {
     if (route.request().method() !== 'GET') return route.continue()
     const data = await (await route.fetch()).json()
     const child = data.strategies.find((s) => s.name === '白酒动量衍生')
+    const securities = [
+      ...child.securities,
+      { name: '平安银行', code: '000001' },
+      { name: '招商银行', code: '600036' },
+      { name: '兴业银行', code: '601166' },
+    ]
     data.strategies.push({
       ...child,
       id: 'STR_444444444444444444444444',
       name: '第三代动量',
       mutated_from: child.id,
+      securities,
+      symbols: securities.map((s) => s.code),
+      asset_pool: { top_n: 1, rebalance_days: 7, ranking_days: 20, weighting: 'equal' },
       params: { n: 20 },
     })
     await route.fulfill({ json: data })
@@ -384,6 +425,38 @@ try {
   await page.route('**/api/huohuo/strategies', descendants)
   await page.getByRole('button', { name: '刷新记录', exact: true }).click()
   await page.getByRole('button', { name: '第三代动量', exact: true }).waitFor()
+  await search.fill('601166')
+  assert.equal(await rows.count(), 1)
+  assert.equal(await rows.locator('td[data-label="策略类型"]').innerText(), '动态资产池')
+  await rows.getByRole('button', { name: '查看完整策略证券' }).click()
+  assert.match(await dialog.innerText(), /兴业银行 601166/)
+  await page.keyboard.press('Escape')
+  await search.fill('STR_444444444444444444444444')
+  assert.equal(await rows.count(), 3)
+  await search.blur()
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: join(out, 'strategy-family.png') })
+  report.screenshots.push('strategy-family.png')
+  pass('动态资产池可按末尾证券代码检索、展开全部证券，并从第三代 ID 找到三代策略')
+  await page.setViewportSize({ width: 390, height: 1050 })
+  const poolRow = rows.filter({ hasText: '第三代动量' })
+  assert.ok(await poolRow.getByText('动态资产池').isVisible())
+  const securitiesPreview = poolRow.locator('td[data-label="证券"] [data-lines]')
+  assert.ok(
+    await securitiesPreview.evaluate(
+      (el) => el.clientHeight >= 2 * parseFloat(getComputedStyle(el).lineHeight) - 1,
+    ),
+    '手机上的多证券列表应完整预览两行',
+  )
+  assert.ok(await inventory.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await page.screenshot({ path: join(out, 'strategy-family-mobile.png') })
+  report.screenshots.push('strategy-family-mobile.png')
+  await poolRow.getByRole('button', { name: '查看完整策略证券' }).click()
+  assert.match(await dialog.innerText(), /兴业银行 601166/)
+  await page.keyboard.press('Escape')
+  assert.equal(await rows.count(), 3)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  pass('手机保留家族搜索、类型与独立证券信息，展开和返回后仍显示全部三代')
   await page.getByRole('button', { name: '白酒动量升级', exact: true }).click()
   await dialog.getByRole('button', { name: '策略家族树' }).click()
   const grandchild = dialog.getByRole('button', { name: '第三代动量' })
@@ -394,6 +467,8 @@ try {
   await grandchild.waitFor()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
+  assert.equal(await search.inputValue(), 'STR_444444444444444444444444')
+  await search.fill('')
   await page.unroute('**/api/huohuo/strategies', descendants)
   await page.getByRole('button', { name: '刷新记录', exact: true }).click()
   await page.getByRole('button', { name: '第三代动量', exact: true }).waitFor({ state: 'hidden' })
@@ -669,7 +744,6 @@ try {
     await pool.waitFor({ state: 'hidden' })
     pass('过期全池预案只使用当前策略池版本重新预览，与单条策略分开')
   }
-  const search = page.getByLabel('搜索策略或证券')
   await search.fill('不存在的策略')
   await page.getByText('没有符合条件的策略', { exact: true }).waitFor()
   await page.getByRole('button', { name: '清除筛选', exact: true }).click()
@@ -811,7 +885,6 @@ try {
     }
     pass(`${width}px 详情与全部分区标签不溢出`)
   }
-  const inventory = page.locator('section[aria-label="我的策略"]')
   const toolbar = inventory.locator('[data-inventory-toolbar]')
   const region = inventory.locator('[data-route-region]')
   const reset = region.locator('[data-reset-filter]')
@@ -896,8 +969,7 @@ try {
     const returnCellLines = await inventory
       .locator('tbody tr')
       .first()
-      .locator('td')
-      .nth(2)
+      .locator('td[data-label="模拟收益"]')
       .evaluate((el) => getComputedStyle(el).whiteSpace)
     assert.equal(returnCellLines, 'nowrap')
     if (viewport.width <= 390) {

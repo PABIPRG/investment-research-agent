@@ -26,7 +26,7 @@
   white-space: nowrap;
 }
 .search {
-  width: min(260px, 100%);
+  width: min(360px, 100%);
 }
 .filterArea {
   margin: 12px 0 16px;
@@ -40,27 +40,26 @@
   min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;
-  padding-inline: 10px;
-}
-.table th:first-child {
-  width: 26%;
+  padding-inline: 8px;
 }
 .table th:nth-child(2) {
-  width: 30%;
+  width: max(90px, 10cqi);
 }
 .table th:nth-child(3) {
-  width: 13%;
+  width: 18%;
 }
 .table th:nth-child(4) {
-  width: 11%;
+  width: 19%;
 }
 .table th:last-child {
-  width: 20%;
+  width: max(164px, 14cqi);
+  text-align: right;
 }
-.table th:nth-child(3),
-.table th:nth-child(4),
-.table td:nth-child(3),
-.table td:nth-child(4) {
+.table th:is(:nth-last-child(2), :nth-last-child(3)) {
+  width: max(80px, 9cqi);
+  text-align: right;
+}
+.table td[data-tone] {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -87,6 +86,7 @@
 }
 .name strong {
   font-weight: inherit;
+  text-wrap: balance;
 }
 .inventory .table td button.name:hover {
   color: var(--dsw-alias-link);
@@ -127,7 +127,7 @@
 .state[data-state='stopped'] {
   color: var(--hh-muted);
 }
-@container (width > 680px) {
+@container (width > 800px) {
   /* Keep the panel's edge alignment without clipping the last row's menu. */
   .inventory .table {
     border-collapse: separate;
@@ -145,9 +145,6 @@
   }
   .table :is(th, td):last-child {
     padding-right: var(--inset);
-  }
-  .table th:last-child {
-    text-align: right;
   }
   .table td {
     padding-block: 10px;
@@ -173,7 +170,6 @@
   .inventory .table td button.name {
     display: block;
     min-height: 0;
-    margin-bottom: 2px;
     font: inherit;
     font-weight: 500;
   }
@@ -222,7 +218,7 @@
     font-size: 14px;
   }
 }
-@container (max-width: 680px) {
+@container (max-width: 800px) {
   .table,
   .table tbody {
     display: block;
@@ -233,7 +229,7 @@
   }
   .table tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) 40px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
     padding: 12px 0;
     border-top: 1px solid var(--hh-line);
     gap: 8px 12px;
@@ -243,15 +239,14 @@
     padding-left: 10px;
     box-shadow: inset 3px 0 0 var(--hh-warning);
   }
-  .table tr[data-menu-only][data-empty-metrics] td:nth-child(2) {
+  .table tr[data-menu-only][data-empty-metrics] td[data-label='当前状态'] {
     grid-column: 1 / 3;
   }
   .table tr[data-menu-only] td:last-child {
     grid-column: 3;
     align-self: center;
   }
-  .table tr[data-empty-metrics='true'] td:nth-child(3),
-  .table tr[data-empty-metrics='true'] td:nth-child(4) {
+  .table tr[data-empty-metrics] td[data-tone] {
     display: none;
   }
   .table td {
@@ -262,31 +257,40 @@
     background: none;
   }
   .table td:first-child {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 2px 10px;
+    grid-column: 1 / 3;
+    align-self: center;
   }
-  .table td:nth-child(2) {
+  .table td[data-label='策略类型'] {
+    align-self: center;
+    text-align: right;
+    color: var(--hh-muted);
+  }
+  .table td[data-label='证券'],
+  .table td[data-label='当前状态'] {
     grid-column: 1 / -1;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: 4px 10px;
+  }
+  .table td[data-label='证券'] > [data-expandable-text] {
+    flex: 1;
+    font-size: 1rem;
+  }
+  .table td[data-label='当前状态'] {
+    align-items: center;
+    flex-wrap: wrap;
   }
   .table td:last-child {
     grid-column: 1 / -1;
   }
-  .table td:nth-child(3),
-  .table td:nth-child(4) {
+  .table td[data-tone] {
     text-align: left;
   }
-  .table td:nth-child(3)::before,
-  .table td:nth-child(4)::before {
+  .table td[data-label='证券']::before,
+  .table td[data-tone]::before {
     content: attr(data-label);
     display: block;
+    flex: none;
     color: var(--hh-muted);
     font-size: 0.8571rem;
     font-weight: 400;
