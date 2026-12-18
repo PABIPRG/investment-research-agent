@@ -1,6 +1,15 @@
 import { ExpandableText } from '../shared/ExpandableText.js'
 import type { LegacyStrategyArchive, Strategy } from './model.js'
 
+export function StrategySecuritiesCell({ strategy }: { strategy: Strategy }) {
+  const text = strategy.securities.map((s) => `${s.name} ${s.code}`).join('\n')
+  return (
+    <td data-label="证券">
+      <ExpandableText text={text || '—'} label="策略证券" />
+    </td>
+  )
+}
+
 export function StrategyIdentityCell({
   strategy,
   archive,
@@ -21,12 +30,6 @@ export function StrategyIdentityCell({
       ) : (
         <ExpandableText text={strategy.name} label="策略名称" lines={1} tone="strong" />
       )}
-      <ExpandableText
-        text={strategy.securities.map((item) => `${item.name} ${item.code}`).join('、')}
-        label="策略证券"
-        lines={2}
-        tone="muted"
-      />
       {strategy.restore?.mode === 'complete' ? (
         <small>
           已恢复完整运行态 · {strategy.restore.shadow_days} 日净值 · {strategy.restore.evolutions}{' '}

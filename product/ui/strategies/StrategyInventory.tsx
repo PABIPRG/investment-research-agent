@@ -3,9 +3,10 @@ import { viewportChange } from '../shared/visibleViewport.js'
 import { StatusTag } from '../shared/StatusTag.js'
 import { StrategyRoute } from './StrategyRoute.js'
 import routeStyles from './StrategyRoute.module.css'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { StrategyIdentityCell } from './StrategyIdentityCell.js'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { StrategyIdentityCell, StrategySecuritiesCell } from './StrategyIdentityCell.js'
 import { SearchInput } from '../shared/SearchInput.js'
+import { inventoryIdMatch, searchStrategyInventory } from './strategy-search.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import panel from '../shared/Panel.module.css'
 import css from '../Business.module.css'
@@ -62,16 +63,20 @@ export function StrategyInventory({
       document.removeEventListener('keydown', escape)
     }
   }, [menuId])
-  const items = strategyInventory(view)
-  const visible = sortStrategyInventory(filterStrategyInventory(items, band, query))
-  const otherBands = (['rejected', 'unknown'] as const).filter((value) =>
-    items.some((item) => item.band === value),
+  const inventory = useMemo(() => strategyInventory(view), [view])
+  const { items, focus } = useMemo(
+    () => searchStrategyInventory(inventory, query),
+    [inventory, query],
+  )
+  const visible = sortStrategyInventory(filterStrategyInventory(items, band))
+  const otherBands = (['rejected', 'unknown'] as const).filter(
+    (value) => value === band || items.some((item) => item.band === value),
   )
   const pending = items.filter((item) => item.actionCount > 0)
   return (
     <section ref={root} className={`${panel.panel} ${local.inventory}`} aria-label="我的策略">
       <div className={local.inventoryHead} data-inventory-toolbar aria-label="策略列表工具">
-        <h2>我的策略</h2>
+        <h2 aria-live="polite">{focus ? '策略家族' : '我的策略'}</h2>
         {pending.length === 1 ? (
           <button
             className={local.pendingBtn}
@@ -113,9 +118,14 @@ export function StrategyInventory({
         <SearchInput
           className={local.search}
           aria-label="搜索策略或证券"
+          aria-description="输入完整策略 ID 可查看整个策略家族"
           value={query}
-          placeholder="搜索名称或证券代码"
-          onChange={(e) => setQuery(e.target.value)}
+          placeholder="策略 ID、名称或证券代码"
+          onChange={(e) => {
+            const next = e.target.value
+            setQuery(next)
+            if (inventoryIdMatch(inventory, next)) setBand('all')
+          }}
         />
       </div>
       <div className={local.filterArea} data-route-region>
@@ -134,8 +144,7 @@ export function StrategyInventory({
           <div className={local.otherFilters} role="group" aria-label="其他策略状态">
             {otherBands.map((value) => (
               <button key={value} aria-pressed={band === value} onClick={() => setBand(value)}>
-                {strategyWorkflowLabels[value]}（{filterStrategyInventory(items, value, '').length}
-                ）
+                {strategyWorkflowLabels[value]}（{filterStrategyInventory(items, value).length}）
               </button>
             ))}
           </div>
@@ -145,9 +154,13 @@ export function StrategyInventory({
         <table className={`${css.table} ${local.table}`}>
           <thead>
             <tr>
-              {['策略 / 证券', '当前状态', '模拟收益', '最大回撤', '操作'].map((label) => (
-                <th key={label}>{label}</th>
-              ))}
+              {['策略名称', '策略类型', '证券', '当前状态', '模拟收益', '最大回撤', '操作'].map(
+                (label) => (
+                  <th key={label} scope="col">
+                    {label}
+                  </th>
+                ),
+              )}
             </tr>
           </thead>
           <tbody>
@@ -170,14 +183,17 @@ export function StrategyInventory({
                     securities: item.strategy.securities.map((s) => `${s.code} ${s.name}`),
                   })}
                 >
-                  <td data-label="策略 / 证券">
+                  <td data-label="策略名称">
                     <StrategyIdentityCell
                       strategy={item.strategy}
                       archive={view.legacy_archive?.[item.strategy.id]}
                       open={() => open(item.strategy.id)}
                       titleClassName={local.name}
                     />
+                    {focus === item && <small data-huohuo-selection-ignore>匹配此 ID</small>}
                   </td>
+                  <td data-label="策略类型">{item.strategyType}</td>
+                  <StrategySecuritiesCell strategy={item.strategy} />
                   <td data-label="当前状态">
                     <div className={local.stateLine}>
                       <strong className={local.state} data-state={item.band}>

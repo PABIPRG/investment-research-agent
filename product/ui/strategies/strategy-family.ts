@@ -10,9 +10,37 @@ export function parentIds(strategy: Strategy): string[] {
   ]
 }
 
+function familyIndex(strategies: Strategy[]) {
+  const records = new Map(strategies.map((s) => [s.id, s]))
+  const byParent = new Map<string, Strategy[]>()
+  for (const strategy of strategies) {
+    for (const id of parentIds(strategy)) {
+      const children = byParent.get(id)
+      if (children) children.push(strategy)
+      else byParent.set(id, [strategy])
+    }
+  }
+  return { records, byParent }
+}
+
+/** Search follows both sources of a recombination, regardless of which branch is displayed first. */
+export function strategyFamilyIds(strategies: Strategy[], focus: Strategy) {
+  const { records, byParent } = familyIndex(strategies)
+  const members = new Set([focus.id])
+  for (const id of members) {
+    const strategy = records.get(id)
+    if (!strategy) continue
+    for (const parent of parentIds(strategy)) {
+      if (records.has(parent)) members.add(parent)
+    }
+    for (const child of byParent.get(id) ?? []) members.add(child.id)
+  }
+  return members
+}
+
 /** Prefer the original lineage. A recombination has a second parent, never two copies of the child. */
 export function strategyFamily(strategies: Strategy[], focus: Strategy) {
-  const records = new Map(strategies.map((s) => [s.id, s]))
+  const { records, byParent } = familyIndex(strategies)
   const lineage = new Set([focus.id])
   let root = focus,
     missingParent = false,
@@ -33,10 +61,6 @@ export function strategyFamily(strategies: Strategy[], focus: Strategy) {
     root = parent
   }
   const children = new Map<string, Strategy[]>()
-  const byParent = new Map<string, Strategy[]>()
-  for (const s of strategies) {
-    for (const id of parentIds(s)) byParent.set(id, [...(byParent.get(id) ?? []), s])
-  }
   const visited = new Set([root.id])
   const queue = [root]
   for (const parent of queue) {
