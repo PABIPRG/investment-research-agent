@@ -16,6 +16,7 @@ export type StrategyEvolutionProgress = {
 export type StrategyWorkflowBand = 'candidate' | 'tracking' | 'stopped' | 'rejected' | 'unknown'
 export type StrategyInventoryItem = {
   strategy: Strategy
+  strategyType: '固定篮子' | '动态资产池'
   progress: StrategyEvolutionProgress
   band: StrategyWorkflowBand
   riskWarning: boolean
@@ -121,6 +122,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
                             : '可以评估了'
     return {
       strategy,
+      strategyType: strategy.asset_pool ? '动态资产池' : '固定篮子',
       progress,
       band,
       riskWarning,
@@ -164,27 +166,7 @@ export function sortStrategyInventory(items: readonly StrategyInventoryItem[]) {
   return [...items].sort((a, b) => itemRank(a) - itemRank(b))
 }
 
-export function filterStrategyInventory(
-  items: StrategyInventoryItem[],
-  band: StrategyWorkflowBand | 'all',
-  query: string,
-) {
-  const needle = query.trim().toLocaleLowerCase('zh-CN')
-  return items.filter((item) => {
-    if (band !== 'all' && item.band !== band) return false
-    if (!needle) return true
-    if (needle === '风险警示') return item.riskWarning
-    const haystack = [
-      item.strategy.name,
-      item.riskWarning ? '风险警示' : '',
-      item.progress.reason,
-      ...item.strategy.securities.flatMap((security) => [security.code, security.name]),
-    ]
-      .join(' ')
-      .toLocaleLowerCase('zh-CN')
-    return haystack.includes(needle)
-  })
-}
+export { filterStrategyInventory } from './strategy-search.js'
 
 export function strategyEvolutionProgress(
   view: StrategyView,
