@@ -99,6 +99,12 @@ export function ComposerMenu({
       ref={root}
       className={css.menuRoot}
       data-huohuo-composer-menu=""
+      onMouseDown={(e) => {
+        // Safari blurs the focused item with no relatedTarget before the next button's click.
+        // Keep focus in the open menu so the click can still launch the native file picker.
+        if (open && e.button === 0 && e.target instanceof Element && e.target.closest('button'))
+          e.preventDefault()
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(null)
       }}

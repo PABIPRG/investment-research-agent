@@ -6,7 +6,7 @@ import { join } from 'node:path'
 export async function controlBrowser(
   out,
   viewport,
-  { reducedMotion = 'reduce', mobile = false } = {},
+  { reducedMotion = 'reduce', mobile = false, useWebKit = false } = {},
 ) {
   const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
   assert.equal(runtime.model, 'controlled')
@@ -14,12 +14,14 @@ export async function controlBrowser(
   const url = new URL(runtime.launchUrl)
   assert.equal(url.origin, 'http://127.0.0.1:' + runtime.web)
   assert.ok(url.searchParams.get('token'), '受控实例缺少启动凭据')
-  const { chromium } = await import(process.env.HUOHUO_PLAYWRIGHT ?? 'playwright')
+  const { chromium, webkit } = await import(process.env.HUOHUO_PLAYWRIGHT ?? 'playwright')
   const executablePath = process.env.HUOHUO_BROWSER_PATH
-  const browser = await chromium.launch({
-    headless: true,
-    ...(executablePath ? { executablePath } : { channel: 'chrome' }),
-  })
+  const browser = useWebKit
+    ? await webkit.launch({ headless: true })
+    : await chromium.launch({
+        headless: true,
+        ...(executablePath ? { executablePath } : { channel: 'chrome' }),
+      })
   const page = await browser.newPage({
     locale: 'zh-CN',
     viewport,
