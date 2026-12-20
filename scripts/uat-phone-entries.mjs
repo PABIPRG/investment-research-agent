@@ -5,11 +5,12 @@ import { resolve } from 'node:path'
 import { controlBrowser, visibleArea } from './uat-dsh-browser.mjs'
 
 const out = resolve(process.env.HUOHUO_SMOKE_OUT ?? 'artifacts/skills-smoke')
+const ipad = process.argv.includes('--ipad')
 const small = { width: 320, height: 568 }
 const { browser, page, button, enter, errors } = await controlBrowser(
   out,
-  { width: 390, height: 729 },
-  { mobile: true },
+  ipad ? { width: 820, height: 1180 } : { width: 390, height: 729 },
+  { mobile: true, useWebKit: ipad },
 )
 const dialog = page.locator('dialog[open]').last()
 const scope = (root, name) => root.getByRole('button', { name, exact: true })
@@ -237,6 +238,34 @@ async function failedPreview() {
   console.log('长表单预览失败后提示可见，草稿保留，重新预览并取消通过')
 }
 
+async function attachments() {
+  const add = button('添加引用或资料')
+  const editor = page.locator('[contenteditable=true]:visible').first()
+  const image = { name: '附件验收.png', mimeType: 'image/png', buffer: await add.screenshot() }
+  const draft = '帮我分析这张截图'
+  await editor.fill(draft)
+  const files = page.getByRole('menuitem', { name: /添加资料/ })
+  const choose = async (selection) => {
+    await add.tap()
+    await check(files, '添加资料')
+    // Tapping the actual menu item catches WebKit dismissing it before click.
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), files.tap()])
+    await files.waitFor({ state: 'hidden' })
+    await chooser.setFiles(selection)
+  }
+  await choose([])
+  assert.equal(await editor.textContent(), draft)
+  await choose(image)
+  const thumbnail = page.getByRole('img', { name: image.name, exact: true })
+  await check(thumbnail, '待发送图片')
+  await thumbnail.evaluate((img) => img.decode())
+  await button('移除图片 ' + image.name).tap()
+  await thumbnail.waitFor({ state: 'detached' })
+  assert.equal(await editor.textContent(), draft)
+  await editor.fill('')
+  console.log('添加资料可取消后重选图片，缩略图可加载、移除，草稿保留')
+}
+
 async function mandates() {
   await button('添加引用或资料').tap()
   await page.getByRole('menuitem', { name: /引用委托/ }).tap()
@@ -442,14 +471,19 @@ async function downloads() {
 try {
   await enter()
   await page.locator('[data-huohuo-entry="ready"][data-arrival="true"]').waitFor()
-  await page.setViewportSize(small)
-  await settle()
-  await button('打开菜单').waitFor()
+  if (!ipad) {
+    await page.setViewportSize(small)
+    await settle()
+    await button('打开菜单').waitFor()
+  }
   page.setDefaultTimeout(10000)
-  if (process.argv.includes('--deliverables')) await downloads()
+  if (ipad) await attachments()
+  else if (process.argv.includes('--deliverables')) await downloads()
   else if (process.argv.includes('--evidence')) await conversation()
-  else if (process.argv.includes('--activity')) await mandates()
-  else {
+  else if (process.argv.includes('--activity')) {
+    await attachments()
+    await mandates()
+  } else {
     await picker()
     await settings()
     await reminders()
