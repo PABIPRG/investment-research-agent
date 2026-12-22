@@ -31,7 +31,12 @@ async function main([command, ...args]: string[]) {
   const json = (file: string) => JSON.parse(readFileSync(join(import.meta.dirname, file), 'utf8'))
   const pkg = json('package.json')
   const component = json('component-release.json')
-  if (pkg.name !== name || pkg.version !== component.version || !pkg.engines?.dsh)
+  if (
+    pkg.name !== name ||
+    pkg.version !== component.version ||
+    typeof pkg.engines?.dsh !== 'string' ||
+    !pkg.engines.dsh.trim()
+  )
     throw Error('火火安装包不完整，请重新获取安装包。')
   const options = {
     home: resolveDshHome(),
@@ -78,10 +83,7 @@ async function main([command, ...args]: string[]) {
     console.log(
       '检测到 web 中的火火插件或数据。setup 未迁移记录。若仍使用旧安装，请在首次启动独立火火前运行 migrate。',
     )
-  if (result.version !== pkg.version)
-    console.log(
-      '如需更新，请先停止火火，再运行 dsh plugin --profile huohuo add ' + name + '@latest。',
-    )
+  if (result.update) console.log(result.update)
   console.log('启动独立的火火请运行 dsh huohuo。打开本次启动打印的完整认证地址。')
 }
 

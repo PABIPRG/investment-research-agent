@@ -8,20 +8,30 @@
 
 > 如果原来通过 `dsh web` 使用火火，请先看[老用户切换指南](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/老用户切换指南.md)。保留记录请直接使用下方的 `migrate`，跳过 `setup`。
 
-需要 Node.js 24.x（至少 24.8.0）或 26.x。已有对应版本的 DSH 和 pnpm 可跳过第一行。下方命令适用于已包含 `setup` 与 `migrate` 的 npm 默认版。若该版本仍在预览标签，请把 `@latest` 换成该版本的精确版本号。
+已有 DSH 时沿用当前宿主。用 `dsh --version`、`node --version`、`pnpm --version` 查看本机版本。缺少 pnpm 时可用 `npm install -g pnpm@10.20.0`。只有尚未安装 DSH 时，才需要根据目标插件的兼容范围安装宿主。
+
+本包支持以下组合。运行 `npm view @pab-iprg/huohuo-dsh@latest version engines` 核对 npm 默认版的实际要求。2026-12-22 核对的 `0.1.0-preview.49` 只接受 DSH `0.2.1-rc.2`。保留已经安装的新版 DSH，选用兼容的插件包。
+
+| DSH | 可用的 Node.js |
+| --- | --- |
+| `0.2.1-rc.2` 至 `0.2.1-rc.5` | 24.x ≥ 24.8.0 或 26.x |
+| `0.2.2-rc.1` 至 `0.2.2-rc.5` | 24.x ≥ 24.9.0 或 26.x |
+| `0.3.0-rc.1` 至 `0.3.0-rc.4` | 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1 |
+
+尚未安装 DSH 时，先用 `npm view @deepseek-ai/dsh@latest version engines.node` 核对默认宿主。确认兼容后可用 `npm install -g @deepseek-ai/dsh` 新装。已有兼容宿主时直接运行下方命令。
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
 npx @pab-iprg/huohuo-dsh@latest setup
 dsh huohuo
 ```
 
-`setup` 只需运行一次。它根据 DSH 自带的 Web 模板创建 `huohuo`，通过 DSH 安装同一版本的火火。已有完整安装会保留，遇到同名但无法识别的目录会停止。`setup` 不会改动 `web` 或启动后台。
+`setup` 只需运行一次。它根据 DSH 自带的 Web 模板创建 `huohuo`，通过 DSH 安装同一版本的火火。已有完整安装会保留。旧插件不兼容当前 DSH 时会提示检查升级，遇到同名但无法识别的目录会停止。`setup` 不会改动 `web` 或启动后台。
 
-使用已核验的本地包时，将 `pkg` 换成实际路径，保留文件以供 pnpm 后续使用。
+使用已核验的本地包时，选择路径较短的固定目录，避免 pnpm 的缓存文件名过长。将 `pkg` 换成实际路径，离开源码目录再安装，保留文件以供 pnpm 后续使用。
 
 ```sh
 pkg=/absolute/path/to/huohuo-dsh-candidate.tgz
+cd "$HOME"
 npx "file:$pkg" setup --tarball "$pkg"
 dsh huohuo
 ```
@@ -47,6 +57,8 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 首次进入必须打开当前进程打印的完整带 token 地址。准备期间页面显示阶段及下载进度；失败后可重试，取消后保留数据。安装会下载已固定并校验摘要的 Python（当系统无兼容解释器）与业务依赖；无需另装独立火火产品。本轮实机验收平台以仓库阶段验证记录为准。
 
+在 DSH 0.3 上，从其他网站点击提醒链接可能遇到 403。请复制原提醒链接，直接粘贴到已登录火火的浏览器地址栏中打开。
+
 业务依赖默认从 PyPI 获取。连接失败、读取超时、响应在声明长度之前中断或找不到当前平台需要的锁定包时，火火依次尝试清华和中科大的 PyPI 镜像，并校验依赖的版本和 SHA-256。持续传输的业务依赖下载可超过 10 分钟。托管 Python 归档也可通过 GitHub Release API 下载同一份文件，仍校验文件大小和 SHA-256。
 
 下载不完整时会绕过本轮后续尝试的 pip 缓存，保留已有缓存文件和业务数据；显式指定单一索引时最多原源重试一次。收到完整文件但摘要不匹配时仍停止安装，不绕过摘要检查、不自动接受其他文件。
@@ -61,7 +73,7 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 首次启动会通过 DSH 原生工作区登记表自动准备 `huohuo-data/conversation-workspace`，无需服务器提供桌面“文稿”目录。已有工作区、会话历史或主动删除的默认工作区不会被自动替换；对话文件随 Profile 保留。目录准备失败会明确显示错误，修复写入权限或磁盘空间后可点击“重试准备”。
 
-在终端按 Ctrl+C 停止火火，确认目标版本兼容。独立版成为 npm 默认版后，用 DSH 更新并重新启动。
+确认目标版本兼容后，在终端按 Ctrl+C 停止火火，用 DSH 更新插件，成功后再重新启动。升级 DSH 后旧插件即使无法加载，也可直接更新。
 
 ```sh
 dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest

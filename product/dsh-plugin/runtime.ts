@@ -16,6 +16,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { runAttempt, workerLoop, type RuntimeFactory } from '../../distribution/worker.js'
 import { request, type Instance } from '../../distribution/instance.js'
 import { initializeConversationWorkspace } from './workspace.js'
+import { assertDshHost } from '../../runtime/dsh-compatibility.mjs'
 import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
 import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, DependencySourceError, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
@@ -156,6 +157,12 @@ export class PluginRuntime {
     if (this.unlock) await this.record()
   }
   private async prepare() {
+    // Direct plugin upgrades can bypass setup. Check the same host that will
+    // run the SDK workers before opening or changing any business state.
+    const hostManifest = new URL(import.meta.resolve('@deepseek-ai/dsh/package.json'))
+    const host = JSON.parse(await readFile(hostManifest, 'utf8'))
+    const plugin = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'))
+    assertDshHost(host.version, plugin.engines?.dsh)
     await mkdir(this.root, { recursive: true, mode: 0o700 })
     if (!this.unlock) {
       try { this.unlock = await acquireLock(join(this.root, 'runtime-owner.lock')) }
@@ -273,16 +280,18 @@ export class PluginRuntime {
     this.abort.signal.throwIfAborted()
     if (sidecar.exitCode !== null || sidecar.signalCode !== null) throw Error('业务组件在启动维护期间退出。')
     sidecar.once('exit', () => { if (!this.abort.signal.aborted) void this.runtimeFailed() })
-    this.loop = this.work().catch(async () => { if (!this.abort.signal.aborted) void this.runtimeFailed() })
+    this.loop = this.work(fileURLToPath(new URL('./lib/bin.js', hostManifest))).catch(async () => {
+      if (!this.abort.signal.aborted) void this.runtimeFailed()
+    })
   }
-  private async work() {
+  private async work(dshBin: string) {
     const config = this.config!, signal = this.abort.signal
     const withModel = async (job: { attempt_id: string }, tools: string[], run: (factory: RuntimeFactory) => Promise<'completed' | 'uncertain'>) => {
       const capability = this.relay!.grant(job.attempt_id, tools, signal)
       try {
         return await run(options => {
           const client = new HarnessClient({ ...options,
-          dshBin: fileURLToPath(new URL('./lib/bin.js', import.meta.resolve('@deepseek-ai/dsh/package.json'))),
+          dshBin,
           env: { PATH: process.env.PATH, HOME: this.root, TMPDIR: process.env.TMPDIR,
             SystemRoot: process.env.SystemRoot, DSH_HOME: config.dsh_home, DSH_TELEMETRY_DISABLED: '1',
             ...Object.fromEntries(Object.entries(options!.env!).filter(([key]) => key.startsWith('HUOHUO_'))),

@@ -12,12 +12,26 @@ Huohuo is a Chinese A-share investment research plugin for DeepSeek Harness (DSH
 
 ### First installation
 
-Use Node.js 24.x (at least 24.8.0) or 26.x. Skip the first line if you already have the DSH and pnpm versions below.
-
-The dedicated profile is unreleased. Use the `@latest` commands below once the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh) includes `setup` and `migrate`. Until then, [install a local build](#for-developers).
+Keep your existing DSH installation. Check your local versions and the `engines.dsh` range declared by the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh).
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
+dsh --version
+node --version
+pnpm --version
+npm view @pab-iprg/huohuo-dsh@latest version engines
+```
+
+**Checked on 2026-12-22.** The default npm package, `0.1.0-preview.49`, includes `setup` and `migrate` and requires DSH `0.2.1-rc.2`. The table below applies to the **unreleased source build**. If the npm package does not accept your DSH version, keep your host and wait for a compatible release or [use a local build](#for-developers).
+
+| DSH | Supported Node.js |
+| --- | --- |
+| `0.2.1-rc.2` through `0.2.1-rc.5` | 24.x ≥ 24.8.0 or 26.x |
+| `0.2.2-rc.1` through `0.2.2-rc.5` | 24.x ≥ 24.9.0 or 26.x |
+| `0.3.0-rc.1` through `0.3.0-rc.4` | 24.x ≥ 24.22.3 or 26.x ≥ 26.13.1 |
+
+If pnpm is missing, run `npm install -g pnpm@10.20.0`. If you don't have DSH, check `npm view @deepseek-ai/dsh@latest version engines.node` and use `npm install -g @deepseek-ai/dsh` for a new installation only if that version matches the plugin. If DSH and pnpm are already available and compatible, go straight to the commands below.
+
+```sh
 npx @pab-iprg/huohuo-dsh@latest setup
 dsh huohuo
 ```
@@ -49,7 +63,9 @@ To switch, press Ctrl+C in the original terminal to stop the current process, th
 2. Wait for initial preparation. DSH Web will show the Huohuo workspace. If preparation fails or is cancelled, retry from the page.
 3. Add your API key in Settings → Models (「设置 → 模型」), then select a model in Chat (「对话」). Try: “Find revenue and net profit attributable to shareholders in Kweichow Moutai's 2025 annual report, with sources.” Open the cited sources to check the answer.
 
-The dedicated profile passed [controlled installation, switching and restart checks on Linux x64 (Chinese)](docs/实现记录/火火独立Profile安装.md). Earlier versions passed local startup checks on macOS with Apple silicon. The maintainer also reports stable internal Linux operation with modest resource use. See [validation status (Chinese)](docs/运行验证状态.md) for the scope of native macOS and Windows installation tests for this release, research with real models and sources, external notification delivery and quantitative benchmarks.
+The dedicated profile passed [controlled installation, switching and restart checks on Linux x64 (Chinese)](docs/实现记录/火火独立Profile安装.md). This compatibility update was tested on macOS with Apple silicon using real DSH and Chrome, a controlled model and synthetic data. The maintainer previously reported stable internal Linux operation with modest resource use. See [validation status (Chinese)](docs/运行验证状态.md) for platform coverage, real models, external reminders and benchmarks.
+
+DSH 0.3 can return HTTP 403 when you follow a reminder link from another website. Copy the original reminder link and paste it directly into the address bar of a browser signed in to Huohuo.
 
 On December 2, 2026, this source candidate upgraded `ws` to `8.23.0`. The local npm audit reported zero known vulnerabilities, and credential scans of the source and Git history passed. These results apply to source validation; release status must be checked separately. Published plugins and separately installed DSH hosts do not automatically inherit this repository’s dependency overrides. [Security maintenance (Chinese)](docs/安全维护.md)
 
@@ -69,14 +85,14 @@ Further reading in Chinese: [Strategy guide](docs/策略能力使用指南.md) �
 
 ## Updates
 
-Press Ctrl+C in the terminal running Huohuo. Once the dedicated profile release is the default on npm, update the plugin in the `huohuo` profile and restart it.
+Check that the target plugin supports your DSH version using the commands in [First installation](#first-installation). Press Ctrl+C to stop Huohuo. Update the plugin in the `huohuo` profile and restart it after the update succeeds.
 
 ```sh
 dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
 dsh huohuo
 ```
 
-Neither `npm update -g` nor `setup` updates the plugin in an existing profile. Open the complete URL, including its token, printed by the new process.
+If your old plugin no longer loads after a DSH upgrade, update the plugin directly. Neither `npm update -g` nor `setup` updates the plugin in an existing profile. Open the complete URL, including its token, printed by the new process.
 
 This source candidate improves upgrade preparation: unchanged dependencies reuse the existing environment; changed dependencies use a separate new environment, copying verified, unchanged dependencies and installing the remainder. Full preparation remains the fallback when safe reuse is unavailable; the previous environment and business data are preserved. The preparation page distinguishes first installation, upgrade preparation and ordinary startup. This improvement is not released. Older environments without reuse records may still need one full preparation. [Updates and rollback (Chinese)](packages/dsh-plugin/README.md)
 
@@ -92,21 +108,25 @@ Model providers, research sources, external notifications and DSH feedback each 
 
 ## For developers
 
-Use the Node.js versions above and npm 11.x. Build the plugin from the repository root:
+Choose the Node.js version for your host from the table above and use npm 11.x. Build from the repository root. The source pins DSH `0.2.1-rc.2` for reproducible builds. Run the installation outside the repository so npx can find your own DSH first.
 
 ```sh
 npm ci --ignore-scripts
 npm run build
-npm run plugin:pack
+npm run plugin:pack -- "$HOME/huohuo-packages"
 ```
 
-The package path and SHA-256 are recorded in `artifacts/dsh-plugin/package-report.json`. The following commands are for a new installation on macOS or Linux. For an existing Web installation, follow the [local migration steps](docs/老用户切换指南.en.md#using-a-local-package). Keep the file so DSH can manage the local dependency later.
+This writes the package and its SHA-256 in `package-report.json` under your home directory, avoiding pnpm failures caused by long source paths. Keep the package so DSH can manage the local dependency later. The following commands are for a new installation on macOS or Linux. For an existing Web installation, follow the [local migration steps](docs/老用户切换指南.en.md#using-a-local-package).
 
 ```sh
-pkg=$(node -p 'require("./artifacts/dsh-plugin/package-report.json").tarball')
+cd "$HOME"
+pkg=$(node -p 'require("./huohuo-packages/package-report.json").tarball')
+dsh --version
 npx "file:$pkg" setup --tarball "$pkg"
 dsh huohuo
 ```
+
+To test an upgrade of an existing dedicated Huohuo profile, append a test version higher than the installed version to the pack command. The default build number comes from the source template. Stop Huohuo, replace the `npx` step above with `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`, and restart after the update succeeds.
 
 The following technical documents are currently in Chinese:
 

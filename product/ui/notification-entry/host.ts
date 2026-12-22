@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { readFile } from 'node:fs/promises'
-import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
+import { publicAssetStatus, type PublicAssetRoute } from '../dsh/web-host.js'
 
 const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -44,22 +44,12 @@ export function installNotificationEntry(
     ['/huohuo/open.css', 'text/css; charset=utf-8', 'notification-entry.css'],
   ] as const
   for (const [path, mime, asset] of resources) {
-    const route: WebRoute = {
+    const route: PublicAssetRoute = {
       kind: 'exact',
       path,
+      auth: 'anonymous',
       handler: async (req, res) => {
-        // Public static presentation must accept cross-site arrivals. Ask DSH to validate
-        // only its configured Host here; do not reuse its API-only same-origin fence.
-        // No Cookie, Origin or forwarding header can authorize business access here.
-        const rejection = ctx.connection.requestRejection({ headers: { host: req.headers.host } })
-        const status =
-          rejection === 403
-            ? 403
-            : !['GET', 'HEAD'].includes(req.method ?? '')
-              ? 405
-              : new URL(req.url!, 'http://entry.invalid').search
-                ? 400
-                : 200
+        const status = publicAssetStatus(ctx, req)
         res.writeHead(status, {
           'Content-Type': mime,
           'Cache-Control': 'no-store',

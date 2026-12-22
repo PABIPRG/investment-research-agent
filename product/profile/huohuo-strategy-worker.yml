@@ -1,9 +1,7 @@
 - id: sdk-app-startup
   config:
     profile: huohuo-strategy-worker
-- id: tools
-  config:
-    mode: native
+# Use Base's native executor/registry. The planner denies all tool calls.
 - id: system-prompt
   config:
     personaPrefix: 你是火火投研伙伴的策略假设研究者，只输出程序约定的候选 JSON，不执行工具或修改状态。

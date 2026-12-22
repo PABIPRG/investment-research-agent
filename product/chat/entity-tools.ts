@@ -83,8 +83,35 @@ export function createEntityConfirmationTool(address: string, token: string, ask
 }
 export function nativeEntityQuestion(ctx: Context) {
   return async (questions: unknown[], exec: ToolRunContext) => {
-    const result = await ctx.tools.execute({ name:'ask_user_question',callId:ToolCallId(`${exec.callId}:entities`),rootCallId:exec.rootCallId,parent:exec.token,agent:exec.agent,signal:exec.signal,arguments:{ timeout:-1,questions } })
-    if (result.isError) throw new Error('对象确认未完成，请重试')
+    const callId = ToolCallId(`${exec.callId}:entities`)
+    const args = { timeout: -1, questions }
+    const { agent, signal } = exec
+    // DSH 0.2.2 introduced batch execution (executor), 0.3.0 uses a root
+    // registry. Pick the API before calling: retrying could ask the user twice.
+    const tools = ctx.tools as unknown as QuestionTools
+    let result: QuestionResult | undefined
+    if ('setExecutor' in tools || 'setRoot' in tools) {
+      const { results } = await tools.execute({
+        agent, signal,
+        calls: [{ type: 'tool-call', name: 'ask_user_question', id: callId, arguments: JSON.stringify(args) }],
+      })
+      if (results.length === 1 && results[0].callId === callId) result = results[0].result
+    } else {
+      result = await tools.execute({ name: 'ask_user_question', callId, rootCallId: exec.rootCallId,
+        parent: exec.token, agent, signal, arguments: args })
+    }
+    if (result?.isError !== false) throw new Error('对象确认未完成，请重试')
     return result.value
   }
 }
+
+type QuestionResult = { isError: boolean; value?: unknown }
+type QuestionContext = Pick<ToolRunContext, 'agent' | 'signal'>
+type QuestionTools =
+  | { execute(input: QuestionContext & { name: string; callId: ToolCallId; rootCallId: ToolCallId;
+      parent: ToolRunContext['token']; arguments: unknown }): Promise<QuestionResult> }
+  | (({ setExecutor: unknown } | { setRoot: unknown }) & {
+      execute(input: QuestionContext & {
+        calls: { type: 'tool-call'; id: ToolCallId; name: string; arguments: string }[]
+      }): Promise<{ results: { callId: ToolCallId; result: QuestionResult }[] }>
+    })

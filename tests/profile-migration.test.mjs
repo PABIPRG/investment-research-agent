@@ -18,6 +18,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { acquireLock } from '../lib/distribution/bootstrap/state.js'
 import { migrateProfile } from '../lib/distribution/profile-migration.js'
+import candidate from '../packages/dsh-plugin/package.json' with { type: 'json' }
 
 const name = '@pab-iprg/huohuo-dsh'
 const layers = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
@@ -54,7 +55,11 @@ function install(path, profile, c) {
     dependencies: { ...(extra.length ? { 'other-plugin': '1.0.0' } : {}), [name]: c.version },
     dsh: { profile: { bundles: [...layers, ...extra, name] } },
   })
-  write(join(plugin, 'package.json'), { name, version: c.version })
+  write(join(plugin, 'package.json'), {
+    name,
+    version: c.version,
+    engines: { dsh: profile === 'web' ? release.dsh : candidate.engines.dsh },
+  })
   write(join(plugin, 'component-release.json'), c)
   writeFileSync(join(plugin, 'host.js'), '')
   writeFileSync(join(plugin, 'cordis.patch.yml'), '[]')
@@ -155,6 +160,21 @@ function fixture(t, options = {}) {
     migrateProfile({ home, release, run, confirm: async () => true, ...overrides })
   return { root, home, web, target, old, data, config, calls, migrate, run }
 }
+
+test('migration checks the target host range, even when the disabled-by-host legacy plugin only admits the old DSH', async (t) => {
+  t.mock.property(process.versions, 'node', '24.22.3')
+  const f = fixture(t)
+  const runWith = (host) => (args, stage) => (args[0] === '--version' ? host : f.run(args, stage))
+  const target = { ...release, dsh: candidate.engines.dsh }
+  await assert.rejects(f.migrate({ release: target, run: runWith('0.3.0-alpha.1') }), /DSH/)
+  assert.deepEqual(readdirSync(f.root), ['private dsh'])
+  assert.equal(existsSync(f.target), false)
+  assert.ok(read(join(f.web, 'package.json')).dependencies[name])
+  const outcome = await f.migrate({ release: target, run: runWith('0.3.0-rc.4') })
+  assert.equal(outcome.status, 'migrated')
+  assert.equal(read(join(f.data, 'instance.json')).principal, f.config.principal)
+  assert.equal(existsSync(join(f.web, 'node_modules', name)), false)
+})
 
 test('non-legacy homes and data-only remnants do nothing, including no DSH invocation or prompt', async (t) => {
   const { root, home, web, old, migrate, calls } = fixture(t, { install: false })

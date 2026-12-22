@@ -12,12 +12,26 @@
 
 ### 首次安装
 
-需要 Node.js 24.x（至少 24.8.0）或 26.x。已安装下列版本的 DSH 和 pnpm 可以跳过第一行。
-
-独立 Profile 功能尚未发布。以下 `@latest` 命令适用于包含 `setup` 和 `migrate` 的 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)。发布前可[使用本地构建的包](#开发者指导)。
+已有 DSH 就沿用当前安装。先看本机版本和 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)声明的 `engines.dsh`。
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.2.1-rc.2 pnpm@10.20.0
+dsh --version
+node --version
+pnpm --version
+npm view @pab-iprg/huohuo-dsh@latest version engines
+```
+
+**2026-12-22 核对**　npm 默认版 `0.1.0-preview.49` 已有 `setup` 和 `migrate`，只接受 DSH `0.2.1-rc.2`。下表是本地源码候选的兼容范围，尚未发布。若默认版不接受你现有的 DSH，请保留宿主，等待兼容版本或[使用本地构建包](#开发者指导)。
+
+| DSH | 可用的 Node.js |
+| --- | --- |
+| `0.2.1-rc.2` 至 `0.2.1-rc.5` | 24.x ≥ 24.8.0 或 26.x |
+| `0.2.2-rc.1` 至 `0.2.2-rc.5` | 24.x ≥ 24.9.0 或 26.x |
+| `0.3.0-rc.1` 至 `0.3.0-rc.4` | 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1 |
+
+缺少 pnpm 时可运行 `npm install -g pnpm@10.20.0`。尚未安装 DSH 时，先用 `npm view @deepseek-ai/dsh@latest version engines.node` 核对版本。默认宿主与所选插件兼容时，才用 `npm install -g @deepseek-ai/dsh` 新装。已有兼容的 DSH 和 pnpm 则直接执行下方命令。
+
+```sh
 npx @pab-iprg/huohuo-dsh@latest setup
 dsh huohuo
 ```
@@ -49,7 +63,9 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 2. 等待首次准备完成，DSH Web 会显示火火工作空间。准备失败或取消后可以在页面重试。
 3. 在「设置 → 模型」配置 API Key，再回到「对话」选择模型。第一条可以问「帮我查贵州茅台 2025 年年报里的营业收入和归母净利润，附上出处」。回答里的出处可以打开核对。
 
-独立 Profile 已在 Linux x64 上完成[受控安装、切换与重启验证](docs/实现记录/火火独立Profile安装.md)。此前版本在 macOS（Apple 芯片）完成过本机启动验证，维护者也已确认 Linux 内部运行稳定、资源占用不大。新版的 macOS 和 Windows 原生安装、真实模型与资料的完整研究链路、外部提醒送达及定量性能基准，详见[运行验证状态](docs/运行验证状态.md)。
+独立 Profile 已在 Linux x64 上完成[受控安装、切换与重启验证](docs/实现记录/火火独立Profile安装.md)。这次兼容改动在 macOS（Apple 芯片）使用真实 DSH、Chrome、受控模型和合成资料验证。维护者此前确认 Linux 内部运行稳定、资源占用不大。平台、真实模型、外部提醒及性能验证范围见[运行验证状态](docs/运行验证状态.md)。
+
+在 DSH 0.3 上，从其他网站点击提醒链接可能遇到 403。请复制原提醒链接，直接粘贴到已登录火火的浏览器地址栏中打开。
 
 2026-12-02，本次源码将 `ws` 升至 `8.23.0`，本地 npm 审计为 0 条已知漏洞，源码与 Git 历史凭据扫描通过；上述结果对应源码验证，发行状态需单独核对。已发布插件与用户独立安装的 DSH 宿主不自动获得本仓库的依赖覆盖，详见[安全维护记录](docs/安全维护.md)。
 
@@ -69,14 +85,14 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 ## 更新
 
-在运行火火的终端按 Ctrl+C 停止进程。独立版成为 npm 默认版后，更新 `huohuo` Profile 中的插件并重新启动。
+用[首次安装](#首次安装)中的命令确认目标插件兼容当前 DSH。按 Ctrl+C 停止火火，更新 `huohuo` Profile 中的插件，成功后再启动。
 
 ```sh
 dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
 dsh huohuo
 ```
 
-`npm update -g` 和 `setup` 都不会更新已有 Profile 中的插件。打开本次启动打印的完整带 token 网址。
+如果升级 DSH 后旧火火无法加载，请直接更新插件。重复 `setup` 或运行 `npm update -g` 都不会更新已有 Profile 中的插件。打开本次启动打印的完整带 token 网址。
 
 本次源码候选优化了升级准备：依赖未变化时复用已有环境；依赖变化时，在独立的新环境中复用可验证且未变化的依赖，只安装剩余部分。无法安全复用时走完整准备，旧环境和业务数据保留。准备页区分首次安装、升级准备和日常启动。此优化尚未发布，较早环境缺少复用记录时仍可能完整准备一次。[更新与回退说明](packages/dsh-plugin/README.md)
 
@@ -92,21 +108,25 @@ dsh huohuo
 
 ## 开发者指导
 
-使用上述 Node.js 版本和 npm 11.x，在仓库根目录构建插件包。
+使用上表中与宿主匹配的 Node.js 和 npm 11.x，在仓库根目录构建。源码依赖固定在 DSH `0.2.1-rc.2`，用于复现构建。安装时离开仓库目录，避免 npx 优先找到仓库自带的 DSH。
 
 ```sh
 npm ci --ignore-scripts
 npm run build
-npm run plugin:pack
+npm run plugin:pack -- "$HOME/huohuo-packages"
 ```
 
-包路径和 SHA-256 记录在 `artifacts/dsh-plugin/package-report.json`。下方命令用于 macOS 或 Linux 新装。已有 Web 安装请改用[本地包迁移步骤](docs/老用户切换指南.md#使用本地构建包)。保留该文件，供 DSH 后续管理本地依赖。
+上面的命令把安装包和含 SHA-256 的 `package-report.json` 放在用户目录下，避免源码路径过长导致 pnpm 安装失败。保留安装包供 DSH 后续管理本地依赖。下方命令用于 macOS 或 Linux 新装。已有 Web 安装请改用[本地包迁移步骤](docs/老用户切换指南.md#使用本地构建包)。
 
 ```sh
-pkg=$(node -p 'require("./artifacts/dsh-plugin/package-report.json").tarball')
+cd "$HOME"
+pkg=$(node -p 'require("./huohuo-packages/package-report.json").tarball')
+dsh --version
 npx "file:$pkg" setup --tarball "$pkg"
 dsh huohuo
 ```
+
+若要测试已有独立火火的升级，请在打包命令末尾追加高于已安装版本的测试版本号。默认打包版本号来自源码模板。停止火火后，把上面的 `npx` 安装步骤换成 `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`，更新成功后再启动。
 
 - 本地检查、Python 测试环境与打包流程见[开发指引](docs/开发指引.md)。
 - npm 预览版打包与发布见[GitHub Actions 手动发布说明](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版)。
