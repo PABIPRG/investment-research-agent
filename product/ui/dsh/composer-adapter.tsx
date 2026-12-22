@@ -6,7 +6,7 @@ import { sourceName } from '../references/context.js'
 import { installMandateSource } from './mandate-source.js'
 import { installSelectionSource } from './selection-source.js'
 import { installSentReferences } from './SentReference.js'
-import { openNativeFiles } from './rc2-composer.js'
+import { openNativeFiles } from './native-composer.js'
 import './ComposerCompatibility.module.css'
 
 export function installComposerAdapter(ctx: DshUiContext, agentPreset = 'huohuo') {

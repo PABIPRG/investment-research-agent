@@ -12,8 +12,15 @@ export function deliveryRecorder(ctx: Context) {
     const file = pending.get(exec)
     pending.delete(exec)
     if (!file || result.isError || !exec.agent) return
-    const turn = ctx.sessionProjections.stateOf(exec.agent.session, 'turnBoundary')
-    if (!turn || turn.openTurnStartSeq === null) return
+    // Follow the host's own present tool. Newer DSH owns the turn in agents;
+    // the legacy projection key is only authoritative on older hosts.
+    const session = exec.agent.session
+    type Boundary = { lastTurn: number; openTurnStartSeq: number | null }
+    const agents = ctx.get?.('agents') as { turnBoundaryOf?(value: typeof session): Boundary } | undefined
+    const turn = agents?.turnBoundaryOf
+      ? agents.turnBoundaryOf(session)
+      : ctx.sessionProjections.stateOf(session, 'turnBoundary') as Boundary | undefined
+    if (turn?.openTurnStartSeq == null || !Number.isSafeInteger(turn.lastTurn)) return
     exec.agent.session.append('deliverables/presented', {
       turn: turn.lastTurn, callId: exec.callId,
       files: [

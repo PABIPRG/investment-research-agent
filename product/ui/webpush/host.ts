@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
+import { publicAssetStatus, type PublicAssetRoute } from '../dsh/web-host.js'
 import { readFile } from 'node:fs/promises'
 export const webPushManifest = {
   id: '/',
@@ -24,19 +24,12 @@ export function installWebPushAssets(
     ['/huohuo/manifest.webmanifest', 'application/manifest+json; charset=utf-8', null],
   ] as const
   for (const [path, mime, file] of resources) {
-    const route: WebRoute = {
+    const route: PublicAssetRoute = {
       kind: 'exact',
       path,
+      auth: 'anonymous',
       handler: async (req, res) => {
-        const rejected = ctx.connection.requestRejection({ headers: { host: req.headers.host } })
-        const status =
-          rejected === 403
-            ? 403
-            : !['GET', 'HEAD'].includes(req.method ?? '')
-              ? 405
-              : new URL(req.url!, 'http://static.invalid').search
-                ? 400
-                : 200
+        const status = publicAssetStatus(ctx, req)
         res.writeHead(status, {
           'Content-Type': mime,
           'Cache-Control': 'no-cache',

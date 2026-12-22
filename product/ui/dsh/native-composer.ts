@@ -1,7 +1,5 @@
 import { text, subscribeLocale } from '../i18n/runtime.js'
-/** Fixed 0.2.1-rc.2 compatibility. Remove when DSH exposes composer chrome/file APIs.
- * Never search the document globally or choose an ambiguous file input. */
-export const composerDshVersion = '0.2.1-rc.2'
+/** Never search the document globally or choose an ambiguous file input. */
 export function nativeFileInput(anchor: HTMLElement): HTMLInputElement | undefined {
   const seat = anchor.closest('[data-composer-seat]')
   const files = seat?.querySelectorAll<HTMLInputElement>('input[type=file][hidden]')
@@ -13,9 +11,9 @@ export function openNativeFiles(anchor: HTMLElement) {
   file.click()
   return true
 }
-export function mountRc2Composer(root: HTMLElement, translate: (key: string) => string) {
+export function mountDshComposer(root: HTMLElement, translate: (key: string) => string) {
   const tagged = new Set<HTMLElement>()
-  const placeholders = new Set<HTMLElement>()
+  const placeholders = new Set<Text>()
   const editors = new Set<HTMLElement>()
   const ownedHints = new Set<string>()
   const update = () => {
@@ -23,12 +21,18 @@ export function mountRc2Composer(root: HTMLElement, translate: (key: string) => 
     ownedHints.add(productHint)
     for (const element of tagged) delete element.dataset.huohuoNativeAdd
     tagged.clear()
+    // React remounts its placeholder between drafts. Keep only live nodes.
+    placeholders.clear()
+    editors.clear()
     const hint = translate('placeholder.default')
     for (const placeholder of root.querySelectorAll<HTMLElement>('[data-composer-placeholder]')) {
-      if (placeholder.textContent !== hint && !ownedHints.has(placeholder.textContent ?? ''))
-        continue
-      if (placeholder.textContent !== productHint) placeholder.textContent = productHint
-      placeholders.add(placeholder)
+      // In 0.3 the fallback is a React slot subtree. Replacing the container's
+      // textContent detaches React's node and crashes the composer on first input.
+      const walker = placeholder.ownerDocument.createTreeWalker(placeholder, NodeFilter.SHOW_TEXT)
+      const leaf = walker.nextNode() as Text | null
+      if (!leaf || walker.nextNode() || (leaf.data !== hint && !ownedHints.has(leaf.data))) continue
+      if (leaf.data !== productHint) leaf.data = productHint
+      placeholders.add(leaf)
     }
     for (const editor of root.querySelectorAll<HTMLElement>(
       '[contenteditable][data-placeholder]',
@@ -73,8 +77,7 @@ export function mountRc2Composer(root: HTMLElement, translate: (key: string) => 
     observer.disconnect()
     for (const element of tagged) delete element.dataset.huohuoNativeAdd
     const original = translate('placeholder.default')
-    for (const element of placeholders)
-      if (ownedHints.has(element.textContent ?? '')) element.textContent = original
+    for (const leaf of placeholders) if (ownedHints.has(leaf.data)) leaf.data = original
     for (const element of editors) {
       if (ownedHints.has(element.dataset.placeholder ?? '')) element.dataset.placeholder = original
       if (ownedHints.has(element.getAttribute('aria-label') ?? ''))

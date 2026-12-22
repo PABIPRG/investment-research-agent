@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { installNotificationEntry } from '../product/ui/notification-entry/host.js'
+import { publicAssetStatus } from '../product/ui/dsh/web-host.js'
 import { authenticationToken, reminderDestination } from '../product/ui/notification-entry/target.js'
 
 test('入口只恢复已校验的产品定位，不接受跳转地址或凭据', () => {
@@ -20,6 +21,17 @@ test('只提取同站根路径认证凭据，不导航到粘贴的 URL', () => {
     assert.equal(authenticationToken(value, 'https://huohuo.example'), null)
 })
 
+test('新宿主先做连接准入，静态入口仍拒绝查询参数、写请求和无法确认的宿主接口', () => {
+  const status = (connection: object, method = 'GET', url = '/huohuo/open') =>
+    publicAssetStatus({ connection } as any, { method, url } as any)
+  const modern = { admit() { assert.fail('DSH owns admission before dispatch') } }
+  assert.equal(status(modern), 200)
+  assert.equal(status(modern, 'HEAD'), 200)
+  assert.equal(status(modern, 'GET', '/huohuo/open?next=example'), 400)
+  assert.equal(status(modern, 'POST'), 405)
+  assert.equal(status({}), 403)
+})
+
 test('公开入口不输出业务或凭据；保留 DSH Host 门禁与方法限制', async () => {
   const routes = new Map<string, any>()
   const disposed: (() => void)[] = []
@@ -29,6 +41,8 @@ test('公开入口不输出业务或凭据；保留 DSH Host 门禁与方法限�
     effect: (effect: () => () => void) => { disposed.push(effect()) },
   }
   installNotificationEntry(ctx as any)
+  assert.deepEqual([...routes.keys()], ['/huohuo/open', '/huohuo/open.js', '/huohuo/open.css'])
+  for (const route of routes.values()) assert.equal(route.auth, 'anonymous')
   const server = createServer((req, res) => {
     const route = routes.get(new URL(req.url!, 'http://fixture').pathname)
     if (!route) { res.writeHead(404); res.end(); return }

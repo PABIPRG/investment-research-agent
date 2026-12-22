@@ -6,6 +6,7 @@ import {
 import { answerEvidencePath, evidencePath } from '../source-evidence.js'
 import { createAnswerEvidence } from './answer-evidence-host.js'
 import { createBrowserLoginBridge, browserLoginPath } from './notification-entry/login-host.js'
+import { webEntryUrl } from './dsh/web-host.js'
 import { installNotificationEntry } from './notification-entry/host.js'
 import { installWebPushAssets } from './webpush/host.js'
 import { createWebPushBridge, webPushPaths } from './webpush/bridge.js'
@@ -103,7 +104,7 @@ export function installProductHost(
     path: browserLoginPath,
     methods: ['POST'],
     requestBody: 'buffered',
-    fetch: createBrowserLoginBridge((base) => ctx.connection.authenticatedUrl(base)),
+    fetch: createBrowserLoginBridge((base) => webEntryUrl(ctx, base)),
   })
   installAttentionHost(ctx, resolve, options.sharedInstance)
   ctx.connection.fetch.register({

@@ -1,10 +1,44 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {confirmationQuestions,choicesFromAnswer,createEntityConfirmationTool} from '../product/chat/entity-tools.js'
+import {confirmationQuestions,choicesFromAnswer,createEntityConfirmationTool,nativeEntityQuestion} from '../product/chat/entity-tools.js'
 import {legacyEntityQuestionType,questionEntityTypes} from '../product/ui/dsh/entity-questions.js'
 import {parseEntityQuestionId,entityQuestionId} from '../product/entities/presentation.js'
 const candidate={entity_id:'SEC:CN:A:002518',entity_type_code:'ENTITY_01_01',canonical_name:'科士达'}
 const snapshot={mentions:[{mention_id:'m1',raw_text:'科士达',candidates:[candidate]}]}
+test('确认对象使用宿主工具管线，只接受本次提问的成功结果，不重复派发', async () => {
+  const questions = confirmationQuestions(snapshot)
+  const answer = { answers: [{ id: questions[0].id, selected: [0] }] }
+  const exec = { agent: {}, signal: new AbortController().signal, callId: 'q', rootCallId: 'root', token: {} }
+  for (const kind of ['legacy', 'setExecutor', 'setRoot']) {
+    let count = 0
+    const ask = nativeEntityQuestion({ tools: {
+      [kind]() {},
+      async execute(input: any) {
+        count++
+        assert.equal(input.agent, exec.agent)
+        assert.equal(input.signal, exec.signal)
+        if (kind === 'legacy') {
+          assert.equal(input.name, 'ask_user_question')
+          assert.equal(input.parent, exec.token)
+          assert.equal(input.rootCallId, 'root')
+          assert.deepEqual(input.arguments, { timeout: -1, questions })
+          return { isError: false, value: answer }
+        }
+        assert.deepEqual(input.calls, [{ type: 'tool-call', name: 'ask_user_question', id: 'q:entities',
+          arguments: JSON.stringify({ timeout: -1, questions }) }])
+        return { results: [{ callId: 'q:entities', result: { isError: false, value: answer } }] }
+      },
+    } } as any)
+    assert.deepEqual(await ask(questions, exec as any), answer)
+    assert.equal(count, 1)
+  }
+  for (const results of [[], [{ callId: 'other', result: { isError: false, value: answer } }],
+    [{ callId: 'q:entities', result: { value: answer } }],
+    [{ callId: 'q:entities', result: { isError: true } }]]) {
+    const ask = nativeEntityQuestion({ tools: { setRoot() {}, async execute() { return { results } } } } as any)
+    await assert.rejects(ask(questions, exec as any), /对象确认/)
+  }
+})
 test('对象类型前置并携带类型编码，旧版待回答标签仍可提交',()=>{
  const label=confirmationQuestions(snapshot)[0].options[0].label
  assert.equal(label,'股票 · 科士达 · 002518')

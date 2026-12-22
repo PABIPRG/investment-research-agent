@@ -58,9 +58,9 @@ if(cmd==='systemctl'){
   if(args[0]==='npm'){
     log('view',args[2])
     if(f.mode==='registry-fail')process.exit(1)
-    output(JSON.stringify({name:f.pkg,version:f.target,engines:{dsh:f.mode==='incompatible'?'0.2.2-rc.5':'0.2.1-rc.2',node:'^24.8.0'}}))
+    output(JSON.stringify({name:f.pkg,version:f.target,engines:{dsh:f.range,node:'^24.8.0 || ^26.0.0'}}))
   }else if(args[0]==='dsh'&&args[1]==='--version'){
-    output('0.2.1-rc.2')
+    output(f.host)
   }else if(args[0]==='dsh'){
     log('install',...args.slice(1))
     if(f.mode==='install-fail')process.exit(1)
@@ -110,7 +110,14 @@ function scenario(name, settings = {}) {
     fs.writeFileSync(join(other,'status.json'),JSON.stringify({status:'ready',version:target}))
   }
   fs.writeFileSync(active, 'yes')
-  fs.writeFileSync(config, JSON.stringify({ mode, instance, state, prefix, installed, manifest, status, target, active, pkg, argv }))
+  const host = settings.host ?? '0.2.1-rc.2'
+  const range = settings.range ?? (mode === 'incompatible' ? '0.2.2-rc.5' : '0.2.1-rc.2')
+  const dsh = join(prefix, 'host/node_modules/@deepseek-ai/dsh')
+  fs.mkdirSync(dsh, {recursive:true})
+  fs.writeFileSync(join(dsh, 'package.json'), JSON.stringify({
+    name: '@deepseek-ai/dsh', version: settings.installedHost ?? host, engines: {node: settings.hostNode},
+  }))
+  fs.writeFileSync(config, JSON.stringify({ mode, instance, state, prefix, installed, manifest, status, target, active, pkg, argv, host, range }))
   fs.writeFileSync(log, '')
   // The wrapper resolves npm-bundled semver; use a local module anchor in the fixture.
   const anchor = join(prefix, 'node/bin/npm')
@@ -141,6 +148,10 @@ function checked(name, settings, expected, check) {
   check(result)
   console.log('PASS ' + name)
 }
+checked('prerelease-host', {host:'0.2.2-rc.5',range:'>=0.2.1-rc.2 <0.3.0-0',profileName:'huohuo'}, ['view','stop','backup','install','start'], result => {
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.events[3].at(-3), pkg+'@0.1.0-preview.15')
+})
 checked('default-xx', {}, ['view','stop','backup','install','start'], result => {
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /火火 xx 已就绪，插件版本 0\.1\.0-preview\.15/)
@@ -185,6 +196,9 @@ checked('another-instance',{instance:'xsj',requested:'preview'},['view','stop','
 })
 for(const [mode,settings,events] of [
   ['incompatible',{mode:'incompatible'},['view']],
+  ['blank-range',{range:'  '},['view']],
+  ['host-node',{host:'0.3.0-rc.4',range:'>=0.3.0-rc.1 <=0.3.0-rc.4',hostNode:'>=99.0.0'},['view']],
+  ['different-host',{installedHost:'0.3.0-rc.4'},['view']],
   ['downgrade',{old:'0.1.0-preview.16'},['view']],
   ['wrong-unit',{mode:'bad-unit'},[]],
   ['lock-held',{mode:'locked'},[]],

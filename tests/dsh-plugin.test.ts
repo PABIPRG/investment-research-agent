@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, rm, chmod, readFile, realpath } from 'node:fs/promises'
@@ -288,7 +288,12 @@ test('完整产品继续在启动时拒绝缺少连接配置，外部插件的�
   }
 })
 
-test('共享装配保留同一连接的委托确认及提交未知防重放状态', async (t) => {
+for (const api of ['single', 'setExecutor', 'setRoot']) {
+  test(`共享装配保留同一连接的委托确认及提交未知防重放状态（${api}）`, (t) =>
+    checkUnknownSubmission(t, api))
+}
+
+async function checkUnknownSubmission(t: TestContext, api: string) {
   const registered = new Map<string, ToolDefinition>()
   let asked = 0,
     written = 0
@@ -300,9 +305,16 @@ test('共享装配保留同一连接的委托确认及提交未知防重放状�
       register(tool: ToolDefinition) {
         registered.set(tool.name, tool)
       },
-      async execute() {
+      ...(api === 'single' ? {} : { [api]() {} }),
+      async execute(input: any) {
         asked++
-        return { value: { answers: [{ id: 'business-confirm', selected: ['确认执行'] }] } }
+        const result = {
+          isError: false,
+          value: { answers: [{ id: 'business-confirm', selected: ['确认执行'] }] },
+        }
+        if (api === 'single') return result
+        assert.equal(input.calls.length, 1)
+        return { results: [{ callId: input.calls[0].id, result }] }
       },
     },
   }
@@ -337,4 +349,4 @@ test('共享装配保留同一连接的委托确认及提交未知防重放状�
   assert.deepEqual(await tool.execute(args, exec), a)
   assert.equal(asked, 2)
   assert.equal(written, 2)
-})
+}

@@ -1,7 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assertPluginBoundary } from '../scripts/plugin-package-boundary.mjs'
-const manifest = { name: '@pab-iprg/huohuo-dsh', bin: { 'huohuo-dsh': 'setup.js' } }
+import plugin from '../packages/dsh-plugin/package.json' with { type: 'json' }
+const manifest = {
+  name: plugin.name,
+  bin: plugin.bin,
+  engines: plugin.engines,
+  peerDependencies: plugin.peerDependencies,
+  peerDependenciesMeta: Object.fromEntries(
+    Object.keys(plugin.peerDependencies).map((name) => [name, { optional: true }]),
+  ),
+}
 const files = [
   'lib/product/tools/index.js',
   'lib/product/strategy-worker.js',
@@ -13,12 +22,7 @@ const files = [
   'component-release.json',
 ]
 test('only the explicit setup helper is allowed and npx cannot bring its own DSH', () => {
-  const peers = { '@deepseek-ai/dsh': '0.2.1-rc.2' }
-  const plugin = {
-    ...manifest,
-    peerDependencies: peers,
-    peerDependenciesMeta: { '@deepseek-ai/dsh': { optional: true } },
-  }
+  const plugin = manifest
   assertPluginBoundary(plugin, files)
   assert.throws(() => assertPluginBoundary({ ...plugin, peerDependenciesMeta: {} }, files))
   assert.throws(() =>
@@ -38,6 +42,17 @@ test('only the explicit setup helper is allowed and npx cannot bring its own DSH
     assert.throws(() =>
       assertPluginBoundary({ ...plugin, scripts: { [key]: 'node setup.js setup' } }, files),
     )
+})
+test('the package requires its stated DSH range across peers without a bundled or directly installed host', () => {
+  const host = '@deepseek-ai/dsh'
+  for (const extra of [
+    { engines: {} },
+    { peerDependencies: { ...manifest.peerDependencies, [host]: undefined } },
+    { peerDependencies: { ...manifest.peerDependencies, [host + '-tools']: '0.2.1-rc.2' } },
+    { dependencies: { [host]: '0.2.1-rc.2' } },
+    { optionalDependencies: { [host]: 'latest' } },
+  ])
+    assert.throws(() => assertPluginBoundary({ ...manifest, ...extra }, files), /DSH/)
 })
 test('reject legacy entrypoints and private runtime data from plugin delivery', () => {
   assertPluginBoundary(manifest, files)

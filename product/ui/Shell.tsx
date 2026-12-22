@@ -8,7 +8,7 @@ import { EnvironmentNotice } from './shell/EnvironmentNotice.js'
 import { TurnFailure, TurnProcess } from './shell/TurnFailure.js'
 import { NavigationPositionSetting } from './shell/NavigationPositionSetting.js'
 import { ProductRoot } from './shell/ProductRoot.js'
-import { mountRc2Composer } from './dsh/rc2-composer.js'
+import { mountDshComposer } from './dsh/native-composer.js'
 export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
   ctx.layout.closeRightbar()
   const preview = installEvidencePane(ctx)
@@ -49,7 +49,7 @@ export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
       const workspace = await ctx.workspaces.create({ path })
       ctx.uiWorkspace.startSession(workspace.workspaceId, { agentPreset })
     },
-    mountComposer: (root: HTMLElement) => mountRc2Composer(root, ctx.locale.bind('conversation')),
+    mountComposer: (root: HTMLElement) => mountDshComposer(root, ctx.locale.bind('conversation')),
     start: async () => {
       homeEntry.cancel()
       const workspace = ctx.workspaces.list.getSnapshot().items.length

@@ -126,7 +126,7 @@ metadata=$(as_instance npm view "$package@$requested" name version engines --jso
 resolved=$(as_instance node -e '
   const { createRequire } = require("node:module")
   const { readFileSync, realpathSync } = require("node:fs")
-  const [npm, packageName, hostVersion, oldVersion, oldSpec] = process.argv.slice(1)
+  const [npm, packageName, hostVersion, oldVersion, oldSpec, hostFile] = process.argv.slice(1)
   const semver = createRequire(realpathSync(npm))("semver")
   const { name, version, engines } = JSON.parse(readFileSync(0, "utf8"))
   function fail(message) {
@@ -136,16 +136,25 @@ resolved=$(as_instance node -e '
   if (name !== packageName || !semver.valid(version) || !semver.valid(oldVersion)) {
     fail("无法核对 npm 包身份或版本。")
   }
-  if (!engines?.dsh || !semver.satisfies(hostVersion, engines.dsh)) {
+  if (typeof engines?.dsh !== "string" || !engines.dsh.trim() ||
+      !semver.satisfies(hostVersion, engines.dsh, { includePrerelease: true })) {
     fail("目标包与当前 DSH " + hostVersion + " 不兼容。要求 " + (engines?.dsh ?? "未声明"))
   }
   if (!engines?.node || !semver.satisfies(process.version, engines.node)) {
     fail("目标包与当前 Node.js " + process.version + " 不兼容。")
   }
+  // Check the installed host before stopping the unit. A newer DSH may
+  // require a higher Node release than the plugin itself.
+  const host = JSON.parse(readFileSync(hostFile, "utf8"))
+  if (host.name !== "@deepseek-ai/dsh" || host.version !== hostVersion)
+    fail("DSH 命令与部署目录中的宿主版本不一致。")
+  if (host.engines?.node != null && !semver.satisfies(process.version, host.engines.node))
+    fail("当前 Node.js " + process.version + " 不满足 DSH " + hostVersion + " 的要求。")
   if (semver.lt(version, oldVersion)) fail("目标版本低于已安装版本。请按回退说明处理。")
   const registrySpec = oldSpec === "latest" || oldSpec === "preview" || semver.validRange(oldSpec)
   console.log(version, version === oldVersion && oldSpec && registrySpec ? "reuse" : "install")
-' "$prefix/node/bin/npm" "$package" "$host_version" "$old_version" "$old_spec" <<< "$metadata")
+' "$prefix/node/bin/npm" "$package" "$host_version" "$old_version" "$old_spec" \
+  "$prefix/host/node_modules/@deepseek-ai/dsh/package.json" <<< "$metadata")
 read -r target action <<< "$resolved"
 printf '实例 %s，Profile %s，当前 %s，目标 %s\n' "$instance" "$profile_name" "$old_version" "$target"
 

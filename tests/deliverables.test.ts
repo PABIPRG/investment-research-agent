@@ -115,6 +115,26 @@ test('交付适配只发布自身成功成果，不信任任意工具输出，�
   listener(run, { isError: false }); assert.equal(events.length, 1)
 })
 
+test('新版 DSH 从 agents 读取当前轮次，未打开的轮次不展示成果', () => {
+  let listener: any
+  const events: any[] = []
+  const run = exec()
+  run.agent.session.append = (...args: any[]) => events.push(args)
+  const turn = { lastTurn: 7, openTurnStartSeq: null as number | null }
+  const record = deliveryRecorder({
+    on: (_: string, fn: any) => { listener = fn },
+    get: (name: string) => name === 'agents' ? { turnBoundaryOf: () => turn } : undefined,
+    sessionProjections: { stateOf: () => assert.fail('不使用废弃的投影键') },
+  } as any)
+  for (const seq of [null, 12]) {
+    turn.openTurnStartSeq = seq
+    record(run, { file_path: '/files/a.csv', metadata_path: '/files/a.json' } as any)
+    listener(run, { isError: false })
+  }
+  assert.equal(events.length, 1)
+  assert.equal(events[0][1].turn, 7)
+})
+
 test('成果展示守卫精确识别空 file_cards 标签与非图片成果破图提示，不影响真实图片提示', () => {
   assert.ok(deliverablePromptSection.includes('禁止使用 Markdown 图片语法'))
   assert.equal(isLiteralFileCardsPlaceholder('<file_cards> </file_cards>'), true)

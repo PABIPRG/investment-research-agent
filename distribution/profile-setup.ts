@@ -9,7 +9,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { assertRuntimeVersion } from '../runtime/compatibility.mjs'
+import { assertDshHost, isPluginUpgrade, supportsDsh } from '../runtime/dsh-compatibility.mjs'
 import { componentRelease } from './plugin-environment.js'
 
 export const name = '@pab-iprg/huohuo-dsh'
@@ -21,6 +21,12 @@ const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false })
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
 export type Release = { version: string; dsh: string; id: string }
 export type Run = (args: string[], home: string) => string
+
+function upgradeHint(tarball: string | undefined, version: string) {
+  const source = tarball ? '将 pkg 设为本次 .tgz 的绝对路径，' : ''
+  const spec = tarball ? '"$pkg"' : name + '@' + version
+  return `如需升级，请先停止火火，${source}运行 dsh plugin --profile huohuo add ${spec} --save-exact --ignore-scripts。`
+}
 
 export function dsh(args: string[], home: string) {
   const windows = process.platform === 'win32'
@@ -43,6 +49,11 @@ export function dsh(args: string[], home: string) {
       throw Error('未找到可用的 DSH。请先安装 DSH 和 pnpm，确认 dsh --version 可用。')
     if (result.stderr?.includes('pnpm was not found'))
       throw Error('未找到 pnpm。请先安装 pnpm@10.20.0，确认 pnpm --version 可用后重试。')
+    if (
+      args.some((arg) => arg.endsWith('.tgz')) &&
+      (result.stdout?.includes('ENAMETOOLONG') || result.stderr?.includes('ENAMETOOLONG'))
+    )
+      throw Error('pnpm 安装路径过长。请把 .tgz 放到路径较短的固定目录，用新路径重试并保留该文件。')
     if (args[0] === 'plugin' && args[3] === 'remove')
       throw Error('无法从 Web 副本中移除火火。请检查 pnpm 和其他插件的安装状态。')
     if (args[0] === 'plugin')
@@ -77,7 +88,10 @@ export async function inspect(dir: string, expected: 'web' | 'huohuo' = profile)
       component.files['host.js'] &&
       component.files['cordis.patch.yml']
     )
-      return component
+      return {
+        ...component,
+        dsh: typeof installed.engines?.dsh === 'string' ? installed.engines.dsh : undefined,
+      }
   } catch {
     /* A partial or unreadable installation must never be replaced. */
   }
@@ -95,9 +109,7 @@ export async function setupProfile({
   tarball?: string
   run?: Run
 }) {
-  assertRuntimeVersion('node', process.versions.node)
-  if (run(['--version'], home).trim() !== release.dsh)
-    throw Error('需要 DSH ' + release.dsh + '。请确认 dsh --version 后重试。')
+  const host = assertDshHost(run(['--version'], home).trim(), release.dsh)
   const profiles = join(home, 'profiles'),
     target = join(profiles, profile)
   mkdirSync(profiles, { recursive: true, mode: 0o700 })
@@ -119,7 +131,16 @@ export async function setupProfile({
   if (installedTarget) {
     const installed = await inspect(target)
     if (!installed) throw Error(conflict)
-    return { created: false, version: installed.version, legacyWeb }
+    const update = isPluginUpgrade(installed.version, release.version)
+      ? upgradeHint(tarball, release.version)
+      : undefined
+    if (!supportsDsh(host, installed.dsh)) {
+      throw Error(
+        `已安装的火火 ${installed.version} 未声明兼容当前 DSH ${host}。已保留原插件、配置与数据。` +
+          (update ?? '请先确认有兼容当前 DSH 的新版火火。'),
+      )
+    }
+    return { created: false, version: installed.version, legacyWeb, update }
   }
 
   // --from-default-profile replaces an existing directory, including all its data.
@@ -133,7 +154,11 @@ export async function setupProfile({
     run(['plugin', '--profile', profile, 'add', '--ignore-scripts', '--save-exact', ...spec], stage)
     const fresh = join(stage, 'profiles', profile)
     const installed = await inspect(fresh)
-    if (installed?.version !== release.version || installed.id !== release.id)
+    if (
+      installed?.version !== release.version ||
+      installed.id !== release.id ||
+      !supportsDsh(host, installed.dsh)
+    )
       throw Error('火火安装包校验失败，未启用新 Profile。请用同一版本的完整安装包重试。')
     const output = run([profile, '--dump-default-config'], stage)
     if (!/^- id: webserver\s*$/m.test(output) || !/^- id: huohuo-dsh-connection\s*$/m.test(output))

@@ -1,6 +1,8 @@
 # DSH输入适配边界调整
 
-起点为最新main f26518a（已包含PR #19），分支codex/dsh-composer-boundaries。延续委托引用功能的架构复核，不改变业务状态所有权，不升级DSH，不修改node_modules。
+2026-12-22 更新。适配逻辑现位于 [native-composer.ts](../product/ui/dsh/native-composer.ts)。DSH 0.3 用 React 插槽包裹占位提示。火火只更新唯一匹配的文本节点，保留插槽，避免首次输入时 React 卸载失败。构建仍锁定 0.2.1-rc.2，宿主范围和实际浏览器验证见[运行验证状态](运行验证状态.md)。
+
+以下为原版适配记录。起点为当时的 main f26518a（已包含PR #19），分支codex/dsh-composer-boundaries。延续委托引用功能的架构复核，不改变业务状态所有权，不升级DSH，不修改node_modules。
 
 | 用户动作 | 已有能力与所有者 | 调整及依赖 | 验证 |
 |---|---|---|---|
