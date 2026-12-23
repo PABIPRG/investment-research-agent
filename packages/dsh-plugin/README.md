@@ -8,20 +8,31 @@
 
 > 如果原来通过 `dsh web` 使用火火，请先看[老用户切换指南](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/老用户切换指南.md)。保留记录请直接使用下方的 `migrate`，跳过 `setup`。
 
-已有 DSH 时沿用当前宿主。用 `dsh --version`、`node --version`、`pnpm --version` 查看本机版本。缺少 pnpm 时可用 `npm install -g pnpm@10.20.0`。只有尚未安装 DSH 时，才需要根据目标插件的兼容范围安装宿主。
+**1. 检查 Node.js 版本**
 
-本包支持以下组合。运行 `npm view @pab-iprg/huohuo-dsh@latest version engines` 核对 npm 默认版的实际要求。2026-12-22 核对的 `0.1.0-preview.49` 只接受 DSH `0.2.1-rc.2`。保留已经安装的新版 DSH，选用兼容的插件包。
+```sh
+node --version
+```
 
-| DSH | 可用的 Node.js |
-| --- | --- |
-| `0.2.1-rc.2` 至 `0.2.1-rc.5` | 24.x ≥ 24.8.0 或 26.x |
-| `0.2.2-rc.1` 至 `0.2.2-rc.5` | 24.x ≥ 24.9.0 或 26.x |
-| `0.3.0-rc.1` 至 `0.3.0-rc.4` | 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1 |
+新装推荐使用 [Node.js](https://nodejs.org/) 24.x（24.22.3 及以上）或 26.x（26.13.1 及以上）。
 
-尚未安装 DSH 时，先用 `npm view @deepseek-ai/dsh@latest version engines.node` 核对默认宿主。确认兼容后可用 `npm install -g @deepseek-ai/dsh` 新装。已有兼容宿主时直接运行下方命令。
+**2. 安装 DSH 和 pnpm**
+
+两者都已安装就跳到第 3 步。只缺一个时，可以[单独安装](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md#常见问题)。
+
+```sh
+npm install -g @deepseek-ai/dsh pnpm@10.20.0
+```
+
+**3. 安装火火（只需一次）**
 
 ```sh
 npx @pab-iprg/huohuo-dsh@latest setup
+```
+
+安装成功后，运行下面的命令打开火火。以后启动也只需这一条。
+
+```sh
 dsh huohuo
 ```
 
@@ -70,6 +81,16 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 管理员如需限定为自己的镜像，可在启动 DSH Web 的环境中设置 `HUOHUO_PLUGIN_PIP_INDEX`，值为不含凭据、查询参数或片段的 HTTPS 索引地址（含 `/simple` 路径）。显式指定后，业务依赖仅使用该索引；该设置只作用于插件的 pip 子进程。
 
 本机与服务器都运行同一套 DSH + 本插件。服务器场景通过浏览器访问服务器 DSH，由部署方配置网络访问；不在本机插件中配对另一火火服务。关闭浏览器后任务继续，停止 DSH 则收束业务组件。
+
+## 版本兼容性
+
+本包支持以下组合。用 `dsh --version` 和 `node --version` 查看本机版本。核对 npm 默认版的要求请看[安装常见问题](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md#版本兼容性)。
+
+| DSH | 可用的 Node.js |
+| --- | --- |
+| `0.2.1-rc.2` 至 `0.2.1-rc.5` | 24.x ≥ 24.8.0 或 26.x |
+| `0.2.2-rc.1` 至 `0.2.2-rc.5` | 24.x ≥ 24.9.0 或 26.x |
+| `0.3.0-rc.1` 至 `0.3.0-rc.4` | 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1 |
 
 ## 数据、更新与回退
 
