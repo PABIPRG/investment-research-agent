@@ -69,7 +69,7 @@ The dedicated profile passed [controlled installation, switching and restart che
 
 DSH 0.3 can return HTTP 403 when you follow a reminder link from another website. Copy the original reminder link and paste it directly into the address bar of a browser signed in to Huohuo.
 
-On December 2, 2026, this source candidate upgraded `ws` to `8.23.0`. The local npm audit reported zero known vulnerabilities, and credential scans of the source and Git history passed. These results apply to source validation; release status must be checked separately. Published plugins and separately installed DSH hosts do not automatically inherit this repository’s dependency overrides. [Security maintenance (Chinese)](docs/安全维护.md)
+On December 23, 2026, the source build upgraded the research report parser `pypdf` to `7.2.0` to fix excessive memory use when processing certain PDFs. All five Python dependency locks passed the local audit. The fix is unreleased. Existing installations will need a Huohuo update once a plugin version containing the fix is available. See [security maintenance (Chinese)](docs/安全维护.md).
 
 ## What you can do
 
