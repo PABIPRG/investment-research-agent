@@ -4,7 +4,7 @@
 
 Huohuo is a Chinese A-share investment research plugin for DeepSeek Harness (DSH). Use chat to explore financial reports, check market data and inspect sources. Save recurring questions as research mandates for Huohuo to follow up on your instructions. Your holdings and watchlist can provide context for that research.
 
-[Quick start](#quick-start) · [Daily use](#daily-use) · [Guide for existing users](docs/老用户切换指南.en.md) · [Updates](#updates) · [What you can do](#what-you-can-do) · [For developers](#for-developers)
+[Quick start](#quick-start) · [Daily use](#daily-use) · [Guide for existing users](docs/老用户切换指南.en.md) · [Updates](#updates) · [What you can do](#what-you-can-do) · [FAQ](#faq) · [For developers](#for-developers)
 
 ## Quick start
 
@@ -12,31 +12,33 @@ Huohuo is a Chinese A-share investment research plugin for DeepSeek Harness (DSH
 
 ### First installation
 
-Keep your existing DSH installation. Check your local versions and the `engines.dsh` range declared by the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh).
+**1. Check your Node.js version**
 
 ```sh
-dsh --version
 node --version
-pnpm --version
-npm view @pab-iprg/huohuo-dsh@latest version engines
 ```
 
-**Checked on 2026-12-22.** The default npm package, `0.1.0-preview.49`, includes `setup` and `migrate` and requires DSH `0.2.1-rc.2`. The table below applies to the **unreleased source build**. If the npm package does not accept your DSH version, keep your host and wait for a compatible release or [use a local build](#for-developers).
+For a new installation, we recommend [Node.js](https://nodejs.org/) 24.x (24.22.3 or later) or 26.x (26.13.1 or later).
 
-| DSH | Supported Node.js |
-| --- | --- |
-| `0.2.1-rc.2` through `0.2.1-rc.5` | 24.x ≥ 24.8.0 or 26.x |
-| `0.2.2-rc.1` through `0.2.2-rc.5` | 24.x ≥ 24.9.0 or 26.x |
-| `0.3.0-rc.1` through `0.3.0-rc.4` | 24.x ≥ 24.22.3 or 26.x ≥ 26.13.1 |
+**2. Install DSH and pnpm**
 
-If pnpm is missing, run `npm install -g pnpm@10.20.0`. If you don't have DSH, check `npm view @deepseek-ai/dsh@latest version engines.node` and use `npm install -g @deepseek-ai/dsh` for a new installation only if that version matches the plugin. If DSH and pnpm are already available and compatible, go straight to the commands below.
+If you already have both, skip to step 3. If you only need one, [install it separately](#faq).
+
+```sh
+npm install -g @deepseek-ai/dsh pnpm@10.20.0
+```
+
+**3. Install Huohuo (one-time setup)**
 
 ```sh
 npx @pab-iprg/huohuo-dsh@latest setup
-dsh huohuo
 ```
 
-Run `setup` once. It creates the dedicated `huohuo` profile and installs Huohuo while preserving your Web configuration. Wait for setup to succeed before running `dsh huohuo`.
+Once setup succeeds, run this command to [open Huohuo](#first-visit). It’s the only command you’ll need for future launches.
+
+```sh
+dsh huohuo
+```
 
 ### Migrate from Web
 
@@ -65,12 +67,6 @@ To use a fixed port, start Huohuo with a command such as `dsh huohuo --port 3180
 2. Wait for initial preparation. DSH Web will show the Huohuo workspace. If preparation fails or is cancelled, retry from the page.
 3. Add your API key in Settings → Models (「设置 → 模型」), then select a model in Chat (「对话」). Try: “Find revenue and net profit attributable to shareholders in Kweichow Moutai's 2025 annual report, with sources.” Open the cited sources to check the answer.
 
-The dedicated profile passed [controlled installation, switching and restart checks on Linux x64 (Chinese)](docs/实现记录/火火独立Profile安装.md). This compatibility update was tested on macOS with Apple silicon using real DSH and Chrome, a controlled model and synthetic data. The maintainer previously reported stable internal Linux operation with modest resource use. See [validation status (Chinese)](docs/运行验证状态.md) for platform coverage, real models, external reminders and benchmarks.
-
-DSH 0.3 can return HTTP 403 when you follow a reminder link from another website. Copy the original reminder link and paste it directly into the address bar of a browser signed in to Huohuo.
-
-On December 23, 2026, the source build upgraded the research report parser `pypdf` to `7.2.0` to fix excessive memory use when processing certain PDFs. All five Python dependency locks passed the local audit. The fix is unreleased. Existing installations will need a Huohuo update once a plugin version containing the fix is available. See [security maintenance (Chinese)](docs/安全维护.md).
-
 ## What you can do
 
 | Your task | Where to start |
@@ -87,7 +83,7 @@ Further reading in Chinese: [Strategy guide](docs/策略能力使用指南.md) �
 
 ## Updates
 
-Check that the target plugin supports your DSH version using the commands in [First installation](#first-installation). Press Ctrl+C to stop Huohuo. Update the plugin in the `huohuo` profile and restart it after the update succeeds.
+Check [version compatibility](#version-compatibility) before updating. Press Ctrl+C to stop Huohuo. Update the plugin in the `huohuo` profile and restart it after the update succeeds.
 
 ```sh
 dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
@@ -108,9 +104,42 @@ Huohuo stores business records in `~/.dsh/profiles/huohuo/huohuo-data` by defaul
 
 Model providers, research sources, external notifications and DSH feedback each have their own network and data-processing behavior. See [Data and privacy (Chinese)](docs/数据与隐私.md) for transmitted content, feedback telemetry, log retention, backup, restoration and deletion.
 
+## FAQ
+
+### How do I install just DSH or pnpm?
+
+- Run `dsh --version`. If the command is missing, run `npm install -g @deepseek-ai/dsh`.
+- Run `pnpm --version`. If the command is missing, run `npm install -g pnpm@10.20.0`.
+
+### Will installing Huohuo change my existing DSH Web setup?
+
+No. The `setup` command creates a dedicated `huohuo` profile. Your Web configuration stays intact. To transfer existing records, follow the [guide for existing users](docs/老用户切换指南.en.md).
+
+### Version compatibility
+
+Check your versions with `dsh --version` and `node --version`. Huohuo `0.1.0-preview.50` supports these combinations.
+
+| DSH | Supported Node.js |
+| --- | --- |
+| `0.2.1-rc.2` through `0.2.1-rc.5` | 24.x ≥ 24.8.0 or 26.x |
+| `0.2.2-rc.1` through `0.2.2-rc.5` | 24.x ≥ 24.9.0 or 26.x |
+| `0.3.0-rc.1` through `0.3.0-rc.4` | 24.x ≥ 24.22.3 or 26.x ≥ 26.13.1 |
+
+If you see a compatibility error, keep your existing DSH installation and choose a matching Node.js or Huohuo version. To check the requirements of the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh), run `npm view @pab-iprg/huohuo-dsh@latest version engines`.
+
+### What if a reminder link returns HTTP 403?
+
+DSH 0.3 can return HTTP 403 when you follow a reminder link from another website. Copy the original reminder link and paste it directly into the address bar of a browser signed in to Huohuo.
+
+## Validation and security
+
+The dedicated profile passed [controlled installation, switching and restart checks on Linux x64 (Chinese)](docs/实现记录/火火独立Profile安装.md). DSH compatibility was tested on macOS with Apple silicon using real DSH and Chrome, a controlled model and synthetic data. The maintainer previously reported stable internal Linux operation with modest resource use. See [validation status (Chinese)](docs/运行验证状态.md) for platform coverage, real models, external reminders and benchmarks.
+
+On December 23, 2026, the source build upgraded the research report parser `pypdf` to `7.2.0` to fix excessive memory use when processing certain PDFs. All five Python dependency locks passed the local audit. The fix is unreleased. Existing installations will need a Huohuo update once a plugin version containing the fix is available. See [security maintenance (Chinese)](docs/安全维护.md).
+
 ## For developers
 
-Choose the Node.js version for your host from the table above and use npm 11.x. Build from the repository root. The source pins DSH `0.2.1-rc.2` for reproducible builds. Run the installation outside the repository so npx can find your own DSH first.
+Choose a Node.js version for your DSH installation from the [compatibility table](#version-compatibility) and use npm 11.x. Build from the repository root. The source pins DSH `0.2.1-rc.2` for reproducible builds. Run the installation outside the repository so npx can find your own DSH first.
 
 ```sh
 npm ci --ignore-scripts
