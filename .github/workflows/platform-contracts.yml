@@ -46,6 +46,8 @@ jobs:
         run: npm run check
       - name: 构建火火插件
         run: npm run build
+      - name: 测试火火独立端口、重复启动与异常退出恢复
+        run: node --test lib/tests/huohuo-launch.test.js lib/tests/profile-instance.test.js
       - name: 测试准备取消、实例归属与发行包边界
         run: node --test lib/tests/dependency-reuse.test.js lib/tests/plugin-environment.test.js lib/tests/plugin-pip-recovery.test.js lib/tests/runtime-owner.test.js lib/tests/plugin-runtime-control.test.js lib/tests/plugin-workspace.test.js lib/tests/preparation-progress.test.js lib/tests/plugin-storage.test.js tests/plugin-package-boundary.test.mjs tests/profile-setup.test.mjs tests/profile-migration.test.mjs tests/python-lock-closure.test.mjs
       - name: 测试宿主模型边界、后台归属与研究历史
