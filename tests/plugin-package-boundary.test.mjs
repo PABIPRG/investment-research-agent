@@ -15,6 +15,7 @@ const files = [
   'lib/product/tools/index.js',
   'lib/product/strategy-worker.js',
   'host.js',
+  'launch.js',
   'agent.js',
   'client.js',
   'setup.js',
@@ -24,6 +25,7 @@ const files = [
 test('only the explicit setup helper is allowed and npx cannot bring its own DSH', () => {
   const plugin = manifest
   assertPluginBoundary(plugin, files)
+  assert.throws(() => assertPluginBoundary(plugin, files.filter(file => file !== 'launch.js')), /launch\.js/)
   assert.throws(() => assertPluginBoundary({ ...plugin, peerDependenciesMeta: {} }, files))
   assert.throws(() =>
     assertPluginBoundary(

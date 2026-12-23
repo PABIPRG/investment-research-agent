@@ -1,3 +1,14 @@
+# Cordis replaces config as a whole. Preserve the Web bundle's host, TLS and
+# compression options. Only the independent Huohuo profile changes the default.
+- id: webserver
+  inject: [webStartup, huohuoLaunch]
+  config:
+    host: !!js ctx.webStartup.host ?? '127.0.0.1'
+    port: !!js ctx.webStartup.port ?? ctx.huohuoLaunch.defaultPort
+    tls: !!js ctx.webStartup.tls
+    compression: gzip
+    compressionLevel: 1
+    compressionThresholdBytes: 1024
 - id: agent-preset-registry
   config:
     default: huohuo-dsh
@@ -17,6 +28,8 @@
 - id: spill-policy
   disabled: true
 - insert:
+    - id: huohuo-launch
+      name: '@pab-iprg/huohuo-dsh/launch'
     - id: huohuo-dsh-connection
       name: '@pab-iprg/huohuo-dsh'
     - id: preset-huohuo-dsh

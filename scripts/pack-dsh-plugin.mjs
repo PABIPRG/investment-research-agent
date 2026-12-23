@@ -49,6 +49,7 @@ try {
   } }
   for (const [entry, file] of [
     ['index.ts', 'host.js'],
+    ['launch.ts', 'launch.js'],
     ['agent.ts', 'agent.js'],
     ['model-relay.ts', 'model-relay.js'],
     ['../tools/index.ts', 'lib/product/tools/index.js'],

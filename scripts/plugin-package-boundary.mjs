@@ -24,5 +24,5 @@ export function assertPluginBoundary(manifest, paths) {
     assert.ok(!/(^|\/)(?:node_modules|tests|artifacts|instance|\.git|\.env)(\/|$)|\.(?:sqlite(?:3)?(?:-wal|-shm)?|db|pem|key)$/.test(path), `禁止运行数据：${path}`)
     assert.ok(!/(?:^|\/)(?:product\.tgz|credentials\.json|instance\.json|runtime\.json)$/.test(path), `禁止私有配置或独立产品：${path}`)
   }
-  for (const path of [...workerEntries, 'host.js', 'agent.js', 'client.js', 'runtime/plugin-command.mjs', 'component-release.json']) assert.ok(paths.includes(path), `缺少插件入口：${path}`)
+  for (const path of [...workerEntries, 'host.js', 'launch.js', 'agent.js', 'client.js', 'runtime/plugin-command.mjs', 'component-release.json']) assert.ok(paths.includes(path), `缺少插件入口：${path}`)
 }

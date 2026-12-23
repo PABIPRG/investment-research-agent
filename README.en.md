@@ -55,7 +55,9 @@ If the command detects Huohuo enabled in `web`, enter `y` to confirm. It backs u
 | Huohuo research workspace | `dsh huohuo` |
 | Native DSH Web | `dsh web` |
 
-To switch, press Ctrl+C in the original terminal to stop the current process, then run the other command. Always open the complete authentication URL printed by the new process.
+**In the unreleased source build**, start Huohuo and native DSH Web in separate terminals in either order. Huohuo lets the OS choose a free port. Native Web still defaults to 3080. If you close the page, run `dsh huohuo` again to reopen the running instance without interrupting its background tasks. Add `--no-open` to check an existing instance without opening a browser.
+
+To use a fixed port, start Huohuo with a command such as `dsh huohuo --port 3180`. To change ports, press Ctrl+C in the original terminal first. If the browser does not open, use the complete authentication URL printed by the running process. If an older version conflicts with native Web, make sure Huohuo has stopped before starting it with `dsh huohuo --port 0`.
 
 ### First visit
 
