@@ -93,6 +93,7 @@ jobs:
           test_strategy_signal_loop test_email_transport
           test_risk_inheritance test_position_risk_inheritance test_personalization_inheritance
           test_deliverables test_deliverables_research test_research_tools test_entity_confirmation
+          test_report_documents
           test_webpush test_webpush_api test_notification_channels test_notification_tests
           test_notification_testing_api test_notification_attention
       - name: 测试委托恢复与部分完成的研究简报
