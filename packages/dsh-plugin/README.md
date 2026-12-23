@@ -123,6 +123,6 @@ dsh huohuo
 
 本项目维持现有非商业许可及个人投资补充许可，以“源码可用插件”参与生态；不宣称采用 OSI 开源许可证。具体使用权限以许可文件为准。
 
-2026-12-02 本次源码已将 `ws` 升至 `8.23.0`，本地 npm 审计与凭据扫描通过；上述结果对应源码验证，发行状态需单独核对。插件发行包与用户独立安装的 DSH 宿主须分别核对，本仓库的依赖覆盖不会随插件自动修改用户宿主。详见[安全维护记录](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/安全维护.md)。
+本包将研报 PDF 解析库 `pypdf` 固定为 `7.2.0`，修复处理特定 PDF 时可能占用过多内存的问题。使用旧包时，需要更新火火并完成启动时的依赖准备。更新火火不会更改独立安装的 DSH 宿主。详见[安全维护记录](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/安全维护.md)。
 
 [架构与阶段验收](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/单插件架构与阶段验收.md) · [使用许可](https://github.com/PABIPRG/investment-research-agent/blob/main/LICENSING.md)

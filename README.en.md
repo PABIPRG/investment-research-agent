@@ -135,7 +135,7 @@ DSH 0.3 can return HTTP 403 when you follow a reminder link from another website
 
 The dedicated profile passed [controlled installation, switching and restart checks on Linux x64 (Chinese)](docs/实现记录/火火独立Profile安装.md). DSH compatibility was tested on macOS with Apple silicon using real DSH and Chrome, a controlled model and synthetic data. The maintainer previously reported stable internal Linux operation with modest resource use. See [validation status (Chinese)](docs/运行验证状态.md) for platform coverage, real models, external reminders and benchmarks.
 
-On December 2, 2026, after the upgrade to `ws` `8.23.0`, the local npm audit found no known vulnerabilities and credential scans of the source and Git history passed. These results apply only to the source code checked that day. Published plugins and separately installed DSH hosts do not automatically inherit this repository’s dependency overrides. [Security maintenance (Chinese)](docs/安全维护.md)
+On December 23, 2026, the source build upgraded the research report parser `pypdf` to `7.2.0` to fix excessive memory use when processing certain PDFs. All five Python dependency locks passed the local audit. The fix is unreleased. Existing installations will need a Huohuo update once a plugin version containing the fix is available. See [security maintenance (Chinese)](docs/安全维护.md).
 
 ## For developers
 
