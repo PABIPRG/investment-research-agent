@@ -2,7 +2,10 @@ import { ExpandableText } from '../shared/ExpandableText.js'
 import type { LegacyStrategyArchive, Strategy } from './model.js'
 
 export function StrategySecuritiesCell({ strategy }: { strategy: Strategy }) {
-  const text = strategy.securities.map((s) => `${s.name} ${s.code}`).join('\n')
+  const band = strategy.universe
+  const text = band
+    ? `${band.canonical_name} · 纳入 ${band.member_count} 只 · ${band.as_of}`
+    : strategy.securities.map((s) => `${s.name} ${s.code}`).join('\n')
   return (
     <td data-label="证券">
       <ExpandableText text={text || '—'} label="策略证券" />

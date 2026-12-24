@@ -92,6 +92,11 @@ def _apply_action(store: JsonStore, a: dict, *, plugin_registry=None) -> None:
             rec['gene']['scope']=deepcopy((parent.get('gene') or {}).get('scope',rec['gene'].get('scope',{})))
         else:
             rec['asset_pool']=a.get('asset_pool') or parent.get('asset_pool')
+            if a.get('kind')=='composable' and parent.get('rule'):
+                rec['rule']=parent['rule']
+                if parent.get('universe') is not None:rec['universe']=parent['universe']
+                from ..composable import describe
+                rec['rule_description']=describe(rec)
         store.set('strategies', a['sid'], rec)
 
 def _lifecycle_entry(record: dict) -> dict:

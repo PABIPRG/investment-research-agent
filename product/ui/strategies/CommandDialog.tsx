@@ -79,6 +79,10 @@ export function CommandDialog({
     }
   }
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  const backtestStart =
+    edit.strategy?.universe?.valid_from ??
+    new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)
+  const backtestEnd = edit.strategy?.universe?.valid_to ?? yesterday
   return (
     <DetailPanel
       compact
@@ -152,12 +156,7 @@ export function CommandDialog({
               </p>
               <label>
                 开始日期
-                <DatePicker
-                  name="start"
-                  required
-                  defaultValue={new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)}
-                  disabled={busy}
-                />
+                <DatePicker name="start" required defaultValue={backtestStart} disabled={busy} />
               </label>
               <label>
                 结束日期
@@ -165,7 +164,7 @@ export function CommandDialog({
                   name="end"
                   max={yesterday}
                   required
-                  defaultValue={yesterday}
+                  defaultValue={backtestEnd}
                   disabled={busy}
                 />
               </label>
@@ -206,9 +205,13 @@ export function CommandDialog({
               )}
               <p className={css.note}>
                 可选择 40 至 1095 个自然日。
-                {edit.strategy?.definition_version === 2
-                  ? '滑点是预期价格与成交价格的差额。这里填 5，表示每成交 1 万元估算 5 元。对比一直持有的收益时也使用相同费率。'
-                  : '这条策略回测时不扣除交易费用。'}
+                {edit.strategy?.kind === 'composable'
+                  ? edit.strategy.universe
+                    ? ` 当前固定成分只对 ${edit.strategy.universe.valid_from} 至 ${edit.strategy.universe.valid_to} 有效；费用按策略规则中声明的佣金、卖出税和滑点计算。`
+                    : ' 按组合规则声明的 K 线周期、成交时点和费用参数计算。'
+                  : edit.strategy?.definition_version === 2
+                    ? '滑点是预期价格与成交价格的差额。这里填 5，表示每成交 1 万元估算 5 元。对比一直持有的收益时也使用相同费率。'
+                    : '这条策略回测时不扣除交易费用。'}
                 回测无法完全模拟实际成交、T+1 和涨跌停限制。
               </p>
               <div className={form.actions}>

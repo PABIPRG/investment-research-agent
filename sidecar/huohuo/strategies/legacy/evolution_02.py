@@ -147,9 +147,23 @@ def _pick_variant(opts: list, cur, branch: int):
         j = (i + 1) % len(opts)
     return opts[j]
 
-def _mutate_params(kind: str, base: dict | None, branch: int) -> dict:
+def _mutate_params(kind: str, base: dict | None, branch: int, constraints: dict | None = None) -> dict:
     """技术规则参数轻变异（小步长，保持与父策略同构）。"""
     base = dict(base or {})
+    if kind == 'composable':
+        changed = {}
+        for index, (name, value) in enumerate(base.items()):
+            spec = dict((constraints or {}).get(name) or {})
+            current = float(value)
+            step = float(spec.get('step') or max(abs(current) * 0.1, 0.01))
+            low = float(spec.get('min', current - step * 4))
+            high = float(spec.get('max', current + step * 4))
+            direction = 1 if (branch + index) % 2 == 0 else -1
+            candidate = min(high, max(low, current + direction * step))
+            if abs(candidate - current) < 1e-15:
+                candidate = min(high, max(low, current - direction * step))
+            changed[name] = round(candidate, 12)
+        return changed
     if kind == 'ma_cross':
         fast_opts, slow_opts = ([3, 5, 8, 13], [15, 21, 34])
         f = _pick_variant(fast_opts, int(base.get('fast', 5)), branch)

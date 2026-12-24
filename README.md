@@ -86,7 +86,7 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 当前未发布的源码中，策略分为「待回测」「跟踪中」「已停止」。风险警示只标记模拟表现，策略会沿用已有记录继续跟踪。「我的策略」分列显示策略类型（固定篮子或动态资产池）和证券（名称与代码）。输入任一成员的完整策略 ID 可查找整个家族，再按状态筛选。概览显示最近一次进化，进化记录支持翻页和筛选，策略家族树展示新策略的来源和规则变化。
 
-[策略能力使用指南](docs/策略能力使用指南.md) · [策略包开发指南](product/huohuo-strategy-author/references/guide.md) · [股票与 ETF 闭环候选及限制](docs/设计基线/证券闭环/README.md) · [研究与数据覆盖](docs/研究与数据覆盖缺口.md)
+[策略能力使用指南](docs/策略能力使用指南.md) · [策略行情与板块数据源](docs/策略数据源与覆盖.md) · [策略包开发指南](product/huohuo-strategy-author/references/guide.md) · [股票与 ETF 闭环候选及限制](docs/设计基线/证券闭环/README.md) · [研究与数据覆盖](docs/研究与数据覆盖缺口.md)
 
 ## 更新
 

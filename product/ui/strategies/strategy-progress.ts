@@ -77,6 +77,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
         (r.strategy_id === strategy.id || r.subjects?.includes(strategy.id)),
     )
     const needed = progress.remainingShadowDays > 0 ? 'shadow' : 'evolve'
+    const forwardOnly = !!strategy.universe && !strategy.universe.historical_backtest
     const automated =
       view.automation?.enabled &&
       view.automation.strategy_ids.includes(strategy.id) &&
@@ -85,7 +86,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
     if (!running) {
       if (actionCount) nextAction = 'proposal'
       else if (outdated) nextAction = 'evolve'
-      else if (band === 'candidate') nextAction = 'backtest'
+      else if (band === 'candidate') nextAction = forwardOnly ? 'shadow' : 'backtest'
       else if (!automated && band === 'tracking') nextAction = needed
     }
     const stopFact = band === 'stopped' ? strategyStopFact(strategy) : undefined
@@ -106,9 +107,11 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
               : band === 'unknown'
                 ? '请核对策略记录'
                 : band === 'candidate'
-                  ? strategy.mutated_from
-                    ? '这条新策略需要单独回测'
-                    : '先用历史行情检验规则'
+                  ? forwardOnly
+                    ? '当前快照只能等待之后完成的 K 线正向跟踪'
+                    : strategy.mutated_from
+                      ? '这条新策略需要单独回测'
+                      : '先用历史行情检验规则'
                   : riskWarning
                     ? '保留原来的模拟记录，继续跟踪'
                     : upgraded

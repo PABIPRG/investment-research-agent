@@ -5,6 +5,7 @@ export const ruleLabels: Record<string, string> = {
   breakout: '通道突破',
   bollinger: '布林带',
   volume_breakout: '放量突破',
+  composable: '组合条件',
 }
 export const participation: Record<string, string> = {
   candidate: '待回测',
@@ -77,8 +78,29 @@ export type Strategy = {
     instrument_key?: string
     attributes?: Record<string, any>
   }[]
+  universe?: {
+    query: string
+    canonical_name: string
+    universe_id: string
+    source: string
+    source_url: string
+    as_of: string
+    fetched_at?: string
+    snapshot_kind: string
+    historical_backtest: boolean
+    future_shadow: boolean
+    member_count: number
+    source_member_count?: number
+    excluded_members?: { code: string; name: string; reason: string }[]
+    members_sha256: string
+    notice: string
+    valid_from?: string
+    valid_to?: string
+  }
   symbols: string[]
   rationale?: string
+  rule?: Record<string, unknown>
+  rule_description?: string
   asset_pool?: {
     top_n: number
     rebalance_days: number

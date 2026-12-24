@@ -79,7 +79,9 @@ export function StrategyDetailHeader({
     <div className={local.heroTop}>
       <div className={local.heroMeta}>
         <span className={local.targets}>
-          {s.securities.map((x) => `${x.name} (${x.code})`).join('、')}
+          {s.universe
+            ? `${s.universe.canonical_name} · 纳入 ${s.universe.member_count} 只 · ${s.universe.as_of}`
+            : s.securities.map((x) => `${x.name} (${x.code})`).join('、')}
         </span>
         <StatusTag tone={tone}>{workflow.stateLabel}</StatusTag>
         {workflow.riskWarning && <StatusTag tone="warn">风险警示</StatusTag>}
@@ -126,7 +128,17 @@ export function StrategyDetailHeader({
             <button
               key={action}
               disabled={
-                !!workflow.runningAction || (action !== 'backtest' && workflow.band !== 'tracking')
+                !!workflow.runningAction ||
+                (action === 'backtest' && !!s.universe && !s.universe.historical_backtest) ||
+                (action === 'shadow' && !!s.universe && !s.universe.future_shadow) ||
+                (action !== 'backtest' &&
+                  workflow.band !== 'tracking' &&
+                  !(
+                    action === 'shadow' &&
+                    s.universe &&
+                    s.universe.future_shadow &&
+                    !s.universe.historical_backtest
+                  ))
               }
               onClick={() => edit({ action, strategy: s })}
             >

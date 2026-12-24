@@ -141,6 +141,50 @@ def _plugin_definition(payload, plugin_manifest, *, bindings=None):
             'gene':{'kind':semantic['kind'],'params':normalized,'symbols':semantic['symbols'],
                     'direction':payload['direction'],'plugin_ref':plugin_ref}}
 
+def _composable_definition(payload):
+    """可组合规则沿用有界表达式与原始代码边界，不伪装成六模板或策略插件。"""
+    exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids','rule','universe'))
+    name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
+    if payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的研究方向；本版本只模拟做多')
+    if 'rule' not in payload:raise Invalid('可组合策略缺少结构化规则')
+    from .composable import normalize_rule,describe
+    rule,normalized=normalize_rule(payload['rule'],payload['params'])
+    securities=payload['securities']
+    if not isinstance(securities,list) or not 1<=len(securities)<=300:raise Invalid('每项组合策略限 1–300 只沪深 A 股')
+    for item in securities:
+        exact(item,('code','name'));ticker(item['code']);text(item['name'],'证券名称',80)
+    if len({item['code'] for item in securities})!=len(securities):raise Invalid('证券不能重复')
+    securities=sorted(securities,key=lambda item:item['code'])
+    semantic={'kind':'composable','params':normalized,'symbols':[item['code'] for item in securities],'direction':payload['direction'],'rule':rule}
+    universe=payload.get('universe')
+    if universe is not None:
+        required=('query','canonical_name','universe_id','source','source_url','as_of','fetched_at','snapshot_kind',
+            'historical_backtest','future_shadow','member_count','source_member_count','excluded_members',
+            'members_sha256','notice')
+        if not isinstance(universe,dict) or set(universe)-set(required)-({'valid_from','valid_to'} if universe.get('historical_backtest') is True else set()):
+            raise Invalid('板块标的池证据字段无效')
+        for key in ('query','canonical_name','universe_id','source','source_url','as_of','fetched_at','snapshot_kind','notice'):
+            text(universe.get(key),'板块标的池证据',300)
+        if type(universe['historical_backtest']) is not bool or type(universe['future_shadow']) is not bool:raise Invalid('板块标的池能力字段无效')
+        if type(universe['member_count']) is not int or universe['member_count']!=len(securities):raise Invalid('板块成员数与证券清单不一致')
+        if type(universe['source_member_count']) is not int or universe['source_member_count']!=universe['member_count']+len(universe['excluded_members']):raise Invalid('板块来源成员数与纳入/排除清单不一致')
+        if not isinstance(universe['excluded_members'],list) or len(universe['excluded_members'])>300:raise Invalid('板块排除成员清单无效')
+        for item in universe['excluded_members']:
+            exact(item,('code','name','reason'));text(item['code'],'排除证券代码',20);text(item['name'],'排除证券名称',80);text(item['reason'],'排除原因',120)
+        if universe['members_sha256']!=digest([{'code':s['code'],'name':s['name']} for s in securities]):raise Invalid('板块成员清单与解析证据不一致')
+        if universe['historical_backtest']:
+            date.fromisoformat(universe.get('valid_from'));date.fromisoformat(universe.get('valid_to'))
+            if universe['valid_from']>universe['valid_to']:raise Invalid('板块有效区间无效')
+        semantic['universe']={key:universe[key] for key in ('universe_id','as_of','snapshot_kind','members_sha256')}
+    evidence=payload.get('source_evidence_ids',[])
+    if not isinstance(evidence,list) or len(evidence)>5 or len(set(evidence))!=len(evidence):raise Invalid('来源证据最多 5 条，不能重复')
+    for value in evidence:text(value,'来源证据',200)
+    result={'source_evidence_ids':evidence,**semantic,'id':'STR_'+digest(semantic)[:24],'name':name,'rationale':payload['rationale'],
+            'securities':securities,'gene':genome.gene_for('composable',normalized,semantic['symbols'],payload['direction'])}
+    if universe is not None:result['universe']=universe
+    result['rule_description']=describe(result)
+    return result
+
 def _fixed_definition(payload, *, bindings=None, plugin_manifest=None):
     if plugin_manifest is not None and not plugin_manifest.get('legacy_kind'):
         return _plugin_definition(payload, plugin_manifest, bindings=bindings)
@@ -294,6 +338,10 @@ def definition(payload, *, bindings=None, plugin_manifest=None):
     policy_keys=('paper_trade','signal_notifications','evolution_notifications','auto_apply_evolution')
     for key in policy_keys:
         if key in payload and type(payload[key]) is not bool:raise Invalid('策略执行开关无效')
+    if payload.get('kind')=='composable':
+        value=_composable_definition({k:v for k,v in payload.items() if k not in policy_keys})
+        value['execution_policy']={key:payload.get(key,True) is True for key in policy_keys}
+        return value
     if plugin_manifest is not None and not plugin_manifest.get('legacy_kind') and payload.get('asset_pool') is not None:
         # Phase 1 Tier 1 插件只走固定篮子；动态资产池仍由内置规则承载。
         raise Invalid('Tier 1 插件策略当前仅支持固定篮子（1–3 只），不支持动态资产池')

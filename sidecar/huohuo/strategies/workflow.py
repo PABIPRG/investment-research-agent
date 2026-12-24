@@ -16,6 +16,15 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
         with runtime(service.clock):
             if authorize:authorize()
             strategy=docs.get('strategies',sid)
+            if action in ('backtest','shadow') and strategy and strategy.get('universe'):
+                band=strategy['universe']
+                if action=='backtest':
+                    if not band.get('historical_backtest'):
+                        raise Invalid(f"“{band['canonical_name']}”只有 {band['as_of']} 的当前快照，没有历史时点成分；已拒绝历史回测，未拿当前名单回填过去")
+                    if not band['valid_from']<=payload['start_date']<=payload['end_date']<=band['valid_to']:
+                        raise Invalid(f"该固定成分只对 {band['valid_from']} 至 {band['valid_to']} 有效；超出区间会混入已调样成员")
+                elif not band.get('future_shadow'):
+                    raise Invalid('这是历史时点的固定名单，不能直接用于当前影子跟踪；请另建当前板块策略')
             if action in ('evolve','apply'):
                 from .validation import check_scope
                 check_scope(docs,sid)
@@ -194,7 +203,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                         'evolution_notifications':False,
                                         'auto_apply_evolution':False,
                                     }))
-                                limit=20 if isinstance(value.get('asset_pool'),dict) else 3
+                                limit=300 if value.get('kind')=='composable' else 20 if isinstance(value.get('asset_pool'),dict) else 3
                                 value['symbols']=list(value.get('symbols') or [])[:limit]
                                 if value.get('securities'):
                                     value['securities']=value['securities'][:limit]
@@ -210,7 +219,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     db.execute('INSERT INTO strategy_run_evidence VALUES(?,?,?,?)',(run+':'+str(i),docs.principal,run,canonical(ev)))
                 if len(docs.all('strategies'))>100:raise Conflict('本次动作将超过 100 项策略上限，整批未应用')
                 summaries=[{k:v for k,v in ev.items() if k!='records'} for ev in evidence]
-                result.update(evidence=summaries,model_note=MODEL_NOTE)
+                result.update(evidence=summaries,model_note=(result.get('backtest') or {}).get('model_note') or MODEL_NOTE)
                 db.execute("UPDATE strategy_runs SET status=?,result=?,updated_at=? WHERE id=?",('skipped' if result.get('skipped') else 'completed',canonical(result),service.clock(),run))
                 receipt={'strategy':strategy,'run':service.run_view(db.execute('SELECT * FROM strategy_runs WHERE id=?',(run,)).fetchone()),**result}
                 if preview.get('id'):db.execute("UPDATE strategy_previews SET status='committed',result=? WHERE id=?",(canonical(receipt),preview['id']))

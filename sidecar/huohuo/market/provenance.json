@@ -65,6 +65,42 @@
       "volume_unit": "share",
       "amount_unit": "CNY"
     },
+    "baostock_minute": {
+      "version": "0.9.4",
+      "artifact": "https://pypi.org/project/baostock/0.9.4/",
+      "transport": "plain_tcp_public",
+      "endpoint": "public-api.baostock.com:10030",
+      "authentication": "only SDK public anonymous protocol constants; no user credentials",
+      "timeframes": ["30m"],
+      "fields": "date,time,code,open,high,low,close,volume,amount,adjustflag",
+      "adjustflag": "2 (forward adjusted) default; 3 raw also parsed",
+      "timestamp_semantics": "bar range end in Asia/Shanghai",
+      "verified_first_session": "2020-01-02",
+      "availability": "public anonymous service without SLA; bounded query and one delayed retry"
+    },
+    "cni_sector_history": {
+      "indexes": {
+        "970035": "深证光伏",
+        "CN5082": "国证航天",
+        "970050": "深证卫星导航",
+        "980018": "卫星通信",
+        "399368": "国证军工",
+        "399389": "国证通信",
+        "399363": "国证算力"
+      },
+      "endpoint": "https://www.cnindex.com.cn/sample-detail/download-adjustment",
+      "current_endpoint": "https://www.cnindex.com.cn/sample-detail/detail",
+      "transport": "fixed HTTPS, redirects disabled, environment proxy credentials not forwarded",
+      "authentication": "public download; no user credentials",
+      "derivation": "latest complete overlapping range; delta-only short ranges overlay; alternates excluded",
+      "verified_coverage": ["2021-12-13", "2026-12-11"]
+    },
+    "ths_theme_current": {
+      "endpoint": "https://q.10jqka.com.cn/gn/detail/code/<resolved-board-code>/",
+      "authentication": "public pages; no user credentials",
+      "scope": "current complete concept snapshot only; never backfilled into historical dates",
+      "verified": {"CPO板块": {"canonical_name": "共封装光学(CPO)", "code": "309049", "checked": "2026-12-24", "members": 50}}
+    },
     "rss_security": "fixed HTTPS feeds; redirects disabled; no DTD/entity expansion or article following; response bound 2 MB",
     "excluded_legacy_behaviors": [
       "proxy override",

@@ -106,7 +106,11 @@ function SimulationDetails({ strategy: s, modelNote }: { strategy: Strategy; mod
             <div>
               <dt>跟踪对象</dt>
               <dd>
-                {s.securities.map((x) => `${x.name}（${x.instrument_key || x.code}）`).join('、')}
+                {s.universe
+                  ? `${s.universe.canonical_name}（纳入 ${s.universe.member_count} 只，来源 ${s.universe.source_member_count ?? s.universe.member_count} 只，时点 ${s.universe.as_of}）`
+                  : s.securities
+                      .map((x) => `${x.name}（${x.instrument_key || x.code}）`)
+                      .join('、')}
               </dd>
             </div>
             <div>

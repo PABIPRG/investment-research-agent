@@ -1,6 +1,7 @@
 RULE_NAMES={'ma_cross':'均线交叉','momentum':'动量','rsi_reversal':'RSI 反转','breakout':'通道突破','bollinger':'布林带','volume_breakout':'放量突破'}
 PARAM_NAMES={'fast':'快均线天数','slow':'慢均线天数','n':'观察天数','oversold':'超卖线','overbought':'超买线','k':'标准差倍数','vol_mult':'成交量倍数'}
-def rule_text(kind,params,plugin_manifest=None):
+def rule_text(kind,params,plugin_manifest=None,description=None):
+    if kind=='composable':return description or '可组合规则'
     if plugin_manifest is None:
         return RULE_NAMES.get(kind,kind)+'；'+'，'.join(f"{PARAM_NAMES.get(k,k)} {v}" for k,v in params.items())
     title=plugin_manifest.get('display_name') or kind
@@ -36,6 +37,6 @@ def action_summary(docs,actions):
         text=f"{i}. {subject}：{evolution_action_label(a)}。{evolution_reason(a.get('reason') or a.get('name') or '')}"
         if a['type']=='mutate':
             securities='、'.join(names.get(code,'证券 '+code) for code in a.get('symbols',[]))
-            text+=f" 新规则 {rule_text(a.get('kind'),a.get('params') or {})}；证券 {securities}；需要重新回测。"
+            text+=f" 新规则 {a.get('rule_description') or rule_text(a.get('kind'),a.get('params') or {})}；证券 {securities}；需要重新回测。"
         lines.append(text)
     return '\n'.join(lines)

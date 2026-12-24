@@ -4,6 +4,10 @@ import { draftNumber, type DraftNumber } from '../shared/draft-number.js'
 import { useEffect, useId, useState } from 'react'
 import type { Security } from '../investment/types.js'
 import { defaults, paramLabels, ruleLabels } from './model.js'
+import { buildComposableRule, type ComposableDraft } from './composable-model.js'
+import { ComposableFields } from './ComposableFields.js'
+import { UniverseFields } from './UniverseFields.js'
+import { StrategyPolicyFields } from './StrategyPolicyFields.js'
 import { MultiSecurityPicker } from './MultiSecurityPicker.js'
 import { PoolFields, type AssetPoolDraft } from './PoolFields.js'
 import { SchemaParamsFields } from './SchemaParamsFields.js'
@@ -15,13 +19,31 @@ import {
   type StrategyPluginView,
 } from './plugin-model.js'
 import form from '../Form.module.css'
-import local from './Strategy.module.css'
 
 const pluginOption = (plugin: StrategyPluginView) => `plugin:${plugin.package_id}@${plugin.version}`
 
 export function StrategyForm({ submit, busy }: { submit: (payload: any) => void; busy: boolean }) {
   const [securities, setSecurities] = useState<Security[]>([]),
     [poolEnabled, setPoolEnabled] = useState(false),
+    [universeName, setUniverseName] = useState(''),
+    [universeAsOf, setUniverseAsOf] = useState(''),
+    [composable, setComposable] = useState<ComposableDraft>({
+      timeframe: '1d',
+      match: 'all',
+      conditions: [
+        { field: 'volume', comparison: 'gt', lookback: 1, percent: 100 },
+        { field: 'close', comparison: 'gte', lookback: 1, percent: 3 },
+      ],
+      targetEnabled: true,
+      targetPercent: 10,
+      floorEnabled: true,
+      floorPercent: 5,
+      timeEnabled: true,
+      maxBars: 30,
+      commissionBps: 0,
+      sellTaxBps: 0,
+      slippageBps: 0,
+    }),
     [pool, setPool] = useState<AssetPoolDraft>({
       top_n: 3,
       rebalance_days: 5,
@@ -49,9 +71,14 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
   )
   const chooseRule = (value: string) => {
     setRuleOption(value)
+    if (value === 'composable') {
+      setPoolEnabled(false)
+      setParams({})
+      return
+    }
     const plugin = customPlugins.find((item) => pluginOption(item) === value)
     if (plugin) setPluginParams(defaultParamsForSchema(plugin.params_schema))
-    else setParams(defaults[value])
+    else setParams(defaults[value] ?? {})
   }
   // 已选策略包被停用或卸载后回到内置规则，避免提交失效引用。
   useEffect(() => {
@@ -67,7 +94,9 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
   const pluginErrors = selectedPlugin
     ? validateParamsSchema(selectedPlugin.params_schema, pluginParams)
     : []
-  const maximum = poolEnabled ? 20 : 3
+  const composed = ruleOption === 'composable'
+  const useUniverse = composed && !!universeName.trim()
+  const maximum = composed ? 300 : poolEnabled ? 20 : 3
   const hintId = useId()
   const unsupported = poolEnabled && securities.some((s) => s.kind === 'fund' || s.kind === 'index')
   const previewHint = () => {
@@ -75,7 +104,8 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
     if (poolEnabled && securities.length < 2) return '动态资产池至少需要 2 只股票。'
     if (poolEnabled && pool.top_n !== '' && pool.top_n > securities.length)
       return `已选 ${securities.length} 只股票，请补足到 ${pool.top_n} 只或调低最多持仓数。`
-    if (!securities.length) return '请先选择证券。'
+    if (!securities.length && !useUniverse) return '请先选择证券，或输入板块 / 主题名称。'
+    if (useUniverse && securities.length) return '板块名称与显式证券二选一，请清除其中一项。'
     if (pluginErrors.length) return '请检查策略包参数。'
   }
   const hint = previewHint()
@@ -85,7 +115,8 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
       onSubmit={(e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
-        if (!hint)
+        if (!hint) {
+          const structured = composed ? buildComposableRule(composable) : undefined
           submit({
             name: data.get('name'),
             ...(selectedPlugin
@@ -96,17 +127,28 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
                   },
                   params: pluginParams,
                 }
-              : { kind: ruleOption, params }),
-            securities: securities.map(
-              ({ code, name, entity_id, instrument_key, identity_version }) => ({
-                code,
-                name,
-                ...(instrument_key && entity_id && identity_version
-                  ? { security: { entity_id, instrument_key, identity_version } }
-                  : {}),
-              }),
-            ),
-            ...(poolEnabled ? { asset_pool: pool } : {}),
+              : composed
+                ? { kind: 'composable', params: structured!.params, rule: structured!.rule }
+                : { kind: ruleOption, params }),
+            ...(useUniverse
+              ? {
+                  universe: {
+                    name: universeName.trim(),
+                    ...(universeAsOf ? { as_of: universeAsOf } : {}),
+                  },
+                }
+              : {
+                  securities: securities.map(
+                    ({ code, name, entity_id, instrument_key, identity_version }) => ({
+                      code,
+                      name,
+                      ...(instrument_key && entity_id && identity_version
+                        ? { security: { entity_id, instrument_key, identity_version } }
+                        : {}),
+                    }),
+                  ),
+                }),
+            ...(poolEnabled && !composed ? { asset_pool: pool } : {}),
             rationale: data.get('rationale'),
             direction: data.get('direction'),
             paper_trade: data.get('paper_trade') === 'on',
@@ -114,6 +156,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             evolution_notifications: data.get('evolution_notifications') === 'on',
             auto_apply_evolution: data.get('auto_apply_evolution') === 'on',
           })
+        }
       }}
     >
       <FieldGroup title="研究对象">
@@ -131,7 +174,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
           <input
             type="checkbox"
             checked={poolEnabled}
-            disabled={busy}
+            disabled={busy || composed}
             onChange={(event) => {
               const enabled = event.target.checked
               setPoolEnabled(enabled)
@@ -143,14 +186,29 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
           启用动态资产池：定期按规则和动量排名换股，等权持有前 N 只
         </label>
         {unsupported && <p role="alert">动态资产池仅支持沪深 A 股，请移除基金或切回固定篮子。</p>}
+        {composed && (
+          <UniverseFields
+            name={universeName}
+            asOf={universeAsOf}
+            busy={busy}
+            onName={(value) => {
+              setUniverseName(value)
+              if (value.trim()) setSecurities([])
+            }}
+            onAsOf={setUniverseAsOf}
+          />
+        )}
         <MultiSecurityPicker
           value={securities}
-          onChange={setSecurities}
+          onChange={(value) => {
+            setSecurities(value)
+            if (composed && value.length) setUniverseName('')
+          }}
           maximum={maximum}
           stocksOnly={poolEnabled}
           disabled={busy}
         />
-        {poolEnabled && <PoolFields pool={pool} setPool={setPool} busy={busy} />}
+        {poolEnabled && !composed && <PoolFields pool={pool} setPool={setPool} busy={busy} />}
       </FieldGroup>
       <FieldGroup title="验证设定">
         <div className={form.grid}>
@@ -194,7 +252,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
               </p>
             )}
           </>
-        ) : (
+        ) : !composed ? (
           <div className={form.grid}>
             {Object.keys(params).map((key) => (
               <label key={key}>
@@ -210,7 +268,7 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
               </label>
             ))}
           </div>
-        )}
+        ) : null}
         <label>
           研究假设
           <textarea
@@ -221,47 +279,16 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             placeholder="希望用什么规则验证什么判断？"
           />
         </label>
-        <div className={local.choiceBox}>
-          <div className={local.choiceGrid}>
-            <label className={form.choice}>
-              <input name="paper_trade" type="checkbox" defaultChecked disabled={busy} />
-              <span>自动更新模拟持仓</span>
-            </label>
-            <label className={form.choice}>
-              <input name="signal_notifications" type="checkbox" defaultChecked disabled={busy} />
-              <span>有模拟买卖时，按已设置的方式提醒我</span>
-            </label>
-            <label className={form.choice}>
-              <input
-                name="evolution_notifications"
-                type="checkbox"
-                defaultChecked
-                disabled={busy}
-              />
-              <span>有策略调整时，在火火里提醒我</span>
-            </label>
-            <label className={form.choice}>
-              <input name="auto_apply_evolution" type="checkbox" defaultChecked disabled={busy} />
-              <span>允许火火自动调整策略</span>
-            </label>
-          </div>
-          <p className={form.hint}>
-            开启自动调整后，火火可以升级策略、添加或解除风险警示、停止跟踪或生成新策略，无需逐次确认。调整提醒只在火火里显示。模拟交易不会下单，也不会改变你的真实持仓。
-          </p>
-        </div>
+        <StrategyPolicyFields busy={busy} />
       </FieldGroup>
+      {composed && <ComposableFields value={composable} onChange={setComposable} busy={busy} />}
       {hint && (
         <p className={form.hint} id={hintId} role="status">
           {hint}
         </p>
       )}
       <div className={form.actions}>
-        <button
-          data-variant="primary"
-          disabled={busy || !!hint}
-          aria-describedby={hint ? hintId : undefined}
-          type="submit"
-        >
+        <button data-variant="primary" disabled={busy || !!hint} type="submit">
           {busy ? '正在准备预览…' : '预览策略'}
         </button>
       </div>

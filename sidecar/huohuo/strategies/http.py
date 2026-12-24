@@ -74,7 +74,18 @@ def handle(handler, parts):
         if isinstance(body, dict) and 'evolution_page' in body:
             from .evolution_records import read_evolution_page
             return handler.reply(200, read_evolution_page(api, principal, body))
-        exact(body, (), ('strategy_id', 'request_key')); return handler.reply(200, api.read(principal, body.get('strategy_id'), body.get('request_key')))
+        exact(body, (), ('strategy_id', 'request_key', 'sector_index_code', 'sector_as_of', 'universe_name', 'universe_as_of'))
+        sector=None
+        if 'sector_index_code' in body or 'sector_as_of' in body:
+            if 'sector_index_code' not in body or 'sector_as_of' not in body:raise Invalid('历史成分查询须同时提供指数代码和日期')
+            sector={'index_code':body['sector_index_code'],'as_of':body['sector_as_of']}
+        universe=None
+        if 'universe_name' in body or 'universe_as_of' in body:
+            if 'universe_name' not in body:raise Invalid('查询板块时须提供 universe_name')
+            if sector is not None:raise Invalid('历史成分查询不能同时使用两套参数')
+            universe={'name':body['universe_name']}
+            if 'universe_as_of' in body:universe['as_of']=body['universe_as_of']
+        return handler.reply(200, api.read(principal, body.get('strategy_id'), body.get('request_key'), sector, universe))
     if parts == ['strategies', 'cancel']:
         return handler.reply(200, api.cancel(principal, body))
     if parts in (['strategies', 'prepare'], ['strategies', 'commit']):

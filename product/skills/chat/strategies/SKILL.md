@@ -38,3 +38,15 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 动态资产池保留2–20只A股及asset-pool-v1原无费用口径；本轮不支持ETF动态排名换仓，不把历史无费用结果改称v2。固定v2与资产池均沿原执行策略控制研究持仓、信号通知和预授权演进；旧策略缺少授权字段时关闭，不因升级补开。v2实际费用成交通过适配写入原strategy_positions/strategy_signals，不修改真实投资事实；只有当前实际观测日的新成交才具备通知资格，不回放历史成交提醒。新段与旧段净值不拼接，来源/身份门禁保留。真实外发与长期前瞻另行验收。
 
 证券身份、ETF事件、量单位、跨境环境限制及完整证据见[证券闭环记录](../../../../docs/设计基线/证券闭环/README.md)。
+
+## 可组合策略、跨周期与板块范围
+
+除六种内置模板外，`kind:"composable"` 使用有界表达式同时支持多条件、滚动统计、布林带和穿越。固定规则没有可调阈值时 `parameters` 与顶层 `params` 都可为 `{}`，不得捏造无意义参数。主要节点：
+
+- 行情值是 `{"op":"field","field":"close"}`；字段仅 open/high/low/close/volume。常量 `{"op":"constant","value":2}`，参数 `{"op":"param","name":"band_k"}`。没有裸字段或 `value` 节点。
+- 同周期变化率 `{"op":"change","field":"volume","lookback":1}`；分钟线叠加已完成日线用 `{"op":"change","field":"volume","lookback":1,"timeframe":"1d"}`。盘中只使用前一完整交易日，15:00 当期最后 K 线完成后才纳入当日全天量；禁止用固定8根30分钟量合计冒充日量。
+- 滚动指标 `{"op":"rolling","fn":"mean|sum|min|max|std","field":"close","window":20}`；window 必须是2–500整数。布林带由 rolling mean/std 与 `add/sub/mul` 组合，不能造未声明指标。算术节点 `{"op":"add|sub|mul|div|max|min","left":...,"right":...}`。
+- 比较 `{"op":"gt|gte|lt|lte|eq|neq","left":...,"right":...}`；穿越 `{"op":"cross_above|cross_below",...}` 表示上一根尚未穿越且当前完成穿越。逻辑 `{"op":"all|any","args":[...]}`（2–16项）或 `{"op":"not","arg":...}`。任何额外字段会被拒绝。
+- 退出项固定 `{"id":"target","when":...,"fill":"next_open|close"}`；`position.return` 表示相对实际入场价的收益率。“收益率低于5%”是 `<0.05`，不是亏损5%。确认摘要必须完整显示规则、费用、股数和有效范围。
+
+研究对象二选一：显式 `securities`，或 `universe:{name, 可选 as_of}`。先查询可用 `read_strategy_records({universe_name, universe_as_of?})`，名称如“光伏板块”“航天板块”“CPO板块”。国证官方别名走历史调样重建，只有 `historical_backtest=true` 且请求落在成员有效区间内才能回测；同花顺其他主题只读取完整当前名单，`snapshot_kind=current_snapshot` 只能等待快照日之后完成的新 K 线正向跟踪，不能回填历史。项目只支持沪深 A 股/场内基金，其他交易场所会列入 `excluded_members`，例如CPO来源50只时只能如实称纳入49只。固定名单不随调样自动换仓。

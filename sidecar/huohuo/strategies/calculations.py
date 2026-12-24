@@ -65,6 +65,9 @@ def _legacy_backtest(strategy,payload,provider,clock):
           'equity_curve':{'in':calc._trim_curve(ci,400),'out':calc._trim_curve(co,400)}}},evidence
 
 def shadow_result(strategy,docs,provider,today,clock,*,plugin_registry=None,principal=None):
+    if strategy.get('kind')=='composable':
+        from .composable import shadow_result as composed_shadow
+        return composed_shadow(strategy,docs,provider,today,clock)
     if isinstance(strategy.get('asset_pool'),dict):return _pool_shadow(strategy,docs,provider,today,clock)
     if strategy.get('definition_version')==2:return _shadow_v2(strategy,docs,provider,today,clock,plugin_registry=plugin_registry,principal=principal)
     start=(today-timedelta(days=1095)).isoformat();end=today.isoformat()
@@ -138,6 +141,9 @@ def _costed_portfolio(frames,costs,*,baseline=False):
 
 
 def backtest(strategy,payload,provider,clock,*,plugin_registry=None,principal=None):
+    if strategy.get('kind')=='composable':
+        from .composable import backtest as composed_backtest
+        return composed_backtest(strategy,payload,provider,clock)
     if isinstance(strategy.get('asset_pool'),dict):return _pool_backtest(strategy,payload,provider,clock)
     if strategy.get('definition_version',1)<2:
         report,evidence=_legacy_backtest(strategy,payload,provider,clock)
