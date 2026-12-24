@@ -5,6 +5,7 @@ from pathlib import Path
 from huohuo.server import Service
 from huohuo.research import snapshot
 from huohuo.market.calendar import SOURCE_URL
+from source_fixtures import plugin_calendar
 import huohuo.research_partner.sources as sources
 
 config=json.loads(Path(sys.argv[1]).read_text())
@@ -49,7 +50,7 @@ def history(code,start,end):
     return dict(records=rows,source='synthetic:phase4',adjustment='qfq')
 with Service(config,researcher=fixture) as service:
     service.repo.clock=clock;service.strategies.clock=clock
-    service.calendar.loader=calendar;service.calendar.refresh(force=True)
+    plugin_calendar(service,calendar,control)
     service.mandates.entities.directory=lambda:dict(status='ok',rows=[dict(code='600519',name='贵州茅台')],source=dict(provider='synthetic:phase4'))
     service.mandates.notifications.adapters={'wecom':Transport(),'serverchan':Transport(),'email':Transport()}
     service.strategies.history=history

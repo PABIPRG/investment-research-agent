@@ -61,20 +61,35 @@ export function AgreementForm({
         {index ? (
           <p>盘中指数点位 · 交易时段每分钟检查</p>
         ) : (
-          <label>
-            研究资料
-            <Select value={model.operation} onChange={(e) => model.setOperation(e.target.value)}>
-              {!['market_quote', 'market_technical', 'news', 'market_brief'].includes(
-                model.current?.revision.scope.operation || '',
-              ) && (
-                <option value={model.current?.revision.scope.operation}>保留当前研究范围</option>
-              )}
-              <option value="market_quote">行情与量价指标</option>
-              <option value="market_technical">日线技术指标</option>
-              <option value="news">相关新闻</option>
-              <option value="market_brief">盘前 / 盘后简报</option>
-            </Select>
-          </label>
+          <>
+            <label>
+              研究资料
+              <Select value={model.operation} onChange={(e) => model.setOperation(e.target.value)}>
+                {![
+                  'market_quote',
+                  'market_technical',
+                  'news',
+                  'announcements',
+                  'market_brief',
+                ].includes(model.current?.revision.scope.operation || '') && (
+                  <option value={model.current?.revision.scope.operation}>保留当前研究范围</option>
+                )}
+                <option value="market_quote">行情与量价指标</option>
+                <option value="market_technical">日线技术指标</option>
+                <option value="news">相关新闻</option>
+                {model.current?.revision.scope.entity_id?.startsWith('SEC:CN:A:') &&
+                  ['SSE', 'SZSE'].includes(model.current.revision.scope.exchange || '') && (
+                    <option value="announcements">公司公告</option>
+                  )}
+                <option value="market_brief">盘前 / 盘后简报</option>
+              </Select>
+            </label>
+            {model.operation === 'announcements' && (
+              <p className={css.note}>
+                核对近 30 日的公告标题、发布时间和原文链接。相同公告只记一次，正文内容需另行查阅。
+              </p>
+            )}
+          </>
         )}
         {model.operation === 'market_brief' && (
           <label>

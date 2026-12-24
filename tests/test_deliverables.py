@@ -82,13 +82,15 @@ class DeliverablesTests(unittest.TestCase):
         self.assertEqual(self.reads, [('alice', 'chat', 'ev1')])
         self.assertEqual(meta['sha256'], result['sha256'])
 
-    def test_json_preserves_unknown_and_nested_source(self):
-        s = self.spec('json'); s.pop('tables')
+    def test_json_preserves_unknown_only_in_requested_columns(self):
+        s = self.spec('json')
+        with self.assertRaises(Invalid):
+            self.service.create('alice','chat','unbounded',{k:v for k,v in s.items() if k != 'tables'})
         result = self.service.create('alice', 'chat', 'json', s)
         _, raw = self.service.download('alice', result['id'])
         data = json.loads(raw)
-        self.assertEqual(data['sources']['ev1'], self.evidence)
-        self.assertIsNone(data['sources']['ev1']['data']['rows'][0]['cost'])
+        self.assertNotIn('data',data['sources']['ev1'])
+        self.assertIsNone(data['tables'][0]['rows'][0]['cost'])
         self.assertEqual(data['metadata']['content_kind'], 'evidence')
 
     def index_spec(self):

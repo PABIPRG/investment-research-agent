@@ -12,11 +12,8 @@ from typing import Any
 
 from ..contracts import Invalid
 from ..execution import Missing
-from .config import redact_message
 from .contracts import SUPPORTED_PROVIDER_KINDS, DataPlaneError, DataRequest
-
-# 仅这三种探针结论会写入健康表；unconfigured 等结论不污染失败计数。
-_PERSISTED_HEALTH = ("healthy", "unhealthy", "degraded")
+from .verification import verify
 
 
 def _exact(body: Any, keys: tuple[str, ...]) -> dict[str, Any]:
@@ -32,69 +29,20 @@ def _provider_id(body: dict[str, Any]) -> str:
     return provider_id
 
 
-def _view(registry: Any, principal: str, provider_id: str) -> dict[str, Any] | None:
-    return next(
-        (item for item in registry.list_providers(principal) if item["provider_id"] == provider_id),
-        None,
-    )
+def _state(server, principal):
+    registry, cache = server.data_plane_registry, server.data_plane_cache
+    with registry.store.read_snapshot():
+        view = registry.connections.view(principal)
+        return {**view, "providers": registry.list_providers(principal),
+                "cache_stats": cache.stats() if cache is not None else None,
+                "supported_kinds": list(SUPPORTED_PROVIDER_KINDS)}
 
 
-def _test_connection(handler: Any, registry: Any, principal: str, body: dict[str, Any]) -> None:
-    _exact(body, ("provider_id",))
-    provider_id = _provider_id(body)
-    meta = registry.get_meta(provider_id, principal)
-    provider = registry.get_provider(provider_id, principal)
-    if meta is None or provider is None:
-        raise Invalid("数据源不存在或未接入测试探针")
-    config = registry.get_runtime_config(principal, provider_id)
-    secrets = [
-        config[key]
-        for key in sorted(meta.secret_fields())
-        if isinstance(config.get(key), str)
-    ]
-    try:
-        raw = provider.check_health(config)
-    except Exception as exc:  # noqa: BLE001 - 探针意外异常必须降级为脱敏 unhealthy
-        raw = {
-            "status": "unhealthy",
-            "provider_id": provider_id,
-            "error_code": getattr(exc, "code", None) or type(exc).__name__,
-            "message": str(exc) or type(exc).__name__,
-        }
-    if not isinstance(raw, dict):
-        raise Invalid("测试探针返回结构无效")
-    result = {
-        key: redact_message(value, secrets) if isinstance(value, str) else value
-        for key, value in raw.items()
-    }
-    status = result.get("status")
-    if status in _PERSISTED_HEALTH:
-        current = _view(registry, principal, provider_id)
-        failures = int(((current or {}).get("health") or {}).get("consecutive_failures", 0))
-        healthy = status == "healthy"
-        registry.record_health(
-            principal,
-            provider_id,
-            status=status,
-            consecutive_failures=0 if healthy else failures + 1,
-            circuit_open_until=0.0,
-            last_error_code=None if healthy else result.get("error_code"),
-            last_error_message=None if healthy else result.get("message"),
-        )
-    if status == "healthy":
-        gateway = getattr(handler.server, "data_plane_gateway", None)
-        if gateway is not None:
-            gateway.breaker.record_success(provider_id)
-    providers = registry.list_providers(principal)
-    updated_view = next((item for item in providers if item["provider_id"] == provider_id), None)
-    handler.reply(
-        200,
-        {
-            "result": result,
-            "provider": updated_view,
-            "providers": providers,
-        },
-    )
+def _legacy_account(registry, principal, body):
+    cid = _provider_id(body)
+    if registry.connections.get(principal,cid).adapter_id != cid:
+        raise Invalid("请使用当前版本的连接设置")
+    return cid
 
 
 def _invalidate_tool_cache(server: Any, principal: str) -> None:
@@ -113,32 +61,42 @@ def handle(handler, parts) -> bool:
     cache = server.data_plane_cache
     tail = parts[1:]
     if handler.command == "GET" and tail == ["providers"]:
-        handler.reply(
-            200,
-            {
-                "providers": registry.list_providers(principal),
-                "cache_stats": cache.stats() if cache is not None else None,
-                "supported_kinds": list(SUPPORTED_PROVIDER_KINDS),
-            },
-        )
+        handler.reply(200, _state(server,principal))
         return True
     if handler.command != "POST":
         raise Missing("endpoint not found")
     body = handler.body()
-    if tail == ["preferences"]:
+    if tail == ["agreements"]:
+        from .agreements import command
+        result = command(registry,principal,body,deliverables=getattr(server,"deliverables",None))
+        if body.get("action") == "commit":
+            _invalidate_tool_cache(server,principal)
+        handler.reply(200,result)
+    elif tail == ["connections"]:
+        if isinstance(body,dict) and body.get("action") == "verify":
+            receipt = verify(server.data_plane_gateway,principal,body)
+        else:
+            receipt = registry.connections.command(principal,body)
+            _invalidate_tool_cache(server,principal)
+        handler.reply(200,{"result":receipt, **_state(server,principal)})
+    elif tail == ["preferences"]:
         _exact(body, ("updates",))
+        if not isinstance(body["updates"], list) or not all(isinstance(u,dict) for u in body["updates"]):
+            raise Invalid("偏好设置无效")
+        for update in body["updates"]:
+            _legacy_account(registry,principal,update)
         registry.update_preferences(principal, body["updates"])
         _invalidate_tool_cache(server, principal)
         handler.reply(200, {"providers": registry.list_providers(principal)})
     elif tail == ["config"]:
         _exact(body, ("provider_id", "patch"))
-        updated = registry.save_config(principal, _provider_id(body), body["patch"])
+        updated = registry.save_config(principal, _legacy_account(registry,principal,body), body["patch"])
         _invalidate_tool_cache(server, principal)
         handler.reply(
             200, {"provider": updated, "providers": registry.list_providers(principal)}
         )
     elif tail == ["test-connection"]:
-        _test_connection(handler, registry, principal, body)
+        raise Invalid("请在资料源中确认本次检测的市场、能力、实际来源和样本")
     elif tail == ["custom-providers"]:
         try:
             created = registry.register_custom_provider(principal, body)

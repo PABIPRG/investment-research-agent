@@ -51,9 +51,17 @@ def is_six_digit_code(text: str) -> bool:
 
 
 def qualified_security_code(text: str) -> tuple[str, str] | None:
-    """只拆分明确的交易所后缀；交易所是否匹配仍由实体目录校验。"""
-    match = re.fullmatch(r"(\d{6})\.(SH|SZ|BJ)", normalize_text(text), re.IGNORECASE)
+    """只在明确香港语境补零，交易所是否匹配仍由实体目录校验。"""
+    value = normalize_text(text)
+    hk = re.fullmatch(r"(?:HK([0-9]{1,5})|([0-9]{1,5})\.HK)", value, re.I)
+    if hk:
+        return (hk[1] or hk[2]).zfill(5), "HK"
+    match = re.fullmatch(r"([0-9]{6})\.(SH|SZ|BJ)", value, re.IGNORECASE)
     return (match[1], match[2].upper()) if match else None
+
+
+def security_code_token(text: str) -> bool:
+    return bool(re.fullmatch(r"[0-9]{5,6}", text) or qualified_security_code(text))
 
 
 def infer_exchange(code: str) -> str | None:

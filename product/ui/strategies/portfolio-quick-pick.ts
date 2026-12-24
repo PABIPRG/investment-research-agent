@@ -2,9 +2,12 @@ import { securityName } from '../business-model.js'
 import {
   searchMessage,
   selectableSecurities,
+  selectionRestriction,
   type SearchResult,
 } from '../investment/search-model.js'
 import type { InvestmentIdentity, Security } from '../investment/types.js'
+
+export type BasketScope = '固定篮子' | '动态资产池' | '组合条件'
 
 export type PortfolioQuickItem = InvestmentIdentity & {
   ticker: string
@@ -20,18 +23,22 @@ export function isNonStockItem(item: Pick<PortfolioQuickItem, 'ticker' | 'asset_
 export function resolveQuickCandidate(
   item: PortfolioQuickItem,
   result: SearchResult,
-  stocksOnly: boolean,
+  scope: BasketScope,
 ): { security?: Security; error?: string } {
   const candidates = selectableSecurities(result).filter((row) => row.code === item.ticker)
-  const chosen =
-    (item.instrument_key && candidates.find((row) => row.instrument_key === item.instrument_key)) ||
-    (item.entity_id && candidates.find((row) => row.entity_id === item.entity_id)) ||
-    candidates[0]
+  const compatible = candidates.filter(
+    (row) =>
+      (!item.instrument_key || row.instrument_key === item.instrument_key) &&
+      (!item.entity_id || row.entity_id === item.entity_id),
+  )
+  const chosen = compatible.length === 1 ? compatible[0] : undefined
   if (!chosen) {
     return { error: searchMessage(result) || `未核实 ${item.label}（${item.ticker}）的证券身份` }
   }
-  if (stocksOnly && chosen.kind && chosen.kind !== 'stock') {
-    return { error: `${item.label}（${item.ticker}）不是沪深 A 股，动态资产池暂不支持。` }
+  const restriction = selectionRestriction(chosen, 'strategy')
+  if (restriction) return { error: restriction }
+  if (scope !== '固定篮子' && chosen.kind && chosen.kind !== 'stock') {
+    return { error: `${item.label}（${item.ticker}）不能加入${scope}，请选择沪深 A 股。` }
   }
   if (chosen.kind === 'index' || (chosen.kind === 'fund' && !chosen.instrument_key)) {
     return { error: `${item.label}（${item.ticker}）暂不支持加入策略篮子。` }

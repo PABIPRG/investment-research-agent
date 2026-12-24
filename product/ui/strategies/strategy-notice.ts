@@ -37,6 +37,10 @@ export function resultNotice(result: any, action: string) {
       ? '已更新模拟跟踪。本次模拟' + counts.join('，') + '。'
       : '已更新模拟跟踪。'
   }
+  if (action === 'create' && result.strategy?.universe)
+    return result.strategy.universe.historical_backtest
+      ? '已保存策略，可以在名单有效期内回测。'
+      : '已保存策略。确认资料源和模拟起点后，将开始跟踪名单确定后的行情。'
   if (action === 'create' || action === 'accept_suggestion')
     return '已保存策略，下一步可以用历史行情回测。'
   if (action === 'signal_policy') return '已保存这条策略的跟踪设置。'

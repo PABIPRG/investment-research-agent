@@ -1,9 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createInvestmentTools} from '../product/chat/investment-tools.js'
+import {createPersonalizationTools} from '../product/chat/personalization-tools.js'
+import {createPositionRiskTools} from '../product/chat/position-risk-tools.js'
+import {createResearchReviewTools} from '../product/chat/research-review-tools.js'
 const exec={agent:{session:{id:'session-a'}},callId:'call-a',signal:new AbortController().signal} as any
 const preview={preview_id:'00000000-0000-4000-8000-000000000001',fact_version:0,command:'holding',payload:{ticker:'513130',name:'合成恒生科技ETF',quantity:1000,cost_price:null},before:{holdings:[],watchlist:[]},after:{holdings:[{ticker:'513130',quantity:1000,cost_price:null}],watchlist:[]},impact:{}}
 const selected={answers:[{id:'business-confirm',selected:['确认执行']}]}
+test('个性化、风险和历史研究只从执行上下文传入当前聊天身份', async (t) => {
+  const address='http://127.0.0.1:18930'
+  const tools=[...createPersonalizationTools(address,'test'),...createPositionRiskTools(address,'test'),
+               ...createResearchReviewTools(address,'test')]
+  const sessions:string[]=[]
+  t.mock.method(globalThis,'fetch',async (_url:unknown, init:RequestInit) => {
+    sessions.push(new Headers(init.headers).get('X-Huohuo-Chat-Session') ?? '')
+    assert.deepEqual(JSON.parse(String(init.body)),{})
+    return Response.json({items:[]})
+  })
+  for(const name of ['read_personalized_research','read_investment_risk','read_research_reviews']){
+    const tool=tools.find(x=>x.name===name)!
+    const run={...exec,agent:{session:{id:'本轮/会话'}}}
+    await tool.execute({},run)
+    await assert.rejects(async()=>tool.execute({chat_session_id:'forged'},run))
+  }
+  assert.deepEqual(sessions,Array(3).fill(encodeURIComponent('本轮/会话')))
+})
 test('投资提交必须显示服务端预览并取得真实选择，跳过/文字/伪造均不写',async()=>{
  const original=globalThis.fetch
  try{
@@ -119,4 +140,31 @@ test('页面链接使用运行实例来源，设置没有公开 API 时给出准
 test('委托参数不能覆盖可信会话或注入不允许的嵌套字段',async()=>{
  const t=createMandateTools('http://127.0.0.1:18930','test',async()=>{throw Error('不应问确认')}).find(t=>t.name==='manage_mandate')!
  await assert.rejects(t.execute({mandate_id:'MND_'+'a'.repeat(32),action:'revise',expected_revision:1,expected_generation:0,definition:{session_id:'forged',contact_channels:['app']}},exec),/未允许字段/)
+})
+
+test('委托详情、列表和写入回执都使用宿主会话，投递状态不带研究正文',async()=>{
+ const original=globalThis.fetch
+ try {
+  const headers:string[]=[]
+  const row={status:'unknown',decision_id:'delivery',channel:'app',mandate_id:'MND_'+'1'.repeat(32),
+   body:'restricted-content',message_body:'restricted-content',decision_detail:'restricted-content',priority_detail:'restricted-content'}
+  globalThis.fetch=async(url,init)=>{
+   if(String(url).endsWith('/notifications'))return Response.json({items:[row]})
+   headers.push(new Headers(init?.headers).get('X-Huohuo-Chat-Session')||'')
+   return Response.json({items:[]})
+  }
+  const tools=createMandateTools('http://127.0.0.1:18930','test',async()=>selected)
+  const context={...exec,agent:{session:{id:'会话 / 7'}}}
+  for(const [name,args] of [['list_mandates',{}],['get_mandate',{mandate_id:row.mandate_id}],
+    ['create_mandate',{confirmation_id:'test',goal:'更正',scope:{operation:'announcements',
+    entity_id:'SEC:CN:A:600519',exchange:'SSE'},contact_note:'待绑定'}]] as const) {
+   await tools.find(t=>t.name===name)!.execute(args,context)
+  }
+  assert.deepEqual(headers,Array(3).fill(encodeURIComponent(context.agent.session.id)))
+  const t=createNotificationTools('http://127.0.0.1:18930','test').find(t=>t.name==='list_notification_deliveries')!
+  const result=await t.execute({},context) as any
+  assert.equal(result.data.items[0].status,'unknown')
+  assert.equal(result.data.items[0].mandate_id,row.mandate_id)
+  assert.doesNotMatch(JSON.stringify(result),/restricted-content/)
+ }finally{globalThis.fetch=original}
 })

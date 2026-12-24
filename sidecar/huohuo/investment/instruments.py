@@ -4,6 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from ..contracts import Invalid
+from . import listed
 
 @lru_cache(maxsize=1)
 def known_funds():
@@ -34,36 +35,47 @@ IDENTITY_ATTRIBUTES = {'asset_type','fund_type','fund_structure','underlying_ass
                        'exposure_scope','management_style','currency','quantity_unit','listing_status'}
 
 def annotate(row, binding=None):
-    legacy = instrument(row['ticker'])
     if not binding:
+        legacy = instrument(row['ticker'])
         return {**row, **legacy, 'asset_type': 'unknown', 'identity_status': 'format_valid',
                 'instrument_key': None, 'currency': 'unknown'}
-    return {**row, **{k:v for k,v in binding['attributes'].items() if k in IDENTITY_ATTRIBUTES}, 'entity_id': binding['entity_id'],
+    keys = IDENTITY_ATTRIBUTES
+    if listed.venue(binding) in listed.MARKETS:
+        keys = keys | {'security_id', 'issuer_id', 'counter_codes', 'previous_code', 'code_valid_from', 'board'}
+    return {**row, **{k:v for k,v in binding['attributes'].items() if k in keys}, 'entity_id': binding['entity_id'],
             'instrument_key': binding['instrument_key'], 'identity_version': binding['identity_version'],
             'identifiers': binding['identifiers'], 'source_evidence': binding['source_evidence'],
             'exchange': binding['identifiers']['exchange'], 'identity_status': 'verified'}
 
 
-def resolve_binding(document, code, reference=None):
+def resolve_binding(document, code, reference=None, *, removal=False):
     """选择引用仅定位服务端缓存；客户端名称/类型/交易所不能授予可信身份。"""
     from ..research_entities.security_search import cached_name
     from ..execution import Conflict
     from copy import deepcopy
+    if not isinstance(code, str):
+        raise Invalid('请选择证券')
     saved = document.get('security_bindings', {}).get(code)
     if reference is None:
         return deepcopy(saved)
     if not isinstance(reference, dict) or set(reference) != {'entity_id', 'instrument_key', 'identity_version'}:
         raise Invalid('请选择完整证券身份；名称和类型不能代替来源核实')
-    if saved and all(saved.get(k) == reference[k] for k in reference):
+    if (saved and (removal or listed.venue(saved) not in listed.MARKETS)
+            and all(saved.get(k) == reference[k] for k in reference)):
         return deepcopy(saved)
     candidate = cached_name(code, entity_id=reference['entity_id'], instrument_key=reference['instrument_key'])
     if (not candidate or candidate.get('kind') not in ('stock', 'fund')
             or not candidate.get('instrument_key') or candidate['instrument_key'] != reference['instrument_key']
-            or candidate['identifiers'].get('exchange') not in ('SSE', 'SZSE')):
+            or candidate['identifiers'].get('exchange') not in ('SSE', 'SZSE', *listed.MARKETS)):
         raise Invalid('证券身份不可用或已过期，请重新搜索选择；指数不能录入投资事实')
     if candidate['identity_version'] != reference['identity_version']:
         raise Conflict('证券身份版本已变化，请重新搜索并预览')
     if saved and (saved['instrument_key'] != candidate['instrument_key'] or saved['entity_id'] != candidate['entity_id']):
         raise Conflict('证券身份与已保存记录冲突，请先核对原记录')
+    if listed.venue(candidate) in listed.MARKETS:
+        listed.check_listing(candidate, code)
+        if saved and any(saved['attributes'].get(k) != candidate['attributes'].get(k)
+                         for k in ('security_id', 'isin', 'currency', 'previous_code')):
+            raise Conflict('该代码对应的证券身份已变化，请先核对原记录')
     return {k: deepcopy(candidate[k]) for k in
             ('entity_id', 'instrument_key', 'identity_version', 'identifiers', 'attributes', 'source_evidence')}

@@ -4,11 +4,10 @@ import math
 import time
 import uuid
 from datetime import datetime,timezone
-from pathlib import Path
 from ..contracts import Invalid,canonical,text
 from ..execution import Conflict,Missing,digest
 from .storage import Documents
-from .validation import exact,validate,identifier,check_identities
+from .validation import exact,validate,identifier,check_selection
 from .history import History
 from .confirmation import action_summary,rule_text
 from .legacy import evolution,priors
@@ -28,13 +27,7 @@ def _legacy_strategy_archive(db, principal, records):
     if not by_legacy_id:
         return {}
     output = {}
-    rows = db.execute(
-        "SELECT id,source_id,document,imported_at FROM legacy_transfer_archives "
-        "WHERE principal=? AND category='strategies' "
-        "AND (source_id LIKE 'shadow_equity:%' OR source_id LIKE 'evolution_previews:%') "
-        "ORDER BY imported_at,id",
-        (principal,),
-    ).fetchall()
+    rows = db.transfer.strategy_archives(principal)
     for row in rows:
         try:
             document = json.loads(row['document'])
@@ -78,9 +71,9 @@ class Strategies:
     def __init__(self,store,history=None,clock=time.time,event_source=None):
         self.store,self.history,self.clock=store,history or History(),clock
         self.event_source=event_source
-        store_path=getattr(store,'path',None)
+        folder = store.instance_dir
         self.plugins=StrategyPluginRegistry(store,
-            plugins_dir=(Path(store_path).parent/'strategy-plugins' if store_path is not None and str(store_path)!=':memory:' else None),
+            plugins_dir=folder / "strategy-plugins" if folder else None,
             clock=clock)
         self.store.strategies=self
         from ..research_partner.strategy_tasks import StrategyTasks
@@ -89,8 +82,7 @@ class Strategies:
         migrate(self)
         from .schedule import enroll_defaults
         with self.store.transaction():
-            principals = self.store._connect().execute(
-                "SELECT DISTINCT principal FROM strategy_documents WHERE collection='strategies'").fetchall()
+            principals = self.store.repositories.strategies.owners()
             for row in principals:
                 enroll_defaults(self, Documents(self.store, row['principal']))
     def today(self):
@@ -103,8 +95,8 @@ class Strategies:
         from .background import recover
         recover(self)
         with self.store.transaction():
-            self.store._connect().execute("UPDATE strategy_runs SET status='interrupted',error='产品重启中断本次计算，请核对后明确重试',updated_at=? WHERE status='running'",(self.clock(),))
-            self.store._connect().execute("UPDATE strategy_previews SET status='interrupted' WHERE status='running'")
+            self.store.repositories.strategies.interrupt_runs(self.clock())
+            self.store.repositories.strategies.interrupt_previews()
     def owned(self,docs,sid):
         identifier(sid);record=docs.get('strategies',sid)
         if not record:raise Missing('策略不存在')
@@ -135,10 +127,12 @@ class Strategies:
         members,excluded=[],[]
         for item in resolved.get('members',[]):
             try:
-                instrument(item['code']);members.append({'code':item['code'],'name':item['name']})
+                if instrument(item['code'])['asset_type']!='stock':raise Invalid('非沪深 A 股')
+                members.append({'code':item['code'],'name':item['name']})
             except Invalid:
-                excluded.append({'code':item['code'],'name':item['name'],'reason':'当前策略仅支持沪深 A 股/场内基金，数据源含其他交易场所证券'})
+                excluded.append({'code':item['code'],'name':item['name'],'reason':'组合条件仅支持沪深 A 股，已排除场内基金和其他市场证券'})
         if not 1<=len(members)<=300:raise Invalid('板块解析没有给出 1–300 只可确认证券，未建立策略')
+        members.sort(key=lambda item: item['code'])
         historical=bool(resolved.get('historical_backtest'))
         evidence={'query':selector['name'].strip(),'canonical_name':resolved['canonical_name'],
             'universe_id':'cni:'+resolved['index_code'] if resolved.get('index_code') else 'ths:'+resolved['concept_code'],
@@ -148,11 +142,8 @@ class Strategies:
             'members_sha256':digest(members),'notice':resolved['notice']}
         if historical:evidence.update(valid_from=resolved['membership_valid_from'],valid_to=resolved['membership_valid_to'])
         return {**payload,'securities':members,'universe':evidence}
-    def read(self,principal,sid=None,request_key=None,sector=None,universe=None):
-        with self.store.read_snapshot(),runtime(self.clock):
-            docs=Documents(self.store,principal)
-            records=[self.owned(docs,sid)] if sid is not None else list(docs.all('strategies').values())
-            if request_key is not None:text(request_key,'请求标识',200)
+    def read_membership(self,sector,universe):
+        with runtime(self.clock):
             sector_result=None;universe_result=None
             if sector is not None:
                 exact(sector,('index_code','as_of'))
@@ -167,18 +158,40 @@ class Strategies:
                 if 'as_of' in universe and (not isinstance(universe['as_of'],str) or len(universe['as_of'])!=10):raise Invalid('板块日期须为 YYYY-MM-DD')
                 if not hasattr(self.history,'universe'):raise Invalid('当前行情适配器未接入板块标的池来源')
                 universe_result=self.history.universe(universe['name'],universe.get('as_of'))
-            rows=self.store._connect().execute('SELECT * FROM strategy_runs WHERE principal=?'+(' AND EXISTS (SELECT 1 FROM strategy_run_subjects x WHERE x.run_id=strategy_runs.id AND x.principal=strategy_runs.principal AND x.strategy_id=?)' if sid is not None else '')+(' AND request_key=?' if request_key is not None else '')+' ORDER BY created_at DESC,id DESC LIMIT 30',(principal,)+((sid,) if sid is not None else ())+((request_key,) if request_key is not None else ())).fetchall()
+            return {**({'sector_constituents':sector_result} if sector_result is not None else {}),
+                    **({'universe':universe_result} if universe_result is not None else {})}
+
+    def read(self,principal,sid=None,request_key=None,sector=None,universe=None):
+        membership = self.read_membership(sector,universe) if sector or universe else {}
+        with self.store.read_snapshot(),runtime(self.clock):
+            docs=Documents(self.store,principal)
+            records=[self.owned(docs,sid)] if sid is not None else list(docs.all('strategies').values())
+            if request_key is not None:text(request_key,'请求标识',200)
+            rows = self.store.repositories.strategies.runs(principal, sid, request_key)
             from . import schedule,suggestions
             automation=schedule.read(self,principal)
+            if getattr(self.store,"source_gateway",None):
+                from ..data_plane.agreement_targets import strategies as members
+                from ..data_plane.agreement_routes import status
+                registry = self.store.source_gateway.registry
+                states = {t.id:status(registry,t) for t in members(registry,principal)}
+                automation = {**automation,"source_members":states}
+                if "ready" not in states.values() or "backtest" not in automation["actions"]:
+                    automation.update(source_status="waiting_for_binding",next_at=None,next_at_local=None)
+                else:
+                    automation["source_actions"] = [a for a in automation["actions"] if a in ("backtest","shadow")]
+                    from .tracking import readiness
+                    automation["simulation_members"] = {t.id:readiness(docs,t) for t in members(registry,principal)
+                        if states[t.id]=="ready" and t.state=="tracking" and not t.detail.get("history_only")}
             pool=evolution.status(docs,sid,include_history=False,plugin_registry=getattr(self,'plugins',None))
-            pool.update(closed_loop_enabled=automation['enabled'],closed_loop_time=automation['daily_time'],
+            pool.update(closed_loop_enabled=automation['enabled'] and not automation.get("source_status"),closed_loop_time=automation['daily_time'],
                         next_scheduled_run_at=automation['next_at'],next_scheduled_run_at_local=automation['next_at_local'],
                         schedule_timezone=automation['timezone'])
             jobs=self.tasks.views(principal)
             planner=self.tasks.views(principal,candidates=True)
             from .signals import read as read_signals
             signal_loop=read_signals(self,principal,sid)
-            legacy_archive=_legacy_strategy_archive(self.store._connect(),principal,records)
+            legacy_archive=_legacy_strategy_archive(self.store.repositories,principal,records)
             shadow_state={}
             records_by_id={s['id']:s for s in records}
             for day in sorted(docs.all('shadow_equity') or {}):
@@ -208,7 +221,9 @@ class Strategies:
                         'asset_pool':snapshot.get('asset_pool'),
                     }
             from .evolution_records import present_evolution
+            from .tracking import archives
             return present_evolution({'background_jobs':jobs,'planner_jobs':planner,'automation':automation,'suggestions':suggestions.list_pending(self,principal),'priors':priors.build_hint(docs),'strategies':records,'pool':pool,
+                'simulation_history':archives(docs,records_by_id),
                 'attribution':evolution.attribution(docs,sid),'preview':evolution.current_preview(docs,sid),
                 'strategy_positions':signal_loop['positions'],'strategy_signals':signal_loop['signals'],
                 'legacy_archive':legacy_archive,
@@ -216,31 +231,64 @@ class Strategies:
                 'runs':[self.run_view(r) for r in rows],
                 'previews':{s['id']:evolution.current_preview(docs,s['id']) for s in records},
                 'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE,
-                **({'sector_constituents':sector_result} if sector_result is not None else {}),
-                **({'universe':universe_result} if universe_result is not None else {})})
+                **membership})
     def run_view(self,row):
         result=json.loads(row['result']) if row['result'] else None
-        subjects=[r[0] for r in self.store._connect().execute('SELECT strategy_id FROM strategy_run_subjects WHERE run_id=? AND principal=? ORDER BY strategy_id',(row['id'],row['principal']))]
+        subjects=[r[0] for r in self.store.repositories.strategies.subjects(row['id'], row['principal'])]
         return {'execution_id':row['execution_id'],'subjects':subjects,'id':row['id'],'strategy_id':row['strategy_id'],'request_key':row['request_key'],'action':row['action'],
             'status':row['status'],'created_at':row['created_at'],'updated_at':row['updated_at'],
             'error':row['error'],'evidence':(result or {}).get('evidence',[]),'result':result}
-    def prepare(self,principal,session,body):
+    def _prepared(self, principal, session, key, fingerprint, chat):
+        old = self.store.repositories.strategies.prepared(principal,session,key)
+        if old:
+            if old["fingerprint"] != fingerprint:
+                raise Conflict("同一请求标识不能更改内容")
+            from .sources import membership_inputs
+            command = json.loads(old["payload"])["command"]
+            membership_inputs(self.store,principal,old["id"],command,session,chat)
+            return self.preview_view(old)
+
+    def prepare(self,principal,session,body,*,chat=False):
         exact(body,('request_key','action','payload'));text(session,'会话',200);text(body['request_key'],'请求标识',200)
         action=body['action']
         plugin_manifest=None
         raw_payload=body['payload']
+        try:fp=digest(body)
+        except (ValueError,TypeError):raise Invalid("策略参数中包含无效数值或格式") from None
+        membership=[]
         if action=='create' and isinstance(raw_payload,dict) and 'universe' in raw_payload:
-            raw_payload=self.resolve_universe(raw_payload)
+            if raw_payload.get("kind") != "composable":
+                raise Invalid("板块成分只适用于组合条件")
+            with self.store.read_snapshot():
+                old=self._prepared(principal,session,body['request_key'],fp,chat)
+                if old:return old
+            from .sources import membership_actions
+            from ..research_entities.toolbox.context import ToolUnavailable
+            gateway=getattr(self.store,"source_gateway",None)
+            try:
+                if gateway:
+                    with gateway.execution(actions=membership_actions(chat,save=True),budget=45) as run:
+                        raw_payload=self.resolve_universe(raw_payload)
+                        membership=list(run.sources)
+                        if not membership:raise Invalid("板块成分缺少可核实的来源")
+                else:
+                    raw_payload=self.resolve_universe(raw_payload)
+            except ToolUnavailable as exc:
+                raise Invalid(str(exc)) from None
         if action=='create' and isinstance(raw_payload,dict) and 'plugin' in raw_payload:
             plugin_manifest=self._plugin_manifest_for_create(principal,raw_payload['plugin'])
         payload=validate(action,raw_payload,self.today(),plugin_manifest=plugin_manifest)
-        fp=digest(body)
+        if (action=='create' and payload.get('kind')=='composable' and not payload.get('universe')
+                and getattr(self.store,'source_gateway',None)):
+            from .validation import security_binding
+            payload['securities']=[s if 'identity_version' in s else security_binding(s) for s in payload['securities']]
+        from ..data_plane.tasks import check_strategy_action
+        check_strategy_action(self.store,action,payload)
         with self.store.transaction(),runtime(self.clock):
-            db=self.store._connect();docs=Documents(self.store,principal)
-            old=db.execute('SELECT * FROM strategy_previews WHERE principal=? AND session=? AND request_key=?',(principal,session,body['request_key'])).fetchone()
-            if old:
-                if old['fingerprint']!=fp:raise Conflict('同一请求标识不能更改内容')
-                return self.preview_view(old)
+            db=self.store.repositories;docs=Documents(self.store,principal)
+            old=self._prepared(principal,session,body['request_key'],fp,chat)
+            if old:return old
+            source_detail = {}
             if action in ('evolve','apply'):
                 from .validation import check_scope
                 check_scope(docs,payload.get('strategy_id'))
@@ -263,8 +311,10 @@ class Strategies:
                 summary=f"保存{origin}候选：{candidate['name']}；证券：{names}；规则：{rule_text(candidate['kind'],candidate['params'])}；方向：{candidate['direction']}。保存为待回测策略。"
             elif action=='create':
                 sources=[]
+                from ..data_plane.history import tool_inputs
+                tool_inputs(getattr(self.store,"source_gateway",None),principal,session,payload["source_evidence_ids"])
                 for evidence_id in payload['source_evidence_ids']:
-                    source=db.execute('SELECT tool_id,result FROM research_tool_calls WHERE id=? AND principal=? AND session=?',(evidence_id,principal,session)).fetchone()
+                    source=db.tools.source(evidence_id, principal, session)
                     if not source or not source['result'] or json.loads(source['result']).get('status')!='ok':raise Invalid('来源证据不属于本对话或没有有效结果')
                     sources.append({'id':evidence_id,'tool':source['tool_id']})
                 payload['source_refs']=sources
@@ -303,19 +353,32 @@ class Strategies:
                     summary+=' 精确动作：'+action_summary(docs,preview['actions'])
             else:
                 current=self.owned(docs,payload['strategy_id'])
-                if action in ('backtest','shadow','evolve','apply') and current.get('definition_version')==2:check_identities(current['securities'],allow_saved=True)
+                if action in ('backtest','shadow','evolve','apply'):check_selection(current)
                 if current['revision']!=payload['revision']:raise Conflict('策略已更新，请刷新后重新预览')
                 band=current.get('universe')
+                if band and getattr(self.store,"source_gateway",None):
+                    from .validation import membership_issue
+                    issue = membership_issue(band,action,payload.get('start_date'),payload.get('end_date'))
+                    if issue:
+                        raise Invalid(issue)
                 snapshot_forward=band and band.get('future_shadow') and not band.get('historical_backtest')
                 if action=='shadow' and current['status']!='active' and not snapshot_forward:raise Invalid('先完成一次有效回测，才可开始影子验证')
                 summary=f"{current['name']}；{LABELS[action]}；当前版本 {current['revision']}。"
+                if action in ("backtest","shadow") and getattr(self.store,"source_gateway",None):
+                    from .tracking import preview as source_preview
+                    payload["source_stamp"], note = source_preview(docs,current,action)
+                    source_detail["source_summary"] = note
+                    if action=="shadow":
+                        source_detail["starts_simulation"] = not payload["source_stamp"]["trajectory"]
+                    summary += note
                 if action=='delete':
                     summary+=' 将从当前策略列表移除，停止后台验证并清理模拟持仓、历史信号和进化数据；可恢复审计快照会保留。'
                 if action=='backtest':
                     summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外30%。"
                     if current.get('kind')=='composable':
-                        summary+=' 按已确认的结构化规则、K 线周期、成交时点和费用参数计算。'
-                    if current.get('definition_version')==2:
+                        if 'costs' in body['payload']:raise Invalid('组合条件使用规则中已确认的费用，请勿额外指定费用')
+                        summary+=' 按已确认的组合条件、K 线周期、成交时点和费用参数计算。'
+                    elif current.get('definition_version')==2:
                         from .calculations import effective_costs
                         payload['costs']=effective_costs(current,payload)
                         c=payload['costs'];summary+=f" {current['rule_semantics']}；场内价（ETF未复权/A股供应商qfq）。单边佣金{c['commission_bps']}bps、滑点{c['slippage_bps']}bps、卖出税假设{c['sell_tax_bps']}bps；gross/net分列，同标的买入持有同费率，另列0/5/10bps。定义/规则/引擎/成本/数据版本冻结；基准未知不阻止手动回测。"
@@ -323,32 +386,73 @@ class Strategies:
                     else:
                         if 'costs' in body['payload']:raise Invalid('旧定义沿legacy无费用口径；显式费用需要新建v2策略，不静默忽略费用')
                         summary+=' legacy engine，沿原无费用口径，不按v2重算旧定义。'
-                if action=='shadow':summary+='只更新当前已完成日线的模拟记录，不补造过去的影子收益；v2使用独立版本轨迹、单边费用、末尾不平仓。环境未知仍运行基础影子，不据此冬眠或召回。'
+                if action=='shadow':
+                    if current.get('kind')=='composable':
+                        summary+=f"按已收盘的 {current['rule']['timeframe']} K 线和约定费用更新模拟持仓，不补记起点前的收益。"
+                    else:
+                        summary+='只更新当前已完成日线的模拟记录，不补造过去的影子收益；v2使用独立版本轨迹、单边费用、末尾不平仓。环境未知仍运行基础影子，不据此冬眠或召回。'
                 if action=='apply':
                     preview=evolution.current_preview(docs,current['id'])
                     if not preview.get('valid') or preview.get('preview_token')!=payload['preview_token'] or not preview.get('actions'):raise Conflict('没有可应用的有效预案')
                     summary+=' 将应用以下精确动作：'+action_summary(docs,preview['actions'])
+            if action=='create' and payload.get('kind')=='composable':
+                from .composable import rule_parts
+                fields=[["研究范围",scope_text]]
+                if band:
+                    usage=(f"只可在 {band['valid_from']} 至 {band['valid_to']} 之间回测。"
+                           if band['historical_backtest'] else "只跟踪名单确定后的行情，不能回测过去。")
+                    fields.append(["名单用途",usage])
+                fields.extend(rule_parts(payload))
+                if not band or band["future_shadow"]:
+                    modes=[label for key,label in (("paper_trade","更新模拟持仓"),("signal_notifications","买卖提醒"),
+                           ("evolution_notifications","调整提醒"),("auto_apply_evolution","自动应用调整")) if policy[key]]
+                    fields.append(["已开启","、".join(modes) or "无"])
+                source_detail["review"]=fields
             if action in ('create', 'accept_suggestion'):
                 from .schedule import enrollment_summary
-                summary += enrollment_summary(self, principal)
+                enrollment = enrollment_summary(self, principal)
+                if enrollment and getattr(self.store,'source_gateway',None):
+                    enrollment += " 绑定资料源后才会自动取数。"
+                if "review" in source_detail:
+                    source_detail["review"].append(["后台验证",enrollment.strip() or "未加入后台计划。"])
+                summary += enrollment
             from .schedule import enrollment_version
             background_version = enrollment_version(self, principal)
             pid='SPV_'+uuid.uuid4().hex
-            db.execute('INSERT INTO strategy_previews VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                (pid,principal,session,body['request_key'],fp,action,canonical({'command':payload,'summary':summary,'background_version':background_version}),docs.version(),self.clock()+1800,'pending',None))
-            return self.preview_view(db.execute('SELECT * FROM strategy_previews WHERE id=?',(pid,)).fetchone())
+            db.strategies.add_preview(
+                identifier=pid,
+                principal=principal,
+                session=session,
+                request_key=body['request_key'],
+                fingerprint=fp,
+                action=action,
+                payload=canonical({'command':payload,'summary':summary,'background_version':background_version,**source_detail}),
+                state_version=docs.version(),
+                expires_at=self.clock()+1800,
+                status='pending',
+                result=None,
+            )
+            preview = self.preview_view(db.strategies.preview(pid))
+            if membership:
+                gateway.ledger.authorize(principal,membership,membership_actions(chat,save=True))
+                gateway.ledger.bind(principal,session,"strategy_selection",pid,membership,payload["universe"],role="filter")
+                if chat:
+                    gateway.ledger.bind(principal,session,"context",digest([session,pid]),membership,preview,
+                                        role="filter",formula="strategy_projection")
+            return preview
     @staticmethod
     def preview_view(row):
         payload=json.loads(row['payload'])
         return {'preview_id':row['id'],'request_key':row['request_key'],'action':row['action'],
             'summary':payload['summary'],'expires_at':row['expires_at'],'status':row['status'],
-            'requires_confirmation':True}
+            'requires_confirmation':True,
+            **{k:payload[k] for k in ("source_summary","starts_simulation","review") if k in payload}}
     def commit(self,principal,session,body):
         from .workflow import execute
         exact(body,('preview_id','request_key'));text(body['preview_id'],'确认凭证',100)
         with self.store.transaction(),runtime(self.clock):
-            db=self.store._connect();docs=Documents(self.store,principal)
-            row=db.execute('SELECT * FROM strategy_previews WHERE id=? AND principal=? AND session=?',(body['preview_id'],principal,session)).fetchone()
+            db=self.store.repositories;docs=Documents(self.store,principal)
+            row=db.strategies.owned_preview(body['preview_id'], principal, session)
             if not row:raise Missing('确认凭证不存在')
             if row['request_key']!=body['request_key']:raise Conflict('请求标识不匹配')
             if row['result']:return json.loads(row['result'])
@@ -357,29 +461,50 @@ class Strategies:
             from .schedule import check_enrollment_preview
             check_enrollment_preview(self, principal, row)
             command=json.loads(row['payload'])['command']
-            securities=command.get('securities') if row['action']=='create' else (docs.get('strategies',command.get('strategy_id')) or {}).get('securities') if row['action'] in ('backtest','shadow','evolve','apply') else None
-            version=command.get('definition_version') if row['action']=='create' else (docs.get('strategies',command.get('strategy_id')) or {}).get('definition_version')
-            if version==2 and securities:check_identities(securities,allow_saved=row['action']!='create')
-            db.execute("UPDATE strategy_previews SET status='running' WHERE id=?",(row['id'],))
+            from .tracking import recheck_preview
+            recheck_preview(docs,row['action'],command)
+            if row["action"] == "create":
+                from ..data_plane.history import tool_inputs
+                tool_inputs(getattr(self.store,"source_gateway",None),principal,session,command["source_evidence_ids"])
+                from .sources import membership_inputs
+                membership_inputs(self.store,principal,row["id"],command,session)
+            from ..data_plane.tasks import check_strategy_action
+            check_strategy_action(self.store,row['action'],command)
+            if row['action']=='create':
+                check_selection(command,allow_saved=False)
+            elif row['action'] in ('backtest','shadow','evolve','apply'):
+                check_selection(docs.get('strategies',command.get('strategy_id')))
+            db.strategies.start_preview(row['id'])
             run='SRN_'+uuid.uuid4().hex;payload=json.loads(row['payload'])['command']
             sid=payload['id'] if row['action']=='create' else payload.get('strategy_id','strategy_pool')
             if row['action']=='schedule':sid='strategy_plan'
             if row['action']=='accept_suggestion':
                 from .suggestions import prepare
                 _,candidate=prepare(self,docs,payload);sid=candidate['id']
-            db.execute('INSERT INTO strategy_runs(id,principal,strategy_id,request_key,action,status,created_at,updated_at,source_version,result,error) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                (run,principal,sid,row['request_key'],row['action'],'running',self.clock(),self.clock(),row['state_version'],None,None))
+            db.strategies.create_run(
+                identifier=run,
+                principal=principal,
+                strategy_id=sid,
+                request_key=row['request_key'],
+                action=row['action'],
+                status='running',
+                created_at=self.clock(),
+                updated_at=self.clock(),
+                source_version=row['state_version'],
+                result=None,
+                error=None,
+            )
             subjects=list(docs.all('strategies')) if payload.get('scope')=='pool' else payload['strategy_ids'] if row['action']=='schedule' else [sid]
-            for subject in subjects:db.execute('INSERT INTO strategy_run_subjects VALUES(?,?,?)',(run,principal,subject))
+            for subject in subjects:db.strategies.add_subject(run, principal, subject)
         return execute(self,docs,row,run,payload)
     def cancel(self,principal,body):
         exact(body,('run_id',));text(body['run_id'],'运行标识',100)
         with self.store.transaction():
-            db=self.store._connect();r=db.execute('SELECT * FROM strategy_runs WHERE id=? AND principal=?',(body['run_id'],principal)).fetchone()
+            db=self.store.repositories;r=db.strategies.owned_run(body['run_id'], principal)
             if not r:raise Missing('运行记录不存在')
             if r['execution_id'] and r['status']=='running': self.tasks.repo.cancel_job(principal,r['execution_id'])
-            if r['status']=='running':db.execute("UPDATE strategy_runs SET status='cancelled',error='用户停止本次计算；迟到结果不会写入策略',updated_at=? WHERE id=?",(self.clock(),r['id']))
-            return self.run_view(db.execute('SELECT * FROM strategy_runs WHERE id=?',(r['id'],)).fetchone())
+            if r['status']=='running':db.strategies.cancel_run(self.clock(), r['id'])
+            return self.run_view(db.strategies.run(r['id']))
 
     def background_tick(self,principal):
         from .background import tick

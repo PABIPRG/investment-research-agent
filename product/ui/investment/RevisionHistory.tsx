@@ -15,7 +15,7 @@ import {
   type Position,
   type Trade,
 } from './types.js'
-const revisionCols: ColKind[] = ['entity', 'metric', 'medium', 'wide']
+const revisionCols: ColKind[] = ['entity', 'metric', 'wide', 'wide']
 const revisionFields = ['对象', '变更', '前后值', '原因 / 来源']
 export function RevisionHistory({
   facts,
@@ -97,7 +97,12 @@ export function RevisionHistory({
                     label="证券名称"
                     lines={1}
                   />
-                  <small>{x.previous?.ticker}</small>
+                  <small>
+                    {x.previous?.ticker}
+                    {x.previous?.position_ticker && x.previous.position_ticker !== x.previous.ticker
+                      ? ' · 现代码 ' + x.previous.position_ticker
+                      : ''}
+                  </small>
                 </td>
                 <td data-label={revisionFields[1]}>
                   成交修订 {x.revision_no}

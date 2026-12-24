@@ -104,6 +104,9 @@ class EventRouter:
             dependencies = [d for d in dependencies if relevant(d)]
         seen: set[tuple[str, int]] = set()
         for dependency in dependencies:
+            bound = envelope.payload.get("bound_mandate_id")
+            if bound and dependency.mandate_id != bound:
+                continue
             owner = self.store.get_mandate_internal(dependency.mandate_id)
             if envelope.payload.get("principal") and (owner is None or owner.principal_id != envelope.payload["principal"]):
                 continue

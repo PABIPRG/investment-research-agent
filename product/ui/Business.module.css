@@ -1,5 +1,4 @@
 @import './shared/RecordTable.module.css';
-
 .page {
   composes: buttons from './shared/Controls.module.css';
   overflow: auto;
@@ -156,10 +155,9 @@
 }
 .dialog > header > button {
   flex: none;
-  white-space: nowrap;
   min-height: 32px;
-  padding: 4px 14px;
-  font-size: 0.9286rem;
+  min-width: 32px;
+  padding-inline: 8px;
 }
 .dialog h2 {
   min-width: 0;
@@ -170,8 +168,9 @@
   font-weight: 500;
 }
 .dialogBody {
+  --hh-dialog-body-bottom: 24px;
   flex: 1 1 auto;
-  padding: 20px 24px 24px;
+  padding: 20px 24px var(--hh-dialog-body-bottom);
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -197,7 +196,7 @@
   padding-block: 4px;
 }
 :global([data-huohuo-short-viewport]) .dialogBody {
-  padding-bottom: 16px;
+  --hh-dialog-body-bottom: 16px;
 }
 :global([data-huohuo-short-viewport]) .dialogFooter {
   max-height: 48%;
@@ -261,8 +260,10 @@
   }
   .dialog > header > button {
     min-height: 40px;
+    min-width: 40px;
   }
   .dialogBody {
+    --hh-dialog-body-bottom: 16px;
     padding: 16px;
   }
   .metrics {

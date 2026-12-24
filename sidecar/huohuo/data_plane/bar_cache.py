@@ -17,7 +17,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from ..contracts import Invalid
-from ..research_partner.adapters.sqlite_store import SqliteBusinessStore
+from ..research_partner.ports import BusinessStore
 from .contracts import ADJUSTMENTS, ASSET_CLASSES
 from .providers.common import clean_number, map_field_aliases, parse_day
 
@@ -33,10 +33,10 @@ def _iso_from_epoch(epoch: float) -> str:
 
 
 class DailyBarCache:
-    """SQLite 日线缓存；一个实例对应一个业务 SQLite 库。"""
+    """存取旧版日线记录。新版取数是否允许复用由网关判定。"""
 
     def __init__(
-        self, store: SqliteBusinessStore, *, clock: Callable[[], float] | None = None
+        self, store: BusinessStore, *, clock: Callable[[], float] | None = None
     ) -> None:
         self.store = store
         self._clock = clock or time.time
@@ -144,18 +144,10 @@ class DailyBarCache:
         updated_at = _iso_from_epoch(self._clock())
         replace = bool(replace_window)
         with self.store.transaction():
-            connection = self.store._connect()
+            repositories = self.store.repositories
             if replace:
-                connection.execute(
-                    "DELETE FROM market_daily_bars "
-                    "WHERE symbol=? AND asset_class=? AND adjustment=?",
-                    (symbol, asset_class, adjustment),
-                )
-            connection.executemany(
-                "INSERT OR REPLACE INTO market_daily_bars("
-                "symbol, asset_class, adjustment, trade_date, open, high, low, close, "
-                "volume, amount, provider_id, volume_verified, volume_unit, "
-                "volume_unit_evidence, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                repositories.bars.delete_window(symbol, asset_class, adjustment)
+            repositories.bars.save_many(
                 [
                     (
                         symbol,
@@ -175,7 +167,7 @@ class DailyBarCache:
                         updated_at,
                     )
                     for row in rows
-                ],
+                ]
             )
         return len(rows)
 
@@ -199,18 +191,9 @@ class DailyBarCache:
         end = parse_day(end_date)
         if start is None or end is None or start > end:
             raise Invalid("查询窗口必须是有效的日期区间")
-        connection = self.store._connect()
-        window_rows = connection.execute(
-            "SELECT * FROM market_daily_bars "
-            "WHERE symbol=? AND asset_class=? AND adjustment=? "
-            "AND trade_date >= ? AND trade_date <= ? ORDER BY trade_date ASC",
-            (symbol, asset_class, adjustment, start, end),
-        ).fetchall()
-        overall = connection.execute(
-            "SELECT MIN(trade_date) AS first_date, MAX(trade_date) AS last_date "
-            "FROM market_daily_bars WHERE symbol=? AND asset_class=? AND adjustment=?",
-            (symbol, asset_class, adjustment),
-        ).fetchone()
+        repositories = self.store.repositories
+        window_rows = repositories.bars.list_window(symbol, asset_class, adjustment, start, end)
+        overall = repositories.bars.bounds(symbol, asset_class, adjustment)
         result: dict[str, Any] = {
             "records": [],
             "earliest_date": None,
@@ -381,39 +364,20 @@ class DailyBarCache:
 
         if not isinstance(symbol, str) or not symbol.strip():
             raise Invalid("日线缓存失效需要明确的 symbol")
-        sql = "DELETE FROM market_daily_bars WHERE symbol=?"
-        params: list[Any] = [symbol.strip()]
-        if asset_class is not None:
-            if asset_class not in ASSET_CLASSES:
-                raise Invalid(f"不支持的资产类别: {asset_class}")
-            sql += " AND asset_class=?"
-            params.append(asset_class)
-        if adjustment is not None:
-            if adjustment not in ADJUSTMENTS:
-                raise Invalid(f"不支持的复权口径: {adjustment}")
-            sql += " AND adjustment=?"
-            params.append(adjustment)
+        if asset_class is not None and asset_class not in ASSET_CLASSES:
+            raise Invalid(f"不支持的资产类别: {asset_class}")
+        if adjustment is not None and adjustment not in ADJUSTMENTS:
+            raise Invalid(f"不支持的复权口径: {adjustment}")
         with self.store.transaction():
-            cursor = self.store._connect().execute(sql, tuple(params))
-            return int(cursor.rowcount)
+            return self.store.repositories.bars.invalidate(symbol.strip(), asset_class, adjustment)
 
     def stats(self) -> dict[str, Any]:
         """缓存总体统计：总行数、符号数与按分区的明细。"""
 
-        connection = self.store._connect()
-        total = connection.execute(
-            "SELECT COUNT(*) AS n FROM market_daily_bars"
-        ).fetchone()["n"]
-        symbols = connection.execute(
-            "SELECT COUNT(DISTINCT symbol) AS n FROM market_daily_bars"
-        ).fetchone()["n"]
-        rows = connection.execute(
-            "SELECT symbol, asset_class, adjustment, COUNT(*) AS bars, "
-            "MIN(trade_date) AS earliest_date, MAX(trade_date) AS latest_date "
-            "FROM market_daily_bars "
-            "GROUP BY symbol, asset_class, adjustment "
-            "ORDER BY symbol, asset_class, adjustment"
-        ).fetchall()
+        repositories = self.store.repositories
+        total = repositories.bars.count()["n"]
+        symbols = repositories.bars.count_symbols()["n"]
+        rows = repositories.bars.partitions()
         return {
             "total_bars": int(total),
             "symbols": int(symbols),

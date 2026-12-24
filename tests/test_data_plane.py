@@ -394,18 +394,20 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(set(by_id), {"cninfo", "baostock", "sina_tencent", "akshare", "tushare_pro"})
         self.assertEqual(by_id["cninfo"].tier, "L0")
         self.assertEqual(by_id["cninfo"].default_priority, 10)
-        self.assertEqual(by_id["cninfo"].capabilities, ("announcements", "company_profile"))
+        self.assertEqual(by_id["cninfo"].capabilities, ("announcements", "company_profile", "issuer_directory"))
         self.assertEqual(by_id["cninfo"].rate_limit_domain, "cninfo")
         self.assertEqual(by_id["baostock"].tier, "L1")
         self.assertEqual(by_id["baostock"].default_priority, 20)
-        self.assertEqual(by_id["baostock"].capabilities, ("daily_ohlcv", "index_daily"))
+        self.assertEqual(by_id["baostock"].capabilities, ("daily_ohlcv", "index_daily", "intraday_ohlcv"))
         self.assertEqual(by_id["baostock"].rate_limit_domain, "baostock")
         self.assertEqual(
-            by_id["sina_tencent"].capabilities, ("quote_snapshot", "daily_ohlcv", "trading_calendar")
+            by_id["sina_tencent"].capabilities, ("quote_snapshot", "daily_ohlcv", "trading_calendar", "market_scan", "news")
         )
         self.assertEqual(by_id["sina_tencent"].default_priority, 30)
         self.assertEqual(by_id["sina_tencent"].rate_limit_domain, "sina_tencent")
         self.assertIn("news", by_id["akshare"].capabilities)
+        self.assertIn("intraday_ohlcv", by_id["akshare"].capabilities)
+        self.assertIn("sector_membership", by_id["akshare"].capabilities)
         self.assertEqual(by_id["akshare"].default_priority, 40)
         self.assertEqual(by_id["akshare"].rate_limit_domain, "akshare")
         tushare = by_id["tushare_pro"]
@@ -422,12 +424,12 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(schema["endpoint"].field_type, "url")
         self.assertFalse(schema["endpoint"].required)
         self.assertEqual(schema["endpoint"].default, "https://api.tushare.pro")
-        # 严格限定沪深 A 股与场内 ETF（含 A 股宽基指数日线），各源能力与复权口径须如实声明。
+        # 仅声明已接通的资产类别。具体市场与能力的组合仍受独立授权和路由限制。
         expected_assets = {
-            "cninfo": ("a_share",),
+            "cninfo": ("a_share", "hk_stock"),
             "baostock": ("a_share", "index"),
-            "sina_tencent": ("a_share", "etf", "index"),
-            "akshare": ("a_share", "etf", "index"),
+            "sina_tencent": ("a_share", "etf", "index", "hk_stock"),
+            "akshare": ("a_share", "etf", "index", "hk_stock"),
             "tushare_pro": ("a_share", "etf", "index"),
         }
         expected_adjustments = {
@@ -769,7 +771,7 @@ class DataGatewayTests(unittest.TestCase):
         self.assertEqual(health["status"], "degraded")
         self.assertEqual(health["consecutive_failures"], 1)
         self.assertNotIn(SECRET, health["last_error_message"] or "")
-        self.assertIn("***", health["last_error_message"])
+        self.assertEqual(health["last_error_message"], "来源暂时不可用")
 
     def test_all_candidates_fail_raises_with_reasons(self):
         self.provider("tushare_pro", FailingProvider)  # 配置里有 SECRET → 必须脱敏
@@ -784,8 +786,9 @@ class DataGatewayTests(unittest.TestCase):
         self.assertEqual(error.attempted_providers, ["tushare_pro", "baostock"])
         self.assertEqual(set(error.failure_reasons), {"tushare_pro", "baostock"})
         self.assertNotIn(SECRET, error.failure_reasons["tushare_pro"])
-        self.assertIn("***", error.failure_reasons["tushare_pro"])
-        self.assertEqual(error.failure_reasons["baostock"], "鉴权失败：token baostock-down 无效")
+        self.assertEqual(error.failure_reasons["tushare_pro"], "来源暂时不可用")
+        self.assertEqual(error.failure_reasons["baostock"], "来源暂时不可用")
+        self.assertNotIn("baostock-down", str(error.failure_reasons))
         self.assertNotIn(SECRET, str(error))
 
     def test_no_candidates_raises_unavailable(self):
@@ -806,6 +809,7 @@ class DataGatewayTests(unittest.TestCase):
                     tier="L1",
                     capability="daily_ohlcv",
                     records=[{"close": 1.0}],
+                    symbol=request.symbol,
                     adjustment="qfq",
                 )
 
@@ -937,33 +941,38 @@ class DataGatewayTests(unittest.TestCase):
         request = DataRequest(capability="daily_ohlcv", principal="alice")
         # 第一次：tushare 失败，baostock 消耗唯一令牌后成功。
         self.assertEqual(gateway.fetch(request).provider_id, "baostock")
-        # 第二次（同一时刻）：baostock 被限流 → 降级到 sina_tencent。
-        response = gateway.fetch(request)
+        # 显式要求立即返回时，额度耗尽才直接降级。
+        with gateway.execution(queue=False):
+            response = gateway.fetch(request)
         self.assertEqual(response.provider_id, "sina_tencent")
         # 限流原因记录在失败摘要中。
         gateway3 = DataGateway(self.registry, limiter=limiter)
         self.provider("sina_tencent", FailingProvider, secret="short-secret")
-        with self.assertRaises(ProviderUnavailableError) as caught:
+        with gateway3.execution(queue=False), self.assertRaises(ProviderUnavailableError) as caught:
             gateway3.fetch(request)
         self.assertEqual(caught.exception.failure_reasons.get("baostock"), "rate_limited")
 
     def test_response_contract_validation(self):
-        self.provider("baostock")
-        gateway = DataGateway(self.registry)
+        from huohuo.data_plane.windows import check_response, Rejected
+        def contract_problem(response, request, provider):
+            try:
+                check_response(response, request, provider)
+            except Rejected as exc:
+                return exc.reason
         request = DataRequest(capability="daily_ohlcv", principal="alice")
         # provider_id 不一致。
         self.assertIsNotNone(
-            gateway._contract_problem(
+            contract_problem(
                 DataResponse(provider_id="other", tier="L1", capability="daily_ohlcv", records=[]),
                 request,
                 "baostock",
             )
         )
         # 非 DataResponse。
-        self.assertIsNotNone(gateway._contract_problem({"records": []}, request, "baostock"))
+        self.assertIsNotNone(contract_problem({"records": []}, request, "baostock"))
         # 能力不一致。
         self.assertIsNotNone(
-            gateway._contract_problem(
+            contract_problem(
                 DataResponse(provider_id="baostock", tier="L1", capability="news", records=[]),
                 request,
                 "baostock",
@@ -971,7 +980,7 @@ class DataGatewayTests(unittest.TestCase):
         )
         # 资产类别不一致。
         self.assertIsNotNone(
-            gateway._contract_problem(
+            contract_problem(
                 DataResponse(
                     provider_id="baostock", tier="L1", capability="daily_ohlcv",
                     records=[], asset_class="etf",
@@ -980,10 +989,10 @@ class DataGatewayTests(unittest.TestCase):
                 "baostock",
             )
         )
-        # 全部一致 → 无问题。
+        # 全部一致且确有记录。
         self.assertIsNone(
-            gateway._contract_problem(
-                DataResponse(provider_id="baostock", tier="L1", capability="daily_ohlcv", records=[]),
+            contract_problem(
+                DataResponse(provider_id="baostock", tier="L1", capability="daily_ohlcv", records=[{"close":1}]),
                 request,
                 "baostock",
             )
@@ -1246,11 +1255,11 @@ class FailClosedCalendarTests(unittest.TestCase):
         self.assertEqual([name for name, _kwargs in ctx.calls], ["tool_trade_date_hist_sina"])
 
     def test_announcement_search_skips_daily_fallback(self):
-        ctx = HandlerCalendarContext(frames={"stock_zh_a_disclosure_report_cninfo": None})
+        ctx = HandlerCalendarContext(frames={"stock_zh_a_disclosure_report_cninfo": []})
         result = equity.announcement_search(
             make_call("announcement_search", {"code": "600519", "days": 30}, ctx)
         )
-        # 巨潮为空 + 日历不可用 → 跳过逐日兜底，安全返回 empty，不崩溃。
+        # 完整空清单无需交易日历或最近几天的其他来源。
         self.assertEqual(result.status, "empty")
         names = [name for name, _kwargs in ctx.calls]
         self.assertIn("stock_zh_a_disclosure_report_cninfo", names)

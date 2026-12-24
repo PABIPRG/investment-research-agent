@@ -237,28 +237,39 @@ def _describe_condition(node, params):
     if op == "not":
         return "非（" + _describe_condition(node["arg"], params) + "）"
     left, right = _describe_numeric(node["left"], params), _describe_numeric(node["right"], params)
+    lhs, rhs = node["left"], node["right"]
+    if rhs["op"] == "param":
+        value = params[rhs["name"]]
+        if lhs["op"] == "change" or (lhs["op"] == "position" and lhs["field"] == "return"):
+            right = _fmt_number(value * 100) + "%"
+        elif lhs["op"] == "position" and lhs["field"] == "bars":
+            right = _fmt_number(value)
     relation = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤", "eq": "=", "neq": "≠",
                 "cross_above": "由不高于上穿", "cross_below": "由不低于下穿"}[op]
     return f"{left} {relation} {right}"
 
 
-def describe(strategy):
-    params = strategy["params"]
-    rule = strategy["rule"]
+def rule_parts(strategy):
+    rule, params = strategy["rule"], strategy["params"]
     execution = rule["execution"]
+    period = rule["timeframe"]
+    period = "日线" if period == "1d" else period[:-1] + " 分钟"
+    entry = _describe_condition(rule["signal"], params) + "，下一根开盘买入"
     exits = "；".join(
-        f"{item['id']}：{_describe_condition(item['when'], params)}，"
-        + ("下一根开盘成交" if item["fill"] == "next_open" else "当根收盘成交")
+        _describe_condition(item["when"], params)
+        + ("，下一根开盘成交" if item["fill"] == "next_open" else "，当根收盘成交")
         for item in rule["exits"]
     )
-    commission = execution["commission_bps"]
-    sell_tax = execution["sell_tax_bps"]
-    slippage = execution["slippage_bps"]
+    costs = (f"佣金 {execution['commission_bps']:g} 基点（买卖各收），"
+             f"卖出税 {execution['sell_tax_bps']:g} 基点（仅卖出），"
+             f"滑点 {execution['slippage_bps']:g} 基点（买卖各计）")
     shares = "允许分数股" if execution["allow_fractional"] else "按100股整数手取整"
-    return (f"{rule['timeframe']} K 线；入场条件：{_describe_condition(rule['signal'], params)}；"
-            f"信号后下一根开盘做多；退出按顺序：{exits}；"
-            f"交易成本：佣金 {commission:g} 基点（买卖各收），卖出税 {sell_tax:g} 基点（仅卖出），"
-            f"滑点 {slippage:g} 基点（买卖各计）；股数口径：{shares}")
+    return [["周期",period],["买入条件",entry],["卖出顺序",exits],
+            ["交易费用",costs],["股数口径",shares]]
+
+
+def describe(strategy):
+    return "；".join(f"{label}：{value}" for label,value in rule_parts(strategy))
 
 
 def _at(rows, field, index, offset=0):
@@ -716,7 +727,19 @@ def shadow_result(strategy, docs, provider, today, clock):
     from .legacy import shadow
     from .legacy.runtime import settings
     rule, params = normalize_rule(strategy["rule"], strategy["params"])
-    start = (today - timedelta(days=1095)).isoformat()
+    managed = getattr(getattr(docs,"store",None),"source_gateway",None) is not None
+    meta_key = ("meta:" if managed else "composable_meta:") + strategy["id"]
+    previous = docs.get("shadows", meta_key) if managed else None
+    if managed:
+        origin = (strategy.get("backtest") or {}).get("source_validation") or {}
+        start = (previous or {}).get("history_from") or origin.get("from")
+        if not start:
+            # Current membership can start forward only. Earlier bars warm up
+            # indicators, never positions or returns.
+            target = provider.gateway.current.approved.target
+            start = (today-timedelta(days=target.detail["lookback_days"])).isoformat()
+    else:
+        start = (today - timedelta(days=1095)).isoformat()
     end = today.isoformat()
     rows, evidence = OrderedDict(), []
     for security in strategy["securities"]:
@@ -738,11 +761,10 @@ def shadow_result(strategy, docs, provider, today, clock):
     if band and not band.get("historical_backtest"):
         # 当前名单是抓取时点才知道的信息；不能拿它解释更早完成的 K 线。
         if str(day)[:10] <= band["as_of"]:
-            raise ValueError(
+            raise (Invalid if managed else ValueError)(
                 f"当前板块快照形成于 {band['as_of']}；最新已完成 K 线 {str(day)[:10]} "
                 "不晚于快照日，须等待之后完成的 K 线再更新影子"
             )
-    meta_key = "composable_meta:" + strategy["id"]
     meta = docs.get("shadows", meta_key) or {
         "track_from": day, "initial_capital": float(settings.shadow_initial_capital),
     }
@@ -789,4 +811,4 @@ def shadow_result(strategy, docs, provider, today, clock):
         ("shadows", "trades:" + strategy["id"],
          shadow._merge_closed_trades(closed, docs.get("shadows", "trades:" + strategy["id"]))),
     ]
-    return day, result, updates, evidence
+    return day[:10] if managed else day, result, updates, evidence

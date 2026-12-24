@@ -1,3 +1,5 @@
+import { Select } from '../shared/Select.js'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState } from 'react'
 import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { runDataPlaneCommand, type ConfigFieldSpec, type ProviderView } from './model.js'
@@ -86,7 +88,15 @@ export function ProviderConfigDialog({
     setBusy(true)
     setError('')
     try {
-      await runDataPlaneCommand('config', { provider_id: provider.provider_id, patch })
+      await runDataPlaneCommand('connection', {
+        command: {
+          action: 'update',
+          request_id: crypto.randomUUID(),
+          expected_revision: provider.revision,
+          connection_id: provider.provider_id,
+          config: patch,
+        },
+      })
       await onSaved()
       onClose()
     } catch (e) {
@@ -117,8 +127,24 @@ export function ProviderConfigDialog({
   }
   const fieldId = (spec: ConfigFieldSpec) => `data-plane-${provider.provider_id}-${spec.key}`
   return (
-    <DetailPanel title={`配置凭据 · ${provider.display_name}`} close={onClose} compact>
-      <p className={css.note}>{provider.description || '按数据源声明填写；密钥不会明文回显。'}</p>
+    <DetailPanel
+      title={`配置凭据 · ${provider.display_name}`}
+      close={onClose}
+      compact
+      footer={
+        <div className={css.dialogActions}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            关闭
+          </Button>
+          <Button variant="primary" disabled={busy || confirmingClear} onClick={save}>
+            {busy ? '正在保存…' : '保存配置'}
+          </Button>
+        </div>
+      }
+    >
+      <p className={css.note}>
+        这里只更新同一账户的凭据，密钥留空会保留原值。换账户请新增连接，再为任务选择来源。更新后请重新核对使用范围。
+      </p>
       {provider.config_schema.length === 0 && <p>该数据源当前没有可配置项。</p>}
       {provider.config_schema.map((spec) => (
         <div className={css.field} key={spec.key}>
@@ -139,7 +165,8 @@ export function ProviderConfigDialog({
                 onChange={(e) => change(spec.key, e.target.checked)}
               />
             ) : spec.field_type === 'select' ? (
-              <select
+              <Select
+                appearance="setting"
                 id={fieldId(spec)}
                 value={String(draft[spec.key] ?? '')}
                 disabled={busy}
@@ -150,7 +177,7 @@ export function ProviderConfigDialog({
                     {option}
                   </option>
                 ))}
-              </select>
+              </Select>
             ) : spec.secret && spec.field_type === 'string' ? (
               <input
                 id={fieldId(spec)}
@@ -191,21 +218,14 @@ export function ProviderConfigDialog({
           {error}
         </p>
       )}
-      <div className={css.dialogActions}>
-        <button disabled={busy} onClick={save}>
-          {busy ? '正在保存…' : '保存配置'}
-        </button>
-        <button disabled={busy} onClick={onClose}>
-          关闭
-        </button>
-      </div>
       {hasSaved && (
         <div className={css.dangerZone}>
           {confirmingClear ? (
             <>
-              <p role="alert">不可恢复：将清除本地已保存凭据，该数据源会被自动停用。</p>
+              <p role="alert">清除本机凭据后会停用此数据源。此操作无法撤销。</p>
               <div className={css.dialogActions}>
-                <button
+                <Button
+                  variant="outline"
                   disabled={busy}
                   onClick={() => {
                     setConfirmingClear(false)
@@ -213,16 +233,16 @@ export function ProviderConfigDialog({
                   }}
                 >
                   确认清除
-                </button>
-                <button disabled={busy} onClick={() => setConfirmingClear(false)}>
+                </Button>
+                <Button variant="ghost" disabled={busy} onClick={() => setConfirmingClear(false)}>
                   取消
-                </button>
+                </Button>
               </div>
             </>
           ) : (
-            <button disabled={busy} onClick={() => setConfirmingClear(true)}>
+            <Button variant="ghost" disabled={busy} onClick={() => setConfirmingClear(true)}>
               清除已保存凭据
-            </button>
+            </Button>
           )}
         </div>
       )}

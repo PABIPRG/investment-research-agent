@@ -17,10 +17,10 @@ def available(package):
 
 
 def state_version(store,principal):
-    db=store._connect()
-    facts=db.execute('SELECT version FROM investment_facts WHERE principal=?',(principal,)).fetchone()
-    strategies=[dict(x) for x in db.execute('SELECT collection,id,document FROM strategy_documents WHERE principal=? ORDER BY collection,id',(principal,))]
-    mandates=[dict(x) for x in db.execute('SELECT mandate_id,current_revision,status,updated_at FROM mandates WHERE principal_id=? ORDER BY mandate_id',(principal,))]
+    db=store.repositories
+    facts=db.investment.current_version(principal)
+    strategies=[dict(x) for x in db.strategies.all_versions(principal)]
+    mandates=[dict(x) for x in db.transfer.mandate_versions(principal)]
     return digest({'facts':facts['version'] if facts else 0,'strategies':strategies,'mandates':mandates})
 
 
@@ -55,7 +55,7 @@ def build_plan(service,principal,package,selected,rules,at):
     if rules.get('mandates','keep_local')!='keep_local': raise Invalid('现有委托必须保留；旧修订可从迁移档案回看')
     resolved={category:rules.get(category,'keep_local') for category in selected}
     version,current,_=Investment(service.store)._load(principal)
-    existing={row['id']:json.loads(row['document']) for row in service.store._connect().execute("SELECT id,document FROM strategy_documents WHERE principal=? AND collection='strategies'",(principal,))}
+    existing={row['id']:json.loads(row['document']) for row in service.store.repositories.strategies.imported_definitions(principal)}
     plan={'selected':selected,'rules':resolved,'fact_version':version,'facts':current,'strategies':[],'strategy_runtime':{'collections':{},'positions':[],'signals':[]},'mandates':[],'archives':[],
           'summary':{},'warnings':list(package['warnings']),'blockers':[]}
     try:

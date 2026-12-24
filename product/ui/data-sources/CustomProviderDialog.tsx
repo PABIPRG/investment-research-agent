@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { Select } from '../shared/Select.js'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useId, useState, type FormEvent } from 'react'
 import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import {
   adjustmentLabels,
@@ -8,6 +10,11 @@ import {
 } from './model.js'
 import css from './DataPlane.module.css'
 
+const customCapabilities = Object.fromEntries(
+  Object.entries(capabilityLabels).filter(
+    ([key]) => !['intraday_ohlcv', 'sector_membership'].includes(key),
+  ),
+)
 const standardFields = ['date', 'open', 'high', 'low', 'close', 'volume']
 const authLabels = {
   none: '无认证',
@@ -163,13 +170,25 @@ export function CustomProviderDialog({
       setBusy(false)
     }
   }
+  const formId = useId()
   return (
-    <DetailPanel title="添加自定义 HTTP 数据源" close={onClose} compact>
-      <p className={css.note}>
-        当前支持声明式 HTTP REST JSON 接口（MCP
-        扩展槽已预留，后续开放）。如需认证密钥，创建后在卡片上点击「配置凭据」填写。
-      </p>
-      <form onSubmit={(event) => void submit(event)}>
+    <DetailPanel
+      title="添加自定义 HTTP 数据源"
+      close={onClose}
+      compact
+      footer={
+        <div className={css.dialogActions}>
+          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+            取消
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={busy}>
+            {busy ? '正在添加…' : '添加数据源'}
+          </Button>
+        </div>
+      }
+    >
+      <p className={css.note}>使用返回 JSON 的 HTTP 接口。如需密钥，创建后在「配置凭据」中填写。</p>
+      <form className={css.customForm} id={formId} onSubmit={(event) => void submit(event)}>
         <fieldset disabled={busy}>
           <legend>接口与认证</legend>
           {input('display_name', '展示名称', '本地行情接口', true, 60)}
@@ -181,14 +200,23 @@ export function CustomProviderDialog({
           </label>
           <label className={css.field}>
             <span>请求方法</span>
-            <select value={draft.method} onChange={(e) => change('method', e.target.value)}>
+            <Select
+              appearance="setting"
+              aria-label="请求方法"
+              disabled={busy}
+              value={draft.method}
+              onChange={(e) => change('method', e.target.value)}
+            >
               <option>GET</option>
               <option>POST</option>
-            </select>
+            </Select>
           </label>
           <label className={css.field}>
             <span>认证方式</span>
-            <select
+            <Select
+              appearance="setting"
+              aria-label="认证方式"
+              disabled={busy}
               value={draft.auth_type}
               onChange={(e) => {
                 setDraft((prev) => ({
@@ -203,14 +231,14 @@ export function CustomProviderDialog({
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {['header', 'query'].includes(draft.auth_type) &&
             input('auth_name', '认证字段名', '', true)}
         </fieldset>
         <fieldset disabled={busy}>
           <legend>数据声明</legend>
-          {choices('支持能力', capabilityLabels, capabilities, setCapabilities)}
+          {choices('支持能力', customCapabilities, capabilities, setCapabilities)}
           {choices('资产类别', assetClassLabels, assets, setAssets)}
           {choices('复权口径', adjustmentLabels, adjustments, setAdjustments)}
           {input('records_path', '数据数组路径（可选）', 'data.items')}
@@ -256,14 +284,6 @@ export function CustomProviderDialog({
             {error}
           </p>
         )}
-        <div className={css.dialogActions}>
-          <button disabled={busy} type="submit">
-            {busy ? '正在添加…' : '添加数据源'}
-          </button>
-          <button disabled={busy} type="button" onClick={onClose}>
-            取消
-          </button>
-        </div>
       </form>
     </DetailPanel>
   )

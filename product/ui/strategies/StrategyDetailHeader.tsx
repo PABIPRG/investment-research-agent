@@ -129,23 +129,27 @@ export function StrategyDetailHeader({
               key={action}
               disabled={
                 !!workflow.runningAction ||
+                (action === 'evolve' && !!workflow.managedSources) ||
                 (action === 'backtest' && !!s.universe && !s.universe.historical_backtest) ||
                 (action === 'shadow' && !!s.universe && !s.universe.future_shadow) ||
                 (action !== 'backtest' &&
-                  workflow.band !== 'tracking' &&
-                  !(
-                    action === 'shadow' &&
-                    s.universe &&
-                    s.universe.future_shadow &&
-                    !s.universe.historical_backtest
-                  ))
+                  (workflow.waitingForSource ||
+                    (workflow.band !== 'tracking' &&
+                      !(
+                        action === 'shadow' &&
+                        (workflow.simulation === 'confirm' || s.universe?.future_shadow)
+                      ))))
               }
               onClick={() => edit({ action, strategy: s })}
             >
-              {actionLabels[action]}
+              {action === 'shadow' && workflow.simulation === 'confirm'
+                ? '确认模拟起点'
+                : actionLabels[action]}
             </button>
           ))}
-          <button onClick={() => edit({ action: 'signal_policy', strategy: s })}>跟踪设置</button>
+          {(!s.universe || s.universe.future_shadow) && (
+            <button onClick={() => edit({ action: 'signal_policy', strategy: s })}>跟踪设置</button>
+          )}
           <div className={menuCss.menuDivider} role="separator" />
           {!['stopped', 'rejected'].includes(workflow.band) && (
             <button onClick={() => edit({ action: 'retire', strategy: s })}>

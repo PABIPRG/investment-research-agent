@@ -1,3 +1,4 @@
+import { beijingTradeTime } from '../../entities/presentation.js'
 import { money, securityName } from '../business-model.js'
 import css from '../Form.module.css'
 import type { InvestmentDraft } from './editor-model.js'
@@ -12,32 +13,45 @@ export function InvestmentPreview({
   target: EditTarget
   draft: InvestmentDraft
 }) {
-  const code = draft.security?.code
+  const code = preview.impact.entry?.ticker || target.trade?.position_ticker || draft.security?.code
+  const original = preview.impact.entry?.trade_ticker || target.trade?.ticker
+  const clearNotice = preview.impact.local_clear_notice
   const before = preview.before.holdings.find((p) => p.ticker === code),
     after = preview.after.holdings.find((p) => p.ticker === code)
   const watch =
     preview.after.watchlist.find((p) => p.ticker === code) ||
     preview.before.watchlist.find((p) => p.ticker === code)
+  const recorded = preview.after.trades.find(
+    (t) => t.request_id === preview.impact.entry?.request_id,
+  )
+  const identity = clearNotice ? before : after || watch || before || recorded
+  const market = identityLabel(identity || {})
   return (
     <section aria-label="保存前预览" className={css.form}>
       <div className={css.security}>
-        <small>即将保存</small>
+        <small>{clearNotice ? '即将清零持仓' : '即将保存'}</small>
         <strong>
           {securityName(
             code || '',
+            clearNotice ? before?.name : undefined,
             preview.impact.entry?.name,
             after?.name,
             after?.display_name,
             watch?.name,
             before?.name,
+            recorded?.display_name,
+            recorded?.name,
           )}
         </strong>
         <span>
           {code}
-          {identityLabel(after || watch || before || {})
-            ? ` · ${identityLabel(after || watch || before || {})}`
-            : ''}
+          {market ? ` · ${market}` : ''}
         </span>
+        {original && original !== code && (
+          <small>
+            成交当时代码 {original}，持仓按现代码 {code} 汇总。
+          </small>
+        )}
       </div>
       {['trade', 'revision'].includes(target.kind) && (
         <dl className={css.summary}>
@@ -62,7 +76,11 @@ export function InvestmentPreview({
                 {money(Number(draft.fees))} 元
               </dd>
               <dt>发生时间</dt>
-              <dd>{draft.at.replace('T', ' ')}（本机时区）</dd>
+              <dd>
+                {identity?.exchange === 'BSE' && recorded?.traded_at
+                  ? beijingTradeTime(recorded.traded_at)
+                  : draft.at.replace('T', ' ') + '（本机时区）'}
+              </dd>
             </>
           )}
           <dt>持仓处理</dt>
@@ -81,16 +99,30 @@ export function InvestmentPreview({
               {fmt(after?.quantity ?? 0)} {quantityUnit(after || before || draft.security)}
             </strong>
           </dd>
-          <dt>单位成本</dt>
-          <dd>
-            {money(before?.cost_price)} → <strong>{money(after?.cost_price)} 元</strong>
-          </dd>
+          {clearNotice ? (
+            <>
+              <dt>原单位成本</dt>
+              <dd>{before?.cost_price == null ? '未知' : money(before.cost_price) + ' 元'}</dd>
+              <dt>持仓确认时间</dt>
+              <dd>{beijingTradeTime(new Date(draft.at).toISOString())}</dd>
+            </>
+          ) : (
+            <>
+              <dt>单位成本</dt>
+              <dd>
+                {money(before?.cost_price)} → <strong>{money(after?.cost_price)} 元</strong>
+              </dd>
+            </>
+          )}
         </dl>
       )}
+      {clearNotice && <p>{clearNotice}</p>}
 
       {!!preview.impact.position_risk_impact?.length && (
         <section aria-label="持仓风险委托影响">
-          <strong>已确认风险约定的联动</strong>
+          <strong>
+            {draft.security?.exchange === 'BSE' ? '价格提醒范围' : '已确认风险约定的联动'}
+          </strong>
           {preview.impact.position_risk_impact.map((text, i) => (
             <p key={i}>{text}</p>
           ))}

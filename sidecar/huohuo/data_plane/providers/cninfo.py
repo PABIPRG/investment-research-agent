@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from ..contracts import ContractMismatchError, DataRequest, DataResponse, ProviderUnavailableError
 from ..isolation import run_isolated_module
+from ..disclosures import cninfo_kwargs
 from .common import builtin_meta
 
 WORKER_MODULE = "huohuo.data_plane.akshare_worker"
@@ -23,11 +24,14 @@ _FUNCTIONS = {
 
 
 def _default_caller(payload: dict[str, Any]) -> dict[str, Any]:
+    from ..transport import active, guarded_worker
+    if active():
+        return guarded_worker("akshare",payload)
     return run_isolated_module(WORKER_MODULE, payload)
 
 
 class CninfoProvider:
-    """巨潮资讯：announcements 与 company_profile，仅 A 股。"""
+    """巨潮资讯的沪深京、港股公告及沪深公司资料。"""
 
     def __init__(
         self,
@@ -41,17 +45,22 @@ class CninfoProvider:
 
     def fetch(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:
         provider_id = self.meta.provider_id
+        if request.capability == "issuer_directory":
+            from .issuer_directory import fetch
+            return fetch(self.meta, request)
         if request.capability not in _FUNCTIONS:
             raise ContractMismatchError(
                 f"巨潮资讯不支持能力 {request.capability}", provider_id=provider_id
             )
-        if request.asset_class != "a_share":
-            raise ContractMismatchError("巨潮资讯仅提供 A 股披露数据", provider_id=provider_id)
+        if (request.asset_class != ("hk_stock" if request.market == "HKEX" else "a_share")
+                or request.market != "CN" and request.capability != "announcements"):
+            raise ContractMismatchError("巨潮资讯不提供该市场的这类资料", provider_id=provider_id)
         symbol = request.symbol.strip() if isinstance(request.symbol, str) else ""
         if not symbol:
-            raise ContractMismatchError("巨潮资讯需要明确的 A 股代码", provider_id=provider_id)
+            raise ContractMismatchError("巨潮资讯需要明确的证券代码", provider_id=provider_id)
         function = _FUNCTIONS[request.capability]
-        payload = {"function": function, "kwargs": {"symbol": symbol}}
+        kwargs = cninfo_kwargs(request, symbol) if request.capability == "announcements" else {"symbol": symbol}
+        payload = {"function": function, "kwargs": kwargs}
         try:
             result = self._caller(payload)
         except ContractMismatchError:
@@ -72,6 +81,8 @@ class CninfoProvider:
             records=records,
             symbol=request.symbol,
             asset_class=request.asset_class,
+            currency="unknown" if request.market == "HKEX" else "CNY",
+            timezone="Asia/Hong_Kong" if request.market == "HKEX" else "Asia/Shanghai",
             source_endpoint=f"akshare:{function}",
             observed_at=datetime.now(timezone.utc).isoformat(),
             raw_meta={"function": function, "transport": "isolated_subprocess"},

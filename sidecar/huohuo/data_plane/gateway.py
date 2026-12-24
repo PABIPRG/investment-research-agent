@@ -1,428 +1,267 @@
-# -*- coding: utf-8 -*-
-"""数据网关：按优先级路由、同口径校验、限流熔断与逐源降级，并可选绑定日线缓存。
-
-绝不混用不同复权口径或未经核验的量单位数据；错误消息一律脱敏。
-缓存规则：
-- 命中（hit）时零上游调用、零限流令牌消耗；
-- 增量（incremental）只向上游请求缺口区间，成功后与缓存合并落盘；
-- 全量（full）成功后落盘；qfq/hfq 整窗覆盖，空响应清空陈旧复权缓存；
-- 上游失败时异常照常抛出，绝不返回或落盘半截缓存。
-"""
-
+"""Route through the account selected for this execution. No reads/writes of legacy bars."""
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any, Callable
+from typing import Callable
 from zoneinfo import ZoneInfo
 
+from ..execution import digest
 from .bar_cache import DailyBarCache
-from ..contracts import Invalid
-from .config import is_configured, redact_message
-from .contracts import (
-    SUPPORTED_PROVIDER_KINDS,
-    ContractMismatchError,
-    DataProvider,
-    DataRequest,
-    DataResponse,
-    ProviderUnavailableError,
-)
-from .providers.common import parse_day
+from .contracts import DataProvider, DataRequest, DataResponse, ProviderUnavailableError
+from .dispatch import Execution
+from .evidence import SourceLedger
 from .rate_limit import CircuitBreaker, TokenBucketLimiter
 from .registry import DataProviderRegistry
+from .revision_keys import keys as revision_keys
+from .routing import plan, validate
+from .transport import transport
+from .windows import Rejected, check_response
 
-_CACHE_CAPABILITIES = ("daily_ohlcv", "index_daily")
-_ADJUSTED = ("qfq", "hfq")
+_STATUS = {
+    "unknown": "SCOPE_UNKNOWN", "deny": "SCOPE_DENIED", "error": "SCOPE_ERROR",
+    "range_exceeded": "RANGE_EXCEEDED", "expired": "SCOPE_EXPIRED", "not_started": "SCOPE_NOT_STARTED",
+    "empty": "NO_RECORDS", "incomplete": "INCOMPLETE_WINDOW", "rate_limited": "RATE_LIMITED",
+    "disabled": "SOURCE_DISABLED", "upstream_disabled": "UPSTREAM_DISABLED",
+    "recipient": "RECIPIENT_DENIED", "fields": "FIELDS_DENIED",
+}
+_ABORT = ("SOURCE_CHANGED","CANCELLED","BUDGET_EXHAUSTED")
+
+
+def _failure(exc):
+    """Use typed adapter/transport facts only. Provider text is never a fallback condition."""
+    from urllib.error import URLError
+    from requests import Timeout
+    from ..market.http import SourceReadError
+    current = exc
+    for _ in range(8):
+        if isinstance(current,ProviderUnavailableError):
+            if current.code in _ABORT:
+                raise current
+            if current.code.endswith("_TIMEOUT") or current.code == "TIMEOUT":
+                return "timeout"
+            if current.code in ("TUSHARE_RATE_LIMITED","RATE_LIMITED"):
+                return "rate_limited"
+        if isinstance(current,(Timeout,TimeoutError)):
+            return "timeout"
+        if isinstance(current,SourceReadError) and current.status == 429:
+            return "rate_limited"
+        current = current.reason if isinstance(current,URLError) else current.__cause__
+        if not isinstance(current,BaseException):
+            break
+    return "unavailable"
 
 
 class DataGateway:
-    """把一次数据请求安全地路由到已启用的同口径数据源。"""
-
-    def __init__(
-        self,
-        registry: DataProviderRegistry,
-        *,
-        limiter: TokenBucketLimiter | None = None,
-        breaker: CircuitBreaker | None = None,
-        clock: Callable[[], float] = time.monotonic,
-        bar_cache: DailyBarCache | None = None,
-        completed_cutoff: Callable[[], str] | None = None,
-    ) -> None:
+    def __init__(self, registry: DataProviderRegistry, *, limiter: TokenBucketLimiter | None = None,
+                 breaker: CircuitBreaker | None = None, clock: Callable[[],float] = time.monotonic,
+                 bar_cache: DailyBarCache | None = None, completed_cutoff: Callable[[],str] | None = None):
         self.registry = registry
+        self.ledger = SourceLedger(registry)
         self.limiter = limiter if limiter is not None else TokenBucketLimiter(clock=clock)
         self.breaker = breaker if breaker is not None else CircuitBreaker(clock=clock)
         self.clock = clock
-        self.bar_cache = bar_cache
+        self.max_requests = 256
+        self.bar_cache = bar_cache  # Inspection and user-initiated cleanup only.
         self.completed_cutoff = completed_cutoff
+        self._active = ContextVar("source_execution", default=None)
 
-    # ── 候选解析 ────────────────────────────────────────────────────
+    @property
+    def current(self):
+        return self._active.get()
+
+    @contextmanager
+    def execution(self, *, budget=30., cancelled=None, queue=True, actions=(), connection_ids=(), allowed_upstreams=()):
+        run = Execution(self,budget,cancelled=cancelled,queue=queue)
+        run.actions = tuple(actions)
+        run.connection_ids = tuple(connection_ids)
+        run.allowed_upstreams = tuple(allowed_upstreams)
+        token = self._active.set(run)
+        try:
+            yield run
+        finally:
+            run.cancel()
+            self.registry.connections.release(run)
+            self._active.reset(token)
+
+    def fetch(self, request: DataRequest) -> DataResponse:
+        if self.current is not None:
+            return self.current.fetch(request)
+        with self.execution() as run:
+            return run.fetch(request)
 
     def resolve_candidates(self, request: DataRequest) -> list[DataProvider]:
-        """已注册、当前版本支持、已启用、已配置且口径匹配的实例，按优先级排序。"""
+        routes, _ = plan(self.registry, request)
+        return [self.registry.get_provider(c.adapter_id,request.principal) for c in
+                {r.account.connection_id:r.account for r in routes}.values()]
 
-        preferences = self.registry.preferences(request.principal)
-        candidates: list[tuple[int, str, DataProvider]] = []
-        for meta in self.registry.metas(request.principal):
-            provider = self.registry.get_provider(meta.provider_id, request.principal)
-            if provider is None:
-                continue
-            if meta.provider_kind not in SUPPORTED_PROVIDER_KINDS:
-                continue
-            preference = preferences.get(meta.provider_id) or {
-                "enabled": meta.default_enabled,
-                "priority": meta.default_priority,
-            }
-            if not preference["enabled"]:
-                continue
-            config = self.registry.get_runtime_config(request.principal, meta.provider_id)
-            if not is_configured(meta, config):
-                continue
-            if request.capability not in meta.capabilities:
-                continue
-            if request.asset_class not in meta.asset_classes:
-                continue
-            if request.capability == "daily_ohlcv" and request.adjustment not in meta.adjustments:
-                continue
-            if request.requires_volume_verified and not meta.supports_volume_verified:
-                continue
-            candidates.append((int(preference["priority"]), meta.provider_id, provider))
-        candidates.sort(key=lambda item: (item[0], item[1]))
-        return [item[2] for item in candidates]
-
-    # ── 抓取 ────────────────────────────────────────────────────────
-
-    def _contract_problem(self, response: Any, request: DataRequest, provider_id: str) -> str | None:
-        if not isinstance(response, DataResponse):
-            return "响应不符合 DataResponse 契约"
-        if response.provider_id != provider_id:
-            return f"响应 provider_id ({response.provider_id}) 与候选 ({provider_id}) 不一致"
-        if response.capability != request.capability:
-            return f"响应能力 {response.capability} 与请求 {request.capability} 不一致"
-        if response.asset_class != request.asset_class:
-            return f"响应资产类别 {response.asset_class} 与请求 {request.asset_class} 不一致"
-        if request.capability == "daily_ohlcv" and response.adjustment != request.adjustment:
-            return f"响应复权口径 {response.adjustment} 与请求 {request.adjustment} 不一致"
-        if request.requires_volume_verified and not (
-            response.volume_verified is True
-            and response.volume_unit not in ("", "unknown")
-            and bool(response.volume_unit_evidence)
-        ):
-            return "请求要求成交量单位经核验，但响应未提供核验证据"
-        return None
-
-    def _record_failure(
-        self,
-        principal: str,
-        provider_id: str,
-        error_code: str,
-        message: str,
-    ) -> None:
-        state = self.breaker.record_failure(provider_id, error_code=error_code, message=message)
-        breaker_clock = getattr(self.breaker, "_clock", self.clock)
-        open_until_epoch = (
-            self.registry._clock() + max(0.0, float(state["circuit_open_until"]) - breaker_clock())
-            if state["status"] == "open"
-            else 0.0
-        )
-        self.registry.record_health(
-            principal,
-            provider_id,
-            status="circuit_open" if state["status"] == "open" else "degraded",
-            consecutive_failures=int(state["consecutive_failures"]),
-            circuit_open_until=open_until_epoch,
-            last_error_code=error_code,
-            last_error_message=message,
-        )
-
-    def _fetch_from_candidates(self, request: DataRequest) -> DataResponse:
-        """遍历同口径候选；任一源成功即返回，全部失败抛 ProviderUnavailableError。"""
-
-        candidates = self.resolve_candidates(request)
-        attempted: list[str] = []
-        reasons: dict[str, str] = {}
-        for provider in candidates:
-            meta = self.registry.get_meta(provider.meta.provider_id, request.principal) or provider.meta
-            provider_id = meta.provider_id
-            if not self.breaker.allow_request(provider_id):
-                reasons[provider_id] = "circuit_open"
-                continue
-            domain = meta.rate_limit_domain
-            if domain:
-                if not self.limiter.is_configured(domain):
-                    self.limiter.configure(domain, meta.rate_limit_per_sec, meta.rate_limit_burst)
-                if not self.limiter.try_acquire(domain):
-                    reasons[provider_id] = "rate_limited"
-                    continue
-            attempted.append(provider_id)
-            config = self.registry.get_runtime_config(request.principal, provider_id)
-            secrets = [
-                config[key]
-                for key in sorted(meta.secret_fields())
-                if isinstance(config.get(key), str)
-            ]
-            try:
-                response = provider.fetch(request, config)
-                problem = self._contract_problem(response, request, provider_id)
-            except Exception as exc:
-                message = redact_message(str(exc) or type(exc).__name__, secrets)
-                error_code = getattr(exc, "code", None) or type(exc).__name__
-                self._record_failure(request.principal, provider_id, error_code, message)
-                reasons[provider_id] = message
-                continue
-            if problem is not None:
-                error = ContractMismatchError(problem, provider_id=provider_id)
-                message = redact_message(str(error), secrets)
-                self._record_failure(request.principal, provider_id, error.code, message)
-                reasons[provider_id] = message
-                continue
-            self.breaker.record_success(provider_id)
-            self.registry.record_health(
-                request.principal,
-                provider_id,
-                status="healthy",
-                consecutive_failures=0,
-                circuit_open_until=0.0,
-            )
-            return response
-        raise ProviderUnavailableError(
-            "没有可用的同口径数据源",
-            attempted_providers=attempted,
-            failure_reasons=reasons,
-        )
-
-    # ── 日线缓存集成 ────────────────────────────────────────────────
-
-    def _cache_applicable(self, request: DataRequest) -> bool:
-        return (
-            self.bar_cache is not None
-            and request.capability in _CACHE_CAPABILITIES
-            and bool(request.symbol)
-            and bool(request.start_date)
-            and bool(request.end_date)
-            and not (isinstance(request.params, dict) and request.params.get("bypass_cache"))
-        )
-
-    def _completed_cutoff(self) -> str:
-        """已完成交易日截断；未注入时按上海时区 16:00 分界，盘中未收盘不固化今日。"""
-
+    def _completed_cutoff(self):
         if self.completed_cutoff is not None:
             return self.completed_cutoff()
         now = datetime.now(ZoneInfo("Asia/Shanghai"))
-        return (now.date() if now.hour >= 16 else now.date() - timedelta(days=1)).isoformat()
+        return (now.date() if now.hour >= 16 else now.date()-timedelta(days=1)).isoformat()
 
-    @staticmethod
-    def _cache_record(row: dict[str, Any]) -> dict[str, Any]:
-        """缓存行 → 响应记录：统一 date 键并保留来源与量核验证据。"""
-
-        record: dict[str, Any] = {
-            "date": row.get("trade_date"),
-            "open": row.get("open"),
-            "high": row.get("high"),
-            "low": row.get("low"),
-            "close": row.get("close"),
-            "volume": row.get("volume"),
-            "amount": row.get("amount"),
-        }
-        provider_id = row.get("provider_id")
-        if provider_id is not None:
-            record["provider_id"] = provider_id
-        record["volume_verified"] = bool(row.get("volume_verified"))
-        unit = row.get("volume_unit")
-        if unit is not None:
-            record["volume_unit"] = unit
-        evidence = row.get("volume_unit_evidence")
-        if evidence is not None:
-            record["volume_unit_evidence"] = evidence
-        updated_at = row.get("updated_at")
-        if updated_at is not None:
-            record["updated_at"] = updated_at
-        return record
-
-    def _response_from_cache(self, request: DataRequest, plan: dict[str, Any]) -> DataResponse:
-        provider_id = plan.get("provider_id")
-        meta = self.registry.get_meta(provider_id, request.principal) if provider_id else None
-        records = [self._cache_record(row) for row in plan.get("cached_records") or ()]
-        return DataResponse(
-            provider_id=provider_id or "sqlite.market_daily_bars",
-            tier=meta.tier if meta is not None else "L1",
-            capability=request.capability,
-            records=records,
-            symbol=request.symbol,
-            asset_class=request.asset_class,
-            adjustment=request.adjustment,
-            volume_verified=bool(plan.get("volume_verified")),
-            volume_unit=plan.get("volume_unit") or "unknown",
-            volume_unit_evidence=plan.get("volume_unit_evidence"),
-            source_endpoint="sqlite.market_daily_bars",
-            observed_at=plan.get("updated_at") or "",
-            cache_hit=True,
-            raw_meta={
-                "cache": "hit",
-                "effective_end": plan.get("effective_end"),
-                "cached_bars": len(records),
-            },
-        )
-
-    def _merge_window_records(
-        self,
-        cached_rows: list[dict[str, Any]],
-        new_records: list[Any],
-        start_date: str,
-        end_date: str,
-    ) -> list[dict[str, Any]]:
-        """按 date 去重（新记录优先）、升序、过滤在 [start_date, end_date] 内。"""
-
-        merged: dict[str, dict[str, Any]] = {}
-        for row in cached_rows:
-            if not isinstance(row, dict):
-                continue
-            day = parse_day(row.get("trade_date"))
-            if day is None or not (start_date <= day <= end_date):
-                continue
-            merged[day] = self._cache_record(row)
-        for record in new_records:
-            if not isinstance(record, dict):
-                continue
-            day = parse_day(record.get("date") or record.get("trade_date") or record.get("日期"))
-            if day is None or not (start_date <= day <= end_date):
-                continue
-            normalized = dict(record)
-            normalized["date"] = day
-            merged[day] = normalized
-        return [merged[key] for key in sorted(merged)]
-
-    def _cache_symbol(self, request: DataRequest) -> str:
-        # 自定义数据源可能包含私有行情，不能进入所有 principal 共用的证券缓存。
+    def _cache_symbol(self, request):
+        # Legacy cleanup uses the original owner namespace.
         import hashlib
         if any(meta.provider_kind == "http_custom" for meta in self.registry.metas(request.principal)):
             owner = hashlib.sha256(request.principal.encode()).hexdigest()
             return f"custom:{owner}:{request.symbol}"
         return request.symbol
 
-    def _cache_plan(self, request: DataRequest, cutoff: str) -> dict[str, Any] | None:
-        """缓存规划；缓存层拒绝（如非法日期）时返回 None，退回上游直连。"""
+    def _quota(self, run, request, route):
+        run.check()
+        validate(self.registry,request,route)
+        run.reserve()
+        c = route.account
+        domain = c.meta.rate_limit_domain
+        if domain:
+            if c.connection_id != c.adapter_id:
+                domain += ":" + c.connection_id
+            if not self.limiter.is_configured(domain):
+                self.limiter.configure(domain, c.meta.rate_limit_per_sec, c.meta.rate_limit_burst)
+            if not self.limiter.acquire(domain, timeout=run.remaining if run.queue else 0):
+                raise Rejected("rate_limited","剩余时间不足以等候下一个配额")
+        run.check()
+        validate(self.registry,request,route)
 
-        if self.bar_cache is None:  # pragma: no cover - _cache_applicable 已保证
-            return None
-        raw_sessions = request.params.get("expected_sessions") if isinstance(request.params, dict) else None
-        expected_sessions = raw_sessions if isinstance(raw_sessions, list) else None
-        try:
-            return self.bar_cache.plan_fetch(
-                self._cache_symbol(request),
-                request.asset_class,
-                request.adjustment,
-                request.start_date,
-                request.end_date,
-                completed_cutoff=cutoff,
-                expected_sessions=expected_sessions,
-                requires_volume_verified=request.requires_volume_verified,
+    def _record(self, run, req, route, reason, message, code=None, source=None, records=(),quality=None):
+        reg = self.registry
+        cid = route.account.connection_id
+        with reg.store.transaction():
+            run.check()
+            validate(reg,req,route)
+            attempt_id = reg.store.repositories.sources.record_attempt(
+                principal=req.principal,
+                profile=req.profile,
+                execution_id=run.execution_id,
+                connection_id=cid,
+                revision=route.account.revision,
+                market=req.market,
+                capability=req.capability,
+                upstream=route.upstream,
+                status="failed" if reason else "adopted",
+                reason=reason,
+                created_at=reg._now_iso(),
             )
-        except Invalid:
-            return None
-
-    def fetch(self, request: DataRequest) -> DataResponse:
-        """日线请求先查缓存规划；命中零上游调用，其余按规划抓取并落盘。"""
-
-        if self._cache_applicable(request):
-            candidates = self.resolve_candidates(request)
-            if not candidates:
-                raise ProviderUnavailableError(
-                    "没有可用的同口径数据源", attempted_providers=[], failure_reasons={}
+            if quality:
+                reg.store.repositories.sources.record_quality(
+                    attempt_id, quality["expected"], quality["accepted"], quality["rejected"],
+                    quality["reason"],
                 )
-            preferred_provider_id = candidates[0].meta.provider_id
-            cutoff = self._completed_cutoff()
-            plan = self._cache_plan(request, cutoff)
-            if (plan is not None and plan.get("mode") in ("hit", "incremental")
-                    and plan.get("provider_id") != preferred_provider_id):
-                plan = {"mode": "full", "replace_window": True}
-            if plan is not None and plan["mode"] == "hit":
-                return self._response_from_cache(request, plan)
-            upstream = request
-            if plan is not None and plan["mode"] == "incremental":
-                upstream = replace(
-                    request, start_date=plan["fetch_start"], end_date=plan["fetch_end"]
-                )
-            response = self._fetch_from_candidates(upstream)
-            if plan is None:
-                return response
-            if plan["mode"] == "incremental":
-                return self._persist_incremental(request, response, plan, cutoff)
-            return self._persist_full(request, response, cutoff, plan)
-        return self._fetch_from_candidates(request)
+            if source is not None:
+                from .point_in_time import observe
+                source["fetched_at"] = reg._now_iso()
+                observe(reg.store.repositories,req,source,records)
+                self.ledger.adopt(req.principal,source)
+            if reason == "rate_limited" and code:
+                # A supplier refusal is observable, but a local wait budget is
+                # not a supplier failure. Neither may open the circuit.
+                health = reg._health(req.principal,cid)
+                reg.record_health(req.principal,cid,status="degraded",
+                    consecutive_failures=health["consecutive_failures"],
+                    circuit_open_until=health["circuit_open_until"],
+                    last_error_code=code,last_error_message=message)
+                return
+            if reason in ("rate_limited","circuit_open"):
+                return
+            if reason in ("unavailable","timeout","invalid"):
+                code = code or ("CONTRACT_MISMATCH" if reason == "invalid" else reason)
+                state = self.breaker.record_failure(cid,error_code=code,message=message)
+                until = 0.
+                if state["status"] == "open":
+                    until = reg._clock() + max(0., state["circuit_open_until"] - self.breaker._clock())
+                reg.record_health(req.principal, cid, status="circuit_open" if until else "degraded",
+                                  consecutive_failures=state["consecutive_failures"], circuit_open_until=until,
+                                  last_error_code=code, last_error_message=message)
+            else:
+                self.breaker.record_success(cid)
+                reg.record_health(req.principal,cid,status="healthy")
 
-    def _persist_incremental(
-        self,
-        request: DataRequest,
-        response: DataResponse,
-        plan: dict[str, Any],
-        cutoff: str,
-    ) -> DataResponse:
-        """增量抓取成功后：仅落盘新记录，并返回窗口内合并结果。"""
-
-        if self.bar_cache is None:  # pragma: no cover - _cache_applicable 已保证
-            raise ProviderUnavailableError("日线缓存不可用", code="CACHE_UNAVAILABLE")
-        written = self.bar_cache.upsert_bars(
-            self._cache_symbol(request),
-            request.asset_class,
-            request.adjustment,
-            response.records,
-            provider_id=response.provider_id,
-            volume_verified=response.volume_verified,
-            volume_unit=response.volume_unit,
-            volume_unit_evidence=response.volume_unit_evidence,
-            replace_window=False,
-            completed_cutoff=cutoff,
-        )
-        merged = self._merge_window_records(
-            plan.get("cached_records") or [], response.records, request.start_date, request.end_date
-        )
-        return DataResponse(
-            provider_id=response.provider_id,
-            tier=response.tier,
-            capability=request.capability,
-            records=merged,
-            symbol=request.symbol,
-            asset_class=request.asset_class,
-            adjustment=request.adjustment,
-            currency=response.currency,
-            timezone=response.timezone,
-            volume_verified=response.volume_verified,
-            volume_unit=response.volume_unit,
-            volume_unit_evidence=response.volume_unit_evidence,
-            source_endpoint=response.source_endpoint,
-            observed_at=response.observed_at,
-            cache_hit=False,
-            warnings=list(response.warnings),
-            raw_meta={
-                **response.raw_meta,
-                "cache": "incremental",
-                "fetch_start": plan.get("fetch_start"),
-                "cached_bars": len(plan.get("cached_records") or []),
-                "written_bars": written,
-            },
-        )
-
-    def _persist_full(self, request: DataRequest, response: DataResponse, cutoff: str, plan: dict[str, Any] | None = None) -> DataResponse:
-        """全量抓取成功后落盘；qfq/hfq 整窗覆盖，空响应清空陈旧复权缓存。"""
-
-        if self.bar_cache is None:  # pragma: no cover - _cache_applicable 已保证
-            raise ProviderUnavailableError("日线缓存不可用", code="CACHE_UNAVAILABLE")
-        if (request.adjustment in _ADJUSTED or (plan or {}).get("replace_window")) and not response.records:
-            self.bar_cache.invalidate(
-                self._cache_symbol(request), asset_class=request.asset_class, adjustment=request.adjustment
-            )
-        else:
-            self.bar_cache.upsert_bars(
-                self._cache_symbol(request),
-                request.asset_class,
-                request.adjustment,
-                response.records,
-                provider_id=response.provider_id,
-                volume_verified=response.volume_verified,
-                volume_unit=response.volume_unit,
-                volume_unit_evidence=response.volume_unit_evidence,
-                replace_window=request.adjustment != "none" or bool((plan or {}).get("replace_window")),
-                completed_cutoff=cutoff,
-            )
-        return response
+    def _dispatch(self, run, req, routes, blocked):
+        attempted, reasons = [], dict(blocked)
+        reason = next(iter(blocked.values()), "")
+        quality = None
+        for route in routes:
+            c = route.account
+            cid = c.connection_id
+            run.check()
+            self.registry.connections.track(run,c)
+            validate(self.registry,req,route)
+            error_code = quality = None
+            try:
+                if not self.breaker.allow_request(cid):
+                    raise Rejected("circuit_open","circuit_open")
+                self._quota(run, req, route)
+                provider = self.registry.get_provider(c.adapter_id,req.principal)
+                config = self.registry.get_runtime_config(req.principal,cid)
+                # The adapter calls this again before each additional physical request.
+                pinned = replace(req, upstream=route.upstream, connection_ids=(cid,) if run.approved else req.connection_ids,
+                                 before_request=lambda: self._quota(run, req, route), requested_at=self.registry._clock())
+                run.check()
+                validate(self.registry,req,route)
+                attempted.append(cid)
+                def check():
+                    run.check()
+                    validate(self.registry, req, route)
+                with transport(route.upstream,check,pinned.before_request):
+                    response = provider.fetch(pinned, config)
+                run.check()
+                validate(self.registry,req,route)
+                check_response(response,pinned,c.adapter_id)
+                if "fields" in c.scope:
+                    response.records = [{k: row[k] for k in req.required_fields} for row in response.records]
+                    response.raw_meta = {}
+                response.provenance = route.provenance(req,run.execution_id)
+                response.provenance.update(revision_keys(req,response.records,volume_verified=response.volume_verified))
+                if run.approved:
+                    target = run.approved.target
+                    response.provenance.update(agreement=target.scope_key, target=target.key)
+                    if target.key.startswith("mandate/"):
+                        response.provenance["mandate_revision"] = target.revision
+                        # The approved price path deliberately discards the remainder
+                        # of a quote before it enters research, comparison or contact.
+                        if target.scope.get("operation") == "market_quote" and req.capability == "quote_snapshot":
+                            response.provenance["program_fields"] = ["price"]
+                        elif target.scope.get("operation") == "quote_snapshot" and req.capability == "quote_snapshot":
+                            response.provenance["program_fields"] = ["price","previous_close"]
+                        elif target.scope.get("operation") == "market_technical" and req.capability == "daily_ohlcv":
+                            response.provenance["program_fields"] = response.provenance.get("market_fields",{}).get(req.symbol,[])
+                if req.as_of:
+                    response.provenance.update(as_of=req.as_of,strict_observation=req.strict_observation)
+                response.provenance.update(request_digest=digest([req.symbol,req.params,req.expected_sessions,
+                    req.as_of,req.strict_observation]),
+                    result_digest=digest(response.records), coverage=response.coverage.copy(),
+                    endpoint=response.source_endpoint if c.meta.provider_kind == "builtin" and "://" not in response.source_endpoint else c.adapter_id)
+            except Rejected as exc:
+                reason, message = exc.reason, str(exc)
+                quality = exc.quality
+            except Exception as exc:
+                # Transport exceptions can include credentials, entire URLs and response bodies.
+                if isinstance(exc,ProviderUnavailableError) and exc.code in (
+                        "TUSHARE_RATE_LIMITED","TUSHARE_NOT_CONFIGURED","SUBPROCESS_TIMEOUT","TUSHARE_TRANSPORT_FAILED"):
+                    error_code = exc.code
+                reason = _failure(exc)
+                if reason == "rate_limited":
+                    error_code = error_code or "RATE_LIMITED"
+                message = {"timeout":"来源响应超时","rate_limited":"请求限流"}.get(reason,"来源暂时不可用")
+            else:
+                try:
+                    self._record(run,req,route,"","",source=response.provenance,records=response.records)
+                except Rejected as exc:
+                    reason, message = exc.reason, str(exc)
+                else:
+                    return response, route
+            reasons[cid] = reason if reason == "rate_limited" else message
+            self._record(run,req,route,reason,message,error_code,quality=quality)
+            fallback = "unavailable" if reason in ("timeout","circuit_open") else reason
+            if run.approved and reason == "timeout":
+                fallback = "timeout"
+            if fallback not in req.fallback_on:
+                break
+        code = _STATUS.get(reason,"PROVIDER_UNAVAILABLE")
+        raise ProviderUnavailableError("没有可用的同口径数据源",code=code,
+                                       attempted_providers=attempted,failure_reasons=reasons,quality=quality)

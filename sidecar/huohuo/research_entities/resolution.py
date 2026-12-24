@@ -1,33 +1,116 @@
 """组合旧实体抽取、候选检索、消歧与 Scope；目录来自既有证券搜索。"""
 import re
+from contextvars import copy_context
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from . import security_search
 from .extractor import Gazetteer, MentionExtractor
 from .retriever import CandidateRetriever
 from .disambiguator import Context, Disambiguator
 from .models import EntityInstance, EntityCandidate, EntityMention
 from .ports import IndexTerm
-from .normalizer import normalize_text, normalize_name, qualified_security_code
+from .normalizer import normalize_text, normalize_name, qualified_security_code, security_code_token
 from .scope_builder import ScopeBuilder
 from .subjects import discussion_subjects
 from .registry.intents import classify_intents, preferred_entity_types
 from ..contracts import text, Invalid
+from .stock_list import directory_fragments, split_query, stock_list_mentions
+from .research_scope import eligible, research_scope, turn_scope
 
 
-def directory(query='', mention_texts=None):
+def _lookup(keyword, *, gateway=None,principal=None):
+    qualified = qualified_security_code(keyword)
+    # Search on the canonical digits. The retriever also checks the original
+    # suffix so a different exchange cannot satisfy a qualified mention.
+    key = keyword
+    if qualified and eligible({'SZ':'SZSE','SH':'SSE','HK':'HKEX','BJ':'BSE'}[qualified[1]]):
+        key = qualified[0]
+    if gateway:
+        return security_search.search(key,gateway=gateway,principal=principal)
+    return security_search.search(key)
+
+
+def directory(query='', mention_texts=None, *, gateway=None, principal=None):
     # 复用搜索模块唯一目录缓存和公共搜索回退；候选数据不接受模型自造。
-    keywords=mention_texts or [query[:100] or '600519']
-    rows={};sources=[];status='ok'
-    for keyword in keywords:
-        qualified=qualified_security_code(keyword)
-        probe=security_search.search(qualified[0] if qualified else keyword)
+    keywords=directory_fragments(query,mention_texts)
+    # 单个慢源不应占完整组的等待时间。按输入顺序消费结果，复用证券搜索的目录锁和缓存。
+    def lookup(key):
+        return _lookup(key,gateway=gateway,principal=principal)
+    if len(keywords)>1:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures=[pool.submit(copy_context().run,lookup,key) for key in keywords]
+            probes=[f.result() for f in futures]
+    else:
+        probes=[lookup(key) for key in keywords]
+    # A final comma can introduce a name or a private note. Only the full
+    # listings may disambiguate it. Never teach the catalog a partial alias.
+    _,last=split_query(query)
+    if last and keywords and last not in keywords and len(keywords)<12:
+        with research_scope(turn_scope(),catalog_only=True):
+            probe=lookup(last)
+        matches=[row for row in probe['candidates'] if row.get('usable_for_confirmation')
+                 and any(last.casefold()==label.casefold() for label in (row['name'],*row.get('aliases',())))]
+        if matches:
+            keywords.append(last)
+            probes.append({**probe,'candidates':matches})
+    rows={};sources=[];status='ok';lookups={};issues={}
+    for keyword,probe in zip(keywords,probes):
+        lookups[normalize_text(keyword)]=probe['status']
+        if probe.get('directory_issues'):
+            issues[normalize_text(keyword)]=probe['directory_issues']
         sources.extend(probe.get('sources', [probe['source']]))
-        if probe['status'] not in ('ok','empty'):status='unavailable'
+        if probe['status'] not in ('ok','empty','unresolved'):status='unavailable'
+        exact = any(keyword.casefold() == label.casefold() for row in probe['candidates']
+                    for label in [row['name'],*row.get('aliases',())])
         for row in probe['candidates']:
-            row=dict(row);row['aliases']=list(set(row.get('aliases',[])+[keyword]))
-            rows[(row.get('entity_id','SEC:CN:A:'+row['code']),row.get('exchange'))]=row
+            key=(row.get('entity_id','SEC:CN:A:'+row['code']),row.get('exchange'))
+            previous=rows.get(key,{})
+            aliases=list(dict.fromkeys([*previous.get('aliases',[]),*row.get('aliases',[])]))
+            if (not exact and not security_code_token(keyword) and keyword in row['name']
+                    and keyword not in aliases and keyword != row['name']):
+                aliases.append(keyword)
+            if previous.get('usable_for_confirmation') and row.get('usable_for_confirmation') is False:
+                row=previous
+            rows[key]={**row,'aliases':aliases}
     if any(r.get('usable_for_confirmation',status=='ok') for r in rows.values()):status='ok'
-    return {'rows':list(rows.values()),'status':status,'source':{'providers':sources}, 'schema_version':'2'}
+    return {'rows':list(rows.values()),'status':status,'source':{'providers':sources},
+            'lookup_statuses':lookups,'lookup_issues':issues,'schema_version':'2'}
+
+
+def _collection_context(mentions, provider):
+    """只读本次提到的集合，快照不复制成本、数量或未提到的证券。"""
+    kinds = dict.fromkeys(kind for m in mentions for kind in m.dynamic_collection_types)
+    collections, context = [], {}
+    for kind in kinds:
+        context[kind] = {'status': 'unavailable'}
+        if not provider:
+            continue
+        try:
+            collection = provider.get_collection(kind)
+        except Exception:
+            # 读取失败只让集合不可用，显式点名的独立对象仍能继续核对。
+            continue
+        if collection is None:
+            context[kind] = {'status': 'not_recorded'}
+        elif collection.collection_type == kind and collection.authorization_status == 'authorized':
+            collections.append(collection)
+            context[kind] = {'status': 'ready' if collection.member_entity_ids else 'empty',
+                             'member_count': len(collection.member_entity_ids),
+                             'fact_version': collection.filter_definition.get('fact_version')}
+    return collections, context
+
+
+def _member_status(entity_id, kind, context, collections):
+    if not entity_id:
+        return 'unresolved'
+    if context[kind]['status'] in ('unavailable','not_recorded'):
+        return context[kind]['status']
+    group = next(c for c in collections if c.collection_type == kind)
+    if entity_id in group.member_entity_ids:
+        return 'held' if kind == 'USER_PORTFOLIO' else 'watched'
+    if entity_id in group.filter_definition.get('closed_ids', ()):
+        return 'closed'
+    return 'not_recorded'
 
 
 class DirectoryRepository:
@@ -42,7 +125,14 @@ class DirectoryRepository:
             row_kind = row.get('kind', 'stock')
             if row_kind not in ('stock','fund','index'):continue
             if row_kind=='stock' and not security_search._rows([row]):continue
-            pairs = [('SEC:CN:A:'+code,'ENTITY_01_01'), ('CO:CN:A:'+code,'ENTITY_02_01')] if row_kind=='stock' else [(row['entity_id'],row['entity_type_code'])]
+            if row_kind == 'stock':
+                # A verified counter is not an authorization to invent a domestic issuer.
+                pairs = [('SEC:HK:' + code, 'ENTITY_01_01')] if row.get('exchange') == 'HKEX' else [
+                    ('SEC:CN:A:' + code, 'ENTITY_01_01')]
+                if row.get('exchange') not in ('HKEX', 'BSE'):
+                    pairs.append(('CO:CN:A:' + code, 'ENTITY_02_01'))
+            else:
+                pairs = [(row['entity_id'],row['entity_type_code'])]
             for eid, kind in pairs:
                 identifiers = row.get('identifiers') or {'security_code':code,'company_code':code}
                 self.entities[eid] = EntityInstance(entity_id=eid,entity_type_code=kind,canonical_name=name,
@@ -58,37 +148,70 @@ class DirectoryRepository:
         return [IndexTerm(n,e.entity_id,e.entity_type_code) for e in self.entities.values() for n in [e.canonical_name,*e.aliases,*([e.identifiers['index_code']] if e.entity_type_code=='ENTITY_01_03' and e.identifiers.get('index_code') and not e.identifiers['index_code'].isdigit() else [])]]
 
 
-def resolve(query, catalog=None, prior=(), mention_texts=None):
-    query=normalize_text(text(query,'query',2000)); catalog=catalog if catalog is not None else directory(query,mention_texts)
+def resolve(query, catalog=None, prior=(), mention_texts=None, *, collection_provider=None):
+    query=text(query,'query',2000)
+    catalog=catalog if catalog is not None else directory(query,mention_texts)
     repo=DirectoryRepository(catalog['rows'],catalog.get('discovered_entities',()));extractor=MentionExtractor()
     mentions=extractor.extract(query,extractor.build_trie(repo.terms()))
     if mention_texts is not None:
         if not isinstance(mention_texts,list) or len(mention_texts)>12:raise Invalid('提及列表无效')
+        cursor = 0
+        occupied = []
         for index,raw in enumerate(mention_texts):
-            raw=normalize_text(text(raw,'mention',100))
+            raw=text(raw,'mention',100)
             if raw not in query:raise Invalid('提及必须来自用户原文')
-            start=query.index(raw);end=start+len(raw)
-            if any(m.start_offset==start and m.end_offset==end for m in mentions):continue
+            start=query.find(raw, cursor)
+            if start < 0:
+                # A model may supply mentions out of order. Never reuse a span
+                # already covered by a longer name (比亚迪电子 vs 比亚迪).
+                start=query.find(raw)
+                while start >= 0 and any(a < start+len(raw) and start < b for a,b in occupied):
+                    start=query.find(raw,start+1)
+            if start < 0:continue
+            end=start+len(raw)
+            occupied.append((start,end))
+            cursor=max(cursor,end)
+            if any(m.start_offset<=start and m.end_offset>=end for m in mentions):continue
             # 模型可提取原文片段，但候选 ID 只能来自目录；部分名称匹配仍需用户选择。
-            matches=[e for e in repo.entities.values() if any(raw.casefold() in n.casefold() for n in [e.canonical_name,*e.aliases])]
+            matches=[e for e in repo.entities.values() if not security_code_token(raw)
+                     and any(raw.casefold() in n.casefold() for n in [e.canonical_name,*e.aliases])]
+            exact = [e for e in matches if any(raw.casefold()==n.casefold() for n in [e.canonical_name,*e.aliases])]
+            matches = exact or matches
+            # A caller may echo a whole question as one hint. It must not
+            # erase a more precise, independently extracted name or code.
+            if not matches and any(start <= m.start_offset and end >= m.end_offset
+                                   and (m.candidate_entity_ids or security_code_token(m.raw_text)
+                                        or m.dynamic_collection_types) for m in mentions):
+                continue
             mentions=[m for m in mentions if not(start<=m.start_offset and end>=m.end_offset)]
             mentions.append(EntityMention(mention_id='TEXT_'+str(index),raw_text=raw,normalized_text=raw,start_offset=start,end_offset=end,candidate_entity_ids=[e.entity_id for e in matches],entity_type_candidates=list({e.entity_type_code for e in matches})))
     mentions.sort(key=lambda m:m.start_offset)
-    intents=classify_intents(query);context=Context([i.intent_code for i in intents],preferred_entity_types(intents),set())
+    collections, collection_context = _collection_context(mentions, collection_provider)
+    members = {'stock:'+eid.removeprefix('SEC:CN:A:') for collection in collections
+               if collection.collection_type=='USER_PORTFOLIO' for eid in collection.member_entity_ids
+               if eid.startswith('SEC:CN:A:')}
+    intents=classify_intents(query);context=Context([i.intent_code for i in intents],preferred_entity_types(intents),members)
+    lookups=catalog.get('lookup_statuses',{})
     retriever=CandidateRetriever(repo);disambiguator=Disambiguator(repo)
     resolved=[]
+    named_list = bool(mention_texts and mention_texts == stock_list_mentions(query,catalog['rows']))
     for m in mentions:
         local=context
         # 同一句显式区分公司和股票时，按提及后的类型词保留两个身份。
         qualifier=re.match(r'^\s*(?:的\s*)?(股票|股价|证券|公司|指数基金|基金|ETF)',query[m.end_offset:], re.I)
         suffix=qualifier.group(1) if qualifier else None
-        if suffix in ('股票','股价','证券'):
-            local=Context(['QUOTE_CHECK'],['ENTITY_01_01'],context.portfolio_members)
+        candidates=retriever.retrieve(m)
+        if suffix in ('股票','股价','证券') or not suffix and ('股票' in query or '个股' in query or collection_context or named_list):
+            local=Context(['QUOTE_CHECK'] if suffix else [*context.intent_codes,'STOCK_ANALYSIS'],['ENTITY_01_01'],context.portfolio_members)
+            # 多只证券同名或同码时，发行公司不作为额外的证券选项。单一公司/股票对仍保留关联。
+            if len(candidates)>2:
+                issuers={c.entity_id.replace('SEC:CN:A:', 'CO:CN:A:') for c in candidates
+                         if c.entity_id.startswith('SEC:CN:A:')}
+                candidates=[c for c in candidates if c.entity_id not in issuers]
         elif suffix=='公司':
             local=Context([],['ENTITY_02_01'],context.portfolio_members)
         elif suffix:
             local=Context([],['ENTITY_01_02'],context.portfolio_members)
-        candidates = retriever.retrieve(m)
         # 同码股票的旧确认不能替代这次明确的指数请求。普通代码查询仍由用户消歧。
         numeric_code = re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?', m.raw_text, re.I)
         if numeric_code or (suffix and any(c.entity_type_code == 'ENTITY_01_03' for c in candidates)):
@@ -103,7 +226,14 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
                     else ('ENTITY_01_02',))
                 candidates = [c for c in candidates if c.entity_type_code in allowed]
                 m = m.model_copy(update={'candidate_entity_ids':[c.entity_id for c in candidates]})
-        resolved.append(disambiguator.resolve(m,candidates,local))
+        item=disambiguator.resolve(m,candidates,local)
+        # A keyword such as 回购 in the question describes the research
+        # purpose. It is not an additional company for the user to confirm.
+        if named_list and item.resolution_reason=='type_only_term' and m.raw_text not in mention_texts:
+            continue
+        if not item.candidates and lookups.get(m.raw_text) in ('unavailable','stale'):
+            item.resolution_reason='directory_unavailable'
+        resolved.append(item)
     mentions=resolved
     for m in mentions:
         if m.resolution_status!='ambiguous' or any(w in query for w in ('公司','股票','证券','指数','基金')):continue
@@ -115,9 +245,9 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
     # An adjacent explicit name may disambiguate a same-code index/stock; the
     # numeric code alone never proves the type. Preserve name/code conflicts.
     for index,m in enumerate(mentions):
-        if m.resolution_status != 'ambiguous' or not re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?',m.raw_text,re.I):continue
+        if m.resolution_status != 'ambiguous' or not security_code_token(m.raw_text):continue
         neighbors=[n for n in mentions[max(0,index-1):index+2] if n is not m and n.resolved_entity_id
-                   and n.resolution_status=='resolved' and not re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?',n.raw_text,re.I)
+                   and n.resolution_status=='resolved' and not security_code_token(n.raw_text)
                    and re.fullmatch(r'[\s（(]*',query[min(n.end_offset,m.end_offset):max(n.start_offset,m.start_offset)])]
         ids={n.resolved_entity_id for n in neighbors} & set(m.candidate_entity_ids)
         if len(ids)==1:
@@ -138,9 +268,28 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
         candidates=[EntityCandidate(entity_id=c['entity_id'],entity_type_code=c['entity_type_code'],canonical_name=c['label'],confidence=1,source='本会话用户确认') for c in unique.values()]
         if not candidates:continue
         mentions.append(EntityMention(mention_id='REF_'+str(match.start()),raw_text=match.group(),start_offset=match.start(),end_offset=match.end(),candidate_entity_ids=list(unique),candidates=candidates,resolution_status='resolved' if len(candidates)==1 else 'ambiguous',resolved_entity_id=next(iter(unique)) if len(candidates)==1 else None,confidence=1,resolution_reason='conversation_confirmation'))
-    result=ScopeBuilder().build(request_id=str(uuid.uuid4()),raw_query=query,intents=intents,mentions=mentions,collections=[],tools=[],tool_warnings=[]).model_dump(mode='json')
+    result=ScopeBuilder().build(request_id=str(uuid.uuid4()),raw_query=query,intents=intents,mentions=mentions,collections=collections,tools=[],tool_warnings=[],
+        collection_statuses={key:value['status'] for key,value in collection_context.items()}).model_dump(mode='json')
     result.update(mentions=[m.model_dump(mode='json') for m in mentions],discussion_subjects=[s.model_dump(mode='json') for s in discussion_subjects(mentions,query)],confirmation_protocol='discussion_subjects_v1',provider_status=catalog['status'],source=catalog['source'],source_expires_at=catalog.get('expires_at'),requires_confirmation=True,identity_schema_version=catalog.get('schema_version'))
     result['candidates']=[c.model_dump(mode='json') for m in mentions for c in m.candidates]
+    if collection_context:result['collection_context']=collection_context
+    for subject in result['discussion_subjects']:
+        if collection_context:
+            subject['collection_status'] = {kind:_member_status(subject.get('primary_entity_id'),kind,
+                                              collection_context,collections) for kind in collection_context}
+            if not subject.get('primary_entity_id') and subject['candidates']:
+                # Pin the alternatives to the same fact version as unambiguous
+                # rows. Only the chosen status is returned to the caller.
+                subject['_candidate_collections'] = {
+                    c['entity_id']: {kind: _member_status(c['entity_id'], kind, collection_context, collections)
+                                     for kind in collection_context}
+                    for c in subject['candidates']
+                }
+        key = normalize_text(subject['raw_text'])
+        if key in lookups:
+            subject['lookup_status']=lookups[key]
+            if not subject['candidates'] and key in catalog.get('lookup_issues', {}):
+                subject['directory_issues']=catalog['lookup_issues'][key]
     details={}
     for candidate in result['candidates']:
         eid=candidate['entity_id'];entity=repo.get(eid);previous=unique.get(eid,{})

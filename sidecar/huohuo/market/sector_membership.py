@@ -116,6 +116,8 @@ def _download(index_code, session=None):
         if owned:
             # 与项目其他公开来源一致，不把用户代理环境中的凭据转发给数据商。
             client.trust_env = False
+        from ..data_plane.transport import before_http
+        before_http(ENDPOINT)
         response = client.get(
             ENDPOINT,
             params={"indexcode": index_code},
@@ -278,6 +280,8 @@ def current_members(index_code, *, session=None, clock=time.time):
     try:
         if owned:
             client.trust_env = False
+        from ..data_plane.transport import before_http
+        before_http(CURRENT_ENDPOINT)
         response = client.get(
             CURRENT_ENDPOINT,
             params={"indexcode": index_code, "pageNum": "1", "rows": "1000"},

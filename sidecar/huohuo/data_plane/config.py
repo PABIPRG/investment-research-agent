@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 from ..contracts import Invalid
 from .contracts import (
@@ -93,6 +94,13 @@ def _validate_url(spec, value: Any, _current: dict[str, Any]) -> Any:
         return ""
     if len(stripped) > spec.max_length:
         raise Invalid(f"字段 {spec.key} 超过长度上限 {spec.max_length}")
+    try:
+        parts = urlsplit(stripped)
+        if not parts.hostname or parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+            raise Invalid("网关地址不能包含账号、凭据、查询参数或片段")
+        _ = parts.port
+    except ValueError as exc:
+        raise Invalid("网关地址无效") from exc
     if not stripped.startswith(("http://", "https://")):
         raise Invalid(f"字段 {spec.key} 必须是以 http:// 或 https:// 开头的地址")
     return stripped

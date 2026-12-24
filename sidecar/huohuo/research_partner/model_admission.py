@@ -5,12 +5,13 @@ from ..execution import Conflict, digest
 from ..market.source_transitions import source_event_is_current
 from .baseline_policy import requires_comparison_baseline
 from .market_sources import MARKET_OPERATIONS, collect_market
-from .market_freshness import fresh_for_contact
+from .market_freshness import fresh_for_execution
 from .sources import trigger
 from .intraday import defer_before_start
 
 POLICY = 'hook-model-gate-v1'
 _DETAILS = {
+    'source_binding_required': '资料源或使用范围待确认，本次未向模型发送研究请求',
     'intraday_deferred': '尚未开始的行情任务已归还队列，开市后继续',
     'missing_trusted_trigger': '缺少可信的明确研究请求或委托触发事件',
     'missing_active_hook': '任务没有绑定有效的 Hook 事件',
@@ -58,9 +59,12 @@ def _schedule_matches(core, event, job, mode):
 
 def _origin(server, db, row):
     core = server.mandates
-    binding = db.execute('SELECT * FROM execution_jobs WHERE execution_id=?', (row['id'],)).fetchone()
+    from ..data_plane.tasks import blocked
+    if blocked(core.store, db, row):
+        return _decision("blocked", "source_binding_required")
+    binding = db.jobs.binding(row['id'])
     if not binding:
-        explicit = db.execute("SELECT seq FROM events WHERE execution_id=? AND kind='research.requested'", (row['id'],)).fetchone()
+        explicit = db.executions.request_sequence(row['id'])
         return _decision('model', 'explicit_user_request', request_event_seq=explicit[0]) if explicit else _decision('blocked', 'missing_trusted_trigger')
     job = core.store.get_job(binding['job_id'])
     event = core.store.get_event(job.trigger_event_id) if job and job.trigger_event_id else None
@@ -72,7 +76,7 @@ def _origin(server, db, row):
     m = core.store.get_mandate_internal(job.mandate_id)
     if not m or m.principal_id != row['principal']:
         return deny('hook_owner_mismatch')
-    generation = db.execute('SELECT generation FROM mandate_generation WHERE mandate_id=?', (job.mandate_id,)).fetchone()
+    generation = db.mandates.generation(job.mandate_id)
     if (m.status != 'tracking' or m.current_revision != job.mandate_revision
             or binding['revision'] != job.mandate_revision or not generation
             or binding['generation'] != generation[0]):
@@ -129,8 +133,8 @@ def _origin(server, db, row):
             document = core.bound_source(row['id'])
             if not document or document.get('status') != 'ok' or document.get('scope') != scope:
                 return deny('hook_source_unavailable')
-            if scope['operation'] in MARKET_OPERATIONS | {'quote_snapshot'} and not fresh_for_contact(
-                    document, scope, core.repo.clock(), getattr(server, 'calendar', None)):
+            if scope['operation'] in MARKET_OPERATIONS | {'quote_snapshot'} and not fresh_for_execution(
+                    db, row['id'], document, scope, core.repo.clock(), getattr(server, 'calendar', None)):
                 return deny('hook_source_stale_or_unknown')
     if mode == 'due_reminder':
         return deny('direct_reminder_does_not_need_model')
@@ -160,7 +164,7 @@ def _strategy_origin(server, row, job, event, base):
     if (event.hook_type != 'strategy.source' or event.producer != 'strategy-evidence'
             or event.payload.get('source_event_id') != source or not policy['event_candidates']):
         return _decision('blocked', 'strategy_hook_mismatch', **base)
-    record = service.store._connect().execute('SELECT document,fingerprint FROM strategy_events WHERE principal=? AND id=?', (row['principal'], source)).fetchone()
+    record = service.store.repositories.strategies.event(row['principal'], source)
     if not record:
         return _decision('blocked', 'strategy_source_unavailable', **base)
     document = json.loads(record[0])
@@ -178,21 +182,22 @@ def admit(server, attempt, token, phase):
     if phase not in {'prepare', 'submit'}:
         raise Invalid('未知模型准入阶段')
     repo = server.repo
-    with repo.connection(True) as db:
+    with repo.session(True) as db:
         a, row = repo._active(db, attempt, token)
         if row['principal'] != server.config['principal']:
             raise PermissionError('wrong owner')
         decision = _origin(server, db, row)
         # 已核实来源归属、但认领后恰好休市的报价复核，先归还队列等新行情。
-        if ((decision['mode'] != 'blocked' or decision['reason'] == 'hook_source_stale_or_unknown')
-                and decision.get('mandate_id')
+        review = decision.get('mandate_id') and (decision['mode'] != 'blocked'
+                                                or decision['reason'] == 'hook_source_stale_or_unknown')
+        if ((review or decision['reason'] == 'source_binding_required')
                 and defer_before_start(server.mandates, db, a, row)):
             decision.update(mode='blocked', reason='intraday_deferred', detail=_DETAILS['intraday_deferred'])
         decision.update(execution_id=row['id'], attempt_id=attempt, phase=phase, lease_until=a['lease_until'])
         if decision['mode'] == 'model':
             # 同一业务执行不因新 attempt、超时或丢失准入响应再次取得提交资格。
-            last = db.execute("SELECT seq FROM events WHERE execution_id=? AND kind='model.submission_reserved' ORDER BY seq DESC LIMIT 1", (row['id'],)).fetchone()
-            retry = db.execute("SELECT seq FROM events WHERE execution_id=? AND kind='execution.retry' ORDER BY seq DESC LIMIT 1", (row['id'],)).fetchone()
+            last = db.executions.model_sequence(row['id'])
+            retry = db.executions.execution_sequence(row['id'])
             if last and (decision.get('job_id') or not retry or retry[0] < last[0]):
                 decision.update(mode='blocked', reason='model_submission_already_reserved',
                                 detail=_DETAILS['model_submission_already_reserved'])
@@ -204,12 +209,9 @@ def admit(server, attempt, token, phase):
 
 def run_program(server, attempt, token, loader=None):
     repo, core = server.repo, server.mandates
-    with repo.connection() as db:
-        a, row = repo._attempt(db, attempt, token)
-        if row['principal'] != server.config['principal']:
-            raise PermissionError('wrong owner')
-        if a['result_hash']:
-            return repo.finish(attempt, token, json.loads(row['result']))
+    receipt = repo.replay_program(server.config["principal"], attempt, token)
+    if receipt is not None:
+        return receipt
     decision = admit(server, attempt, token, 'prepare')
     if decision['reason'] == 'intraday_deferred':
         return {'status': 'queued', 'execution_id': decision['execution_id']}
@@ -225,8 +227,12 @@ def run_program(server, attempt, token, loader=None):
     scope = job['scope']
     if scope.get('kind') == 'strategy':
         raise Invalid('策略计算使用原领域执行器')
+    evidence = None
     document = core.bound_source(job['execution_id'])
     try:
+        if getattr(core.store,"source_gateway",None):
+            from ..data_plane.tasks import collect_attempt
+            document = evidence = collect_attempt(server,job,attempt,token,program=True)
         if document is None:
             if loader:
                 document = loader(scope)
@@ -235,9 +241,10 @@ def run_program(server, attempt, token, loader=None):
             else:
                 document = server.researcher(scope)
         if (document.get('status') != 'ok' or document.get('scope') != scope
-                or not fresh_for_contact(document, scope, repo.clock(), server.calendar)):
+                or not fresh_for_execution(core.store.repositories, job['execution_id'], document,
+                                           scope, repo.clock(), server.calendar)):
             return repo.finish(attempt, token, {'status': 'failed', 'failure_code': 'source_stale_or_unknown', 'error': '程序检查资料缺失、过期或口径未知；未调用模型，也不视为条件不满足。'})
-        evidence = repo.save_evidence(attempt, token, document)
+        evidence = evidence or repo.save_evidence(attempt, token, document)
     except (Conflict, PermissionError):
         raise
     except Exception:

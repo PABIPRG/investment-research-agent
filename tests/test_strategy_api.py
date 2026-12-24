@@ -12,10 +12,6 @@ class StrategyApi(unittest.TestCase):
       'principal':'alice','instance_id':'strategy-api-tests','user_token':'test-user','worker_token':'test-worker'})
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
   self.client=build_opener(ProxyHandler({}))
-  from huohuo.research_entities.security_search import search,reset_cache
-  reset_cache()
-  for code in ('600519','000001'):
-      search(code,loader=lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
 
  def tearDown(self):
   self.server.shutdown();self.server.server_close();self.thread.join();self.server.mandates.store.close();self.tmp.cleanup()
@@ -26,6 +22,48 @@ class StrategyApi(unittest.TestCase):
    with self.client.open(req,timeout=3) as r:return r.status,json.load(r)
   except HTTPError as e:
    with e:return e.code,json.load(e)
+ def test_storage_errors_are_distinct_from_empty_history_and_never_include_driver_details(self):
+  from unittest.mock import patch
+  from huohuo.research_partner.errors import StorageCorruption, StorageUnavailable
+  for error,code,label in [(StorageUnavailable,503,'storage_unavailable'),(StorageCorruption,500,'storage_corruption')]:
+   with patch.object(self.server.repo,'recent',side_effect=error('private database path')):
+    self.assertEqual(self.call('/executions'),(code,{'error':label}))
+  self.assertEqual(self.call('/executions')[0],200)
+ def test_unbound_events_and_scheduling_never_enter_current_worker(self):
+  from huohuo.strategies.schedule import DEFAULT
+  plan=self.call('/strategies')[1]['automation']
+  self.assertEqual(plan["source_status"],"waiting_for_binding")
+  payload={**{k:plan[k] for k in DEFAULT},'enabled':True}
+  status,reason=self.call('/strategies/prepare',dict(action='schedule',payload=payload,session_id='c',request_key='pending'))
+  self.assertEqual(status,400)
+  self.assertIn('资料源',reason['detail'])
+  self.assertEqual(self.call('/worker/strategies/events',{'events':[{'title':'未核实事件'}]},'test-worker')[0],400)
+  self.assertEqual(self.call('/worker/strategies/planner/claim',{'worker_id':'idle'},'test-worker'),(200,None))
+  self.assertEqual(self.server.mandates.store._connect().execute('SELECT count(*) FROM strategy_events').fetchone()[0],0)
+
+ def test_chat_reads_and_binds_in_one_snapshot_but_local_query_keeps_read_only_path(self):
+  import sqlite3
+  from unittest.mock import patch
+  api = self.server.strategies
+  read = api.read
+  writable = []
+  def observe(*args):
+   result = read(*args)
+   writer = sqlite3.connect(api.store.path,timeout=0)
+   try:
+    writer.execute("BEGIN IMMEDIATE")
+    writable.append(True)
+   except sqlite3.OperationalError as exc:
+    if "locked" not in str(exc):raise
+    writable.append(False)
+   finally:
+    writer.close()
+   return result
+  with patch.object(api,"read",side_effect=observe):
+   self.assertEqual(self.call("/strategies/query",{})[0],200)
+   self.assertEqual(self.call("/strategies/query",{"chat_session_id":"bound"})[0],200)
+  self.assertEqual(writable,[True,False])
+
  def test_duplicate_port_cannot_interrupt_existing_strategy_runs(self):
   from unittest.mock import patch
   from huohuo.strategies.service import Strategies
@@ -101,6 +139,8 @@ class StrategyApi(unittest.TestCase):
   self.assertIn('风险警示',str(view))
   self.assertEqual(docs.get('strategies',sid)['evolve']['note'],old)
  def test_three_real_research_tools_share_local_owner_state(self):
+  from source_fixtures import directory
+  directory(self.server)
   create={'session_id':'chat','request_key':'create-one','action':'create','payload':{
       'name':'接口测试候选','kind':'momentum','params':{'n':10},'direction':'利好',
       'securities':[{'code':'600519','name':'贵州茅台'}],'rationale':'明确合成接口测试'}}
@@ -115,3 +155,22 @@ class StrategyApi(unittest.TestCase):
    self.assertTrue(value['evidence_id'])
   self.assertEqual(self.call('/strategies')[1]['pool']['counts']['candidate'],1)
   self.assertEqual(self.call('/strategies/query',{'request_key':'create-one'})[1]['runs'][0]['request_key'],'create-one')
+  # A local backtest with no verifiable model permission must not be projected into either chat path.
+  store = self.server.mandates.store
+  from huohuo.strategies.storage import Documents
+  with store.transaction():
+   docs = Documents(store,"alice")
+   sid = next(iter(docs.all("strategies")))
+   docs.update("strategies",sid,backtest={"private":"LOCAL-ONLY"})
+  status, data = self.call("/strategies/query", {"chat_session_id":"chat"})
+  self.assertEqual(status, 200)
+  self.assertEqual(data["source_status"], "local_only")
+  self.assertEqual(data["strategies"],[{"id":sid,"revision":docs.get("strategies",sid)["revision"]}])
+  self.assertNotIn("LOCAL-ONLY", str(data))
+  self.assertEqual(data["runs"][0]["status"],"completed")
+  self.assertIn("LOCAL-ONLY", str(self.call("/strategies/query",{})[1]))
+  status, data = self.call('/research-tools/run',{'session_id':'chat','call_id':'after-backtest',
+                         'tool_id':'strategy_pool_lookup','arguments':{}})
+  self.assertEqual(status,200)
+  self.assertEqual(data["status"],"unavailable")
+  self.assertNotIn("LOCAL-ONLY",str(data))

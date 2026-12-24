@@ -6,25 +6,18 @@ from .execution import Missing, digest
 from .notifications.presentation import decision_message, execution_conclusion
 
 PAGE_SIZE = 5
-EXECUTIONS = " executions e JOIN execution_jobs x ON x.execution_id=e.id "
-EVIDENCE = """ evidence v JOIN attempts a ON a.id=v.attempt_id
-               JOIN execution_jobs x ON x.execution_id=a.execution_id """
-RESULTS = "research_job_results r JOIN execution_jobs x USING(job_id)"
 
 
 def summarize(core, db, mid, view):
     revision = view['mandate']['current_revision']
-    latest = db.execute(
-        "SELECT e.id AS execution_id,e.status,e.created_at,e.updated_at,substr(json_extract(e.result,'$.error'),1,240) AS error,x.revision AS mandate_revision,x.job_id FROM "
-        + EXECUTIONS + " WHERE x.mandate_id=? ORDER BY (x.revision=?) DESC,e.created_at DESC,e.id DESC LIMIT 1",
-        (mid, revision)).fetchone()
+    latest = db.history.latest(mid, revision)
     view['executions'] = [dict(latest)] if latest else []
     if latest:
         view['executions'][0]['result'] = {'error': latest['error']} if latest['error'] else None
     view['results'] = []
     view['decisions'] = [d.model_dump(mode='json') for d in core.store.list_contact_decisions(mid, limit=1)]
     if latest and view['execution_mode'] == 'program_price':
-        row = db.execute("SELECT stale FROM research_job_results WHERE job_id=?", (latest['job_id'],)).fetchone()
+        row = db.history.stale(latest['job_id'])
         if row:
             view['results'] = [{'stale': bool(row[0]), 'job_id': latest['job_id'],
                                 'structured_result': {'execution_id': latest['execution_id']}}]
@@ -35,65 +28,44 @@ def summarize(core, db, mid, view):
         view['baseline'] = {'execution_id': view['baseline'].get('execution_id')}
     view['evidence'] = []
     view['counts'] = {
-        'research': db.execute("SELECT count(*) FROM execution_jobs WHERE mandate_id=?", (mid,)).fetchone()[0],
-        'notifications': db.execute("SELECT count(*) FROM contact_decisions WHERE mandate_id=?", (mid,)).fetchone()[0],
-        'evidence': db.execute("SELECT count(*) FROM " + EVIDENCE + " WHERE x.mandate_id=?", (mid,)).fetchone()[0],
+        'research': db.history.execution_count(mid)[0],
+        'notifications': db.history.decision_count(mid)[0],
+        'evidence': db.history.evidence_count(mid),
     }
-    states = {r[0] for r in db.execute("SELECT DISTINCT e.status FROM " + EXECUTIONS +
-              " WHERE x.mandate_id=? AND x.revision=?", (mid, revision))}
+    states = set(db.history.states(mid, revision))
     view['active_execution'] = bool(states & {'queued', 'running'})
     view['retryable_execution'] = bool(states & {'failed', 'interrupted'}) and not view['active_execution']
 
 
-def history_page(core, principal, mid, section, mode='first', cursor=None):
+def history_page(core, principal, mid, section, mode='first', cursor=None, *, chat=None):
+    from .data_plane.mandate_reads import filter_results
+    with core.store.read_snapshot() if chat is None else core.store.transaction():
+        view = _page(core,principal,mid,section,mode,cursor)
+        return filter_results(core.store,principal,view,local=chat is None,chat=chat)
+
+
+def _page(core, principal, mid, section, mode, cursor):
     # Check ownership even for pages with no matching records.
     plan = core.service.get(core.context(principal), mid)
-    db = core.store._connect()
-    tables = {
-        'research': (EXECUTIONS, 'e', 'id', 'x.mandate_id', mid),
-        'activity': (EXECUTIONS, 'e', 'id', 'x.mandate_id', mid),
-        'evidence': (EVIDENCE, 'v', 'id', 'x.mandate_id', mid),
-        'notifications': ('contact_decisions d', 'd', 'decision_id', 'd.mandate_id', mid),
-        'sources': ('source_versions s', 's', 'event_id', 's.scope_key', digest(plan['revision']['scope'])),
-        'facts': ('investment_run_facts f JOIN execution_jobs x USING(execution_id)', 'f', 'execution_id', 'x.mandate_id', mid),
-    }
-    if section not in tables or mode not in ('first', 'after', 'at') or (mode == 'first') != (cursor is None):
-        raise Invalid('无效的历史分页')
-    table, alias, key, owner, value = tables[section]
-    fields = {'research': 'e.*,x.revision AS mandate_revision,x.job_id',
-              'activity': """e.id,e.status,e.created_at,e.updated_at,x.revision AS mandate_revision,
-                  json_extract(e.scope,'$.operation') AS operation,
-                  (SELECT json_extract(r.basis_json, '$.entity_confirmation.label') FROM mandate_revisions r
-                     WHERE r.mandate_id=x.mandate_id AND r.revision=x.revision
-                       AND json_extract(r.basis_json,'$.entity_confirmation.entity_id') =
-                           json_extract(e.scope,'$.entity_id')) AS subject_label,
-                  substr(json_extract(e.result,'$.summary'),1,1601) AS summary,
-                  substr(json_extract(e.result,'$.error'),1,241) AS error,
-                  json_array_length(e.result,'$.evidence_ids') AS evidence_count,
-                  EXISTS(SELECT 1 FROM json_each(e.result,'$.judgements') j
-                    WHERE json_extract(j.value,'$.judgement') IN ('unknown','error')) AS uncertain""",
-              'evidence': 'v.*,a.status AS attempt_status',
-              'sources': 's.event_id,s.version,s.source,s.observed_at'}.get(section, alias + '.*')
-    query = ' FROM ' + table + ' WHERE ' + owner + '=?'
-    params = [value]
-    if section == 'activity':
-        query += " AND e.status IN ('succeeded','failed','interrupted')"
-    if section == 'sources':
-        query += ' AND s.principal=?'
-        params.append(principal)
-    # Use the record's stable timestamp and unique id as a keyset, also for notification deep links.
-    stamp = {'sources': 'observed_at', 'facts': None}.get(section, 'created_at')
-    ordering = ([alias + '.' + stamp] if stamp else []) + [alias + '.' + key]
-    if cursor is not None:
-        anchor = db.execute('SELECT ' + ','.join(ordering) + query + ' AND ' + alias + '.' + key + '=?',
-                            [*params, cursor]).fetchone()
-        if anchor is None:
-            raise Missing('找不到指定的历史记录')
-        operator = '<=' if mode == 'at' else '<'
-        query += ' AND (' + ','.join(ordering) + ')' + operator + '(' + ','.join('?' for _ in anchor) + ')'
-        params.extend(tuple(anchor))
-    rows = db.execute('SELECT ' + fields + query + ' ORDER BY ' + ','.join(x+' DESC' for x in ordering)
-                      + ' LIMIT ?', [*params, PAGE_SIZE + 1]).fetchall()
+    db = core.store.repositories
+    keys = {"research": "id", "activity": "id", "evidence": "id", "notifications": "decision_id",
+            "sources": "event_id", "facts": "execution_id"}
+    if section not in keys or mode not in ("first", "after", "at") or (mode == "first") != (cursor is None):
+        raise Invalid("无效的历史分页")
+    key = keys[section]
+    scope_key = digest(plan["revision"]["scope"])
+    rows = db.history.page(
+        principal=principal,
+        mid=mid,
+        section=section,
+        scope_key=scope_key,
+        managed=bool(getattr(core.store, "source_gateway", None)),
+        cursor=cursor,
+        inclusive=mode == "at",
+        limit=PAGE_SIZE + 1,
+    )
+    if rows is None:
+        raise Missing("找不到指定的历史记录")
     page = rows[:PAGE_SIZE]
     result = {'next_cursor': page[-1][key] if len(rows) > PAGE_SIZE else None}
     if section == 'activity':
@@ -116,14 +88,13 @@ def history_page(core, principal, mid, section, mode='first', cursor=None):
         return dict(result, sources=[dict(row) for row in page])
     if section == 'facts':
         return dict(result, fact_snapshots=[dict(r, members=json.loads(r['members'])) for r in page],
-                    executions=[dict(db.execute('SELECT id AS execution_id,created_at FROM executions WHERE id=?',
-                                                (r['execution_id'],)).fetchone()) for r in page])
+                    executions=[dict(db.history.execution_time(r['execution_id'])) for r in page])
     if section == 'evidence':
         return dict(result, evidence=[dict(json.loads(r['document']), evidence_id=r['id'],
                     attempt_id=r['attempt_id'], attempt_status=r['attempt_status']) for r in page])
     if section == 'notifications':
         result['decisions'] = [
-            dict(core.store._decision_from_row(row).model_dump(mode='json'),
+            dict(db.history.decision(row).model_dump(mode='json'),
                  research_conclusion=decision_message(core.store, row['decision_id'], research_only=True))
             for row in page
         ]
@@ -132,15 +103,14 @@ def history_page(core, principal, mid, section, mode='first', cursor=None):
     else:
         result['executions'] = []
         for row in page:
-            execution = dict(core.repo._view(row), mandate_revision=row['mandate_revision'])
+            execution = dict(core.repo._view(row,local=True), mandate_revision=row['mandate_revision'])
             if execution['scope'].get('operation') == 'market_brief' or execution['status'] == 'failed':
                 execution['research_conclusion'] = execution_conclusion(core.store, execution['execution_id'])
             result['executions'].append(execution)
     jobs = {r['job_id'] for r in page if r['job_id']}
     result['results'], result['evidence'] = [], []
     for job in jobs:
-        saved = db.execute('SELECT r.job_id,r.stale,r.evidence_batch_id,r.structured_result_json,x.execution_id FROM '
-                           + RESULTS + ' WHERE x.mandate_id=? AND r.job_id=?', (mid, job)).fetchall()
+        saved = db.history.job_results(mid, job)
         for r in saved:
             result['results'].append(dict(job_id=job, stale=bool(r['stale']), evidence_batch_id=r['evidence_batch_id'],
                                           structured_result=json.loads(r['structured_result_json'])))
@@ -156,9 +126,7 @@ def history_page(core, principal, mid, section, mode='first', cursor=None):
                 if item['job_id'] == job:
                     refs.update(item['structured_result'].get('evidence_ids') or [])
         if refs:
-            rows = db.execute('SELECT v.*,a.status AS attempt_status FROM ' + EVIDENCE +
-                ' WHERE x.mandate_id=? AND x.job_id=? AND v.id IN (SELECT value FROM json_each(?))'
-                ' ORDER BY v.created_at,v.id LIMIT ?', (mid,job,json.dumps(sorted(refs)),PAGE_SIZE))
+            rows = db.history.job_evidence(mid, job, sorted(refs), PAGE_SIZE)
             result['evidence'].extend(dict(json.loads(r['document']), evidence_id=r['id'],
                 attempt_id=r['attempt_id'], attempt_status=r['attempt_status']) for r in rows)
     return result

@@ -47,6 +47,7 @@ function collectOptions(children: ReactNode): OptionItem[] {
 
 /** Unified custom dropdown preserving native form value, validation and keyboard semantics. */
 export function Select({
+  appearance = 'field',
   value,
   defaultValue,
   onChange,
@@ -59,7 +60,8 @@ export function Select({
   children,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
-}: ComponentProps<'select'>) {
+  'aria-describedby': ariaDescribedBy,
+}: ComponentProps<'select'> & { appearance?: 'field' | 'setting' }) {
   const options = useMemo(() => collectOptions(children), [children])
   const controlled = value !== undefined
   const initial =
@@ -142,6 +144,7 @@ export function Select({
     <span
       ref={rootRef}
       className={`${css.select}${className ? ` ${className}` : ''}`}
+      data-appearance={appearance}
       style={style}
     >
       <button
@@ -149,10 +152,12 @@ export function Select({
         id={id}
         type="button"
         role="combobox"
+        value={currentValue}
         className={css.selectTrigger}
         disabled={disabled}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
@@ -215,6 +220,7 @@ export function Select({
                 role="option"
                 aria-selected={isSelected}
                 aria-disabled={item.disabled || undefined}
+                data-value={item.value}
               >
                 <button
                   type="button"

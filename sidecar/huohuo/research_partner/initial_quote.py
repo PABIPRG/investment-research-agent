@@ -16,14 +16,7 @@ def baseline_key(mid, revision, generation):
 
 def _awaiting_creation(db, mid, revision):
     # 来源 catch_up 可能先于分批发布的创建事件。失败或已消费的事件不阻塞队列。
-    return db.execute("""WITH awaiting AS (
-            SELECT aggregate_id,event_type,payload_json FROM event_outbox WHERE status='pending'
-            UNION ALL
-            SELECT o.aggregate_id,o.event_type,o.payload_json FROM event_inbox i
-            JOIN event_outbox o ON o.outbox_id=i.event_id WHERE i.status='pending'
-        ) SELECT 1 FROM awaiting WHERE aggregate_id=? AND json_extract(payload_json,'$.revision')=?
-          AND event_type IN ('mandate.created','mandate.requirements_completed','mandate.resumed')
-          LIMIT 1""", (mid, revision)).fetchone() is not None
+    return db.jobs.awaiting_creation(mid, revision) is not None
 
 
 def _identity(doc, scope, now):
@@ -42,9 +35,7 @@ def _identity(doc, scope, now):
 
 
 def _bind(db, job_id, event_id, document_json):
-    db.execute("""UPDATE research_jobs SET checkpoint_json=json_set(checkpoint_json,
-               '$.initial_quote_event', ?, '$.intraday_quote', json(?)) WHERE job_id=?""",
-               (event_id, document_json, job_id))
+    db.jobs.bind_initial_quote(event_id, document_json, job_id)
 
 
 def _covered(db, initial, review, document, revision, now):
@@ -55,8 +46,7 @@ def _covered(db, initial, review, document, revision, now):
     refs = json.loads(initial['result']).get('evidence_ids', [])
     if len(refs) != 1:
         return False
-    evidence = db.execute('SELECT document FROM evidence WHERE id=? AND attempt_id=?',
-                          (refs[0], initial['current_attempt'])).fetchone()
+    evidence = db.executions.document(refs[0], initial['current_attempt'])
     if not evidence:
         return False
     actual = json.loads(evidence[0])
@@ -78,8 +68,7 @@ def _covered(db, initial, review, document, revision, now):
     if (initial['status'] == 'running' and observed[1] < candidate[1]
             and not requires_comparison_baseline(revision.contact_policy)):
         # 仅处理尚未接收的迟到核价。保留两次执行，较早的报价不再获得新的提醒资格。
-        db.execute("""UPDATE research_jobs SET checkpoint_json=json_set(checkpoint_json,
-                      '$.superseded_by_quote', ?) WHERE job_id=?""", (review['trigger_event_id'], initial['job_id']))
+        db.jobs.mark_superseded(review['trigger_event_id'], initial['job_id'])
     return False
 
 
@@ -87,10 +76,7 @@ def _already_paired(db, row, initial):
     # 已经绑定或核对过的事件不可重复使用。独立取证尚未返回时可继续等待当前报价。
     if json.loads(initial['checkpoint_json']).get('initial_quote_event'):
         return True
-    previous = db.execute("""SELECT status,trigger_event_id FROM research_jobs
-        WHERE mandate_id=? AND mandate_revision=? AND action='event_review'
-          AND job_id!=? AND json_extract(checkpoint_json,'$.initial_job')=?""",
-        (row['mandate_id'], row['mandate_revision'], row['job_id'], initial['job_id']))
+    previous = db.jobs.paired_reviews(row['mandate_id'], row['mandate_revision'], row['job_id'], initial['job_id'])
     for review in previous:
         if review['status'] == 'cancelled':
             continue
@@ -105,22 +91,13 @@ def hold_review(db, row, revision, now):
             or 'position_risk' in revision.basis or 't_trade' in revision.basis):
         return False
     mid, rev, generation = row['mandate_id'], row['mandate_revision'], row['generation']
-    source = db.execute('SELECT document FROM source_versions WHERE event_id=? AND principal=? AND scope_key=?',
-                        (row['trigger_event_id'], row['principal_id'], digest(revision.scope))).fetchone()
+    source = db.market.event_document(row['principal_id'], digest(revision.scope), row['trigger_event_id'])
     if not source:
         return False  # 投资事实、手动补做等事件不参与。
     if not source_event_is_current(db, row['trigger_event_id']):
-        db.execute("""UPDATE research_jobs SET status='cancelled',last_error='已由新报价接替'
-                      WHERE job_id=?""", (row['job_id'],))
+        db.jobs.supersede_quote(row['job_id'])
         return True
-    initial = db.execute("""SELECT j.job_id,j.status,j.checkpoint_json,e.id,e.status AS execution_status,
-            e.current_attempt,e.result,r.stale
-        FROM research_jobs j LEFT JOIN execution_jobs x ON x.job_id=j.job_id
-        LEFT JOIN executions e ON e.id=x.execution_id
-        LEFT JOIN research_job_results r ON r.job_id=j.job_id AND r.run_id=e.current_attempt
-        WHERE j.dedupe_key=? AND j.action='baseline_review' AND j.mandate_id=? AND j.mandate_revision=?
-          AND (x.job_id IS NULL OR x.generation=?)""",
-        (baseline_key(mid, rev, generation), mid, rev, generation)).fetchone()
+    initial = db.jobs.initial_review(baseline_key(mid, rev, generation), mid, rev, generation)
     if not initial:
         return _awaiting_creation(db, mid, rev)
     if initial['status'] not in ('pending', 'running', 'completed'):
@@ -132,15 +109,12 @@ def hold_review(db, row, revision, now):
     if not fresh_for_contact(document, revision.scope, now):
         return False
     if 'initial_job' not in checkpoint:
-        db.execute("""UPDATE research_jobs SET checkpoint_json=json_set(checkpoint_json, '$.initial_job', ?)
-                      WHERE job_id=?""", (initial['job_id'], row['job_id']))
+        db.jobs.link_initial(initial['job_id'], row['job_id'])
     if initial['status'] == 'pending' or initial['execution_status'] in ('queued', 'running'):
         return True
     if not _covered(db, initial, row, document, revision, now):
         return False
-    db.execute("""UPDATE research_jobs SET status='cancelled',
-                  checkpoint_json=json_set(checkpoint_json, '$.covered_by', ?)
-                  WHERE job_id=?""", (initial['id'], row['job_id']))
+    db.jobs.cover_review(initial['id'], row['job_id'])
     return True
 
 
@@ -149,16 +123,7 @@ def bind_on_claim(db, execution, now):
     scope = json.loads(execution['scope'])
     if scope.get('operation') not in ('market_quote', 'quote_snapshot'):
         return
-    pair = db.execute("""SELECT b.job_id,q.trigger_event_id,r.contact_policy_json,
-            COALESCE(json_extract(q.checkpoint_json,'$.intraday_quote'),v.document) AS document
-        FROM execution_jobs x JOIN research_jobs b ON b.job_id=x.job_id
-        JOIN mandate_revisions r ON r.mandate_id=x.mandate_id AND r.revision=x.revision
-        JOIN research_jobs q ON q.mandate_id=x.mandate_id AND q.mandate_revision=x.revision
-        JOIN source_versions v ON v.event_id=q.trigger_event_id
-        WHERE x.execution_id=? AND b.action='baseline_review' AND x.generation=b.cancel_generation
-          AND q.action='event_review' AND q.status='pending'
-          AND json_extract(q.checkpoint_json,'$.initial_job')=b.job_id
-          AND v.principal=? AND v.scope_key=?""", (execution['id'], execution['principal'], digest(scope))).fetchone()
+    pair = db.jobs.paired_quote(execution['id'], execution['principal'], digest(scope))
     # 需比较基准的语义研究沿用原来的独立取证，避免新事件使初查基准失去建立资格。
     if (pair and not requires_comparison_baseline(json.loads(pair['contact_policy_json']))
             and source_event_is_current(db, pair['trigger_event_id'])

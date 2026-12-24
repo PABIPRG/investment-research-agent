@@ -24,7 +24,9 @@ export function EvolutionProgress({
   const names = Object.fromEntries(strategy.securities.map((item) => [item.code, item.name]))
   return (
     <>
-      {item.band === 'candidate' ? (
+      {item.band === 'pending' ? (
+        <p>{item.statusText}</p>
+      ) : item.band === 'candidate' ? (
         <p>先完成回测，再用之后的模拟表现评估这条策略。</p>
       ) : item.band === 'stopped' ? (
         <p>跟踪已停止，之前的评估结果仍可查看。</p>

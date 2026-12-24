@@ -34,6 +34,10 @@ NON_CACHEABLE_TOOLS = {
     "strategy_pool_lookup",
     "strategy_attribution_lookup",
     "strategy_evolution_preview",
+    # Reselect the enabled source for each call and revalidate page versions.
+    "announcement_search",
+    "announcement_document_lookup",
+    "financials_lookup",
 }
 
 _TTL_BY_TOOL = {
@@ -67,15 +71,12 @@ _TTL_BY_TOOL = {
     "performance_express_lookup": 3600,
     "ipo_detail_lookup": 86400,
     # 新闻与公告：十几分钟
-    "announcement_search": 900,
-    "announcement_document_lookup": 900,
     "event_timeline_lookup": 900,
     "macro_event_search": 900,
     "market_news_lookup": 300,
     "policy_search": 900,
     "regional_policy_search": 900,
     # 财务、公司资料与产业链：小时到天级
-    "financials_lookup": 21600,
     "company_profile": 21600,
     "company_governance_lookup": 21600,
     "theme_constituents_lookup": 3600,

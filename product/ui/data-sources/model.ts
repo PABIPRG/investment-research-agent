@@ -1,3 +1,8 @@
+import { markets, upstreamLabels } from '../../source-agreements.js'
+export { markets, upstreamLabels }
+export { forUpstream } from '../../source-agreements.js'
+import { capabilityLabels } from '../../source-agreements.js'
+export { capabilityLabels }
 import { productFetch } from '../transport.js'
 
 export type ConfigFieldSpec = {
@@ -64,6 +69,10 @@ export type CacheStats = {
 
 export type DataPlaneState = {
   providers: ProviderView[]
+  connections: Connection[]
+  routes: Route[]
+  upstreams: { upstream: string; revision: number; enabled: boolean }[]
+  pending: { mandates: number; status: string; reason: string }
   cache_stats: CacheStats | null
   supported_kinds: string[]
 }
@@ -81,17 +90,6 @@ export const tierLabels: Record<string, string> = {
   L1: '公开免费',
   L2: '用户自带凭证 (BYOK)',
   L3: '机构预留',
-}
-
-export const capabilityLabels: Record<string, string> = {
-  daily_ohlcv: '日线行情',
-  quote_snapshot: '实时快照',
-  financial_summary: '财务摘要',
-  announcements: '公司公告',
-  company_profile: '公司资料',
-  trading_calendar: '交易日历',
-  index_daily: '指数日线',
-  news: '市场快讯',
 }
 
 export const assetClassLabels: Record<string, string> = {
@@ -113,8 +111,6 @@ export const healthLabels: Record<string, string> = {
   circuit_open: '已熔断',
   unconfigured: '未配置',
 }
-
-export const scopeNote = '当前版本仅覆盖沪深 A 股与 A 股场内 ETF（含 A 股宽基指数日线）。'
 
 export const tierNote =
   'L0 官方原始披露 · L1 公开免费接口 · L2 用户自带凭证（BYOK，个人自用自负合规责任）· L3 机构授权预留。'
@@ -151,6 +147,8 @@ export function fetchDataPlane(): Promise<DataPlaneState> {
 }
 
 export type DataPlaneCommandOperation =
+  | 'agreement'
+  | 'connection'
   | 'preferences'
   | 'config'
   | 'test_connection'
@@ -163,4 +161,104 @@ export function runDataPlaneCommand(
   payload: Record<string, unknown>,
 ): Promise<any> {
   return call('data-plane-command', { operation, ...payload })
+}
+
+export const reasonLabels: Record<string, string> = {
+  restored: '业务库已恢复，请核对凭据和使用范围后再启用',
+  allow: '可检测',
+  unknown: '范围待确认',
+  deny: '范围受限',
+  disabled: '已停用',
+  unconfigured: '待配置',
+  stale: '需重新检测',
+  control: '待核对',
+  upstream_disabled: '实际来源已停用',
+  verified: '样本已验证',
+  unavailable: '检测失败',
+  rate_limited: '额度不足',
+  timeout: '请求超时',
+  invalid: '口径未通过核对',
+  incomplete: '资料不完整',
+  circuit_open: '连续失败，暂缓请求',
+  empty: '样本无记录',
+  no_sample: '暂无检测样本',
+  expired: '已过期',
+  not_started: '尚未生效',
+  unsupported: '未接入',
+  range_exceeded: '超出允许区间',
+  error: '配置待核对',
+  recipient: '接收方受限',
+  fields: '字段受限',
+}
+export type Right = 'allow' | 'deny' | 'unknown'
+export type Rights = Record<string, Right>
+export type Target = { market: string; capability: string; upstream: string }
+export type Coverage = Target & {
+  rights: Rights
+  sample: string
+  sample_id: string
+  upstream_enabled: boolean
+  test_state: string
+}
+export type Route = Pick<Target, 'market' | 'capability'> & {
+  revision: number
+  mode: 'auto' | 'prefer' | 'only'
+  connections: string[]
+}
+export type Rule = Omit<Target, 'upstream'> & { upstream?: string; rights: Rights }
+export type Scope = {
+  rights?: Rights
+  rules?: Rule[]
+  expires_at?: number
+  starts_at?: number
+  max_days?: number
+  basis?: string
+  recipients?: string[]
+  fields?: string[]
+}
+export type Connection = ProviderView & {
+  connection_id: string
+  adapter_id: string
+  scope: Scope
+  scope_status: string
+  rights: Rights
+  removable: boolean
+  dependencies: Route[]
+  coverage: Coverage[]
+  scope_revision: number
+  credential_revision: number
+  checks: (Target & {
+    status: string
+    checked_at: string
+    details: { sample: string; count?: number; reason?: string }
+  })[]
+  history: (Target & {
+    status: string
+    reason: string
+    created_at: string
+    quality?: { expected: number; accepted: number; rejected: number; reason: string }
+  })[]
+}
+export function sameTarget(a: Target, b: Target) {
+  return a.market === b.market && a.capability === b.capability && a.upstream === b.upstream
+}
+export function targetLabel(item: Target) {
+  return [
+    markets[item.market],
+    capabilityLabels[item.capability],
+    upstreamLabels[item.upstream] ?? item.upstream,
+  ].join(' · ')
+}
+export function connectionCommand(command: Record<string, unknown>) {
+  return runDataPlaneCommand('connection', {
+    command: { ...command, request_id: command.request_id ?? crypto.randomUUID() },
+  })
+}
+export function forConnection(c: Connection, patch: Record<string, unknown>) {
+  return {
+    action: 'update',
+    connection_id: c.connection_id,
+    expected_revision: c.revision,
+    ...patch,
+  }
 }

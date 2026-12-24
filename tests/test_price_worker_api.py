@@ -21,6 +21,15 @@ class PriceWorkerApi(unittest.TestCase):
         c = core.entities.confirm('owner', 'test', r['snapshot_id'], r['version'], {r['mentions'][0]['mention_id']: SCOPE['entity_id']}, 'synthetic')
         core.create('owner', {'request_key': 'create-price-api', 'scope': SCOPE, 'goal': '合成到价提醒', 'contact_note': '仅应用内', 'session_id': 'test',
                              'confirmation_id': c['confirmations'][0]['confirmation_id'], 'contact_rule': {'mode': 'condition', 'condition': {'type': 'numeric', 'metric': 'price', 'operator': '>', 'threshold': 100}}})
+        self.assertEqual(self.call('/worker/claim', {'worker_id':'api-test','admission_policy':'hook-model-gate-v1'},'worker-secret'),(200,None))
+        self.assertEqual(self.call('/data-plane/providers')[1]['pending']['mandates'],1)
+        for summary in (True,False):
+            item = core.list("owner",summary=summary)["items"][0]
+            self.assertFalse(item["monitoring"]["enabled"])
+            self.assertEqual(item["monitoring"]["status"],"waiting_for_binding")
+            self.assertIn("资料源",item["monitoring"]["detail"])
+        # Keep the protocol regression below on the isolated legacy core with its fake source.
+        core.store.source_gateway = None
         status, job = self.call('/worker/claim', {'worker_id': 'api-test', 'admission_policy': 'hook-model-gate-v1'}, 'worker-secret')
         self.assertEqual(status, 200); self.assertTrue(job['price_rule'])
         path = '/worker/attempts/'+job['attempt_id']+'/price-run'
@@ -49,6 +58,11 @@ class PriceWorkerApi(unittest.TestCase):
                     'contact_note': '仅应用内', 'session_id': 'test',
                     'confirmation_id': c['confirmations'][0]['confirmation_id']})
         claim = {'worker_id': 'api-test', 'admission_policy': 'hook-model-gate-v1'}
+        self.assertEqual(self.call('/worker/claim', claim, 'worker-secret'), (200, None))
+        self.assertEqual(self.call('/data-plane/providers')[1]['pending']['mandates'], 1)
+        # The injected calendar/researcher below exercise the standalone HTTP
+        # protocol. Bound requests are covered by the approved intraday tests.
+        core.store.source_gateway = None
         _, job = self.call('/worker/claim', claim, 'worker-secret')
         _, decision = self.call('/worker/attempts/'+job['attempt_id']+'/model-admission',
                                 {'phase': 'submit'}, 'worker-secret', {'X-Attempt-Token': job['lease_token']})

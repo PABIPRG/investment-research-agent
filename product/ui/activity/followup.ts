@@ -17,6 +17,8 @@ const order: Record<Kind, number> = {
   unavailable: 4,
 }
 function progress(item: MandateView): { kind: Kind; detail: string; updatedAt?: number } {
+  if (item.monitoring?.status === 'waiting_for_binding')
+    return { kind: 'unavailable', detail: item.monitoring.detail }
   const execution = item.executions[0]
   if (execution?.status === 'running')
     return {

@@ -3,6 +3,7 @@ import { sourceReason } from '../mandates/model.js'
 import { evidenceTitle, sourceName } from './evidence-display.js'
 import { marketQuoteRows } from './market-evidence.js'
 import { BriefNewsLinks } from './BriefNewsLinks.js'
+import { evidenceRecords } from '../../source-evidence.js'
 import css from '../Query.module.css'
 export function EvidenceCard({ row, context }: { row: Evidence; context?: string }) {
   const source = safeSource(row.source_url)
@@ -13,6 +14,7 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
   const metric = row.values?.metric
   const period = row.values?.period
   const quotes = marketQuoteRows(row)
+  const filings = row.scope?.operation === 'announcements'
   return (
     <article className={css.evidence}>
       <strong>{evidenceTitle(row)}</strong>
@@ -94,6 +96,7 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
         </dl>
       ))}
       <BriefNewsLinks row={row} />
+      {filings && row.status === 'ok' && <AnnouncementLinks row={row} />}
       {row.limitations?.map((x, i) => (
         <p className={css.note} key={i}>
           {x}
@@ -105,7 +108,7 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
         </a>
       ) : (
         <p className={css.note}>
-          {row.scope?.operation === 'market_brief'
+          {filings || row.scope?.operation === 'market_brief'
             ? '以上为本次留存资料。'
             : '该来源未提供外部链接，以上为当时保存的内容。'}
         </p>
@@ -116,5 +119,31 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
         <p>执行批次：{row.attempt_id}</p>
       </details>
     </article>
+  )
+}
+
+function AnnouncementLinks({ row }: { row: Evidence }) {
+  const records = evidenceRecords({ ...row }).filter((entry) => entry.kind === 'announcement')
+  if (!records.length)
+    return (
+      <p>{row.values?.items?.length === 0 ? '本次查询范围内未返回公告。' : '公告清单待核对。'}</p>
+    )
+  return (
+    <section aria-label="本次公司公告">
+      <ul>
+        {records.map(({ path, label, original, sourceAt }) => (
+          <li key={path}>
+            {original ? (
+              <a href={original} target="_blank" rel="noreferrer noopener">
+                {label} ↗
+              </a>
+            ) : (
+              label
+            )}
+            <p>{sourceAt ? `发布时间 ${time(sourceAt)}` : '发布时间待核对'}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

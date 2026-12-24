@@ -117,8 +117,8 @@ class WebPush:
 
     def initialize(self):
         with self.store.transaction():
-            db = self.store._connect()
-            row = db.execute('SELECT public_key FROM notification_webpush_keys WHERE id=1').fetchone()
+            db = self.store.repositories
+            row = db.webpush.public_key()
             if not row:
                 from cryptography.hazmat.primitives.asymmetric import ec
                 from cryptography.hazmat.primitives import serialization
@@ -126,7 +126,7 @@ class WebPush:
                 private = key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
                 public = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
                 enc = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b'=').decode()
-                db.execute('INSERT INTO notification_webpush_keys VALUES(1,?,?)', (enc(private), enc(public)))
+                db.webpush.initialize(enc(private), enc(public))
                 return {'public_key': enc(public)}
             return {'public_key': row[0]}
 
@@ -135,12 +135,12 @@ class WebPush:
         return {key: row[key] for key in ('id', 'label', 'origin', 'endpoint_hash', 'status', 'revision', 'created_at', 'updated_at')}
 
     def config(self, principal):
-        count = self.store._connect().execute("SELECT count(*) FROM notification_webpush_devices WHERE principal=? AND status='active'", (principal,)).fetchone()[0]
+        count = self.store.repositories.webpush.active_count(principal)[0]
         return {'configured': count > 0, 'device_count': count, 'secret_saved': {}}
 
     def view(self, principal):
-        key = self.store._connect().execute('SELECT public_key FROM notification_webpush_keys WHERE id=1').fetchone()
-        devices = self.store._connect().execute('SELECT * FROM notification_webpush_devices WHERE principal=? ORDER BY created_at,id', (principal,))
+        key = self.store.repositories.webpush.public_key()
+        devices = self.store.repositories.webpush.devices(principal)
         cfg = self.owner.config(principal)
         return {'public_key': key[0] if key else None, 'devices': [self.public(row) for row in devices],
                 'enabled': cfg['enabled'] and 'webpush' in cfg['channels']}
@@ -157,33 +157,44 @@ class WebPush:
             raise Invalid('浏览器订阅已过期，请重新订阅')
         identity = hashlib.sha256(subscription['endpoint'].encode()).hexdigest()
         with self.store.transaction():
-            db = self.store._connect()
-            if not db.execute('SELECT 1 FROM notification_webpush_keys WHERE id=1').fetchone():
+            db = self.store.repositories
+            if not db.webpush.initialized():
                 raise Invalid('请先初始化浏览器推送')
-            row = db.execute('SELECT * FROM notification_webpush_devices WHERE endpoint_hash=?', (identity,)).fetchone()
+            row = db.webpush.by_endpoint(identity)
             if row and row['principal'] != principal:
                 raise Conflict('该浏览器订阅已绑定另一身份，请先取消原订阅')
             now = self.clock()
             encoded = canonical(subscription)
-            if (not row or row['status'] != 'active') and db.execute("SELECT count(*) FROM notification_webpush_devices WHERE principal=? AND status='active'", (principal,)).fetchone()[0] >= 20:
+            if (not row or row['status'] != 'active') and db.webpush.active_count(principal)[0] >= 20:
                 raise Invalid('最多启用 20 台浏览器设备，请先移除不再使用的设备')
             if row:
                 if row['origin'] != origin:
                     raise Conflict('订阅来源已变化，请先在原入口取消订阅')
                 changed = row['status'] != 'active' or row['subscription'] != encoded
-                db.execute("UPDATE notification_webpush_devices SET subscription=?,label=?,status='active',revision=revision+?,updated_at=?,activated_at=? WHERE id=?",
-                    (encoded, label.strip(), int(changed), now, now if changed else row['activated_at'], row['id']))
+                db.webpush.renew(
+                    encoded, label.strip(), int(changed), now, now if changed else row['activated_at'],
+                    row['id'],
+                )
                 ident = row['id']
             else:
                 ident = 'WPS_' + uuid.uuid4().hex
-                db.execute('INSERT INTO notification_webpush_devices VALUES(?,?,?,?,?,?,\'active\',1,?,?,?)',
-                    (ident, principal, identity, encoded, origin, label.strip(), now, now, now))
-            return self.public(db.execute('SELECT * FROM notification_webpush_devices WHERE id=?', (ident,)).fetchone())
+                db.webpush.register(
+                    identifier=ident,
+                    principal=principal,
+                    endpoint_hash=identity,
+                    subscription=encoded,
+                    origin=origin,
+                    label=label.strip(),
+                    created_at=now,
+                    updated_at=now,
+                    activated_at=now,
+                )
+            return self.public(db.webpush.find(ident))
 
     def device(self, principal, ident):
         if not isinstance(ident, str) or not re.fullmatch(r'WPS_[a-f0-9]{32}', ident):
             raise Invalid('设备标识无效')
-        row = self.store._connect().execute('SELECT * FROM notification_webpush_devices WHERE id=? AND principal=?', (ident, principal)).fetchone()
+        row = self.store.repositories.webpush.owned(ident, principal)
         if not row:
             raise Missing('设备不存在或不属于当前用户')
         return row
@@ -197,20 +208,20 @@ class WebPush:
             return self.public(self.device(principal, ident))
 
     def _deactivate(self, row, status):
-        db = self.store._connect()
-        changed = db.execute("UPDATE notification_webpush_devices SET status=?,subscription='{}',revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status='active'", (status, self.clock(), row['id'], row['revision'])).rowcount
+        db = self.store.repositories
+        changed = db.webpush.deactivate(status, self.clock(), row['id'], row['revision'])
         if changed:
-            db.execute("UPDATE notification_webpush_deliveries SET status='cancelled',detail='设备订阅已停用',updated_at=? WHERE subscription_id=? AND revision<=? AND status IN ('queued','retry')", (self.clock(), row['id'], row['revision']))
+            db.webpush.cancel_deliveries(self.clock(), row['id'], row['revision'])
 
     def delivery_counts(self, ident):
-        return dict(Counter(row[0] for row in self.store._connect().execute('SELECT status FROM notification_webpush_deliveries WHERE decision_id=?', (ident,))))
+        return dict(Counter(row[0] for row in self.store.repositories.webpush.statuses(ident)))
 
     def _transmit(self, device, ident, target, expires_at):
         subscription = validate_subscription(json.loads(device['subscription']))
         if subscription['expirationTime'] is not None and subscription['expirationTime'] / 1000 <= self.clock():
             with self.store.transaction(): self._deactivate(device, 'expired')
             return 'failed', '设备订阅已过期'
-        key = self.store._connect().execute('SELECT private_key FROM notification_webpush_keys WHERE id=1').fetchone()
+        key = self.store.repositories.webpush.private_key()
         ttl = max(0, min(86400, math.floor(expires_at - self.clock())))
         if ttl <= 0:
             return 'failed', '提醒已过期'
@@ -242,12 +253,11 @@ class WebPush:
     def deliver(self, permit):
         ident = permit['decision_id']
         with self.store.transaction():
-            db = self.store._connect()
+            db = self.store.repositories
             # A fixed target set: later subscriptions never receive old queued history.
             if permit['attempts'] == 1:
-                db.execute("INSERT OR IGNORE INTO notification_webpush_deliveries(decision_id,subscription_id,revision,status,updated_at) SELECT ?,id,revision,'queued',? FROM notification_webpush_devices WHERE principal=? AND status='active' AND activated_at<=?",
-                           (ident, self.clock(), permit['principal'], permit['created_at']))
-            targets = list(db.execute("SELECT * FROM notification_webpush_deliveries WHERE decision_id=? AND status IN ('queued','retry') ORDER BY rowid", (ident,)))
+                db.webpush.queue(ident, self.clock(), permit['principal'], permit['created_at'])
+            targets = list(db.webpush.pending(ident))
         for target in targets:
             with self.store.transaction():
                 # Reuse every business gate, including between slow device requests.
@@ -256,19 +266,17 @@ class WebPush:
                     break
                 device = self.device(permit['principal'], target['subscription_id'])
                 if device['status'] != 'active' or device['revision'] != target['revision']:
-                    db.execute("UPDATE notification_webpush_deliveries SET status='cancelled',detail='设备订阅已变化',updated_at=? WHERE decision_id=? AND subscription_id=? AND status IN ('queued','retry')", (self.clock(), ident, device['id']))
+                    db.webpush.cancel(self.clock(), ident, device['id'])
                     continue
                 token = uuid.uuid4().hex
-                claimed = db.execute("UPDATE notification_webpush_deliveries SET status='in_flight',attempts=attempts+1,permit_id=?,updated_at=? WHERE decision_id=? AND subscription_id=? AND status IN ('queued','retry')",
-                    (token, self.clock(), ident, device['id'])).rowcount
+                claimed = db.webpush.reserve(token, self.clock(), ident, device['id'])
                 if not claimed:
                     continue
             status, detail = self._transmit(device, ident, current['webpush_target'], permit['expires_at'])
             if status == 'retry' and target['attempts'] + 1 >= 3:
                 status = 'failed'
             with self.store.transaction():
-                db.execute("UPDATE notification_webpush_deliveries SET status=?,detail=?,updated_at=? WHERE decision_id=? AND subscription_id=? AND permit_id=? AND status='in_flight'",
-                    (status, detail, self.clock(), ident, device['id'], token))
+                db.webpush.settle(status, detail, self.clock(), ident, device['id'], token)
         counts = self.delivery_counts(ident)
         status = 'retry' if counts.get('retry') else 'unknown' if counts.get('unknown') or counts.get('in_flight') else 'accepted' if counts.get('accepted') else 'failed'
         labels = {'accepted': '已提交', 'unknown': '结果未知', 'in_flight': '结果待核对', 'retry': '等待重试', 'failed': '失败', 'cancelled': '取消', 'queued': '尚未发送'}
@@ -279,11 +287,11 @@ class WebPush:
         device = self.device(principal, subscription_id)
         if device['status'] != 'active':
             raise Invalid('设备订阅未启用')
-        self.store._connect().execute('INSERT INTO notification_webpush_test_targets VALUES(?,?,?)', (test_id, device['id'], device['revision']))
+        self.store.repositories.webpush.save_target(test_id, device['id'], device['revision'])
         return device['label']
 
     def test_device(self, principal, test_id):
-        target = self.store._connect().execute('SELECT * FROM notification_webpush_test_targets WHERE test_id=?', (test_id,)).fetchone()
+        target = self.store.repositories.webpush.target(test_id)
         if not target:
             raise Invalid('缺少测试设备')
         device = self.device(principal, target['subscription_id'])
@@ -298,4 +306,4 @@ class WebPush:
 
     def recover(self):
         # Crash recovery is deliberately conservative: pause the unfinished target set.
-        self.store._connect().execute("UPDATE notification_webpush_deliveries SET status='unknown',detail='发送中断，禁止自动重发',updated_at=? WHERE status='in_flight' AND updated_at<?", (self.clock(), self.clock() - 60))
+        self.store.repositories.webpush.recover(self.clock(), self.clock() - 60)

@@ -1,3 +1,4 @@
+from storage_fixtures import raw_connection
 import io
 import json
 import tempfile
@@ -61,7 +62,7 @@ class ResearchDeliveryTests(unittest.TestCase):
         self.assertEqual(source['execution_id'], item['execution_id'])
         self.assertEqual(source['attempt_id'], attempt['attempt_id'])
         self.assertEqual(source['attempt_status'], 'succeeded')
-        self.assertEqual(source['values']['price'], '12.34')
+        self.assertNotIn('values',source)
         with self.assertRaises(Invalid):
             self.bridge.delivery_evidence('bob', 'another-chat', eid)
         # 普通工具证据接口继续要求当前对话，不放宽原有读取边界。
@@ -121,7 +122,7 @@ class ResearchDeliveryTests(unittest.TestCase):
             self.bridge.delivery_evidence('alice', 'chat', eid)
 
     def test_original_session_tool_evidence_stays_available(self):
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             db.execute('INSERT INTO research_tool_calls(id,principal,session,call_id,tool_id,fingerprint,request,result,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
                        ('direct', 'alice', 'chat', 'call', 'theme_lookup', 'fingerprint', '{}', '{"status":"ok"}', 1))
         self.assertEqual(self.bridge.delivery_evidence('alice', 'chat', 'direct'), {'status': 'ok'})

@@ -423,10 +423,14 @@ class CninfoProviderTests(unittest.TestCase):
             _call, calls = self.caller(records=[{"标题": "x"}])
             provider = CninfoProvider(caller=_call)
             response = provider.fetch(
-                DataRequest(capability=capability, symbol="600519", principal="alice"), {}
+                DataRequest(capability=capability, symbol="600519", principal="alice",
+                            start_date="2026-10-01",end_date="2026-12-18"), {}
             )
             self.assertEqual(calls[0]["function"], function)
-            self.assertEqual(calls[0]["kwargs"], {"symbol": "600519"})
+            kwargs = {"symbol":"600519"}
+            if capability == "announcements":
+                kwargs.update(market="沪深京", start_date="20261001", end_date="20261218")
+            self.assertEqual(calls[0]["kwargs"], kwargs)
             self.assertEqual(response.provider_id, "cninfo")
             self.assertEqual(response.tier, "L0")
             self.assertEqual(response.capability, capability)
@@ -1078,121 +1082,70 @@ class GatewayCacheTests(unittest.TestCase):
         self.assertEqual(caught.exception.attempted_providers, [])
         self.assertEqual(len(self.provider.calls), 1)
 
-    def test_priority_switch_same_window_hit_and_fallback(self):
-        request = self.request("2026-10-01", "2026-10-08")
-        self.gateway.fetch(request)
+    def test_priority_switch_and_fallback_fetch_the_full_window_again(self):
+        req = self.request("2026-10-01", "2026-10-08")
+        self.gateway.fetch(req)
         other = CountingBarsProvider(self.registry.get_meta("akshare"))
         self.registry.register(other)
-        self.registry.update_preferences("alice", [{"provider_id": "akshare", "enabled": True, "priority": 1}])
-        fresh = self.gateway.fetch(request)
-        self.assertFalse(fresh.cache_hit)
-        self.assertEqual(fresh.provider_id, "akshare")
-        hit = self.gateway.fetch(request)
-        self.assertTrue(hit.cache_hit)
-        self.assertEqual(hit.provider_id, "akshare")
-        self.assertEqual(len(other.calls), 1)
-        # 切回首选源失败时，仍可降级并用次优源覆盖缓存。
-        self.registry.update_preferences("alice", [{"provider_id": "baostock", "priority": 1},
-                                                   {"provider_id": "akshare", "priority": 2}])
+        self.registry.update_preferences("alice", [{"provider_id":"akshare","priority":1}])
+        for _ in range(2):
+            fresh = self.gateway.fetch(req)
+            self.assertFalse(fresh.cache_hit)
+            self.assertEqual(fresh.provider_id, "akshare")
+        self.registry.update_preferences("alice", [{"provider_id":"baostock","priority":1},
+                                                   {"provider_id":"akshare","priority":2}])
         self.provider.fail = True
-        fallback = self.gateway.fetch(request)
-        self.assertFalse(fallback.cache_hit)
-        self.assertEqual(fallback.provider_id, "akshare")
-        self.assertEqual(len(other.calls), 2)
+        self.assertEqual(self.gateway.fetch(req).provider_id, "akshare")
+        self.assertEqual([c.start_date for c in other.calls], [req.start_date] * 3)
+        self.assertEqual(self.bar_cache.stats()["total_bars"], 0)
 
-    def test_priority_switch_replaces_cache_including_missing_old_rows(self):
-        request = self.request("2026-10-01", "2026-10-08")
-        self.gateway.fetch(request)
-        other = CountingBarsProvider(self.registry.get_meta("akshare"))
-        other.record_filter = lambda record: record["date"] >= "2026-10-05"
-        self.registry.register(other)
-        self.registry.update_preferences("alice", [{"provider_id": "akshare", "enabled": True, "priority": 1}])
-        fresh = self.gateway.fetch(request)
-        self.assertFalse(fresh.cache_hit)
-        self.assertEqual(fresh.provider_id, "akshare")
-        self.assertEqual(other.calls[0].start_date, request.start_date)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 4)
-        cached = self.gateway.fetch(self.request("2026-10-05", "2026-10-08"))
-        self.assertTrue(cached.cache_hit)
-        self.assertEqual(cached.provider_id, "akshare")
-        self.assertEqual(len(other.calls), 1)
+    def test_never_reuses_mixed_legacy_rows_on_a_partial_response(self):
+        for i,day in enumerate(SESSIONS[:3]):
+            self.bar_cache.upsert_bars("600519","a_share","none",[bar(day,close=90)],
+                                       provider_id=("baostock","baostock","akshare")[i])
+        self.provider.record_filter = lambda r: r["date"] == SESSIONS[0]
+        req = self.request(SESSIONS[0],SESSIONS[2], expected_sessions=tuple(SESSIONS[:3]))
+        with self.assertRaises(ProviderUnavailableError) as exc:
+            self.gateway.fetch(req)
+        self.assertEqual(exc.exception.code,"INCOMPLETE_WINDOW")
+        self.registry.update_preferences("alice",[{"provider_id":"baostock","enabled":False}])
+        with self.assertRaises(ProviderUnavailableError):
+            self.gateway.fetch(req)
+        self.assertEqual(len(self.provider.calls),1)
+        self.assertEqual(self.bar_cache.stats()["total_bars"],3)
 
-    def test_full_then_hit_then_incremental(self):
-        first = self.gateway.fetch(self.request("2026-10-01", "2026-10-08"))
-        self.assertFalse(first.cache_hit)
-        self.assertEqual(len(first.records), 8)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 8)
-        self.assertEqual(len(self.provider.calls), 1)
-        # 二次请求：零上游调用、零限流令牌。
-        second = self.gateway.fetch(self.request("2026-10-01", "2026-10-08"))
-        self.assertTrue(second.cache_hit)
-        self.assertEqual(second.source_endpoint, "sqlite.market_daily_bars")
-        self.assertEqual(second.provider_id, "baostock")
-        self.assertEqual(len(second.records), 8)
-        self.assertEqual(len(self.provider.calls), 1)
-        # 尾部扩展：只请求缺口区间并合并。
-        self.cutoff[0] = "2026-10-14"
-        third = self.gateway.fetch(self.request("2026-10-01", "2026-10-14"))
-        self.assertFalse(third.cache_hit)
-        self.assertEqual(len(self.provider.calls), 2)
-        self.assertEqual(self.provider.calls[1].start_date, "2026-10-09")
-        self.assertEqual(self.provider.calls[1].end_date, "2026-10-14")
-        dates = [record["date"] for record in third.records]
-        self.assertEqual(dates[0], "2026-10-01")
-        self.assertEqual(dates[-1], "2026-10-14")
-        self.assertEqual(len(dates), 14)
-        self.assertEqual(len(set(dates)), 14)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 14)
-        # 再次请求完整窗口 → 命中。
-        hit = self.gateway.fetch(self.request("2026-10-01", "2026-10-14"))
-        self.assertTrue(hit.cache_hit)
-        self.assertEqual(len(self.provider.calls), 2)
+    def test_full_then_another_round_and_extended_window_without_incremental_reads(self):
+        for end in ("2026-10-08","2026-10-08","2026-10-14"):
+            response = self.gateway.fetch(self.request("2026-10-01",end))
+            self.assertEqual(response.records, bars_between("2026-10-01",end))
+            self.assertFalse(response.cache_hit)
+        self.assertEqual([c.start_date for c in self.provider.calls],["2026-10-01"]*3)
+        self.assertEqual(self.bar_cache.stats()["total_bars"],0)
 
     def test_upstream_failure_never_returns_or_caches_partial(self):
+        self.gateway.fetch(self.request("2026-10-01","2026-10-08"))
         self.provider.fail = True
         with self.assertRaises(ProviderUnavailableError):
-            self.gateway.fetch(self.request("2026-10-01", "2026-10-08"))
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 0)
-        # 已有缓存后上游失败：异常照常抛出，缓存保持原样。
-        self.provider.fail = False
-        self.gateway.fetch(self.request("2026-10-01", "2026-10-08"))
-        self.provider.fail = True
-        self.cutoff[0] = "2026-10-14"
+            self.gateway.fetch(self.request("2026-10-01","2026-10-14"))
+        self.assertEqual(self.bar_cache.stats()["total_bars"],0)
+
+    def test_qfq_cross_day_refresh_and_empty_are_independent(self):
+        req = self.request("2026-10-01","2026-10-09",adjustment="qfq")
+        self.gateway.fetch(req)
+        self.cutoff[0] = "2026-10-12"
+        self.provider.record_filter = lambda r: r["date"] > "2026-10-05"
+        result = self.gateway.fetch(req)
+        self.assertEqual(result.records,bars_between("2026-10-06","2026-10-09"))
+        self.provider.record_filter = lambda _: False
         with self.assertRaises(ProviderUnavailableError):
-            self.gateway.fetch(self.request("2026-10-01", "2026-10-14"))
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 8)
+            self.gateway.fetch(req)
+        self.assertEqual(self.bar_cache.stats()["total_bars"],0)
 
-    def test_qfq_cross_day_refresh_replaces_window(self):
-        request = self.request("2026-10-01", "2026-10-09", adjustment="qfq")
-        first = self.gateway.fetch(request)
-        self.assertFalse(first.cache_hit)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 9)
-        # 同一上海自然日 → 命中，零上游调用。
-        hit = self.gateway.fetch(request)
-        self.assertTrue(hit.cache_hit)
-        self.assertEqual(len(self.provider.calls), 1)
-        # 跨日 → full 刷新；上游这次只返回后半段，整窗覆盖必须清除旧序列。
-        self.clock.epoch = datetime(2026, 10, 10, 1, 0, tzinfo=timezone.utc).timestamp()
-        self.provider.record_filter = lambda record: record["date"] >= "2026-10-05"
-        refreshed = self.gateway.fetch(request)
-        self.assertFalse(refreshed.cache_hit)
-        self.assertEqual(len(self.provider.calls), 2)
-        rows = self.bar_cache.query_bars("600519", "a_share", "qfq", "2026-10-01", "2026-10-09")
-        self.assertEqual([row["trade_date"] for row in rows["records"]], SESSIONS[:7][2:])  # 10-05..10-09
-        # qfq 全量但响应为空 → 清空陈旧复权缓存。
-        self.provider.record_filter = lambda record: False
-        self.provider.fail = False
-        empty = self.gateway.fetch(request)
-        self.assertEqual(empty.records, [])
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 0)
-
-    def test_bypass_cache_skips_read_and_write(self):
-        response = self.gateway.fetch(self.request("2026-10-01", "2026-10-08", params={"bypass_cache": True}))
-        self.assertFalse(response.cache_hit)
-        self.assertEqual(len(self.provider.calls), 1)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 0)
-        self.gateway.fetch(self.request("2026-10-01", "2026-10-08"))
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 8)
+    def test_bypass_cache_is_safe_for_legacy_callers(self):
+        for flag in (False,True):
+            self.gateway.fetch(self.request("2026-10-01","2026-10-08",params={"bypass_cache":flag}))
+        self.assertEqual(self.bar_cache.stats()["total_bars"],0)
+        self.assertEqual(len(self.provider.calls),2)
 
     def test_requires_volume_verified_end_to_end(self):
         self.registry.save_config("alice", "tushare_pro", {"token": SECRET})
@@ -1203,12 +1156,12 @@ class GatewayCacheTests(unittest.TestCase):
         first = self.gateway.fetch(request)
         self.assertFalse(first.cache_hit)
         self.assertTrue(first.volume_verified)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 8)
+        self.assertEqual(self.bar_cache.stats()["total_bars"], 0)
         hit = self.gateway.fetch(request)
-        self.assertTrue(hit.cache_hit)
+        self.assertFalse(hit.cache_hit)
         self.assertTrue(hit.volume_verified)
         self.assertEqual(hit.volume_unit, "shares")
-        self.assertEqual(len(provider.calls), 1)
+        self.assertEqual(len(provider.calls), 2)
         # 未核验源：契约拒绝且不落盘（先清空缓存，避免命中已核验行）。
         self.bar_cache.invalidate("600519")
         unverified = CountingBarsProvider(self.registry.get_meta("tushare_pro"))
@@ -1227,21 +1180,14 @@ class GatewayCacheTests(unittest.TestCase):
         )
         self.assertEqual(guarded_plan["mode"], "full")
 
-    def test_index_daily_cache_and_invalid_dates_fallback(self):
-        response = self.gateway.fetch(
-            self.request("2026-10-01", "2026-10-09", capability="index_daily", symbol="000300", asset_class="index")
-        )
-        self.assertFalse(response.cache_hit)
-        self.assertEqual(self.bar_cache.stats()["total_bars"], 9)
-        hit = self.gateway.fetch(
-            self.request("2026-10-01", "2026-10-09", capability="index_daily", symbol="000300", asset_class="index")
-        )
-        self.assertTrue(hit.cache_hit)
-        self.assertEqual(len(self.provider.calls), 1)
-        # 非法日期：缓存层拒绝 → 退回上游直连（B1 行为）。
-        response = self.gateway.fetch(self.request("2026-13-01", "2026-13-02"))
-        self.assertFalse(response.cache_hit)
-        self.assertEqual(len(self.provider.calls), 2)
+    def test_index_daily_no_cache_and_invalid_dates_do_not_call_supplier(self):
+        req = self.request("2026-10-01","2026-10-09",capability="index_daily",symbol="000300",asset_class="index")
+        for _ in range(2):
+            self.assertFalse(self.gateway.fetch(req).cache_hit)
+        with self.assertRaises(ProviderUnavailableError):
+            self.gateway.fetch(self.request("bad-date","2026-10-09"))
+        self.assertEqual(len(self.provider.calls),2)
+        self.assertEqual(self.bar_cache.stats()["total_bars"],0)
 
     def test_gateway_without_cache_matches_b1(self):
         gateway = DataGateway(self.registry)
@@ -1264,24 +1210,15 @@ class GatewayCacheTests(unittest.TestCase):
             )
             self.assertEqual(unconfigured_cutoff_gateway._completed_cutoff(), "2026-10-09")
 
-        # expected_sessions 经 request.params 透传：只包含实际交易日 SESSIONS[:7] 即可命中缓存。
-        self.bar_cache.upsert_bars(
-            "600519", "a_share", "none", [bar(day) for day in SESSIONS[:7]], provider_id="baostock"
-        )
-        hit = self.gateway.fetch(
-            self.request("2026-10-01", "2026-10-09", params={"expected_sessions": SESSIONS[:7]})
-        )
-        self.assertTrue(hit.cache_hit)
-        self.assertEqual(len(self.provider.calls), 0)
-        # 若 expected_sessions 额外指出缺失 2026-10-03 → 缓存未命中，转全量拉取。
-        miss = self.gateway.fetch(
-            self.request(
-                "2026-10-01", "2026-10-09",
-                params={"expected_sessions": [*SESSIONS[:7], "2026-10-03"]},
-            )
-        )
-        self.assertFalse(miss.cache_hit)
-        self.assertEqual(len(self.provider.calls), 1)
+        self.bar_cache.upsert_bars("600519","a_share","none",[bar(day) for day in SESSIONS[:7]],provider_id="baostock")
+        self.provider.record_filter = lambda row: row["date"] in SESSIONS[:7]
+        response = self.gateway.fetch(self.request(SESSIONS[0],SESSIONS[6],params={"expected_sessions":SESSIONS[:7]}))
+        self.assertFalse(response.cache_hit)
+        self.assertEqual(len(self.provider.calls),1)
+        with self.assertRaises(ProviderUnavailableError):
+            self.gateway.fetch(self.request(SESSIONS[0],SESSIONS[6],
+                                           params={"expected_sessions": sorted([*SESSIONS[:7],"2026-10-03"])}))
+        self.assertEqual(len(self.provider.calls),2)
 
 
 if __name__ == "__main__":

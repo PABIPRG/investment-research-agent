@@ -1,4 +1,6 @@
 /** 固定资料源能力桥；页面不能提供 API URL、用户身份或操作会话。 */
+import { createHash } from 'node:crypto'
+
 export const dataSourcePaths = [
   '/api/huohuo/data-sources',
   '/api/huohuo/data-source-command',
@@ -7,6 +9,8 @@ export const dataSourcePaths = [
 ]
 
 const DATA_PLANE_OPERATIONS = new Set([
+  'agreement',
+  'connection',
   'preferences',
   'config',
   'test_connection',
@@ -22,8 +26,39 @@ const nonEmpty = (value: unknown): value is string =>
 function dataPlaneForward(
   operation: string,
   body: Record<string, any>,
+  session: string,
 ): { path: string; payload: unknown } | null {
   switch (operation) {
+    case 'agreement': {
+      const c = body.command
+      if (
+        !c ||
+        typeof c !== 'object' ||
+        Array.isArray(c) ||
+        !['inventory', 'impact', 'revision', 'preview', 'commit', 'result'].includes(c.action) ||
+        ['principal', 'profile', 'session_id', 'config', 'url', 'recipient'].some((key) => key in c)
+      )
+        return null
+      return {
+        path: '/data-plane/agreements',
+        payload: ['inventory', 'impact', 'revision'].includes(c.action)
+          ? c
+          : { ...c, session_id: session },
+      }
+    }
+    case 'connection': {
+      const command = body.command
+      if (
+        !command ||
+        typeof command !== 'object' ||
+        Array.isArray(command) ||
+        ['principal', 'profile', 'session_id', 'recipient', 'url'].some((key) => key in command) ||
+        !['add', 'update', 'upstream', 'route', 'verify', 'remove'].includes(command.action) ||
+        !nonEmpty(command.request_id)
+      )
+        return null
+      return { path: '/data-plane/connections', payload: command }
+    }
     case 'preferences':
       if (!Array.isArray(body.updates) || body.updates.length === 0) return null
       return { path: '/data-plane/preferences', payload: { updates: body.updates } }
@@ -120,7 +155,8 @@ export function createDataSourceBridge(address: string, token: string) {
       if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json')
         return reply({ error: '需要 JSON 请求' }, 400)
       const raw = await request.text()
-      if (new TextEncoder().encode(raw).length > 16384) return reply({ error: '请求过大' }, 400)
+      const size = new TextEncoder().encode(raw).length
+      if (size > 98000) return reply({ error: '请求过大' }, 400)
       let parsed: any
       try {
         parsed = JSON.parse(raw)
@@ -137,8 +173,13 @@ export function createDataSourceBridge(address: string, token: string) {
         return reply({ error: '操作无效' }, 400)
       if (typeof parsed.operation !== 'string' || !DATA_PLANE_OPERATIONS.has(parsed.operation))
         return reply({ error: '操作无效' }, 400)
-      const forwarded = dataPlaneForward(parsed.operation, parsed)
+      if (parsed.operation !== 'agreement' && size > 16384) return reply({ error: '请求过大' }, 400)
+      const cookie = request.headers.get('cookie')?.trim()
+      const session = cookie ? 'ui-source:' + createHash('sha256').update(cookie).digest('hex') : ''
+      const forwarded = dataPlaneForward(parsed.operation, parsed, session)
       if (!forwarded) return reply({ error: '操作无效' }, 400)
+      if (parsed.operation === 'agreement' && !session)
+        return reply({ error: '网页认证已失效，请重新进入火火。' }, 401)
       path = forwarded.path
       body = forwarded.payload
       timeout = 60000
@@ -155,9 +196,10 @@ export function createDataSourceBridge(address: string, token: string) {
     } catch {
       return reply(
         {
-          error: body
-            ? '连接中断，请先刷新资料源状态核对，不要重复提交。'
-            : '资料源状态读取失败，请重试。',
+          error:
+            body && !(path === '/data-plane/agreements' && body.action === 'revision')
+              ? '连接中断，请先刷新资料源状态核对，不要重复提交。'
+              : '资料源状态读取失败，请重试。',
         },
         503,
       )

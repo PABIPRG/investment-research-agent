@@ -4,7 +4,7 @@ from .contracts import Invalid
 from .transfer.service import TransferService
 from .transfer_http import handle as transfer_http
 from .market.service import MarketData
-from .market.calendar import TradingCalendar
+from .data_plane.tasks import RuntimeCalendar
 from .research_partner.market_bridge import MarketBridge
 from .industry_chain.service import IndustryChainService
 from .research_entities.toolbox.context import ToolUnavailable
@@ -20,12 +20,19 @@ def install(server):
     server.research_review = ResearchReview(server.repo,server.mandates.entities,server.investment)
     server.personalization = Personalization(server.mandates.store)
     server.data_plane_registry, server.data_plane_gateway, server.data_plane_cache = create_data_plane(server.mandates.store)
+    from .data_plane.providers.directory import DirectoryProvider
+    server.data_plane_registry.register(DirectoryProvider())
+    server.mandates.entities.directory_gateway = server.data_plane_gateway
+    if hasattr(server, "deliverables"):
+        server.deliverables.ledger = server.data_plane_gateway.ledger
     server.strategies.history.gateway = server.data_plane_gateway
     server.strategies.history.principal = server.config['principal']
     root = Path(server.config['database']).parent
     server.transfer = TransferService(server.mandates.store, server.mandates.instance)
-    server.market = MarketData()
-    server.calendar = TradingCalendar(root / 'market' / 'calendar.json')
+    server.market = MarketData(gateway=server.data_plane_gateway,principal=server.config['principal'])
+    server.mandates.store.source_gateway = server.data_plane_gateway
+    server.mandates.store.source_principal = server.config['principal']
+    server.calendar = RuntimeCalendar(server.data_plane_gateway, server.config['principal'])
     server.market.calendar = server.calendar
     from .strategies.news_source import source
     server.strategies.event_source = source(server.market, server.repo, server.config['principal'])
@@ -50,7 +57,7 @@ def handle(handler, parts):
             exact(body,('session_id','call_id','arguments'))
             result=api.research_review.run(principal,body['session_id'],body['call_id'],body['arguments'])
         elif parts == ['research-reviews','history']:
-            result=api.research_review.history(principal,body)
+            result=api.research_review.history(principal,body,chat=handler.chat_session())
         else:raise Invalid('研究建议操作无效')
         handler.reply(200,result)
         return True

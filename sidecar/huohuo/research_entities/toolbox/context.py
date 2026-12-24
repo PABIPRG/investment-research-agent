@@ -177,6 +177,7 @@ class ToolContext:
         self.repository = repository
         self.collection_provider = collection_provider
         self._akshare = akshare_module
+        self._injected_akshare = akshare_module is not None
         self._http = http_session
         self.timeout = timeout
         self.service_timeout = service_timeout
@@ -245,6 +246,15 @@ class ToolContext:
         个别全市场接口较慢，可显式传入更长的 ``timeout``。
         """
 
+        if getattr(self, "data_plane_gateway", None) is not None:
+            from ...data_plane.research_readers import table
+            return table(self, function_name, kwargs)
+        if function_name == "stock_zh_a_disclosure_report_cninfo" and not self._injected_akshare:
+            from ...data_plane.isolation import run_isolated_module
+            result = run_isolated_module("huohuo.data_plane.akshare_worker",
+                                         {"function": function_name, "kwargs": kwargs},
+                                         timeout=timeout or self.timeout)
+            return result["records"]
         api = self._akshare_api()
         fn = getattr(api, function_name, None)
         if fn is None:
@@ -282,6 +292,8 @@ class ToolContext:
         return box.get("value")
 
     def _session(self) -> Any:
+        if getattr(self, "data_plane_gateway", None) is not None:
+            raise ToolUnavailable("此资料入口尚未接入来源检查，未访问外部地址")
         if self._http is None:
             try:
                 import requests

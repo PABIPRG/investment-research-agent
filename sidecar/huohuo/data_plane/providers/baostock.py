@@ -36,6 +36,9 @@ class BaoStockProvider:
 
     def fetch(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:
         provider_id = self.meta.provider_id
+        if request.capability == "intraday_ohlcv":
+            from .strategy import minutes
+            return minutes(self,request)
         if request.capability == "daily_ohlcv":
             if request.asset_class != "a_share":
                 raise ContractMismatchError(
@@ -66,7 +69,13 @@ class BaoStockProvider:
         lookback = max(20, min(250, estimate_lookback_bars(request.start_date, request.end_date)))
         adjustment = _ADJUSTMENT_FLAGS.get(request.adjustment, "3")
         try:
-            rows = self._fetcher(symbol, lookback, indices=indices, adjustment=adjustment)
+            from ..transport import active, guarded_worker
+            if active() and self._fetcher is _default_fetch_daily:
+                rows = guarded_worker("baostock",{"code":symbol,"lookback":lookback,"indices":indices,
+                    "adjustment":adjustment,"start_date":request.start_date,"end_date":request.end_date},
+                    timeout=8,limit=200_000)
+            else:
+                rows = self._fetcher(symbol, lookback, indices=indices, adjustment=adjustment)
         except Exception as exc:
             raise ProviderUnavailableError(
                 f"BaoStock 获取失败: {exc}", provider_id=provider_id

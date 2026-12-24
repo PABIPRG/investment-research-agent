@@ -7,26 +7,27 @@ from ..strategies.storage import Documents
 from ..execution import digest
 
 class Snapshot:
-    def __init__(self,store,principal,document):
+    def __init__(self,store,principal,document,*,chat=None):
         self.value=copy.deepcopy(document)
         facts=Investment(store).read(principal)
         strategies=Documents(store,principal)
-        self.readonly={c:strategies.all(c) for c in ('strategies','shadow_equity','shadows')}
+        from ..strategies.sources import personalization
+        self.readonly,self.restricted=personalization(strategies,chat)
         self.readonly['holdings']={'default':facts['holdings']}
         self.readonly['watchlist']={'default':[x['ticker'] for x in facts['watchlist']]}
         self.profile=(facts['risk_profile'] or {}).get('profile','balanced')
         self.explicit_profile=facts['risk_profile'] is not None
         self.holdings_status=facts['holdings_status']
-        self.position_alerts=store.position_risk.alerts(principal) if getattr(store,'position_risk',None) else []
+        self.position_alerts=store.position_risk.alerts(principal,chat=chat) if getattr(store,'position_risk',None) else []
         self.value.setdefault('preferences',{}).update(risk_profile=self.profile,kyc={'answers':(facts['risk_profile'] or {}).get('answers',[])})
-        raw=[json.loads(r[0]) for r in store._connect().execute('SELECT document FROM strategy_events WHERE principal=? ORDER BY observed_at DESC,id LIMIT 100',(principal,))]
+        raw=[json.loads(r[0]) for r in store.repositories.strategies.event_documents(principal)]
         self.events=[]
         for e in raw:
             e=copy.deepcopy(e)
             e['tickers']=[{'code':x['code'],'name':x.get('name',x['code'])} for x in e.get('securities',[]) if x.get('code')]
             e['time']=datetime.fromtimestamp(e['observed_at']).strftime('%Y-%m-%d %H:%M:%S')
             self.events.append(e)
-        self.context_version=digest([facts['version'],strategies.version(),raw,self.position_alerts])
+        self.context_version=digest([facts['version'],strategies.version(),raw,self.position_alerts,self.restricted])
     def context(self):return {'profile':self.profile,'events':self.events,'position_alerts':self.position_alerts}
     def all(self,collection):return copy.deepcopy(self.readonly.get(collection,self.value.get(collection,{})))
     def get(self,collection,key,default=None):return self.all(collection).get(key,default)

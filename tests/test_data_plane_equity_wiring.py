@@ -220,7 +220,7 @@ class EquityWiringTests(unittest.TestCase):
         bridge.invalidate_cache()
         self.assertEqual(bridge._caches, {})
 
-    def test_quote_history_hits_daily_bar_cache(self):
+    def test_quote_history_reloads_without_daily_bar_cache(self):
         baostock = self.provider("baostock")
         baostock.warnings = ["demo-warning"]
         executor = self.executor()
@@ -231,16 +231,16 @@ class EquityWiringTests(unittest.TestCase):
         self.assertEqual(len(baostock.calls), 1)
         second = self.quote(executor)
         self.assertEqual(second.status, "ok")
-        self.assertTrue(second.data["cache_hit"])
+        self.assertFalse(second.data["cache_hit"])
         self.assertEqual(second.source, "data_plane.baostock")
         self.assertEqual(second.data["provider_id"], "baostock")
-        # 缓存命中：零上游调用，记录与首次一致。
-        self.assertEqual(len(baostock.calls), 1)
+        # 不同执行分别查询，记录可以相同。
+        self.assertEqual(len(baostock.calls), 2)
         self.assertEqual(
             [row["date"] for row in second.data["records"]],
             [row["date"] for row in first.data["records"]],
         )
-        self.assertEqual(self.cache.stats()["total_bars"], 7)
+        self.assertEqual(self.cache.stats()["total_bars"], 0)
 
     # ── 场景 3：配置并启用 tushare_pro 后财务摘要路由到 Tushare ─────
 
@@ -310,6 +310,21 @@ class EquityWiringTests(unittest.TestCase):
         self.assertEqual(len(cninfo.calls), 1)
         self.assertEqual(len(tushare.calls), 1)
         self.assertEqual(len(akshare.calls), 0)
+
+    def test_disabling_or_failing_cninfo_cannot_retry_the_same_upstream_via_akshare(self):
+        cninfo = self.provider("cninfo", fail=True)
+        alias = self.provider("akshare")
+        params = {"code":"600519", "start_date":WINDOW[0],"end_date":WINDOW[1]}
+        for tool in ("announcement_search", "announcement_document_lookup"):
+            result = self.executor().execute_tool(tool, params=params)
+            self.assertEqual(result.status,"unavailable")
+            self.assertFalse(alias.calls)
+        self.assertEqual(len(cninfo.calls),2)
+        self.registry.update_preferences(PRINCIPAL,[{"provider_id":"cninfo","enabled":False}])
+        for tool in ("announcement_search", "announcement_document_lookup"):
+            self.assertEqual(self.executor().execute_tool(tool,params=params).status, "unavailable")
+        self.assertEqual(len(cninfo.calls),2)
+        self.assertFalse(alias.calls)
 
     # ── 场景 5：网关全部失败 Fail-Closed ────────────────────────────
 
@@ -382,6 +397,11 @@ class EquityWiringTests(unittest.TestCase):
             bridge = ResearchToolBridge(repo, entities, context_factory=context_factory)
             # 未注入时默认关闭，保持原 akshare 路径。
             self.assertIsNone(bridge.data_plane_gateway)
+            self.registry = DataProviderRegistry(core,clock=self.clock)
+            self.gateway = DataGateway(self.registry,clock=self.clock,completed_cutoff=lambda: completed_day(self.clock))
+            self.registry.connections.command(PRINCIPAL,dict(action="update",request_id="scope",
+                connection_id="baostock",expected_revision=1,scope={"rights":{
+                    "model":"allow","session":"allow","evidence":"allow"}}))
             bridge.data_plane_gateway = self.gateway
             snapshot = entities.resolve(PRINCIPAL, "chat", "贵州茅台股票")
             mention = snapshot["mentions"][0]
@@ -404,13 +424,15 @@ class EquityWiringTests(unittest.TestCase):
             self.assertEqual(len(baostock.calls), 1)
             self.assertEqual(baostock.calls[0].principal, PRINCIPAL)
             self.assertEqual(baostock.calls[0].symbol, "600519")
-            # 同窗口第二次经桥调用：先推过工具层 300s TTL，确保真正重跑 handler；
-            # 此时应命中数据平面缓存，不重查上游。
-            now[0] += 301
+            # 回执不能重放整份行情，同窗新调用即使未过旧 TTL 也重查。
+            replayed = bridge.run(PRINCIPAL, "chat", "c1", "quote_history", arguments)
+            self.assertTrue(replayed["replayed"])
+            self.assertEqual(len(replayed["data"]["records"]),1)
+            self.assertEqual(len(baostock.calls),1)
             again = bridge.run(PRINCIPAL, "chat", "c2", "quote_history", arguments)
             self.assertEqual(again["status"], "ok")
-            self.assertTrue(again["data"]["cache_hit"])
-            self.assertEqual(len(baostock.calls), 1)
+            self.assertFalse(again["data"]["cache_hit"])
+            self.assertEqual(len(baostock.calls), 2)
 
 
 if __name__ == "__main__":

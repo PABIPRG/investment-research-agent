@@ -14,11 +14,14 @@ import sys
 from typing import Any
 
 from ..research_entities.toolbox.context import _scoped_no_proxy, records_from_frame
+from .disclosures import FUNCTION as DISCLOSURES
+from .research_readers import READERS
 
 MAX_INPUT_BYTES = 16384
 
 ALLOWED_AKSHARE_FUNCTIONS = frozenset(
     {
+        *READERS,
         "stock_zh_a_daily",
         "stock_zh_a_hist",
         "fund_etf_hist_sina",
@@ -44,6 +47,11 @@ def execute_request(payload: dict[str, Any], *, akshare_module: Any | None = Non
         raise ValueError("未授权或非法的 akshare 接口调用")
     if not isinstance(kwargs, dict):
         raise ValueError("未授权或非法的 akshare 接口调用")
+    if function == DISCLOSURES and akshare_module is None:
+        # The DataFrame-only wrapper discards the page count and raises on
+        # legitimate zero-row windows. Validate the source pages in isolation.
+        from .cninfo_pages import fetch_disclosures
+        return {"records": fetch_disclosures(**kwargs)}
     module = akshare_module
     if module is None:
         import akshare as module  # 延迟导入：只有隔离子进程才加载第三方库

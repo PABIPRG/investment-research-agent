@@ -52,6 +52,9 @@ def seed(service):
         requirements=[{'code': 'scope', 'detail': '请确认需要核对的研究范围'}],
         idempotency_key='activity-pending-001'))
     core.notifications.save(p, {'expected_revision': 0, 'enabled': True, 'channels': ['app'], 'timezone': 'Asia/Shanghai', 'quiet_hours': None})
+    # Style checks only need a pending card. V1.5 requires source agreements before jobs can run.
+    if os.environ.get("HUOHUO_CONTROL_FORMS") == "1":
+        return
     def create(key, goal, quote=False):
         resolved = core.entities.resolve(p, 'activity-uat', '600519股票')
         confirmed = core.entities.confirm(p, 'activity-uat', resolved['snapshot_id'], resolved['version'], {resolved['mentions'][0]['mention_id']: scope['entity_id']}, 'synthetic')

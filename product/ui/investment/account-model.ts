@@ -9,6 +9,7 @@ export type AccountMetric = {
   currency: 'CNY'
 }
 export type AccountView = {
+  save_ticket?: { signature: string; payload: string }
   fact_version: number
   observed_at: string
   holdings_status: string
@@ -39,6 +40,17 @@ export type AccountView = {
     price?: number
     pct_change?: number | null
   }[]
+  position_quotes?: Record<
+    string,
+    {
+      price: number
+      change_percent: number | null
+      value: number
+      weight_percent: number | null
+      profit: number | null
+      profit_percent: number | null
+    }
+  >
   missing_codes: string[]
   warnings: string[]
   scope_note: string

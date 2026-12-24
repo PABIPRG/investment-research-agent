@@ -4,6 +4,7 @@ import math
 from datetime import datetime,timezone
 from ..contracts import Invalid
 from ..investment.instruments import instrument,identity
+from ..investment.listed import is_listed_code
 from .legacy import TARGET_KINDS,_parse_time,_time_status,_resolved_price
 
 def exact(body,keys):
@@ -41,6 +42,8 @@ def apply(facts,payload):
     if not isinstance(payload,dict):raise Invalid('持仓风险操作无效')
     operation=payload.get('operation');settings=document(facts)
     holdings={x['ticker']:x for x in facts['default'] if x['quantity']>0}
+    if operation != 'global' and is_listed_code(payload.get('ticker')):
+        raise Invalid('该市场暂不支持持仓价格提醒')
     if operation=='global':
         exact(payload,('operation','config'))
         settings['global']=normalize(payload['config'],settings['global'],True)
@@ -63,6 +66,9 @@ def apply(facts,payload):
     proposals=[]
     for code in affected:
         source,config=selected(settings,code);state=status(config)
+        if is_listed_code(code):
+            proposals.append({'ticker':code,'source':source,'status':'unsupported','targets':{}})
+            continue
         holding=holdings[code];cost=holding['cost_price'];targets={}
         if state in ('active','scheduled'):
             if cost is None or cost<=0:state='cost_unknown'
@@ -73,4 +79,6 @@ def apply(facts,payload):
                     if config[kind]['enabled']:targets[kind]={'basis_cost':cost,'resolved_price':_resolved_price(kind,config[kind],cost)}
         proposals.append({'ticker':code,'source':source,'status':state,'targets':targets})
     return settings,{'operation':operation,'plans':proposals,'future_holdings':operation=='global',
-        'notice':'确认后建立或替换对应价格联系委托，仅应用内提醒；全局配置也适用于后续明确录入的持仓。成本按激活时快照冻结，变化后需明确重新布防，不下单。'}
+        'notice':'确认后仅对支持的持仓更新应用内价格提醒。北交所持仓保留，暂不开启提醒。成本按激活时快照冻结，变化后需明确重新布防，不下单。'
+                 if any(p['status']=='unsupported' for p in proposals) else
+                 '确认后建立或替换对应价格联系委托，仅应用内提醒。全局配置也适用于后续明确录入的沪深持仓。成本按激活时快照冻结，变化后需明确重新布防，不下单。'}

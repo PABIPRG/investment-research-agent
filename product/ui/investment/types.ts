@@ -1,4 +1,5 @@
 import { time } from '../model.js'
+import { securityMarketLabel } from '../../entities/presentation.js'
 export type InvestmentIdentity = {
   entity_id?: string
   instrument_key?: string | null
@@ -7,6 +8,8 @@ export type InvestmentIdentity = {
   asset_type?: string
   exchange?: string
   currency?: string
+  counter_codes?: string[]
+  previous_code?: string
 }
 export type Position = InvestmentIdentity & {
   quantity_unit?: '股' | '份'
@@ -26,6 +29,7 @@ export type Watch = InvestmentIdentity & {
   added_at: string
 }
 export type Trade = InvestmentIdentity & {
+  position_ticker?: string
   name?: string
   display_name?: string | null
   name_source?: string
@@ -107,9 +111,10 @@ export type Preview = {
   before: Facts
   after: Facts
   impact: {
+    local_clear_notice?: string
     position_risk_impact?: string[]
     gaps?: { detail: string }[]
-    entry?: { name?: string }
+    entry?: { name?: string; ticker?: string; trade_ticker?: string; request_id?: string }
   }
 }
 export type EditTarget = {
@@ -120,6 +125,7 @@ export type EditTarget = {
   securityName?: string
 }
 export type Security = {
+  currency?: string
   code: string
   name: string
   market?: string
@@ -149,6 +155,15 @@ export const quantityUnit = (value?: { ticker?: string; code?: string; quantity_
 export const identityLabel = (value: InvestmentIdentity) => {
   if (value.identity_status !== 'verified') return ''
   const kind = value.asset_type === 'fund' ? '基金' : '股票'
-  const market = value.exchange === 'SSE' ? '沪市' : value.exchange === 'SZSE' ? '深市' : ''
+  const market = securityMarketLabel(value.exchange, value.currency)
   return market ? `${kind} · ${market}` : kind
+}
+
+/** 交易日原码和现代码仅通过已核实的换码关系互查，不把香港两个柜台混在一起。 */
+export function matchesInvestment(query: string, row: Position | Watch | Trade, name?: string) {
+  const fields = [row.ticker, name || row.display_name || row.name]
+  if (row.exchange === 'BSE' && row.identity_status === 'verified') {
+    fields.push(row.previous_code, 'position_ticker' in row ? row.position_ticker : undefined)
+  }
+  return fields.filter(Boolean).join(' ').toLowerCase().includes(query.trim().toLowerCase())
 }

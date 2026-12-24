@@ -71,7 +71,21 @@ export function useVisibleViewport(drawerOpen: boolean) {
     }
     const revealInput = () => {
       const field = document.activeElement
-      if (!field || !previous || previous.zoomed) return
+      if (!field || !previous) return
+      if (previous.zoomed) {
+        // Preserve pinch-pan and the page behind the modal. Move just the form
+        // when the focused control would be clipped by its sticky footer.
+        const body = field.closest<HTMLElement>('[data-detail-body]')
+        const actions = field.closest('form')?.querySelector('[data-sticky-actions]')
+        if (!body || !actions || !field.matches(textField)) return
+        const rect = field.getBoundingClientRect()
+        const top = body.getBoundingClientRect().top + 8
+        const bottom = actions.getBoundingClientRect().top - 8
+        if (rect.height > bottom - top) return
+        if (rect.bottom > bottom) body.scrollTop += Math.ceil(rect.bottom - bottom)
+        else if (rect.top < top) body.scrollTop -= Math.ceil(top - rect.top)
+        return
+      }
       const card = field.closest('[data-composer-card]')
       if (card) {
         card.scrollIntoView({ block: 'nearest', inline: 'nearest' })

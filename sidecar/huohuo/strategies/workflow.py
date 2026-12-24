@@ -1,4 +1,5 @@
 """明确确认后的单次流程；网络在事务外，写入在资格复核后一次提交。"""
+from contextlib import contextmanager
 import json
 from datetime import datetime,timezone
 from ..contracts import canonical,Invalid
@@ -8,23 +9,75 @@ from .legacy.runtime import runtime,settings
 from .calculations import backtest,shadow_result,MODEL_NOTE
 from . import market, signals
 
+@contextmanager
+def _execution(service,docs,preview,run,payload,authorize):
+    gateway = getattr(service.store, "source_gateway", None)
+    if not gateway or preview["action"] not in ("backtest","shadow"):
+        yield None
+        return
+    from ..data_plane.approved_execution import execution
+    from ..data_plane.bound_jobs import resolve
+    from ..data_plane.tasks import STRATEGY
+    from .tracking import recheck_preview, member
+    with service.store.read_snapshot():
+        if authorize:
+            row = service.store.repositories.strategies.execution_id(run, docs.principal)
+            target, _, _ = resolve(service.store,row[0])
+            if not target or target.kind != "strategy" or target.id != payload["strategy_id"]:
+                raise Conflict("策略成员与确认的取数范围不一致")
+        else:
+            recheck_preview(docs,preview["action"],payload)
+            target = member(docs,payload["strategy_id"]) if payload.get("source_stamp") else None
+    if not target:
+        if preview["action"] != "backtest":
+            raise Invalid("请先核对模拟所需的资料源")
+        with gateway.execution(actions=STRATEGY,budget=90) as sources:
+            sources.owner = "backtest/"+run
+            yield sources
+        return
+    def cancelled():
+        if not authorize:
+            return False
+        try:
+            authorize()
+            return False
+        except (Conflict,Invalid):
+            return True
+    with execution(gateway,target,budget=90,cancelled=cancelled) as sources:
+        from .tracking import ContinuityBreak, pause
+        if not authorize and payload["source_stamp"]["scope"] != target.scope_key:
+            raise Conflict("来源约定已变化，请重新确认")
+        try:
+            yield sources
+        except ContinuityBreak:
+            pause(docs,sources,run,preview["state_version"])
+            raise
+
+
 def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
     preview=dict(preview)
-    db=service.store._connect();sid=payload.get('strategy_id') or payload.get('id')
+    db=service.store.repositories;sid=payload.get('strategy_id') or payload.get('id')
     action=preview['action'];evidence=[];updates=[];result={}
     try:
-        with runtime(service.clock):
+        with runtime(service.clock), _execution(service,docs,preview,run,payload,authorize) as sources:
             if authorize:authorize()
+            if getattr(service.store, "source_gateway", None) and not sources and action in (
+                    "backtest", "shadow", "events", "recall", "evolve", "apply"):
+                from ..data_plane.tasks import WAITING
+                raise Invalid(WAITING)
             strategy=docs.get('strategies',sid)
-            if action in ('backtest','shadow') and strategy and strategy.get('universe'):
-                band=strategy['universe']
-                if action=='backtest':
-                    if not band.get('historical_backtest'):
-                        raise Invalid(f"“{band['canonical_name']}”只有 {band['as_of']} 的当前快照，没有历史时点成分；已拒绝历史回测，未拿当前名单回填过去")
-                    if not band['valid_from']<=payload['start_date']<=payload['end_date']<=band['valid_to']:
-                        raise Invalid(f"该固定成分只对 {band['valid_from']} 至 {band['valid_to']} 有效；超出区间会混入已调样成员")
-                elif not band.get('future_shadow'):
-                    raise Invalid('这是历史时点的固定名单，不能直接用于当前影子跟踪；请另建当前板块策略')
+            if sources:
+                from ..data_plane.tasks import STRATEGY
+                from .sources import definition_inputs
+                from . import tracking
+                target = sources.approved.target if sources.approved else None
+                actions = target.actions if target else STRATEGY
+                references = definition_inputs(service.store,docs.principal,strategy,actions)
+            if strategy and strategy.get("universe"):
+                from .validation import membership_issue
+                issue = membership_issue(strategy["universe"], action, payload.get("start_date"), payload.get("end_date"))
+                if issue:
+                    raise Invalid(issue)
             if action in ('evolve','apply'):
                 from .validation import check_scope
                 check_scope(docs,sid)
@@ -36,8 +89,31 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     plugin_registry=getattr(service,'plugins',None),principal=docs.principal)
                 result={'backtest':report}
             elif action=='shadow':
-                day,snapshot,updates,evidence=shadow_result(strategy,docs,service.history,service.today(),service.clock,
+                today = service.today()
+                if sources:
+                    from datetime import date
+                    if authorize and (not tracking.active(docs,target)
+                            or docs.get("shadows","meta:"+sid)["trajectory_id"] != payload.get("segment")):
+                        raise Invalid(tracking.RECHECK)
+                    prior = docs.get("shadows","meta:"+sid)
+                    if not prior and tracking.forward_only(strategy):
+                        if authorize or not payload.get("source_stamp"):
+                            raise Invalid("首次正向模拟需要单独确认")
+                        origin = {"through":payload["source_stamp"]["start"]}
+                    else:
+                        origin = tracking.verified(docs,strategy,target)
+                    today = min(today,date.fromisoformat(sources.gateway._completed_cutoff()))
+                    if not prior:
+                        # Anchor the first point to the day shown for confirmation.
+                        # More recent sessions belong to the next update.
+                        start = date.fromisoformat(origin["through"])
+                        if not 0 <= (today-start).days <= 5:
+                            raise Invalid("回测截止日已不适合作为当前模拟起点，请更新回测再确认")
+                        today = start
+                day,snapshot,updates,evidence=shadow_result(strategy,docs,service.history,today,service.clock,
                     plugin_registry=getattr(service,'plugins',None),principal=docs.principal)
+                if sources:
+                    tracking.checkpoint(docs,target,strategy,sources.sources,evidence,snapshot,updates,run)
                 result={'day':day,'snapshot':snapshot}
                 values,ev=market.load(service,day,strategy)
                 result.update(values);evidence+=ev
@@ -51,15 +127,15 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                         values,ev=market.load(service,day,subject);result['markets'].append(values);evidence+=ev
             # One transaction covers evidence, strategy, every action, child, archive and receipt.
             with service.store.transaction():
-                current=db.execute('SELECT * FROM strategy_runs WHERE id=?',(run,)).fetchone()
+                current=db.strategies.run(run)
                 if current['status']!='running':raise Conflict('运行已取消或中断，未写入迟到结果')
                 if authorize:authorize()
                 if docs.version()!=preview['state_version']:raise Conflict('计算期间策略或证据已变化，本次结果未生效；请刷新核对')
                 from .schedule import check_enrollment_preview
                 check_enrollment_preview(service, docs.principal, preview)
-                if action in ('backtest','shadow','evolve','apply') and strategy and strategy.get('definition_version')==2:
-                    from .validation import check_identities
-                    check_identities(strategy['securities'],allow_saved=True)
+                if action in ('backtest','shadow','evolve','apply'):
+                    from .validation import check_selection
+                    check_selection(strategy)
                 if action in ('evolve','apply'):
                     from .validation import check_scope
                     check_scope(docs,sid)
@@ -91,8 +167,16 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                 elif action=='accept_suggestion':
                     from .suggestions import accept
                     strategy=accept(service,docs,payload,stamp)
-                    db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,strategy['id']))
+                    db.strategies.ensure_subject(run, docs.principal, strategy['id'])
                 elif action=='create':
+                    gateway = getattr(service.store, "source_gateway", None)
+                    if gateway and (payload["source_evidence_ids"] or payload.get("universe")):
+                        from .sources import membership_inputs, definition_proof
+                        from ..data_plane.history import tool_inputs
+                        refs = tool_inputs(gateway,docs.principal,preview["session"],payload["source_evidence_ids"])
+                        refs.extend(membership_inputs(service.store,docs.principal,preview["id"],payload,preview["session"]))
+                        gateway.ledger.bind(docs.principal,preview["session"],"definition",sid,refs,
+                                            definition_proof(payload),role="filter")
                     strategy={**payload,'revision':1,'status':'candidate','verification_status':'insufficient',
                         'backtest':{},'source':'user_confirmed_hypothesis','created_at':stamp,'updated_at':stamp,
                         'evolve':{'state':'active','tier':1}}
@@ -104,7 +188,14 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     ledger.record_candidate(docs,event={'event_type':source_type,'date':stamp[:10]},direction=strategy['direction'],symbol_codes=strategy['symbols'],date=stamp[:10])
                     docs.set('strategies',sid,strategy)
                 elif action=='backtest':
+                    if sources and target:
+                        origin = tracking.validation(docs,target,sources.sources,evidence,report,strategy)
+                        report['source_validation'] = origin
+                        old = docs.get("shadows","meta:"+sid)
+                        if tracking.discontinuity(old,origin,evidence):
+                            tracking.archive(docs,sid,"实际来源、版本或计算口径已变化")
                     strategy={**strategy,'status':'active' if strategy['status']=='candidate' else strategy['status'],
+                        'backtest_run':run,
                         'verification_status':report['verification_status'],'backtest':{**report,'ran_at':stamp},
                         'revision':strategy['revision']+1,'updated_at':stamp}
                     docs.set('strategies',sid,strategy)
@@ -112,13 +203,17 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     market.save(docs,day,result)
                     existing=(docs.get('shadow_equity',day) or {}).get('strategies',{}).get(sid)
                     kept,hibernated=shadow._regime_hibernation([strategy],docs,day)
-                    if existing and (authorize or (strategy.get('definition_version')==2 and existing.get('trajectory_id')==snapshot.get('trajectory_id'))):
+                    if existing and (authorize or ((strategy.get('definition_version')==2 or snapshot.get('trajectory_id'))
+                            and existing.get('trajectory_id')==snapshot.get('trajectory_id'))):
                         result.pop('snapshot',None)
                         result['skipped']='该交易日已有影子验证记录，未重复写入'
                     elif hibernated:
                         result.pop('snapshot',None)
                         result['skipped']='当前市场环境不在策略适配范围；本次冬眠，未写净值或模拟成交'
                     else:
+                        if strategy["status"]=="candidate" and (strategy.get("universe") or {}).get("future_shadow"):
+                            strategy={**strategy,"status":"active","revision":strategy["revision"]+1,"updated_at":stamp}
+                            docs.set("strategies",sid,strategy)
                         for collection,key,value in updates:docs.set(collection,key,value)
                         old=docs.get('shadow_equity',day) or {'date':day,'strategies':{}}
                         old['strategies'][sid]=snapshot
@@ -127,12 +222,11 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                         result['signal_loop']=signals.record(
                             service,docs,strategy,day,snapshot,run,
                             [{k:v for k,v in ev.items() if k!='records'} for ev in evidence],
+                            inputs=(*sources.sources,*references) if sources else (),
                         )
                 elif action=='retire':
-                    strategy={**strategy,'status':'retired','revision':strategy['revision']+1,'updated_at':stamp}
-                    docs.set('strategies',sid,strategy)
-                    from .legacy import gene_archive
-                    gene_archive.archive_record(docs,strategy,reason='user_confirmed_retirement')
+                    from .deletion import retire_strategy
+                    strategy=retire_strategy(docs,strategy,stamp)
                 elif action=='delete':
                     from .deletion import delete_strategy
                     result['deleted']=delete_strategy(service,docs,sid,stamp)
@@ -208,21 +302,49 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                                 if value.get('securities'):
                                     value['securities']=value['securities'][:limit]
                                 docs.set('strategies',key,value)
-                                db.execute('INSERT OR IGNORE INTO strategy_run_subjects VALUES(?,?,?)',(run,docs.principal,key))
+                                db.strategies.ensure_subject(run, docs.principal, key)
                         strategy=docs.get('strategies',sid)
                 if action in ('create', 'accept_suggestion', 'apply', 'retire', 'delete', 'signal_policy') or auto_apply:
                     from .schedule import enroll_defaults
                     from .schedule import remove_stopped
                     remove_stopped(service,docs)
                     enroll_defaults(service, docs)
-                for i,ev in enumerate(evidence):
-                    db.execute('INSERT INTO strategy_run_evidence VALUES(?,?,?,?)',(run+':'+str(i),docs.principal,run,canonical(ev)))
-                if len(docs.all('strategies'))>100:raise Conflict('本次动作将超过 100 项策略上限，整批未应用')
                 summaries=[{k:v for k,v in ev.items() if k!='records'} for ev in evidence]
+                for i,ev in enumerate(summaries if sources else evidence):
+                    db.strategies.add_evidence(run+':'+str(i), docs.principal, run, canonical(ev))
+                if len(docs.all('strategies'))>100:raise Conflict('本次动作将超过 100 项策略上限，整批未应用')
                 result.update(evidence=summaries,model_note=(result.get('backtest') or {}).get('model_note') or MODEL_NOTE)
-                db.execute("UPDATE strategy_runs SET status=?,result=?,updated_at=? WHERE id=?",('skipped' if result.get('skipped') else 'completed',canonical(result),service.clock(),run))
-                receipt={'strategy':strategy,'run':service.run_view(db.execute('SELECT * FROM strategy_runs WHERE id=?',(run,)).fetchone()),**result}
-                if preview.get('id'):db.execute("UPDATE strategy_previews SET status='committed',result=? WHERE id=?",(canonical(receipt),preview['id']))
+                if sources:
+                    sources.check()
+                    proof = sources.gateway.ledger
+                    if sources.approved:
+                        from ..data_plane.bound_jobs import check_sources
+                        check_sources(sources.approved.target,sources.sources)
+                    # Screening data can determine membership without being a price column.
+                    # Keep that dependency distinct from the actual calculation.
+                    uses = [(ref,"filter",(),"strategy.selection") for ref in references]
+                    for source in sources.sources:
+                        if source["capability"]=="trading_calendar":
+                            uses.append((source,"filter",("trade_date",),"strategy.sessions"))
+                        else:
+                            from .calculations import bar_fields
+                            uses.append((source,"calculation",bar_fields(strategy),"strategy."+action))
+                    proof.authorize(docs.principal,[*sources.sources,*references],actions)
+                    proof.bind_inputs(docs.principal,run,action,run,uses,result)
+                    if action=="backtest":
+                        proof.bind_inputs(docs.principal,run,"backtest_summary",run,uses,strategy["backtest"])
+                    else:
+                        for signal in result.get("signal_loop",{}).get("signals",[]):
+                            triggers = [(source,"trigger" if role=="calculation" else role,fields,formula)
+                                        for source,role,fields,formula in uses]
+                            proof.bind_inputs(docs.principal,run,"decision","signal:"+signal["id"],
+                                              triggers,signals.notification_facts(signal))
+                db.strategies.finish_run(
+                    'skipped' if result.get('skipped') else 'completed', canonical(result), service.clock(),
+                    run,
+                )
+                receipt={'strategy':strategy,'run':service.run_view(db.strategies.run(run)),**result}
+                if preview.get('id'):db.strategies.commit_preview(canonical(receipt), preview['id'])
                 if finalize: finalize(receipt)
                 return receipt
     except Exception as exc:
@@ -230,10 +352,10 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
         from ..research_entities.toolbox.context import ToolUnavailable
         detail=str(exc) if isinstance(exc,(Conflict,ToolUnavailable,Invalid)) else '策略计算失败，未将本次结果写入正式策略；请核对输入与资料来源'
         with service.store.transaction():
-            r=db.execute('SELECT * FROM strategy_runs WHERE id=?',(run,)).fetchone()
-            if r['status']=='running':db.execute("UPDATE strategy_runs SET status='failed',error=?,updated_at=? WHERE id=?",(detail,service.clock(),run))
-            receipt={'strategy':docs.get('strategies',sid),'run':service.run_view(db.execute('SELECT * FROM strategy_runs WHERE id=?',(run,)).fetchone())}
-            if preview.get('id'):db.execute("UPDATE strategy_previews SET status='failed',result=? WHERE id=?",(canonical(receipt),preview['id']))
+            r=db.strategies.run(run)
+            if r['status']=='running':db.strategies.fail_run(detail, service.clock(), run)
+            receipt={'strategy':docs.get('strategies',sid),'run':service.run_view(db.strategies.run(run))}
+            if preview.get('id'):db.strategies.fail_preview(canonical(receipt), preview['id'])
             if finalize and receipt['run']['status']=='failed':
                 try: finalize(receipt)
                 except Conflict: pass

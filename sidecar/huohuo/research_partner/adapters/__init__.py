@@ -1,6 +1,11 @@
-# -*- coding: utf-8 -*-
-"""研究委托核心的存储适配器。"""
+"""业务存储的默认装配入口。"""
+from pathlib import Path
 
 from .sqlite_store import SqliteBusinessStore
 
-__all__ = ["SqliteBusinessStore"]
+
+def open_ledger(path: Path) -> SqliteBusinessStore:
+    return SqliteBusinessStore(path, ledger_only=True)
+
+
+__all__ = ["SqliteBusinessStore", "open_ledger"]

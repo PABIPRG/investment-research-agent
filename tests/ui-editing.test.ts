@@ -333,12 +333,20 @@ test('证券篮子快捷选择：从持仓/自选去重投影并按策略范围�
     usable_for_confirmation: true,
   }
   const okResult = { status: 'ok' as const, usable_for_confirmation: true, candidates: [etf] }
-  assert.deepEqual(resolveQuickCandidate(items[0], okResult, false).security, etf)
-  assert.match(resolveQuickCandidate(items[0], okResult, true).error || '', /动态资产池/)
+  assert.deepEqual(resolveQuickCandidate(items[0], okResult, '固定篮子').security, etf)
+  assert.match(resolveQuickCandidate(items[0], okResult, '动态资产池').error || '', /动态资产池/)
+  const composed = resolveQuickCandidate(items[0], okResult, '组合条件')
+  assert.equal(composed.security, undefined)
+  assert.match(composed.error ?? '', /组合条件.*沪深 A 股/)
+  assert.doesNotMatch(composed.error ?? '', /动态资产池/)
 
-  const staleResult = { status: 'stale' as const, usable_for_confirmation: false, candidates: [etf] }
-  assert.equal(resolveQuickCandidate(items[0], staleResult, false).security, undefined)
-  assert.ok(resolveQuickCandidate(items[0], staleResult, false).error)
+  const staleResult = {
+    status: 'stale' as const,
+    usable_for_confirmation: false,
+    candidates: [etf],
+  }
+  assert.equal(resolveQuickCandidate(items[0], staleResult, '固定篮子').security, undefined)
+  assert.ok(resolveQuickCandidate(items[0], staleResult, '固定篮子').error)
   assert.deepEqual(
     filterQuickItems(items, '茅台').map((x) => x.ticker),
     ['600519'],
@@ -347,4 +355,18 @@ test('证券篮子快捷选择：从持仓/自选去重投影并按策略范围�
     filterQuickItems(items, '5131').map((x) => x.ticker),
     ['513180'],
   )
+})
+
+test('名录失效时展示最近验证时间与安全原因，不能选用过期证券', () => {
+  const stale = {
+    status: 'stale' as const, usable_for_confirmation: false, candidates: [],
+    sources: [{ market: 'HKEX', fetched_at: 1797914818, status: 'stale', reason: '名录可能截断' }],
+  }
+  assert.match(searchMessage(stale), /上次核实.*2026/)
+  assert.match(searchMessage(stale), /名录可能截断/)
+  assert.deepEqual(selectableSecurities(stale), [])
+  const unknown = { status: 'unresolved' as const, usable_for_confirmation: false, candidates: [] }
+  assert.match(searchMessage(unknown), /中文简称.*补充证券代码/)
+  assert.doesNotMatch(searchMessage(unknown), /暂时无法读取/)
+  assert.deepEqual(selectableSecurities(unknown), [])
 })

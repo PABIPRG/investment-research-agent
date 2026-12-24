@@ -179,6 +179,8 @@ def clarification_for(mention: EntityMention) -> str | None:
             return f"“{mention.raw_text}”最可能是{top.canonical_name}（{top.entity_id}），请确认。"
         return f"“{mention.raw_text}”的实体信息还不确定，请补充证券代码或完整名称。"
     if mention.resolution_status == "unresolved":
+        if mention.resolution_reason == "directory_unavailable":
+            return f"“{mention.raw_text}”的证券目录暂不可用，请稍后重试或补充代码。"
         if mention.resolution_reason == "scenario_context":
             return (
                 f"“{mention.raw_text}”可以指已发生事件、市场预期或宏观情景，"

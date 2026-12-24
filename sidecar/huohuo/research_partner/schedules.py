@@ -242,20 +242,23 @@ class ScheduleService:
         now=None,
         calendar: TradingCalendar | None = None,
         max_instances_per_scan: int = _MAX_INSTANCES_PER_SCAN,
+        on_event=None,
     ) -> None:
         self.store = store
         self._now = now or (lambda: datetime.now(timezone.utc))
         self.calendar = calendar or UnavailableCalendar()
         self.max_instances_per_scan = max_instances_per_scan
+        self.on_event = on_event
 
-    def scan(self, limit: int = 50) -> int:
+    def scan(self, limit: int = 50, *, skip_trading_days: bool = False) -> int:
         now = self._now()
         emitted = 0
-        for schedule in self.store.list_due_schedules(now=now, limit=limit):
-            emitted += self._scan_one(schedule, now)
+        options = {"trading_days_only":False} if skip_trading_days else {}
+        for schedule in self.store.list_due_schedules(now=now, limit=limit, **options):
+            emitted += self.scan_one(schedule, now)
         return emitted
 
-    def _scan_one(self, schedule: MandateSchedule, now: datetime) -> int:
+    def scan_one(self, schedule: MandateSchedule, now: datetime) -> int:
         try:
             spec = ScheduleSpec.parse(
                 {
@@ -354,7 +357,10 @@ class ScheduleService:
                 "revision": schedule.revision,
             },
         )
-        return self.store.record_event(envelope)
+        inserted = self.store.record_event(envelope)
+        if inserted and self.on_event:
+            self.on_event(envelope)
+        return inserted
 
 
 def _parse_field(text: str, low: int, high: int, name: str) -> frozenset[int]:

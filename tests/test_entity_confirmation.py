@@ -1,3 +1,4 @@
+from storage_fixtures import raw_connection
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,7 +58,10 @@ class EntityConfirmationTests(unittest.TestCase):
   with self.assertRaises(Invalid):self.entities.validate('alice','chat-a',c['confirmation_id'],c['entity_id'])
  def test_reselect_revokes_old(self):
   r=self.resolve('平安');a=self.confirm(r)['confirmations'][0]
-  self.confirm(r,1)
+  group=r['discussion_subjects'][0]
+  key=group['subject_id']
+  self.entities.confirm('alice','chat-a',r['snapshot_id'],r['version'],{key:group['candidates'][1]['entity_id']},
+                        'native-change',expected_versions={key:a['confirmation_id']})
   with self.assertRaises(Invalid):self.entities.validate('alice','chat-a',a['confirmation_id'],a['entity_id'])
  def test_unknown_failure_and_pronouns(self):
   self.assertFalse(self.resolve('未知股份')['mentions'])
@@ -92,7 +96,8 @@ class EntityConfirmationTests(unittest.TestCase):
  def test_company_identity_has_explicit_bounded_mapping(self):
   r=self.resolve('茅台公司');m=r['mentions'][0]
   c=self.entities.confirm('alice','chat-a',r['snapshot_id'],r['version'],{m['mention_id']:'CO:CN:A:600519'},'native-company')['confirmations'][0]
-  self.assertEqual(c['operations'],['company_profile','financial_summary','news'])
+  self.assertEqual(c['operations'],['company_profile','financial_summary','news','announcements'])
+  self.entities.validate('alice','chat-a',c['confirmation_id'],'SEC:CN:A:600519','announcements')
   self.entities.validate('alice','chat-a',c['confirmation_id'],'SEC:CN:A:600519','company_profile')
   with self.assertRaises(Invalid):self.entities.validate('alice','chat-a',c['confirmation_id'],'SEC:CN:A:600519','quote_snapshot')
  def test_expired_snapshot_and_wrong_version_rejected(self):
@@ -196,7 +201,7 @@ class EntityConfirmationTests(unittest.TestCase):
   from huohuo.contracts import canonical
   r=self.resolve('茅台报价')
   r.pop('discussion_subjects');r.pop('confirmation_protocol')
-  with self.repo.connection(True) as db:
+  with raw_connection(self.repo, write=True) as db:
    db.execute('UPDATE entity_snapshots SET payload=? WHERE id=?',(canonical(r),r['snapshot_id']))
   m=r['mentions'][0]
   saved=self.entities.confirm('alice','chat-a',r['snapshot_id'],r['version'],{m['mention_id']:'SEC:CN:A:600519'},'old-question')
@@ -215,7 +220,9 @@ class EntityConfirmationTests(unittest.TestCase):
   self.entities.confirm('alice','chat-a',r['snapshot_id'],r['version'],{a['subject_id']:a['primary_entity_id']},'partial')
   again=self.resolve('平安银行 000001 和贵州茅台 600519 报价')
   self.assertIn('confirmation',again['discussion_subjects'][0]);self.assertNotIn('confirmation',again['discussion_subjects'][1])
-  saved=self.entities.confirm('alice','chat-a',r['snapshot_id'],r['version'],{b['subject_id']:b['primary_entity_id']},'other')['confirmations'][0]
+  receipts=self.entities.confirm('alice','chat-a',r['snapshot_id'],r['version'],{b['subject_id']:b['primary_entity_id']},'other')['confirmations']
+  self.assertEqual([item['entity_id'] for item in receipts],[a['primary_entity_id'],b['primary_entity_id']])
+  saved=receipts[1]
   change=self.resolve('平安银行公司');s=change['discussion_subjects'][0]
   self.entities.confirm('alice','chat-a',change['snapshot_id'],change['version'],{s['subject_id']:s['primary_entity_id']},'change')
   self.entities.validate('alice','chat-a',saved['confirmation_id'],saved['entity_id'])

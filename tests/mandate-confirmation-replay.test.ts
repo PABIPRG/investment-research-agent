@@ -34,3 +34,22 @@ test('提交结果未知保留原结果，同一调用不重问、不重发；�
   assert.equal((await cancel.execute(args,exec) as any).saved,false);assert.equal(written,1)
  }finally{globalThis.fetch=original}
 })
+
+test('保存公告委托前说清查询范围，取消后只做只读预检',async(t)=>{
+ const checked:string[]=[]
+ t.mock.method(globalThis,'fetch',async(url: URL)=>{
+  checked.push(url.pathname)
+  return Response.json({status:'ready'})
+ })
+ const questions:string[]=[]
+ const tool=createMandateTools('http://127.0.0.1:18000','fixture',async(items)=>{
+  questions.push(JSON.stringify(items))
+  return {answers:[]}
+ }).find(t=>t.name==='create_mandate')!
+ const scope={...args.scope,operation:'announcements'}
+ assert.equal((await tool.execute({...args,scope},exec) as any).saved,false)
+ assert.match(questions[0],/近 30 日的沪深公司公告清单.*不读取正文/)
+ await tool.execute(args,{...exec,callId:'price'})
+ assert.doesNotMatch(questions[1],/公司公告清单/)
+ assert.deepEqual(checked,['/mandates/preflight','/mandates/preflight'])
+})

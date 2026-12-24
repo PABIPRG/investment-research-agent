@@ -4,10 +4,32 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { answerEvidencePath, citationLinks, evidenceHref, evidenceRecords } from '../product/source-evidence.js'
 import { createAnswerEvidence } from '../product/ui/answer-evidence-host.js'
 import { createEvidenceView } from '../product/ui/evidence-host.js'
+import { evidenceProvenance } from '../product/ui/evidence-provenance.js'
 
 const id = 'a'.repeat(64)
 const session = 'test-session'
 const origin = 'http://127.0.0.1:3186'
+
+test('公告委托按清单逐条定位，以留存的披露时间和巨潮原文为准', () => {
+  const url = 'https://www.cninfo.com.cn/new/disclosure/detail?stockCode=688775&orgId=org1&announcementId=2'
+  const published_at = '2026-07-22T15:00:00+08:00'
+  const item = { announcement_id: '2', title: '更正公告', published_at, url }
+  const receipt = {
+    scope: { operation: 'announcements' }, evidence_id: id, source: 'cninfo',
+    observed_at: '2026-07-22T08:50:00Z', values: { code: '688775', issuer: 'org1', items: [item] },
+  }
+  const [root, entry] = evidenceRecords(receipt)
+  assert.equal(root.original, undefined)
+  assert.deepEqual([entry.kind, entry.path, entry.label, entry.sourceAt, entry.collectedAt, entry.original],
+    ['announcement', '/items/0', '更正公告', published_at, receipt.observed_at, url])
+  assert.equal(evidenceProvenance(entry, receipt).provider, '巨潮资讯')
+  assert.equal(citationLinks(receipt, { execution: 'run' })[1].original, url)
+  for (const bad of ['javascript:alert(1)', 'https://other.invalid/2', url + '3']) {
+    const values = { ...receipt.values, items: [{ ...item, url: bad }] }
+    assert.equal(evidenceRecords({ ...receipt, values })[1].original, undefined)
+  }
+  assert.equal(evidenceRecords({ ...receipt, scope: { operation: 'custom' } })[1].original, undefined)
+})
 
 test('新闻、公告、行情和未知结构共享同一记录定位，不把行情提供方当成原文', () => {
   const news = { evidence_id: id, data: { items: [

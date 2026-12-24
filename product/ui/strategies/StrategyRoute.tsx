@@ -24,7 +24,7 @@ export function StrategyRoute({
   const id = useId()
   const description = (
     <p id={`${id}-description`} className={page.srOnly}>
-      完成回测后开始跟踪，跟踪期间持续进化。淘汰或手动停止后结束跟踪。
+      完成回测并确认模拟起点后开始跟踪。淘汰或手动停止后结束跟踪。
       {current ? `当前${routeLabels[current]}。` : ''}
     </p>
   )

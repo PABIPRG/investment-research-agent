@@ -4,6 +4,7 @@ import { citationLinks } from '../source-evidence.js'
 import { optionalProductOrigin } from './public-url.js'
 import { installMandateReferences } from './mandate-reference.js'
 import { installSelectionReferences } from './selection-reference.js'
+import { installStockResearch } from './stock-research.js'
 import { createTransferTools, transferToolNames } from './transfer-tools.js'
 import { createIndustryChainTools, industryChainToolNames } from './industry-chain-tools.js'
 import type { Context } from '@deepseek-ai/cordis'
@@ -95,7 +96,8 @@ export function createChatTools(address: string, token: string, ask?: StrategyQu
       }
       try {
         const response = await fetch(new URL(path, base), { method: body === undefined ? 'GET' : 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
+            'X-Huohuo-Chat-Session': encodeURIComponent(session) },
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.any([exec.signal, AbortSignal.timeout(15_000)]), redirect: 'error' })
         const result = await response.json() as any
@@ -125,6 +127,9 @@ export async function installChatCapabilities(
 ): Promise<void> {
   installMandateReferences(ctx, resolve)
   installSelectionReferences(ctx)
+  if (!['resolve_research_scope', entityToolName, 'ask_user_question'].some(name => options.exclude?.includes(name))) {
+    installStockResearch(ctx)
+  }
   const ask = nativeEntityQuestion(ctx),
     recorder = deliveryRecorder(ctx)
   // Templates only supply existing schemas; the dummy target is never called.

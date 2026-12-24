@@ -20,13 +20,13 @@ class NotificationTests:
     def __init__(self,notifications):
         self.owner=notifications;self.store=notifications.store;self.clock=notifications.core.repo.clock
     def recover(self,principal):
-        self.store._connect().execute("UPDATE notification_tests SET status='unknown',detail='发送后未取得确定回执，禁止自动重发',updated_at=? WHERE principal=? AND status='in_flight' AND updated_at<=?",(self.clock(),principal,self.clock()-60))
+        self.store.repositories.channel_tests.recover(self.clock(), principal, self.clock()-60)
     @staticmethod
     def view(row):
         return {k:row[k] for k in ('test_id','request_key','channel','target_summary','status','detail','created_at','updated_at','expires_at')}|{'ignores_quiet_hours':True}
     def row(self,principal,session,test_id):
         text(session,'会话',200);text(test_id,'测试编号',100)
-        row=self.store._connect().execute('SELECT * FROM notification_tests WHERE test_id=? AND principal=? AND session=?',(test_id,principal,session)).fetchone()
+        row=self.store.repositories.channel_tests.owned(test_id, principal, session)
         if not row:raise Missing('测试记录不存在或不属于当前会话')
         return row
     def inspect(self,principal,session,test_id):
@@ -36,12 +36,12 @@ class NotificationTests:
     def list(self,principal):
         with self.store.transaction():
             self.recover(principal)
-            return {'items':[self.view(r) for r in self.store._connect().execute('SELECT * FROM notification_tests WHERE principal=? ORDER BY created_at DESC,test_id DESC LIMIT 20',(principal,))]}
+            return {'items':[self.view(r) for r in self.store.repositories.channel_tests.history(principal)]}
     def cancel(self,principal,session,test_id):
         with self.store.transaction():
             row=self.row(principal,session,test_id)
             if row['status']=='prepared':
-                self.store._connect().execute("UPDATE notification_tests SET status='cancelled',detail='已取消测试，未发送消息',updated_at=? WHERE test_id=?",(self.clock(),test_id))
+                self.store.repositories.channel_tests.cancel(self.clock(), test_id)
             return self.view(self.row(principal,session,test_id))
     def eligible(self,principal,channel,revision):
         cfg=self.owner.config(principal)
@@ -66,18 +66,33 @@ class NotificationTests:
         if not isinstance(channel,str) or channel not in CHANNELS or type(body['expected_revision']) is not int or body['expected_revision']<0:raise Invalid('渠道或配置版本无效')
         fp=digest(body)
         with self.store.transaction():
-            db=self.store._connect()
-            prior=db.execute('SELECT * FROM notification_tests WHERE principal=? AND session=? AND request_key=?',(principal,session,body['request_key'])).fetchone()
+            db=self.store.repositories
+            prior=db.channel_tests.prepared(principal, session, body['request_key'])
             if prior:
                 if prior['fingerprint']!=fp:raise Conflict('同一测试请求不能更换渠道或配置版本')
                 self.recover(principal)
                 return self.view(self.row(principal,session,prior['test_id']))
             config=self.eligible(principal,channel,body['expected_revision'])
             now=self.clock();test_id='NTT_'+uuid.uuid4().hex
-            db.execute('INSERT INTO notification_tests VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(test_id,principal,session,body['request_key'],fp,channel,body['expected_revision'],self.owner.channel_revision(principal,channel),self.target(channel,config),'prepared','等待你确认后发送一条测试提醒；本次忽略静默时间',now,now,now+300))
+            db.channel_tests.create(
+                test_id=test_id,
+                principal=principal,
+                session=session,
+                request_key=body['request_key'],
+                fingerprint=fp,
+                channel=channel,
+                config_revision=body['expected_revision'],
+                channel_revision=self.owner.channel_revision(principal,channel),
+                target_summary=self.target(channel,config),
+                status='prepared',
+                detail='等待你确认后发送一条测试提醒；本次忽略静默时间',
+                created_at=now,
+                updated_at=now,
+                expires_at=now+300,
+            )
             if channel=='webpush':
                 label=self.owner.webpush.prepare_test(principal,test_id,body['subscription_id'])
-                db.execute('UPDATE notification_tests SET target_summary=? WHERE test_id=?',('浏览器设备：'+label,test_id))
+                db.channel_tests.set_target('浏览器设备：'+label, test_id)
             return self.view(self.row(principal,session,test_id))
     def send(self,principal,session,body):
         if not isinstance(body,dict) or set(body)!={'test_id','request_key'}:raise Invalid('测试发送参数无效')
@@ -90,7 +105,7 @@ class NotificationTests:
             config=self.eligible(principal,row['channel'],row['config_revision'])
             if self.owner.channel_revision(principal,row['channel'])!=row['channel_revision']:raise Conflict('接收目标已变化，请重新核对')
             if row['channel']=='webpush':self.owner.webpush.test_device(principal,row['test_id'])
-            self.store._connect().execute("UPDATE notification_tests SET status='in_flight',detail='正在发送测试提醒，请勿重复提交',updated_at=? WHERE test_id=?",(self.clock(),row['test_id']))
+            self.store.repositories.channel_tests.start(self.clock(), row['test_id'])
         # 事务提交是发送起点。静默时间仅在此显式测试路径忽略；正式通知门禁不变。
         status,detail='delivered','测试提醒已保存到应用内，阅读状态未知'
         if row['channel']=='webpush':
@@ -110,5 +125,5 @@ class NotificationTests:
                 detail='测试发送结果未知，禁止自动重发' if status=='unknown' else SAFE_ERROR_DETAILS.get(error.code,'测试发送失败，请核对渠道配置')
             except Exception:status,detail='unknown','测试发送结果未知，禁止自动重发'
         with self.store.transaction():
-            self.store._connect().execute("UPDATE notification_tests SET status=?,detail=?,updated_at=? WHERE test_id=? AND status IN ('in_flight','unknown')",(status,detail,self.clock(),row['test_id']))
+            self.store.repositories.channel_tests.finish(status, detail, self.clock(), row['test_id'])
             return self.view(self.row(principal,session,row['test_id']))

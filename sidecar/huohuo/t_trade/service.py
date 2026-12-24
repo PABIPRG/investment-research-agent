@@ -85,8 +85,8 @@ class TTradeReminders:
         }
         policy = compile_rule(low_rule, scope, ['app'])
         with self.store.transaction():
-            db = self._db()
-            old = db.execute('SELECT * FROM entity_mandate_receipts WHERE principal=? AND request_key=?', (principal, key)).fetchone()
+            db = self.store.repositories
+            old = db.mandates.creation(principal, key)
             if old:
                 if old['fingerprint'] != fingerprint:
                     raise Conflict('request key reused')
@@ -110,10 +110,10 @@ class TTradeReminders:
                 'channel': 'app',
             }
             goal = goal or (
-                f'{label}（{ticker}）低吸提醒：价格不高于 {buy_below:.2f} 元时提醒一次；'
-                f'若随后较提醒价上涨 {surge:g}%，再提醒做T观察。只提醒，不交易。'
+                f'{label}（{ticker}）低吸提醒，价格不高于 {buy_below:.2f} 元时提醒一次。'
+                f'单独确认做T观察的报价来源后，价格较低吸提醒时上涨 {surge:g}% 时提醒。只提醒，不交易。'
             )
-            note = note or '低吸到价后在应用内提醒；随后快速拉升时再提醒一次做T观察。只提醒，不交易，不修改持仓。'
+            note = note or '低吸到价后在应用内提醒。做T观察需要另选报价来源，只提醒，不交易，不修改持仓。'
             view = self.core.service.create(self.core.context(principal), MandateCreateRequest(
                 goal=goal,
                 scope=scope,
@@ -131,33 +131,39 @@ class TTradeReminders:
                 idempotency_key=key,
             ))
             mid = view['mandate']['mandate_id']
-            db.execute('INSERT INTO entity_mandate_receipts VALUES(?,?,?,?)', (principal, key, fingerprint, mid))
-            db.execute('INSERT OR IGNORE INTO mandate_generation VALUES(?,0)', (mid,))
+            db.mandates.save_creation(principal, key, fingerprint, mid)
+            db.mandates.ensure_generation(mid)
             self.core.sources.catch_up(principal, mid)
             return self.core.get(principal, mid)
 
-    def cancel(self, principal, body):
+    def cancel(self, principal, body, *, chat=None):
         if not isinstance(body, dict) or set(body) != CANCEL_FIELDS:
             raise Invalid('取消做T观察字段无效')
         watch_id = text(body['watch_id'], 'watch id', 200)
+        def project(watch):
+            if getattr(self.store,"source_gateway",None):
+                from ..data_plane.watch_inputs import filter_watch
+                from ..data_plane.mandate_reads import LOCAL, SESSION_ACTIONS
+                filter_watch(self.store,principal,watch,LOCAL if chat is None else SESSION_ACTIONS,chat=chat)
+            return watch
         key = text(body['request_key'], 'request key', 200)
         fingerprint = digest(body)
         with self.store.transaction():
-            db = self._db()
-            old = db.execute('SELECT * FROM mandate_controls WHERE principal=? AND key=?', (principal, key)).fetchone()
+            db = self.store.repositories
+            old = db.mandates.control(principal, key)
             if old:
                 if old['fingerprint'] != fingerprint:
                     raise Conflict('command key reused')
-                return json.loads(old['receipt'])
-            row = db.execute('SELECT * FROM t_trade_watch WHERE watch_id=? AND principal=?', (watch_id, principal)).fetchone()
+                return project(json.loads(old['receipt']))
+            row = db.watches.owned(watch_id, principal)
             if row is None:
                 raise Invalid('做T观察不存在或不属于当前用户')
             if row['status'] in {'armed', 'triggered'}:
                 self._close(row, 'cancelled', 'cancelled_by_user')
-                row = db.execute('SELECT * FROM t_trade_watch WHERE watch_id=?', (watch_id,)).fetchone()
+                row = db.watches.find(watch_id)
             result = self._watch_view(row)
-            db.execute('INSERT INTO mandate_controls VALUES(?,?,?,?)', (principal, key, fingerprint, canonical(result)))
-            return result
+            db.mandates.save_control(principal, key, fingerprint, canonical(result))
+            return project(result)
 
     def disable(self, principal, body):
         """结束低吸来源委托，并立即结束其尚未结束的做T观察。"""
@@ -167,8 +173,8 @@ class TTradeReminders:
         key = text(body['request_key'], 'request key', 200)
         fingerprint = digest(body)
         with self.store.transaction():
-            db = self._db()
-            old = db.execute('SELECT * FROM mandate_controls WHERE principal=? AND key=?', (principal, key)).fetchone()
+            db = self.store.repositories
+            old = db.mandates.control(principal, key)
             if old:
                 if old['fingerprint'] != fingerprint:
                     raise Conflict('command key reused')
@@ -187,11 +193,7 @@ class TTradeReminders:
                     idempotency_key='t-trade-disable:' + digest([mandate_id, mandate.current_revision]),
                 ))
                 self.core.invalidate(mandate_id)
-            watches = db.execute(
-                "SELECT * FROM t_trade_watch WHERE source_mandate_id=? AND principal=? "
-                "AND status IN ('armed','triggered')",
-                (mandate_id, principal),
-            ).fetchall()
+            watches = db.watches.active_for_source(mandate_id, principal)
             for row in watches:
                 self._close(row, 'cancelled', 'disabled_by_user')
             result = {
@@ -201,7 +203,7 @@ class TTradeReminders:
                 'cancelled_watches': len(watches),
                 'notice': '低吸与做T提醒已停止；历史提醒和联系记录保留。',
             }
-            db.execute('INSERT INTO mandate_controls VALUES(?,?,?,?)', (principal, key, fingerprint, canonical(result)))
+            db.mandates.save_control(principal, key, fingerprint, canonical(result))
             return result
 
     # ── 联系决定与窗口维护 ────────────────────────────────────────
@@ -239,20 +241,24 @@ class TTradeReminders:
     def refresh(self):
         """窗口结束、来源委托失效或改约后，结束观察并取消尚未发出的提醒。"""
         now = self.core.repo.clock()
-        rows = self._db().execute(
-            "SELECT * FROM t_trade_watch WHERE status IN ('armed','triggered')"
-        ).fetchall()
+        rows = self.store.repositories.watches.active()
         for row in rows:
-            source = self._db().execute(
-                'SELECT status,current_revision FROM mandates WHERE mandate_id=?',
-                (row['source_mandate_id'],),
-            ).fetchone()
+            source = self.store.repositories.mandates.status(row['source_mandate_id'])
             if not source or source['status'] != 'tracking':
                 self._close(row, 'cancelled', 'source_inactive')
             elif source['current_revision'] != row['source_revision']:
                 self._close(row, 'cancelled', 'source_revised')
             elif now >= row['window_end']:
                 self._close(row, 'expired', 'window_expired')
+
+    def end_for_source(self, principal, mid):
+        """Run in the removal transaction, including the pending notice cancellation."""
+        row = self.store.repositories.watches.for_mandate(principal, mid)
+        if not row or row['status'] not in {'armed','triggered'}:
+            raise Conflict('做T观察已变化，请刷新处理清单')
+        self._close(row,'cancelled','reference_source_removed')
+        if self.store.get_mandate_internal(mid).status != 'ended':
+            raise Conflict('做T观察未能结束，请重新核对')
 
     def describe(self, principal, mid, revision):
         """供 get_mandate 附带的只读投影；不替代正式委托详情。"""
@@ -261,22 +267,15 @@ class TTradeReminders:
         if not marker:
             return None
         if marker.get('kind') == 't_watch':
-            row = self._db().execute(
-                'SELECT * FROM t_trade_watch WHERE mandate_id=? AND principal=?',
-                (mid, principal),
-            ).fetchone()
+            row = self.store.repositories.watches.details(mid, principal)
             return {
                 'kind': 't_watch',
                 'source_mandate_id': marker.get('source_mandate_id'),
                 'source_decision_id': marker.get('source_decision_id'),
                 'watch': self._watch_view(row) if row else None,
-                'notice': '做T观察只发送一次应用内提醒，不自动交易；窗口结束或来源委托失效后自动结束。',
+                'notice': '低吸参考价和后续报价来源都获准时才检查。只发一次应用内提醒，不自动交易。窗口结束或原委托失效后结束。',
             }
-        rows = self._db().execute(
-            'SELECT * FROM t_trade_watch WHERE source_mandate_id=? AND principal=? '
-            'ORDER BY created_at DESC, rowid DESC LIMIT 5',
-            (mid, principal),
-        ).fetchall()
+        rows = self.store.repositories.watches.for_source(mid, principal)
         return {
             'kind': 'low_buy',
             'enabled': marker.get('enabled') is True,
@@ -286,7 +285,7 @@ class TTradeReminders:
             'quantity': marker.get('quantity'),
             'watches': [self._watch_view(row) for row in rows],
             'notice': (
-                '低吸到价后建立做T观察；只提醒，不交易。'
+                '低吸到价后建立做T观察，须确认观察的报价来源才开始检查。只提醒，不交易。'
                 'A股 T+1：当日买入的股份当日不能卖出，只有此前已有底仓才支持同日做T。'
             ),
         }
@@ -295,8 +294,8 @@ class TTradeReminders:
 
     def _arm(self, job, result, decision, revision, marker):
         principal = self.store.get_mandate_internal(job.mandate_id).principal_id
-        db = self._db()
-        if db.execute('SELECT 1 FROM t_trade_watch WHERE source_decision_id=?', (decision.decision_id,)).fetchone():
+        db = self.store.repositories
+        if db.watches.seen(decision.decision_id):
             return
         now = self.core.repo.clock()
         ticker = marker['ticker']
@@ -310,10 +309,7 @@ class TTradeReminders:
             base, holding = self._holding(principal, ticker)
             suggested = min(quantity, base) if quantity is not None and base is not None else quantity
             window_end, window_basis = self._window_end(now)
-            active = db.execute(
-                "SELECT count(*) FROM t_trade_watch WHERE principal=? AND status IN ('armed','triggered')",
-                (principal,),
-            ).fetchone()[0]
+            active = db.watches.active_count(principal)[0]
             if active >= MAX_ACTIVE_WATCHES:
                 raise Invalid(f'同时观察的做T提醒已达上限（{MAX_ACTIVE_WATCHES}）')
             scope = {
@@ -349,8 +345,8 @@ class TTradeReminders:
             }
             window_text = datetime.fromtimestamp(window_end, ZONE).strftime('%m-%d %H:%M')
             goal = (
-                f'{label}（{ticker}）低吸后做T观察：价格较提醒时 {reference:.2f} 元上涨 {surge:g}% '
-                f'（{target:.2f} 元）时应用内提醒一次，观察至 {window_text}（北京时间）收盘。只提醒，不交易。'
+                f'{label}（{ticker}）低吸后做T观察，确认报价来源后，价格较低吸提醒时上涨 {surge:g}% '
+                f'时应用内提醒一次，观察至 {window_text}（北京时间）收盘。只提醒，不交易。'
             )
             view = self.core.service.create(self.core.context(principal), MandateCreateRequest(
                 goal=goal,
@@ -368,25 +364,33 @@ class TTradeReminders:
                 idempotency_key='t-watch:' + digest([principal, decision.decision_id]),
             ))
             t_mid = view['mandate']['mandate_id']
-            db.execute('INSERT OR IGNORE INTO mandate_generation VALUES(?,0)', (t_mid,))
+            db.mandates.ensure_generation(t_mid)
             try:
                 self.core.sources.catch_up(principal, t_mid)
             except Exception:
                 # 观察委托已建立；初次回补失败不伪造触发，后续来源仍会路由。
                 pass
-            db.execute(
-                'INSERT INTO t_trade_watch('
-                'watch_id,principal,source_mandate_id,source_revision,source_decision_id,mandate_id,'
-                'ticker,name,reference_price,surge_percent,target_price,quantity,base_quantity,'
-                'holding_status,same_day_eligible,suggested_quantity,window_end,window_basis,'
-                'status,detail,created_at,updated_at'
-                ') VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'armed\',\'\',?,?)',
-                (
-                    'TTW_' + secrets.token_hex(16), principal, job.mandate_id, job.mandate_revision,
-                    decision.decision_id, t_mid, ticker, label, reference, surge, target, quantity,
-                    base, holding, 1 if base and base > 0 else 0, suggested, window_end,
-                    window_basis, now, now,
-                ),
+            db.watches.arm(
+                watch_id='TTW_' + secrets.token_hex(16),
+                principal=principal,
+                source_mandate_id=job.mandate_id,
+                source_revision=job.mandate_revision,
+                source_decision_id=decision.decision_id,
+                mandate_id=t_mid,
+                ticker=ticker,
+                name=label,
+                reference_price=reference,
+                surge_percent=surge,
+                target_price=target,
+                quantity=quantity,
+                base_quantity=base,
+                holding_status=holding,
+                same_day_eligible=1 if base and base > 0 else 0,
+                suggested_quantity=suggested,
+                window_end=window_end,
+                window_basis=window_basis,
+                created_at=now,
+                updated_at=now,
             )
         except Exception as exc:
             self._record_failure(
@@ -397,27 +401,28 @@ class TTradeReminders:
     def _record_failure(self, principal, job, decision, ticker, label, buy_below, surge, quantity, now, detail):
         """失败可见且不抹掉已成立的低吸提醒。"""
         window_end, window_basis = self._window_end(now)
-        self._db().execute(
-            'INSERT INTO t_trade_watch('
-            'watch_id,principal,source_mandate_id,source_revision,source_decision_id,mandate_id,'
-            'ticker,name,reference_price,surge_percent,target_price,quantity,base_quantity,'
-            'holding_status,same_day_eligible,suggested_quantity,window_end,window_basis,'
-            'status,detail,created_at,updated_at'
-            ') VALUES(?,?,?,?,?,NULL,?,?,?,?,0,?,NULL,\'unavailable\',0,?,?,?,\'failed\',?,?,?)',
-            (
-                'TTW_' + secrets.token_hex(16), principal, job.mandate_id, job.mandate_revision,
-                decision.decision_id, ticker, label, buy_below, surge, quantity, quantity,
-                window_end, window_basis, detail[:400], now, now,
-            ),
+        self.store.repositories.watches.record_failure(
+            watch_id='TTW_' + secrets.token_hex(16),
+            principal=principal,
+            source_mandate_id=job.mandate_id,
+            source_revision=job.mandate_revision,
+            source_decision_id=decision.decision_id,
+            ticker=ticker,
+            name=label,
+            reference_price=buy_below,
+            surge_percent=surge,
+            quantity=quantity,
+            suggested_quantity=quantity,
+            window_end=window_end,
+            window_basis=window_basis,
+            detail=detail[:400],
+            created_at=now,
+            updated_at=now,
         )
 
     def _mark_triggered(self, mandate_id):
         now = self.core.repo.clock()
-        self._db().execute(
-            "UPDATE t_trade_watch SET status='triggered',triggered_at=COALESCE(triggered_at,?),"
-            "updated_at=? WHERE mandate_id=? AND status='armed'",
-            (now, now, mandate_id),
-        )
+        self.store.repositories.watches.trigger(now, now, mandate_id)
 
     # ── 结束、读取与辅助 ──────────────────────────────────────────
 
@@ -435,17 +440,10 @@ class TTradeReminders:
             except Conflict:
                 # 下一 tick 再核对，不把未确认的结束写成终态。
                 return
-        db = self._db()
+        db = self.store.repositories
         if row['mandate_id']:
-            db.execute(
-                "UPDATE notification_queue SET status='cancelled',detail=?,updated_at=? "
-                "WHERE mandate_id=? AND status IN ('queued','deferred','retry')",
-                (detail, now, row['mandate_id']),
-            )
-        db.execute(
-            'UPDATE t_trade_watch SET status=?,detail=?,updated_at=? WHERE watch_id=?',
-            (status, detail, now, row['watch_id']),
-        )
+            db.notifications.cancel_watch(detail, now, row['mandate_id'])
+        db.watches.close(status, detail, now, row['watch_id'])
 
     def _watch_view(self, row):
         if row is None:
@@ -455,10 +453,30 @@ class TTradeReminders:
             mandate = self.store.get_mandate_internal(row['mandate_id'])
             mandate_status = mandate.status if mandate else None
         base = row['base_quantity']
+        state, detail = row['status'], row['detail']
+        gateway = getattr(self.store,'source_gateway',None)
+        if gateway and state=='armed':
+            from ..data_plane.agreement_targets import mandates
+            from ..data_plane.agreement_routes import status
+            from ..data_plane.watch_inputs import WAITING, UNAVAILABLE, FOLLOWUP, baseline
+            target = next(mandates(gateway.registry,row['principal'],row['mandate_id']),None)
+            availability = status(gateway.registry,target) if target else 'blocked'
+            if mandate_status=='paused':
+                state, detail = 'paused', '做T观察已暂停。'
+            elif availability!='ready':
+                state = availability
+                detail = WAITING if availability=='waiting_for_binding' else UNAVAILABLE
+                if state=='blocked' and target:
+                    try:
+                        baseline(self.store,target)
+                    except Invalid:
+                        pass
+                    else:
+                        detail = FOLLOWUP
         return {
             'watch_id': row['watch_id'],
-            'status': row['status'],
-            'detail': row['detail'],
+            'status': state,
+            'detail': detail,
             'source_mandate_id': row['source_mandate_id'],
             'source_decision_id': row['source_decision_id'],
             'mandate_id': row['mandate_id'],
@@ -555,12 +573,7 @@ class TTradeReminders:
         return (now + timedelta(days=2)).timestamp(), 'estimated'
 
     def _active_low_buys(self, principal):
-        return self._db().execute(
-            'SELECT m.mandate_id,m.current_revision,r.basis_json FROM mandates m '
-            'JOIN mandate_revisions r ON r.mandate_id=m.mandate_id AND r.revision=m.current_revision '
-            "WHERE m.principal_id=? AND m.status='tracking'",
-            (principal,),
-        ).fetchall()
+        return self.store.repositories.watches.low_buys(principal)
 
     @staticmethod
     def _marker(basis):
@@ -588,6 +601,3 @@ class TTradeReminders:
         if re.match(r'^(000|001|002|003|300|301)', ticker):
             return 'SZSE'
         raise Invalid('当前只支持沪深 A 股代码')
-
-    def _db(self):
-        return self.store._connect()

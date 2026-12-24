@@ -243,3 +243,18 @@
     padding-left: 0;
   }
 }
+
+.directoryNotice {
+  width: min(848px, calc(100% - 32px));
+  margin: 4px auto 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--hh-ink);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 14px;
+  line-height: 22px;
+}

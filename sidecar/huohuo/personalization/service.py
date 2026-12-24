@@ -13,9 +13,9 @@ def exact(body,required):
 
 class Personalization:
     def __init__(self,store):self.store,self.repo=store,Repository(store)
-    def _snapshot(self,principal):
+    def _snapshot(self,principal,*,chat=None):
         version,document=self.repo.load(principal)
-        return version,Snapshot(self.store,principal,document)
+        return version,Snapshot(self.store,principal,document,chat=chat)
     def _view(self,version,snap,offset=0,days=7):
         with runtime(snap.context()):
             value={'version':version,'learning':local_telemetry.local_learning_status(snap),
@@ -26,6 +26,8 @@ class Personalization:
                    'funnel':behavior_profile.behavior_funnel(snap),
                    'source_status':'ready' if snap.events else 'no_saved_events',
                    'notice':'根据已保存事件及阅读反馈调整资讯排序。'}
+        if snap.restricted:
+            value['notice']+=' 部分策略或模拟记录的来源不可用，未参与本次匹配。'
         value['profile_is_explicit']=snap.explicit_profile
         guidance=snap.get('preferences','companion_guidance',{})
         value['guidance']=guidance if isinstance(guidance,dict) else {}
@@ -33,10 +35,10 @@ class Personalization:
             value['profile']['risk_source']='not_recorded'
             value['review']['explicit_risk_profile']['source']='not_recorded'
         return value
-    def read(self,principal,offset=0,days=7):
+    def read(self,principal,offset=0,days=7,*,chat=None):
         if type(offset) is not int or not 0<=offset<=100 or type(days) is not int or days not in (7,30,90):raise Invalid('偏好查询范围无效')
         with self.repo.transaction():
-            version,snap=self._snapshot(principal)
+            version,snap=self._snapshot(principal,chat=chat)
             before=snap.persistent()
             result=self._view(version,snap,offset,days)
             if snap.persistent()!=before:
@@ -50,15 +52,17 @@ class Personalization:
         card=next((c for c in cards if c['card_id']==cid),None)
         if not card:raise Invalid('卡片已不在当前资料窗口，请刷新后操作')
         return card
-    def risk(self,principal):
+    def risk(self,principal,*,chat=None):
         with self.repo.transaction():
-            version,snap=self._snapshot(principal)
+            version,snap=self._snapshot(principal,chat=chat)
             with runtime(snap.context()):
                 portfolio=risk_engine.portfolio_risk(snap)
                 alerts=risk_engine.risk_alerts(snap)
             portfolio.update(holdings_status=snap.holdings_status,profile_is_explicit=snap.explicit_profile,
                 method_version='legacy-equal-weight-shadow-v1',is_market_value=False,
                 note='等权集中度与策略影子净值代理，不是实际持仓市值、实际收益或风险预测；未计现金。')
+            if snap.restricted:
+                portfolio['note']+=' 无法核实全部策略来源，本次未使用模拟净值。'
             if snap.holdings_status=='not_recorded':
                 portfolio['summary'].update(n_positions=None,equal_weight=None,hhi=None)
             if not snap.explicit_profile:
@@ -116,33 +120,33 @@ class Personalization:
                 }
             raise Invalid('不支持的偏好操作')
         except ValueError as e:raise Invalid(str(e)) from None
-    def preview(self,principal,body):
+    def preview(self,principal,body,*,chat=None):
         with self.repo.transaction():
-            version,snap=self._snapshot(principal)
+            version,snap=self._snapshot(principal,chat=chat)
             before=self._view(version,snap)
             impact=self._apply(snap,body)
             pid=str(uuid.uuid4())
             self.repo.preview(pid,principal,version,snap.context_version,body)
             return {'preview_id':pid,'version':version,'payload':body,'before':before,
                     'after':self._view(version,snap),'impact':impact,'requires_confirmation':True}
-    def inspect(self,principal,pid):
+    def inspect(self,principal,pid,*,chat=None):
         with self.repo.transaction():
             p=self.repo.get_preview(principal,pid)
             body={'preview_id':pid,'request_key':pid}
             receipt=self.repo.receipt(principal,pid,body)
             if receipt is not None:return {'preview_id':pid,'receipt':receipt}
-            version,snap=self._snapshot(principal)
+            version,snap=self._snapshot(principal,chat=chat)
             if version!=p['version'] or snap.context_version!=p['context_version']:raise Conflict('偏好、投资事实或事件已变化，请重新预览')
             before=self._view(version,snap);impact=self._apply(snap,p['payload'])
             return {'preview_id':pid,'payload':p['payload'],'before':before,'after':self._view(version,snap),'impact':impact}
-    def commit(self,principal,body):
+    def commit(self,principal,body,*,chat=None):
         exact(body,('preview_id','request_key'));text(body['request_key'],'请求标识',200)
         if body['request_key']!=body['preview_id']:raise Invalid('保存须复用原预览标识')
         with self.repo.transaction():
             old=self.repo.receipt(principal,body['request_key'],body)
             if old is not None:return old
             p=self.repo.get_preview(principal,body['preview_id'])
-            version,snap=self._snapshot(principal)
+            version,snap=self._snapshot(principal,chat=chat)
             if version!=p['version'] or snap.context_version!=p['context_version']:raise Conflict('偏好、投资事实或事件已变化，请重新预览')
             result=self._apply(snap,p['payload'])
             if p['payload']['action']=='clear':self.repo.purge_learning_history(principal,p['id'])
@@ -150,7 +154,7 @@ class Personalization:
             receipt={'saved':True,'version':version+1,'impact':result}
             self.repo.record_receipt(principal,body['request_key'],body,receipt)
             return receipt
-    def record(self,principal,body):
+    def record(self,principal,body,*,chat=None):
         if not isinstance(body,dict):raise Invalid('阅读行为请求无效')
         exact(body,('request_key','session_id','card_id','action','surface') if 'surface' in body else ('request_key','session_id','card_id','action'))
         surface=body.get('surface','dashboard')
@@ -160,7 +164,7 @@ class Personalization:
         with self.repo.transaction():
             old=self.repo.receipt(principal,key,body)
             if old is not None:return old
-            version,snap=self._snapshot(principal)
+            version,snap=self._snapshot(principal,chat=chat)
             card=self._feedback_subject(snap,body['card_id'])
             result=local_telemetry.record_events(snap,[{'schema_version':1,'event_id':'reading:'+digest(key)[:40],
                 'session_id':body['session_id'],'surface':surface,'target_type':card.get('target_type','event'),'target_id':card['event_id'],
@@ -184,7 +188,8 @@ class Personalization:
         from ..contracts import canonical
         with self.repo.transaction():
             for event in events:
-                self.store._connect().execute('INSERT OR IGNORE INTO strategy_events VALUES(?,?,?,?,?)',
-                    (principal,event['id'],digest(event),canonical(event),event['observed_at']))
+                self.store.repositories.strategies.add_event(
+                    principal, event['id'], digest(event), canonical(event), event['observed_at'],
+                )
         return {'status':'ok','count':len(events),'coverage':len(securities),'requested_codes':len(codes),
                 'notice':'读取已记录沪深 A 股的最新相关资讯，最多 20 只。相关性和事件方向待核对。'}

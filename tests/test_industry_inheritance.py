@@ -1,3 +1,4 @@
+from storage_fixtures import raw_connection
 import tempfile
 import unittest
 from huohuo.contracts import Invalid,canonical
@@ -22,7 +23,7 @@ class IndustryInheritanceTest(unittest.TestCase):
             f=Fixture(directory)
             doc={'universe':[{'code':'600001','name':'合成基础公司','industry':'测试行业','market_cap':None}],
                  'universe_source':{'url':'synthetic:universe'}}
-            with f.repo.connection(True) as db:db.execute('INSERT INTO industry_chain_state VALUES(?,?,?)',('p',1,canonical(doc)))
+            with raw_connection(f.repo, write=True) as db:db.execute('INSERT INTO industry_chain_state VALUES(?,?,?)',('p',1,canonical(doc)))
             self.assertFalse(f.service.status('p')['available'])
             self.assertTrue(f.service.status('p')['basic_available'])
             result=f.service.query('p','/graph/entity/600001')
@@ -36,5 +37,5 @@ class IndustryInheritanceTest(unittest.TestCase):
             f=Fixture(directory);f.install();f.evidence()
             for tool_id,result in [('stock_quote_lookup',{'status':'ok','records':[{'price':10}]}),
                                    ('research_report_lookup',{'status':'ok','data':{'records':[{'报告名称':'供应链研究'}]}})]:
-                with f.repo.connection(True) as db:db.execute('UPDATE research_tool_calls SET tool_id=?,result=? WHERE id=?',(tool_id,canonical(result),'ev1'))
+                with raw_connection(f.repo, write=True) as db:db.execute('UPDATE research_tool_calls SET tool_id=?,result=? WHERE id=?',(tool_id,canonical(result),'ev1'))
                 with self.subTest(tool=tool_id),self.assertRaises(Invalid):f.preview('overlay',overlay())

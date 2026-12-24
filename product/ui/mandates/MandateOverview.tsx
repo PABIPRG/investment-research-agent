@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useRef, useState } from 'react'
+import { AgreementPanel } from '../data-sources/AgreementPanel.js'
 import { FailureRecovery } from './FailureRecovery.js'
 import { time } from '../model.js'
 import { sourceProblem } from './model.js'
@@ -20,6 +22,8 @@ export function MandateOverview({
   recover: (command: RecoveryCommand) => void
 }) {
   const editRegion = useRef<HTMLDivElement>(null)
+  const [sources, setSources] = useState<string>()
+  useEffect(() => setSources(undefined), [model.current?.mandate.mandate_id])
   useEffect(() => {
     if (!model.editing) return
     editRegion.current?.scrollIntoView({ block: 'start' })
@@ -40,7 +44,7 @@ export function MandateOverview({
   const next =
     state === 'pending_requirements'
       ? '补充完整后才能继续跟进'
-      : ['paused', 'ended'].includes(state)
+      : ['paused', 'ended'].includes(state) || current.monitoring?.status
         ? nextTrigger(current)
         : current.position_risk?.reason
           ? progress.risk!.detail
@@ -54,7 +58,9 @@ export function MandateOverview({
           <div>
             <div className={css.pillRow}>
               <span className={css.metaPill}>第 {current.mandate.current_revision} 版约定</span>
-              <MandateStatus state={state} />
+              <MandateStatus
+                state={state === 'paused' ? state : (current.monitoring?.status ?? state)}
+              />
               {current.revision.scope.metric && (
                 <span className={css.metaPill}>指标：{current.revision.scope.metric}</span>
               )}
@@ -82,6 +88,65 @@ export function MandateOverview({
             {current.contact_rule_description || '执行与联系安排请核对原始约定。'}
           </p>
         </div>
+        {current.source_agreement && (
+          <>
+            <div className={css.pillRow}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={disabled || model.editing}
+                onClick={() => setSources(current.source_agreement!.key)}
+              >
+                {current.source_agreement.status === 'waiting_for_binding'
+                  ? '选择资料源'
+                  : '查看来源约定'}
+              </Button>
+              <small>
+                {current.monitoring.status
+                  ? current.monitoring.detail
+                  : '来源约定第 ' + current.source_agreement.version + ' 版'}
+              </small>
+            </div>
+            {current.t_trade?.watches?.map((watch) => (
+              <div key={watch.watch_id} className={css.ruleBox}>
+                <strong>低吸后做T观察 · 上涨 {watch.surge_percent}%</strong>
+                <p>
+                  {watch.status === 'armed'
+                    ? '正在观察'
+                    : watch.status === 'triggered'
+                      ? '已达到观察线，投递情况请查看提醒记录'
+                      : watch.status === 'expired'
+                        ? '观察窗口已结束'
+                        : watch.status === 'cancelled'
+                          ? '本次观察已取消'
+                          : watch.detail || '本次观察未启动'}
+                  {watch.window_end && ' · 截至 ' + time(watch.window_end)}
+                </p>
+                {watch.mandate_id &&
+                  ['waiting_for_binding', 'armed', 'blocked'].includes(watch.status) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled || model.editing}
+                      onClick={() => setSources('mandate/' + watch.mandate_id)}
+                    >
+                      {watch.status === 'waiting_for_binding'
+                        ? '为本次观察选择资料源'
+                        : '查看观察来源'}
+                    </Button>
+                  )}
+              </div>
+            ))}
+            {sources && (
+              <AgreementPanel
+                key={sources}
+                target={sources}
+                close={() => setSources(undefined)}
+                saved={() => model.setRefresh((n) => n + 1)}
+              />
+            )}
+          </>
+        )}
         <details className={`${css.disclosure} ${css.original}`}>
           <summary>你交代的完整内容</summary>
           <div className={css.fullText}>

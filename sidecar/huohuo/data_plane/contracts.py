@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Callable, Protocol, runtime_checkable
 
 from ..research_entities.errors import SourceUnavailable
 
@@ -26,6 +26,8 @@ UNSUPPORTED_PROVIDER_KIND_CODE = "UNSUPPORTED_PROVIDER_KIND_IN_CURRENT_VERSION"
 
 CAPABILITIES = (
     "daily_ohlcv",
+    "intraday_ohlcv",
+    "sector_membership",
     "quote_snapshot",
     "financial_summary",
     "announcements",
@@ -33,6 +35,12 @@ CAPABILITIES = (
     "trading_calendar",
     "index_daily",
     "news",
+    "market_scan",
+    "security_directory",
+    "issuer_directory",
+    "company_universe",
+    "research_table",
+    "hk_quote",
 )
 ADJUSTMENTS = ("none", "qfq", "hfq")
 ASSET_CLASSES = ("a_share", "etf", "index")
@@ -86,6 +94,7 @@ class ProviderUnavailableError(SourceUnavailable):
         retryable: bool = True,
         attempted_providers: list[str] | tuple[str, ...] = (),
         failure_reasons: dict[str, str] | None = None,
+        quality: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -93,6 +102,7 @@ class ProviderUnavailableError(SourceUnavailable):
         self.retryable = retryable
         self.attempted_providers: list[str] = list(attempted_providers)
         self.failure_reasons: dict[str, str] = dict(failure_reasons or {})
+        self.quality = quality
 
 
 class ContractMismatchError(ProviderUnavailableError):
@@ -209,6 +219,23 @@ class DataRequest:
     requires_volume_verified: bool = False
     principal: str = "local"
     params: dict[str, Any] = field(default_factory=dict)
+    # Program-owned. Never unpack tool arguments into these fields.
+    profile: str = "personal"
+    market: str = "CN"
+    actions: tuple[str, ...] = ("query", "local")
+    connection_ids: tuple[str, ...] = ()
+    allowed_upstreams: tuple[str, ...] = ()
+    fallback_on: tuple[str, ...] = ("unavailable", "rate_limited", "incomplete", "invalid", "empty")
+    expected_sessions: tuple[str, ...] | None = None
+    required_fields: tuple[str, ...] = ()
+    strict_window: bool = False
+    upstream: str = ""
+    recipient: str = ""
+    as_of: str = ""
+    strict_observation: bool = False
+    # Supplied by the gateway for each individual transport, including pagination.
+    before_request: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    requested_at: float | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass
@@ -232,6 +259,8 @@ class DataResponse:
     cache_hit: bool = False
     warnings: list[str] = field(default_factory=list)
     raw_meta: dict[str, Any] = field(default_factory=dict)
+    provenance: dict[str, Any] = field(default_factory=dict)
+    coverage: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -252,6 +281,8 @@ class DataResponse:
             "cache_hit": self.cache_hit,
             "warnings": list(self.warnings),
             "raw_meta": dict(self.raw_meta),
+            **({"provenance": dict(self.provenance)} if self.provenance else {}),
+            **({"coverage": dict(self.coverage)} if self.coverage else {}),
         }
 
 

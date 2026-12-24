@@ -51,11 +51,8 @@ def _entity(tool, source, row, known):
 
 def compose(repo, principal, session, query, catalog, *, ttl=3600):
     """来源限时且绑定主体/会话；模型文本只能匹配，不能提供身份字段。"""
-    with repo.connection() as db:
-        calls = db.execute('SELECT id,tool_id,result,request,created_at FROM research_tool_calls '
-            'WHERE principal=? AND session=? AND tool_id IN (?,?) AND result IS NOT NULL AND created_at>? '
-            'ORDER BY created_at DESC,id DESC LIMIT 40',
-            (principal, session, *SOURCES, repo.clock()-ttl)).fetchall()
+    with repo.session() as db:
+        calls = db.tools.discoveries(principal, session, *SOURCES, repo.clock()-ttl)
     known, entities, evidence = DirectoryRepository([]), {}, {}
     for call in calls:
         result = json.loads(call['result'])

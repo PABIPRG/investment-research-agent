@@ -28,7 +28,7 @@ class ResearchToolTests(unittest.TestCase):
   snap=self.entities.resolve(principal,'chat','贵州茅台'+('股票' if eid.startswith('SEC:') else '公司'))
   return self.entities.confirm(principal,'chat',snap['snapshot_id'],snap['version'],{snap['mentions'][0]['mention_id']:eid},'native')['confirmations'][0]['confirmation_id']
  def test_catalog_complete_and_registry_semantics(self):
-  entries=catalog();self.assertEqual(len(entries),67);self.assertEqual({x['name'] for x in entries},set(HANDLERS));self.assertEqual(validate_toolbox(),[])
+  entries=catalog();self.assertEqual(len(entries),68);self.assertEqual({x['name'] for x in entries},set(HANDLERS));self.assertEqual(validate_toolbox(),[])
   for entry in entries:
    self.assertEqual(entry['availability'],TOOL_REGISTRY[entry['name']].availability)
    self.assertNotIn('authorized',entry['parameters']['properties'])
@@ -63,6 +63,7 @@ class ResearchToolTests(unittest.TestCase):
     with self.assertRaises(Invalid):self.bridge.run(user,session,'c2','quote_history',{'confirmation_id':cid})
    self.now+=3601
    with self.assertRaises(Invalid):self.bridge.run('alice','chat','c2','quote_history',{'confirmation_id':cid})
+   with self.assertRaises(Invalid):self.bridge.run('alice','chat','c1','quote_history',{'confirmation_id':cid})
  def test_monitor_does_not_run_without_program_authorization(self):
   def forbidden(_):raise AssertionError('must not execute')
   with patch.dict(HANDLERS,{'event_monitor_setup':forbidden}):
@@ -88,7 +89,7 @@ class ResearchToolTests(unittest.TestCase):
   with patch('huohuo.research_entities.tool_bridge.search_securities',return_value={'status':'unavailable','source':{'provider':'fixture'}}):
    self.assertEqual(self.bridge.run('alice','chat','failure','security_lookup',{'code':'600519'})['status'],'unavailable')
 
- def test_ttl_cache_reused_expired_and_isolated_by_principal(self):
+ def test_independent_research_calls_never_share_price_cache(self):
   from huohuo.research_entities.toolbox.cache import NON_CACHEABLE_TOOLS
   self.assertIn('company_relationship_lookup',NON_CACHEABLE_TOOLS)
   self.assertIn('industry_chain_lookup',NON_CACHEABLE_TOOLS)
@@ -101,17 +102,17 @@ class ResearchToolTests(unittest.TestCase):
   with patch.dict(HANDLERS,{'quote_history':handler}):
    r1=self.bridge.run('alice','chat','cache-1','quote_history',{'confirmation_id':cid_alice})
    r2=self.bridge.run('alice','chat','cache-2','quote_history',{'confirmation_id':cid_alice})
-   self.assertEqual(len(calls),1)
+   self.assertEqual(len(calls),2)
    self.assertFalse(r1.get('cache_hit'))
-   self.assertTrue(r2.get('cache_hit'))
+   self.assertFalse(r2.get('cache_hit'))
    # Different principal must not share cache entries.
    r_bob=self.bridge.run('bob','chat','cache-3','quote_history',{'confirmation_id':cid_bob})
-   self.assertEqual(len(calls),2)
+   self.assertEqual(len(calls),3)
    self.assertFalse(r_bob.get('cache_hit'))
    # Advance clock past quote_history 300s TTL.
    self.now+=301
    r3=self.bridge.run('alice','chat','cache-4','quote_history',{'confirmation_id':cid_alice})
-   self.assertEqual(len(calls),3)
+   self.assertEqual(len(calls),4)
    self.assertFalse(r3.get('cache_hit'))
 
  def test_convertible_bond_fallback_and_benchmark_lookup(self):

@@ -3,7 +3,7 @@ export const researchToolCatalog = [
   {
     "availability": "configured",
     "category": "公告",
-    "description": "公告正文链接：巨潮公告清单与原文链接，可按日期与关键词过滤；不解析 PDF 正文。 返回真实状态、来源、时间及证据编号。",
+    "description": "公告正文链接：按日期和关键词查询沪深京和港股公告清单及原文链接，遵守本轮指定市场。与公告检索共用数据源，未读取 PDF 正文。 返回真实状态、来源、时间及证据编号。",
     "name": "announcement_document_lookup",
     "parameters": {
       "additionalProperties": false,
@@ -19,6 +19,10 @@ export const researchToolCatalog = [
           "minimum": 1,
           "type": "integer"
         },
+        "end_date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
         "keyword": {
           "description": "公开资料检索关键词",
           "maxLength": 200,
@@ -29,6 +33,10 @@ export const researchToolCatalog = [
           "maximum": 1000,
           "minimum": 1,
           "type": "integer"
+        },
+        "start_date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
         }
       },
       "required": [
@@ -42,7 +50,7 @@ export const researchToolCatalog = [
   {
     "availability": "configured",
     "category": "披露",
-    "description": "公告检索：按公司代码/名称在最近 N 天公告列表中检索；不抓取公告正文。 返回真实状态、来源、时间及证据编号。",
+    "description": "公告检索：按指定区间检索沪深京和港股公告。按用户原话核对 A+H 公司披露、事件和更正，保留出处。未读取公告正文。 返回真实状态、来源、时间及证据编号。",
     "name": "announcement_search",
     "parameters": {
       "additionalProperties": false,
@@ -60,6 +68,12 @@ export const researchToolCatalog = [
         },
         "end_date": {
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "keyword": {
+          "description": "公开资料检索关键词",
+          "maxLength": 200,
+          "minLength": 1,
           "type": "string"
         },
         "limit": {
@@ -506,15 +520,33 @@ export const researchToolCatalog = [
   {
     "availability": "configured",
     "category": "财务",
-    "description": "财务数据：A 股财务摘要指标，按报告期返回最近若干期。 返回真实状态、来源、时间及证据编号。",
+    "description": "财务数据：查沪深京或港股财务摘要，列明报告期和缺期。公司研究可按本轮原话和来源范围联读 A+H 合并利润表，使用报告列报币种，逐期说明准则及差异。若有 next_query，将其中参数和同一 confirmation_id 一起提交以接续读取指标，版本变化时重新核对。 返回真实状态、来源、时间及证据编号。",
     "name": "financials_lookup",
     "parameters": {
       "additionalProperties": false,
       "properties": {
+        "as_of": {
+          "description": "财务查询截至日，YYYY-MM-DD",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
         "confirmation_id": {
           "description": "当前对话用户已选择的实体确认回执 ID；不能使用其他会话回执",
           "maxLength": 200,
           "minLength": 1,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "仅使用上页返回的 next_cursor，沿用相同证券、报告期数、截至日和频率",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "frequency": {
+          "description": "报告期频率，默认按季度",
+          "enum": [
+            "quarterly",
+            "annual"
+          ],
           "type": "string"
         },
         "periods": {
@@ -1279,13 +1311,19 @@ export const researchToolCatalog = [
   {
     "availability": "configured",
     "category": "行情",
-    "description": "港美股行情：港股与美股的历史日线行情与区间摘要，当地货币计价。 返回真实状态、来源、时间及证据编号。",
+    "description": "港美股行情：查询港股或美股历史日线与区间摘要。港股只接受本对话已确认的同一港币柜台，须传五位代码和 confirmation_id。美股传交易代码。 返回真实状态、来源、时间及证据编号。",
     "name": "overseas_quote_lookup",
     "parameters": {
       "additionalProperties": false,
       "properties": {
         "code": {
-          "description": "公开数据源代码；查询候选用，不表示已确认对象",
+          "description": "港股须与已确认的五位柜台代码一致，美股填交易代码。",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "confirmation_id": {
+          "description": "港股必填，当前对话确认的同一港币柜台回执。美股不填。",
           "maxLength": 200,
           "minLength": 1,
           "type": "string"
@@ -1308,7 +1346,10 @@ export const researchToolCatalog = [
           "type": "string"
         }
       },
-      "required": [],
+      "required": [
+        "market",
+        "code"
+      ],
       "type": "object"
     },
     "requires_authorization": false,
@@ -1483,7 +1524,7 @@ export const researchToolCatalog = [
   {
     "availability": "configured",
     "category": "行情",
-    "description": "历史行情：A 股前复权日线行情；新浪不可用时回退东方财富。 返回真实状态、来源、时间及证据编号。",
+    "description": "历史行情：按确认的证券或柜台查日线。沪深默认前复权，北交所和港股仅不复权，可用 include_reference 一并查带时间的参考价。未核实全日范围或成交量时不得当作完整行情。 返回真实状态、来源、时间及证据编号。",
     "name": "quote_history",
     "parameters": {
       "additionalProperties": false,
@@ -1491,7 +1532,8 @@ export const researchToolCatalog = [
         "adjust": {
           "enum": [
             "qfq",
-            "hfq"
+            "hfq",
+            "none"
           ],
           "type": "string"
         },
@@ -1509,6 +1551,10 @@ export const researchToolCatalog = [
         "end_date": {
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "type": "string"
+        },
+        "include_reference": {
+          "description": "京港股票需要同时核对该柜台的最新参考价时填写 true",
+          "type": "boolean"
         },
         "limit": {
           "maximum": 1000,
@@ -1560,6 +1606,59 @@ export const researchToolCatalog = [
     },
     "requires_authorization": false,
     "title": "区域政策检索"
+  },
+  {
+    "availability": "configured",
+    "category": "行情",
+    "description": "多股分项查询：一次核对 1 至 10 只已确认的沪深、北交所或港股股票，按证券和市场返回近期行情、公告或财务摘要及待查原因。只填本会话已确认的回执，按需选择资料种类。一次调用占一个会话工具名额。 返回真实状态、来源、时间及证据编号。",
+    "name": "research_batch",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_ids": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "days": {
+          "maximum": 1095,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "periods": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "queries": {
+          "items": {
+            "enum": [
+              "quote_history",
+              "announcement_search",
+              "financials_lookup"
+            ],
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "confirmation_ids",
+        "queries"
+      ],
+      "type": "object"
+    },
+    "requires_authorization": false,
+    "title": "多股分项查询"
   },
   {
     "availability": "configured",
@@ -1747,7 +1846,7 @@ export const researchToolCatalog = [
   {
     "availability": "configured",
     "category": "证券",
-    "description": "证券名称/代码查询：本地实体库精确查询证券；返回实体状态，未核验数据会显式标注。 返回真实状态、来源、时间及证据编号。",
+    "description": "证券名称/代码查询：按名称或代码查证券，含科创板简称、北交所与港股身份候选。重名或同码时返回候选，须核对类型和市场。多对象研究用 resolve_research_scope 和 confirm_research_entities 逐项确认。 返回真实状态、来源、时间及证据编号。",
     "name": "security_lookup",
     "parameters": {
       "additionalProperties": false,

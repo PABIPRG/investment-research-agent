@@ -5,10 +5,24 @@ from .execution import digest
 
 
 def receive(core, row, result, stale):
-    db = core.store._connect(); at = datetime.fromtimestamp(core.repo.clock(),timezone.utc).isoformat()
+    db = core.store.repositories; at = datetime.fromtimestamp(core.repo.clock(),timezone.utc).isoformat()
     rid = 'RES_'+row['attempt_id'].replace('-','')
-    db.execute('INSERT OR IGNORE INTO research_job_results VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-        (rid,row['job_id'],row['attempt_id'],'completed' if result['status']=='succeeded' else 'failed',canonical(result),digest(result.get('evidence_ids',[])),'[]',result.get('summary',''),'{}',int(stale),at))
+    db.jobs.save_strategy_result(
+        result_id=rid,
+        job_id=row['job_id'],
+        run_id=row['attempt_id'],
+        outcome='completed' if result['status']=='succeeded' else 'failed',
+        structured_result_json=canonical(result),
+        evidence_batch_id=digest(result.get('evidence_ids',[])),
+        gaps_json='[]',
+        change_summary=result.get('summary',''),
+        contact_suggestion_json='{}',
+        stale=int(stale),
+        received_at=at,
+    )
     if not stale:
-        db.execute('UPDATE research_jobs SET status=?,updated_at=?,last_error=? WHERE job_id=?',('completed' if result['status']=='succeeded' else 'failed',at,result.get('error'),row['job_id']))
-    db.execute('UPDATE result_outbox SET received=1,receipt=? WHERE attempt_id=?',(canonical({'result_id':rid,'stale':stale}),row['attempt_id']))
+        db.jobs.finish_strategy(
+            'completed' if result['status']=='succeeded' else 'failed', at, result.get('error'),
+            row['job_id'],
+        )
+    db.jobs.acknowledge(canonical({'result_id':rid,'stale':stale}), row['attempt_id'])

@@ -214,3 +214,14 @@
     font-size: clamp(16px, 4.5vw, 17px);
   }
 }
+
+.simulations {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.simulations p {
+  margin: 6px 0;
+  color: var(--hh-muted);
+}

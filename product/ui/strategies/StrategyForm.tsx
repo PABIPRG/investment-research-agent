@@ -4,7 +4,7 @@ import { draftNumber, type DraftNumber } from '../shared/draft-number.js'
 import { useEffect, useId, useState } from 'react'
 import type { Security } from '../investment/types.js'
 import { defaults, paramLabels, ruleLabels } from './model.js'
-import { buildComposableRule, type ComposableDraft } from './composable-model.js'
+import { buildComposableRule, initialComposition } from './composable-model.js'
 import { ComposableFields } from './ComposableFields.js'
 import { UniverseFields } from './UniverseFields.js'
 import { StrategyPolicyFields } from './StrategyPolicyFields.js'
@@ -25,25 +25,8 @@ const pluginOption = (plugin: StrategyPluginView) => `plugin:${plugin.package_id
 export function StrategyForm({ submit, busy }: { submit: (payload: any) => void; busy: boolean }) {
   const [securities, setSecurities] = useState<Security[]>([]),
     [poolEnabled, setPoolEnabled] = useState(false),
-    [universeName, setUniverseName] = useState(''),
-    [universeAsOf, setUniverseAsOf] = useState(''),
-    [composable, setComposable] = useState<ComposableDraft>({
-      timeframe: '1d',
-      match: 'all',
-      conditions: [
-        { field: 'volume', comparison: 'gt', lookback: 1, percent: 100 },
-        { field: 'close', comparison: 'gte', lookback: 1, percent: 3 },
-      ],
-      targetEnabled: true,
-      targetPercent: 10,
-      floorEnabled: true,
-      floorPercent: 5,
-      timeEnabled: true,
-      maxBars: 30,
-      commissionBps: 0,
-      sellTaxBps: 0,
-      slippageBps: 0,
-    }),
+    [universe, setUniverse] = useState({ board: false, name: '', asOf: '' }),
+    [composable, setComposable] = useState(initialComposition),
     [pool, setPool] = useState<AssetPoolDraft>({
       top_n: 3,
       rebalance_days: 5,
@@ -95,20 +78,41 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
     ? validateParamsSchema(selectedPlugin.params_schema, pluginParams)
     : []
   const composed = ruleOption === 'composable'
-  const useUniverse = composed && !!universeName.trim()
+  const useUniverse = composed && universe.board
   const maximum = composed ? 300 : poolEnabled ? 20 : 3
   const hintId = useId()
-  const unsupported = poolEnabled && securities.some((s) => s.kind === 'fund' || s.kind === 'index')
+  const unsupported =
+    !useUniverse &&
+    (poolEnabled || composed) &&
+    securities.some((s) => s.kind && s.kind !== 'stock')
   const previewHint = () => {
-    if (unsupported) return '请移除非 A 股证券，或切回固定篮子。'
+    if (unsupported) return '请移除非沪深 A 股的证券。'
+    if (!useUniverse && securities.length > maximum)
+      return `当前规则最多选择 ${maximum} 只证券，请先移除多余的证券。`
     if (poolEnabled && securities.length < 2) return '动态资产池至少需要 2 只股票。'
     if (poolEnabled && pool.top_n !== '' && pool.top_n > securities.length)
       return `已选 ${securities.length} 只股票，请补足到 ${pool.top_n} 只或调低最多持仓数。`
-    if (!securities.length && !useUniverse) return '请先选择证券，或输入板块 / 主题名称。'
-    if (useUniverse && securities.length) return '板块名称与显式证券二选一，请清除其中一项。'
+    if (useUniverse && !universe.name.trim()) return '请填写板块或主题名称。'
+    if (!securities.length && !useUniverse) return '请先选择证券。'
+    if (
+      composed &&
+      !composable.targetEnabled &&
+      !composable.floorEnabled &&
+      !composable.timeEnabled
+    )
+      return '至少选择一个退出条件。'
     if (pluginErrors.length) return '请检查策略包参数。'
   }
   const hint = previewHint()
+  const picker = (
+    <MultiSecurityPicker
+      value={securities}
+      onChange={setSecurities}
+      maximum={maximum}
+      scope={composed ? '组合条件' : poolEnabled ? '动态资产池' : '固定篮子'}
+      disabled={busy}
+    />
+  )
   return (
     <form
       className={form.form}
@@ -133,8 +137,8 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             ...(useUniverse
               ? {
                   universe: {
-                    name: universeName.trim(),
-                    ...(universeAsOf ? { as_of: universeAsOf } : {}),
+                    name: universe.name.trim(),
+                    ...(universe.asOf ? { as_of: universe.asOf } : {}),
                   },
                 }
               : {
@@ -170,47 +174,6 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             disabled={busy}
           />
         </label>
-        <label className={form.choice}>
-          <input
-            type="checkbox"
-            checked={poolEnabled}
-            disabled={busy || composed}
-            onChange={(event) => {
-              const enabled = event.target.checked
-              setPoolEnabled(enabled)
-              if (!enabled) setSecurities((current) => current.slice(0, 3))
-              // Tier 1 策略包当前仅支持固定篮子；启用资产池时回到内置规则。
-              if (enabled && ruleOption.startsWith('plugin:')) chooseRule('ma_cross')
-            }}
-          />
-          启用动态资产池：定期按规则和动量排名换股，等权持有前 N 只
-        </label>
-        {unsupported && <p role="alert">动态资产池仅支持沪深 A 股，请移除基金或切回固定篮子。</p>}
-        {composed && (
-          <UniverseFields
-            name={universeName}
-            asOf={universeAsOf}
-            busy={busy}
-            onName={(value) => {
-              setUniverseName(value)
-              if (value.trim()) setSecurities([])
-            }}
-            onAsOf={setUniverseAsOf}
-          />
-        )}
-        <MultiSecurityPicker
-          value={securities}
-          onChange={(value) => {
-            setSecurities(value)
-            if (composed && value.length) setUniverseName('')
-          }}
-          maximum={maximum}
-          stocksOnly={poolEnabled}
-          disabled={busy}
-        />
-        {poolEnabled && !composed && <PoolFields pool={pool} setPool={setPool} busy={busy} />}
-      </FieldGroup>
-      <FieldGroup title="验证设定">
         <div className={form.grid}>
           <label>
             验证规则
@@ -237,38 +200,72 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             </Select>
           </label>
         </div>
-        {selectedPlugin ? (
-          <>
-            {selectedPlugin.summary && <p className={form.hint}>{selectedPlugin.summary}</p>}
-            <SchemaParamsFields
-              schema={selectedPlugin.params_schema}
-              values={pluginParams}
-              onChange={setPluginParams}
+      </FieldGroup>
+      <FieldGroup title={composed ? '选择股票或板块' : '验证范围'}>
+        {!composed && (
+          <label className={form.choice}>
+            <input
+              type="checkbox"
+              checked={poolEnabled}
               disabled={busy}
+              onChange={(event) => {
+                const enabled = event.target.checked
+                setPoolEnabled(enabled)
+                // Tier 1 策略包当前仅支持固定篮子；启用资产池时回到内置规则。
+                if (enabled && ruleOption.startsWith('plugin:')) chooseRule('ma_cross')
+              }}
             />
-            {pluginErrors.length > 0 && (
-              <p role="alert" className={form.error}>
-                {pluginErrors[0]}
-              </p>
-            )}
-          </>
-        ) : !composed ? (
-          <div className={form.grid}>
-            {Object.keys(params).map((key) => (
-              <label key={key}>
-                {paramLabels[key]}
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={params[key]}
-                  disabled={busy}
-                  onChange={(e) => setParams({ ...params, [key]: draftNumber(e.currentTarget) })}
-                />
-              </label>
-            ))}
-          </div>
-        ) : null}
+            启用动态资产池，按动量排名定期换股
+          </label>
+        )}
+        {composed ? (
+          <UniverseFields value={universe} onChange={setUniverse} busy={busy}>
+            {picker}
+          </UniverseFields>
+        ) : (
+          picker
+        )}
+        {poolEnabled && <PoolFields pool={pool} setPool={setPool} busy={busy} />}
+      </FieldGroup>
+      {composed ? (
+        <ComposableFields value={composable} onChange={setComposable} busy={busy} />
+      ) : (
+        <FieldGroup title="规则参数">
+          {selectedPlugin ? (
+            <>
+              {selectedPlugin.summary && <p className={form.hint}>{selectedPlugin.summary}</p>}
+              <SchemaParamsFields
+                schema={selectedPlugin.params_schema}
+                values={pluginParams}
+                onChange={setPluginParams}
+                disabled={busy}
+              />
+              {pluginErrors.length > 0 && (
+                <p role="alert" className={form.error}>
+                  {pluginErrors[0]}
+                </p>
+              )}
+            </>
+          ) : (
+            <div className={form.grid}>
+              {Object.keys(params).map((key) => (
+                <label key={key}>
+                  {paramLabels[key]}
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={params[key]}
+                    disabled={busy}
+                    onChange={(e) => setParams({ ...params, [key]: draftNumber(e.currentTarget) })}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+        </FieldGroup>
+      )}
+      <FieldGroup title="研究与跟踪">
         <label>
           研究假设
           <textarea
@@ -279,15 +276,18 @@ export function StrategyForm({ submit, busy }: { submit: (payload: any) => void;
             placeholder="希望用什么规则验证什么判断？"
           />
         </label>
-        <StrategyPolicyFields busy={busy} />
+        {useUniverse && universe.asOf ? (
+          <p className={form.hint}>这份历史名单只用于回测，不会开启模拟跟踪或买卖提醒。</p>
+        ) : (
+          <StrategyPolicyFields busy={busy} simulationOnly={composed} />
+        )}
       </FieldGroup>
-      {composed && <ComposableFields value={composable} onChange={setComposable} busy={busy} />}
       {hint && (
         <p className={form.hint} id={hintId} role="status">
           {hint}
         </p>
       )}
-      <div className={form.actions}>
+      <div className={form.actions} data-sticky-actions>
         <button data-variant="primary" disabled={busy || !!hint} type="submit">
           {busy ? '正在准备预览…' : '预览策略'}
         </button>

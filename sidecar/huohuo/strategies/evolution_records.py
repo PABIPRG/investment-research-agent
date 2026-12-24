@@ -50,13 +50,7 @@ def _action(action):
 def _events(db, principal, sid, pending):
     # Subjects include pool evaluations and newly created children. A child's creation
     # belongs in its parents' history, not in its own independent evaluations.
-    rows = db.execute("""
-        SELECT r.id,r.action,r.created_at,r.status,r.result,r.error
-        FROM strategy_run_subjects x JOIN strategy_runs r
-          ON r.id=x.run_id AND r.principal=x.principal
-        WHERE x.principal=? AND x.strategy_id=? AND r.action IN ('evolve','apply')
-        ORDER BY r.created_at DESC,r.rowid DESC
-    """, (principal, sid))
+    rows = db.strategies.activity(principal, sid)
     receipts = set()
     for row in rows:
         result = json.loads(row['result']) if row['result'] else {}
@@ -94,7 +88,7 @@ def read_evolution_page(service, principal, body):
         offset = (page - 1) * PAGE_SIZE
         total = changed_total = 0
         events = []
-        for row, record, actions, changed, automatic in _events(service.store._connect(), principal, sid, pending):
+        for row, record, actions, changed, automatic in _events(service.store.repositories, principal, sid, pending):
             total += 1
             if changed:
                 changed_total += 1

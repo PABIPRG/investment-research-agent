@@ -54,7 +54,8 @@ class SourceDiagnosticsTests(unittest.TestCase):
             result = fetch_quotes(['600879'])
         self.assertEqual(result['status'], 'ok')
         self.assertEqual(result['data']['items'][0]['price'], 13.56)
-        self.assertNotRegex(json.dumps(result, ensure_ascii=False), '429|限流|暂不可用|降级|尝试新浪')
+        # A random sub-second timestamp can contain the digits 429.
+        self.assertNotRegex(json.dumps(result, ensure_ascii=False), r'(?<!\d)429(?!\d)|限流|暂不可用|降级|尝试新浪')
         self.assertIn('未知', ' '.join(result['warnings']))
 
     def test_scan_fallback_returns_available_rows_without_transport_warnings(self):
@@ -65,7 +66,7 @@ class SourceDiagnosticsTests(unittest.TestCase):
             result = fetch_scan({'operation': 'scan', 'kind': 'amount', 'limit': 1, 'min_amount_yi': None})
         self.assertEqual(result['status'], 'ok')
         self.assertFalse(result['complete'])
-        self.assertNotRegex(json.dumps(result, ensure_ascii=False), '429|限流|暂不可用|降级')
+        self.assertNotRegex(json.dumps(result, ensure_ascii=False), r'(?<!\d)429(?!\d)|限流|暂不可用|降级')
 
     def test_post_close_follows_only_known_delay_target_and_labels_rows(self):
         with patch('huohuo.market.http.requests.get', side_effect=[Response(302, LOCATION), Response()]) as get:
@@ -177,7 +178,7 @@ class SourceDiagnosticsTests(unittest.TestCase):
                                  'min_amount_yi': None})
         self.assertEqual(result['status'], 'unavailable')
         self.assertIn('429', ' '.join(logs.output))
-        self.assertNotIn('429', json.dumps(result))
+        self.assertNotRegex(json.dumps(result), r'(?<!\d)429(?!\d)')
 
     def test_not_modified_is_not_a_redirect_and_does_not_fetch_another_source(self):
         with patch('huohuo.market.http.requests.get', return_value=Response(304, LOCATION)) as get:

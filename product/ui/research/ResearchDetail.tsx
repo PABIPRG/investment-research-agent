@@ -56,7 +56,12 @@ export function Detail({
           </p>
           <section className={css.section} aria-labelledby="huohuo-result-title">
             <h3 id="huohuo-result-title">研究结果</h3>
-            {task.data.research_conclusion ? (
+            {task.data.result?.review_note && (
+              <p className={css.note}>{task.data.result.review_note}</p>
+            )}
+            {task.data.source_status === 'unavailable' ? (
+              <p className={css.note}>资料源或使用范围已改变，当前不能查看这次研究结果。</p>
+            ) : task.data.research_conclusion ? (
               <>
                 <p className={css.summary}>{task.data.research_conclusion.title}</p>
                 <p>{task.data.research_conclusion.body}</p>

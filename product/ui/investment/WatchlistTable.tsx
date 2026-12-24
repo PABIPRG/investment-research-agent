@@ -1,13 +1,13 @@
-import { identityLabel } from './types.js'
+import { identityLabel, matchesInvestment } from './types.js'
 import business from '../Business.module.css'
 import { TableScroll } from '../shared/TableScroll.js'
 import panel from '../shared/Panel.module.css'
 import { ExpandableText } from '../shared/ExpandableText.js'
 import { TableCols, tableMinWidth, type ColKind } from '../shared/TableCols.js'
-import { recordedName, securityName } from '../business-model.js'
+import { securityName } from '../business-model.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import type { MandateView } from '../mandates/model.js'
-import { date, type EditTarget, type Facts, type Position, type Trade } from './types.js'
+import { date, type EditTarget, type Facts } from './types.js'
 const watchlistCols: ColKind[] = ['entity', 'wide', 'metric', 'compact']
 const watchlistFields = ['证券', '关注原因', '加入时间', '操作']
 export function WatchlistTable({
@@ -25,13 +25,7 @@ export function WatchlistTable({
   relationError?: boolean
   visit?: (mandate: string) => void
 }) {
-  const search = (x: { ticker: string; name?: string }) =>
-    `${x.ticker} ${x.name || ''}`.toLowerCase().includes(query.trim().toLowerCase())
-  const holdings = facts.holdings.filter(search),
-    watchlist = facts.watchlist.filter(search),
-    trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
-  const begin = (kind: 'holding' | 'trade' | 'revision', position?: Position, trade?: Trade) =>
-    edit({ kind, position, trade })
+  const watchlist = facts.watchlist.filter((row) => matchesInvestment(query, row))
   return (
     <section aria-label="自选明细">
       <TableScroll

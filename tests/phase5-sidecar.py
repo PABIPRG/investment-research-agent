@@ -1,5 +1,6 @@
 """Only injected into a fresh acceptance instance; all off-loopback sockets denied."""
-import json, math, socket, sys, threading, time
+import json, math, socket, sys, time
+from contextlib import ExitStack
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from huohuo.server import Service, guard_parent_lifetime
@@ -48,19 +49,13 @@ def history(code,start,end):
         price=20+i*.015+4*math.sin(i/7)
         rows.append(dict(date=(first+timedelta(days=i)).isoformat(),open=price,high=price+1,low=price-1,close=price+.2,volume=100000+i))
     return dict(records=rows,source='synthetic:phase4',adjustment='qfq')
-from huohuo.research_entities.toolbox.registry import HANDLERS
-from huohuo.research_entities.toolbox.contracts import ToolResult
+from delivery_fixture import install as install_delivery
+from source_fixtures import plugin_calendar, listed_directory
 from test_industry_chain_fixtures import Source
-import huohuo.server as server_module
-from huohuo.research_entities.security_search import search
-server_module.search_securities=lambda query:search(query,lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
 
-def sample(call):
-    return ToolResult(tool_id=call.tool_id,status='ok',source='明确合成阶段五资料',warnings=['仅验收'],data={'records':[
-        {'code':'000001','name':'平安银行','price':12.3,'cost':None,'rate':.08,'date':'2026-11-25','note':'=1+1'},
-        {'code':'600519','name':'贵州茅台','price':14,'cost':0,'rate':-.01,'date':'2026-11-25','note':'合成'}]})
-HANDLERS['market_overview_lookup']=sample
-with Service(config,researcher=fixture) as service:
+with ExitStack() as stack, Service(config,researcher=fixture) as service:
+    listed_directory(stack,extra=[('sh','600519','贵州茅台','GP-A'),('sh','600001','核心甲','GP-A')])
+    install_delivery(service,stack,plugin=True)
     source=Source()
     def chain_source(url,**kwargs):
         if control().get('chain_fail'):raise RuntimeError('Synthetic source outage')
@@ -72,8 +67,7 @@ with Service(config,researcher=fixture) as service:
         raise RuntimeError('Synthetic market unavailable; no external fetch')
     service.market.provider=market_provider
     service.repo.clock=clock;service.strategies.clock=clock
-    service.calendar.loader=calendar;service.calendar.refresh(force=True)
-    service.mandates.entities.directory=lambda:dict(status='ok',rows=[dict(code='600519',name='贵州茅台'),dict(code='600001',name='核心甲')],source=dict(provider='synthetic:phase4'))
+    plugin_calendar(service,calendar,control)
     service.mandates.notifications.adapters={'wecom':Transport(),'serverchan':Transport(),'email':Transport()}
     service.strategies.history=history
     service.strategies.event_source=lambda securities:[dict(id='phase4-news-'+str(int(clock())//86400),source='synthetic:phase4',observed_at=clock(),title='合成阶段四策略事件',summary='明确合成来源，只验证候选暂存',securities=securities,evidence_ref='synthetic:phase4-news')]

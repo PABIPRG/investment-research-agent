@@ -14,15 +14,45 @@ from pathlib import Path
 from typing import Iterable
 
 from .models import EntityMention
-from .normalizer import infer_exchange, normalize_text
+from .normalizer import infer_exchange, normalize_text, qualified_security_code
 from .ports import IndexTerm
 
-_CODE_RE = re.compile(r"(?<!\d)(\d{6})(?:\.(SH|SZ|BJ))?(?!\d)", re.IGNORECASE)
+_CODE_RE = re.compile(
+    r"(?<![0-9a-z])(?:[0-9]{6}(?:\.(?:SH|SZ|BJ))?|HK[0-9]{1,5}|[0-9]{1,5}\.HK|[0-9]{5})"
+    r"(?!(?:(?!ETF(?![0-9a-z]))[0-9a-z])|\.[0-9a-z]|\s*(?:股(?!票|价|息|本|权|东)|元|块|手|%|万|亿|份|年|个月|港元|美元|人民币))", re.I)
+_PRIVATE_FIELD = re.compile(
+    r"(?:成本价?|价格|金额|股数|数量|余额|盈亏|市值|资金|备用金|卡号|银行卡|账号|账户|密码|验证码|电话|手机|备注|订单号|流水号|"
+    r"身份证|地址|姓名|邮箱|尾号|私人资料|\b(?:account|balance|cost|price|password|note|phone|email)\b)"
+    r"[^，,。；;！？!?\n、]*$|[¥￥$]\s*$|\d\.$",re.I)
+_QUANTITY_PREFIX = re.compile(r"(?:我有|共有|一共|合计|总计|共计|持股数|买了共)\s*$")
+_VALUE_SUFFIX = re.compile(r"\s*(?:是|为)(?:我(?:买|卖|持有)?的)?(?:金额|成本|价格|数量|股数|账号|密码|验证码|余额|卡号|资金|(?:持仓)?市值)")
+_NOTE = re.compile(r"备注|附言|私人资料|隐私|\b(?:note|memo)\b", re.I)
 
 _COLLECTION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"我的持仓|我持仓|我的仓位|持仓里|当前持仓|我的股票池"), "USER_PORTFOLIO"),
     (re.compile(r"我的自选|我自选|自选股|我关注的"), "USER_WATCHLIST"),
 )
+
+
+def private_fragment(text: str, offset: int) -> bool:
+    """A model-supplied span can be just the value of an account field."""
+    return bool(_PRIVATE_FIELD.search(text,0,offset) or _NOTE.search(text,0,offset))
+
+
+def _code_matches(text: str):
+    for match in _CODE_RE.finditer(text):
+        if (not private_fragment(text,match.start()) and not _QUANTITY_PREFIX.search(text,0,match.start())
+                and not _VALUE_SUFFIX.match(text,match.end())):
+            yield match
+
+
+def mentioned_codes(text: str):
+    """Use exactly the same code boundaries for directory lookup and extraction."""
+    return (match.group() for match in _code_matches(text))
+
+
+def mentions_collection(query: str) -> bool:
+    return any(pattern.search(query) for pattern, _ in _COLLECTION_RULES)
 
 _CONDITIONAL_MARKERS = ("如果", "假设", "未来", "预期", "可能", "一旦", "倘若")
 _FACT_MARKERS = ("已经", "已宣布", "宣布", "发生", "落地")
@@ -274,9 +304,10 @@ class MentionExtractor:
 
     def _code_spans(self, text: str) -> list[_Span]:
         spans: list[_Span] = []
-        for match in _CODE_RE.finditer(text):
-            code = match.group(1)
-            exchange = infer_exchange(code)
+        for match in _code_matches(text):
+            code = match.group()
+            qualified = qualified_security_code(code)
+            exchange = qualified[1] if qualified else 'HK' if len(code) == 5 else infer_exchange(code)
             # 代码前缀只能辅助显示，不能排除已核实的同码基金/指数。
             # 类型由实体库标识符和用户选择决定，不凭六位数字创建身份。
             types = ["ENTITY_01_01", "ENTITY_02_01", "ENTITY_01_02", "ENTITY_01_03", "ENTITY_01_04"]

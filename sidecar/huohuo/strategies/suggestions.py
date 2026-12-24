@@ -22,20 +22,28 @@ def add(service, docs, kind, source_id, candidate, evidence, *, bindings=None):
     if docs.get('strategies', value['id']): return None
     fingerprint = digest(value); sid = 'SSG_' + digest([docs.principal, kind, source_id, fingerprint])[:32]
     document = {'candidate': value, 'evidence': evidence}
-    service.store._connect().execute('INSERT OR IGNORE INTO strategy_suggestions VALUES(?,?,?,?,?,?,?,?,?)',
-        (sid, docs.principal, kind, source_id, fingerprint, canonical(document), 'pending', service.clock(), None))
+    service.store.repositories.suggestions.add(
+        identifier=sid,
+        principal=docs.principal,
+        source_kind=kind,
+        source_id=source_id,
+        fingerprint=fingerprint,
+        document=canonical(document),
+        status='pending',
+        created_at=service.clock(),
+        strategy_id=None,
+    )
     return sid
 
 
 def list_pending(service, principal):
-    return [{**dict(row), 'document': json.loads(row['document'])} for row in service.store._connect().execute(
-        "SELECT id,source_kind,source_id,document,status,created_at,strategy_id FROM strategy_suggestions WHERE principal=? ORDER BY created_at DESC,id LIMIT 50", (principal,))]
+    return [{**dict(row), 'document': json.loads(row['document'])} for row in service.store.repositories.suggestions.pending(principal)]
 
 
 def prepare(service, docs, payload):
     exact(payload, ('suggestion_id',))
     text(payload['suggestion_id'], '候选建议', 100)
-    row = service.store._connect().execute('SELECT * FROM strategy_suggestions WHERE id=? AND principal=?', (payload['suggestion_id'], docs.principal)).fetchone()
+    row = service.store.repositories.suggestions.owned(payload['suggestion_id'], docs.principal)
     if not row: raise Missing('候选建议不存在')
     if row['status'] != 'pending': raise Conflict('候选建议已经处理，请刷新')
     value = json.loads(row['document'])['candidate']
@@ -57,7 +65,7 @@ def accept(service, docs, payload, stamp):
     from .legacy import ledger
     ledger.record_candidate(docs,event={'event_type':row['source_kind'],'date':stamp[:10]},direction=record['direction'],symbol_codes=record['symbols'],date=stamp[:10])
     docs.set('strategies', record['id'], record)
-    service.store._connect().execute("UPDATE strategy_suggestions SET status='accepted',strategy_id=? WHERE id=?", (record['id'], row['id']))
+    service.store.repositories.suggestions.accept(record['id'], row['id'])
     return record
 
 

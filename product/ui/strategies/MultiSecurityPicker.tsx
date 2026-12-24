@@ -1,5 +1,6 @@
 import { SecurityPicker } from '../investment/SecurityPicker.js'
 import type { Security } from '../investment/types.js'
+import type { BasketScope } from './portfolio-quick-pick.js'
 import { PortfolioQuickPick } from './PortfolioQuickPick.js'
 import css from './MultiSecurityPicker.module.css'
 
@@ -8,14 +9,15 @@ export function MultiSecurityPicker({
   onChange,
   maximum,
   disabled = false,
-  stocksOnly = false,
+  scope,
 }: {
   value: Security[]
   onChange: (value: Security[]) => void
   maximum: number
   disabled?: boolean
-  stocksOnly?: boolean
+  scope: BasketScope
 }) {
+  const stocksOnly = scope !== '固定篮子'
   const add = (security?: Security) => {
     if (!security || value.some((item) => item.code === security.code) || value.length >= maximum)
       return
@@ -53,7 +55,7 @@ export function MultiSecurityPicker({
         selected={value}
         maximum={maximum}
         disabled={disabled}
-        stocksOnly={stocksOnly}
+        scope={scope}
         onAdd={add}
         onRemove={remove}
       />
@@ -68,7 +70,7 @@ export function MultiSecurityPicker({
       )}
       <p className={css.hint}>
         {stocksOnly
-          ? '动态资产池仅支持沪深 A 股，最多 20 只。'
+          ? `${scope}仅支持沪深 A 股，最多 ${maximum} 只。`
           : '固定篮子支持沪深 A 股和股票型 ETF，最多 3 只。'}
       </p>
     </div>

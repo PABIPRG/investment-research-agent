@@ -45,7 +45,7 @@ def scope(value):
         expected = "SSE" if code.startswith(("600", "601", "603", "605", "688", "689")) else "SZSE" if code.startswith(("000", "001", "002", "003", "300", "301")) else None
     if expected is None or value["exchange"] != expected:
         raise Invalid("first batch supports explicit SSE/SZSE A shares only")
-    if value["operation"] not in ("quote_snapshot", "company_profile", "financial_summary", "market_quote", "market_technical", "news", "market_brief"):
+    if value["operation"] not in ("quote_snapshot", "company_profile", "financial_summary", "market_quote", "market_technical", "news", "announcements", "market_brief"):
         raise Invalid("unsupported operation")
     if is_fund and value["operation"] != "quote_snapshot":
         raise Invalid("funds only support quote_snapshot")

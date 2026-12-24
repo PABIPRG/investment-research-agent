@@ -136,50 +136,16 @@ def research_report_lookup(call: ToolCall):
 # ── 公告正文链接（巨潮）────────────────────────────────────────────
 
 def announcement_document_lookup(call: ToolCall):
-    code = _code(param_code(call, "code", "stock_code"))
+    raw = param_code(call, "code", "stock_code")
+    code = raw if call.entities and call.entities[0].identifiers.get("exchange") == "HKEX" else _code(raw)
     if not code:
         return empty(
             call,
             reason="需要提供 6 位证券代码才能查询公告清单。",
             source="akshare.stock_zh_a_disclosure_report_cninfo",
         )
-    start, end = date_window(call, default_days=90)
-    keyword = str(call.params.get("keyword") or "").strip()
-    kwargs: dict[str, Any] = {
-        "symbol": str(code),
-        "market": "沪深京",
-        "start_date": start,
-        "end_date": end,
-    }
-    if keyword:
-        kwargs["keyword"] = keyword
-    frame = call.ctx.call_akshare(
-        "stock_zh_a_disclosure_report_cninfo", timeout=45, **kwargs
-    )
-    records = records_from_frame(frame, latest_first=False)
-    records.sort(key=lambda item: str(item.get("公告时间") or ""), reverse=True)
-    returned = records[: _limit(call, 50, maximum=200)]
-    if not returned:
-        return empty(
-            call,
-            reason=f"{start}~{end} 没有查询到 {code} 的公告。",
-            source="akshare.stock_zh_a_disclosure_report_cninfo",
-        )
-    return ok(
-        call,
-        records=returned,
-        data={
-            "stock_code": code,
-            "start_date": start,
-            "end_date": end,
-            "keyword": keyword or None,
-            "count": len(returned),
-        },
-        source="akshare.stock_zh_a_disclosure_report_cninfo",
-        warnings=[
-            "返回巨潮公告清单与原文链接；工具不解析 PDF 正文，细节需打开链接核对。",
-        ],
-    )
+    from .equity import disclosure_list
+    return disclosure_list(call, code, default_days=90)
 
 
 # ── 业绩快报 ───────────────────────────────────────────────────────
@@ -278,13 +244,15 @@ def overseas_quote_lookup(call: ToolCall):
         if ordinal >= cutoff:
             filtered.append(item)
     rows = filtered[: _limit(call, 250, maximum=1000)]
-    summary = series_summary(filtered, date_key="date", value_key="close")
-    return ok(
+    close_dates = []
+    summary = series_summary(filtered, date_key="date", value_key="close", value_dates=close_dates)
+    result = ok(
         call,
         records=rows,
         data={
             "market": market,
             "symbol": code,
+            "currency": "HKD" if market == "港股" else "USD",
             "days": days,
             "summary": summary,
         },
@@ -294,6 +262,9 @@ def overseas_quote_lookup(call: ToolCall):
             "数据来自新浪历史行情，延迟以来源为准。",
         ],
     )
+    if market == "港股":
+        result.summary_close_dates = close_dates
+    return result
 
 
 # ── 人民币汇率 ────────────────────────────────────────────────────

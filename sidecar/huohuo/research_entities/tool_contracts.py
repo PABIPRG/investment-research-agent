@@ -22,6 +22,9 @@ TOOL_REGISTRY = _definitions()
 
 TEXT = {'type': 'string', 'minLength': 1, 'maxLength': 200}
 FIELDS = {
+    'confirmation_ids':{'type':'array','minItems':1,'maxItems':10,'uniqueItems':True,'items':TEXT},
+    'queries':{'type':'array','minItems':1,'maxItems':3,'uniqueItems':True,
+               'items':{'type':'string','enum':['quote_history','announcement_search','financials_lookup']}},
     'report_id': {'type':'string','pattern':'^AP[0-9]{12,24}$','minLength':14,'maxLength':26,'description':'研报列表返回的 report_id，不是 URL'},
     'start_page':{'type':'integer','minimum':1,'maximum':400},
     'page_count':{'type':'integer','minimum':1,'maximum':5},
@@ -31,9 +34,13 @@ FIELDS = {
     'limit': {'type': 'integer', 'minimum': 1, 'maximum': 1000},
     'days': {'type': 'integer', 'minimum': 1, 'maximum': 1095},
     'periods': {'type': 'integer', 'minimum': 1, 'maximum': 20},
+    'as_of': {'type': 'string', 'pattern': '^\\d{4}-\\d{2}-\\d{2}$', 'description': '财务查询截至日，YYYY-MM-DD'},
+    'frequency': {'type': 'string', 'enum': ['quarterly','annual'], 'description': '报告期频率，默认按季度'},
+    'cursor': {'type':'string', 'pattern':'^[0-9a-f]{64}$', 'description':'仅使用上页返回的 next_cursor，沿用相同证券、报告期数、截至日和频率'},
     'start_date': {'type': 'string', 'pattern': '^\\d{4}-\\d{2}-\\d{2}$'},
     'end_date': {'type': 'string', 'pattern': '^\\d{4}-\\d{2}-\\d{2}$'},
-    'adjust': {'type': 'string', 'enum': ['qfq', 'hfq']},
+    'adjust': {'type': 'string', 'enum': ['qfq', 'hfq', 'none']},
+    'include_reference': {'type': 'boolean', 'description': '京港股票需要同时核对该柜台的最新参考价时填写 true'},
     'include_members': {'type': 'boolean'},
     'member_limit': {'type': 'integer', 'minimum': 1, 'maximum': 500},
     'year': {'type': 'string', 'pattern': '^20\\d{2}$'},
@@ -67,11 +74,12 @@ FIELDS = {
 WINDOW = 'start_date end_date days limit'
 # 对象工具不开放 code/name 覆盖：实体由本会话确认回执绑定。
 PARAMS = {
+    'research_batch':'confirmation_ids queries days periods',
     'research_report_document_lookup':'report_id start_page page_count',
     'security_lookup': 'code name', 'industry_lookup': 'include_members member_limit',
     'theme_lookup': '', 'benchmark_lookup': '', 'benchmark_performance_lookup': WINDOW,
     'peer_group_builder': 'limit', 'portfolio_lookup': '', 'portfolio_risk_analysis': '', 'watchlist_lookup': '',
-    'quote_history': WINDOW+' adjust', 'financials_lookup': 'periods', 'announcement_search': WINDOW,
+    'quote_history': WINDOW+' adjust include_reference', 'financials_lookup': 'periods as_of frequency cursor', 'announcement_search': WINDOW+' keyword',
     'company_profile': '', 'company_relationship_lookup': '', 'company_governance_lookup': '',
     'shareholder_count_lookup': 'limit', 'dividend_history_lookup': 'limit',
     'restricted_release_lookup': WINDOW, 'institution_survey_lookup': 'days limit',
@@ -98,7 +106,7 @@ PARAMS = {
     'market_valuation_lookup': 'index_name limit',
     'stock_valuation_lookup': 'valuation_indicator valuation_period limit',
     'research_report_lookup': 'limit',
-    'announcement_document_lookup': 'days keyword limit',
+    'announcement_document_lookup': WINDOW+' keyword',
     'performance_express_lookup': 'report_period keyword limit',
     'overseas_quote_lookup': 'market code days limit',
     'forex_rate_lookup': 'keyword limit',
@@ -108,7 +116,7 @@ PARAMS = {
     'strategy_pool_lookup': 'strategy_id', 'strategy_attribution_lookup': 'strategy_id', 'strategy_evolution_preview': 'strategy_id',
 }
 DISCOVERY = {'security_lookup', 'fund_lookup', 'index_lookup', 'convertible_bond_lookup'}
-GLOBAL = {'macro_event_search', 'policy_search', 'official_document_search', 'regional_policy_search',
+GLOBAL = {'research_batch','macro_event_search', 'policy_search', 'official_document_search', 'regional_policy_search',
           'portfolio_lookup', 'portfolio_risk_analysis', 'watchlist_lookup', 'event_monitor_setup',
           'strategy_pool_lookup', 'strategy_attribution_lookup', 'strategy_evolution_preview',
           'sector_ranking_lookup', 'sector_fund_flow_lookup', 'market_overview_lookup',
@@ -128,6 +136,12 @@ def catalog():
         if key not in DISCOVERY | GLOBAL:
             props['confirmation_id'] = {**TEXT, 'description': '当前对话用户已选择的实体确认回执 ID；不能使用其他会话回执'}
             required.append('confirmation_id')
+        if key == 'research_batch':
+            required.extend(('confirmation_ids','queries'))
+        if key == 'overseas_quote_lookup':
+            props['confirmation_id'] = {**TEXT, 'description':'港股必填，当前对话确认的同一港币柜台回执。美股不填。'}
+            props['code'] = {**TEXT, 'description':'港股须与已确认的五位柜台代码一致，美股填交易代码。'}
+            required.extend(('market','code'))
         if key in {'macro_event_search','policy_search','official_document_search','regional_policy_search'}:
             required.append('keyword')
         if key == 'macro_series_lookup':
@@ -155,13 +169,25 @@ def validate_args(tool_id, args):
         if kind=='string':
             if not isinstance(v,str) or not s.get('minLength',1)<=len(v)<=s.get('maxLength',200): raise Invalid('文本参数无效：'+k)
             if s.get('pattern') and not re.fullmatch(s['pattern'],v):raise Invalid('格式错误：'+k)
+        elif kind=='array':
+            values=s['items']
+            if (not isinstance(v,list) or not s['minItems'] <= len(v) <= s['maxItems']
+                    or not all(isinstance(i,str) and i.strip() and len(i)<=200 for i in v)
+                    or len(set(v))!=len(v) or ('enum' in values and set(v)-set(values['enum']))):
+                raise Invalid('列表范围或内容无效：'+k)
         elif kind=='integer':
             if type(v) is not int or not s['minimum']<=v<=s['maximum']:raise Invalid('整数参数越界：'+k)
         elif kind=='boolean' and type(v) is not bool:raise Invalid('布尔参数无效：'+k)
         if 'enum' in s and v not in s['enum']:raise Invalid('枚举值无效：'+k)
-        if k in ('start_date','end_date'):
+        if k in ('start_date','end_date','as_of'):
             try:date.fromisoformat(v)
             except ValueError:raise Invalid('日期无效：'+k) from None
     if tool_id in DISCOVERY and not (args.get('code') or args.get('name')):raise Invalid('请提供代码或名称以查询候选')
+    if tool_id == 'overseas_quote_lookup':
+        if args['market'] == '港股':
+            if not args.get('confirmation_id') or not re.fullmatch(r'[0-9]{5}',args['code']):
+                raise Invalid('查询港股日线须提供当前对话确认的五位港币柜台代码和回执')
+        elif 'confirmation_id' in args:
+            raise Invalid('美股日线不接受其他市场的确认回执')
     if args.get('start_date','') > args.get('end_date','9999-12-31'):raise Invalid('起始日期晚于截止日期')
     return dict(args)

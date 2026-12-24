@@ -2,6 +2,7 @@
 import json
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
@@ -130,8 +131,8 @@ class HttpCustomTests(unittest.TestCase):
             with self.assertRaises(Invalid): normalize_custom_http_spec({**spec(),**change})
 
     def test_registry_gateway_http_lifecycle(self):
-        with tempfile.TemporaryDirectory() as directory:
-            store=SqliteBusinessStore(Path(directory)/"business.sqlite3")
+        with tempfile.TemporaryDirectory() as directory, closing(
+                SqliteBusinessStore(Path(directory)/"business.sqlite3")) as store:
             registry=DataProviderRegistry(store)
             cache=DailyBarCache(store)
             gateway=DataGateway(registry,bar_cache=cache,completed_cutoff=lambda:"2026-01-03")
@@ -156,17 +157,17 @@ class HttpCustomTests(unittest.TestCase):
             with patch.object(HttpCustomProvider,"_http",staticmethod(lambda *a,**k:(200,json.dumps(PAYLOAD).encode(),{}))):
                 response=gateway.fetch(DataRequest("daily_ohlcv",symbol="600519",principal="alice",start_date="2026-01-02",end_date="2026-01-02"))
                 self.assertEqual(response.provider_id,"my_http")
-                self.assertGreater(cache.stats()["total_bars"],0)
-                self.assertTrue(gateway.fetch(DataRequest("daily_ohlcv",symbol="600519",principal="alice",start_date="2026-01-02",end_date="2026-01-02")).cache_hit)
+                self.assertEqual(cache.stats()["total_bars"],0)
+                self.assertFalse(gateway.fetch(DataRequest("daily_ohlcv",symbol="600519",principal="alice",start_date="2026-01-02",end_date="2026-01-02")).cache_hit)
                 with self.assertRaises(ProviderUnavailableError):
                     gateway.fetch(DataRequest("daily_ohlcv",symbol="600519",principal="bob",start_date="2026-01-02",end_date="2026-01-02"))
                 h.payload={"provider_id":"my_http"}
-                handle(h,["data-plane","test-connection"])
-                self.assertEqual(h.result["result"]["status"],"healthy")
+                with self.assertRaises(Invalid):
+                    handle(h,["data-plane","test-connection"])
             self.assertNotIn(SECRET,json.dumps(registry.list_providers("alice")))
             h.payload={"symbol":"600519"}
             handle(h,["data-plane","cache","invalidate"])
-            self.assertEqual(h.result["deleted"], 1)
+            self.assertEqual(h.result["deleted"], 0)
             h.payload={"provider_id":"my_http"}
             handle(h,["data-plane","custom-providers","delete"])
             for table in ("data_source_providers","data_source_configs","data_source_health"):

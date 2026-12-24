@@ -52,7 +52,7 @@ class DataSourceHttpApi(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(
             {p["provider_id"] for p in data["providers"]},
-            {"cninfo", "baostock", "sina_tencent", "akshare", "tushare_pro"},
+            {"cninfo", "baostock", "sina_tencent", "akshare", "tushare_pro", "directory"},
         )
         self.assertEqual(data["supported_kinds"], ["builtin", "http_custom"])
         self.assertIsNotNone(data["cache_stats"])
@@ -169,100 +169,39 @@ class DataSourceHttpApi(unittest.TestCase):
         self.assertEqual(self.call("/data-plane/config", {"provider_id": "ghost", "patch": {}})[0], 400)
 
     def test_connection_probe_persists_health_and_redacts_secrets(self):
-        # 未配置：零网络、不写健康表。
-        status, data = self.call("/data-plane/test-connection", {"provider_id": "tushare_pro"})
-        self.assertEqual(status, 200)
-        self.assertEqual(data["result"]["status"], "unconfigured")
-        self.assertEqual(self.rows("SELECT * FROM data_source_health"), [])
-        self.assertEqual(self.call("/data-plane/test-connection", {"provider_id": "ghost"})[0], 400)
-        self.assertEqual(
-            self.call(
-                "/data-plane/test-connection", {"provider_id": "tushare_pro", "session_id": "x"}
-            )[0],
-            400,
-        )
-        # 元数据存在但未接入探针实例 → 结构化拒绝。
         registry = self.server.data_plane_registry
-        instance = registry._instances.pop("akshare")
-        try:
-            self.assertEqual(self.call("/data-plane/test-connection", {"provider_id": "akshare"})[0], 400)
-        finally:
-            registry._instances["akshare"] = instance
-        self.call("/data-plane/config", {"provider_id": "tushare_pro", "patch": {"token": SECRET}})
         provider = registry.get_provider("tushare_pro")
-
-        def bad_transport(endpoint, payload, timeout):
-            raise RuntimeError(f"boom {SECRET} connection refused")
-
-        provider._transport = bad_transport
-        status, data = self.call("/data-plane/test-connection", {"provider_id": "tushare_pro"})
-        self.assertEqual(status, 200)
-        self.assertEqual(data["result"]["status"], "unhealthy")
-        self.assertNotIn(SECRET, json.dumps(data))
-        health = data["provider"]["health"]
-        self.assertEqual(health["status"], "unhealthy")
-        self.assertEqual(health["consecutive_failures"], 1)
-        self.assertNotIn(SECRET, health["last_error_message"] or "")
-        row = self.rows(
-            "SELECT * FROM data_source_health WHERE provider_id='tushare_pro'"
-        )[0]
-        self.assertEqual(row["status"], "unhealthy")
-        self.assertEqual(row["consecutive_failures"], 1)
-        self.assertNotIn(SECRET, row["last_error_message"] or "")
-        # 连续失败累加。
-        self.call("/data-plane/test-connection", {"provider_id": "tushare_pro"})
-        row = self.rows(
-            "SELECT * FROM data_source_health WHERE provider_id='tushare_pro'"
-        )[0]
-        self.assertEqual(row["consecutive_failures"], 2)
-
-        # check_health 直接抛出异常时同样返回 200 unhealthy 且完整脱敏。
-        def raising_probe(_cfg):
-            raise RuntimeError(f"probe crashed with {SECRET}")
-
-        original_probe = provider.check_health
-        provider.check_health = raising_probe
-        try:
-            status, data = self.call("/data-plane/test-connection", {"provider_id": "tushare_pro"})
-            self.assertEqual(status, 200)
-            self.assertEqual(data["result"]["status"], "unhealthy")
-            self.assertEqual(data["result"]["error_code"], "RuntimeError")
-            self.assertNotIn(SECRET, json.dumps(data))
-            self.assertIn("***", data["result"]["message"])
-            crashed_row = self.rows(
-                "SELECT * FROM data_source_health WHERE provider_id='tushare_pro'"
-            )[0]
-            self.assertEqual(crashed_row["consecutive_failures"], 3)
-            self.assertNotIn(SECRET, crashed_row["last_error_message"] or "")
-        finally:
-            provider.check_health = original_probe
-
-        def good_transport(endpoint, payload, timeout):
-            self.assertEqual(payload["token"], SECRET)
-            return {"code": 0, "data": {}}
-
-        breaker = self.server.data_plane_gateway.breaker
-        for _ in range(3):
-            breaker.record_failure("tushare_pro", "FAILED", "failed")
-        self.assertFalse(breaker.allow_request("tushare_pro"))
-        registry.record_health("alice", "tushare_pro", status="unhealthy",
-                               consecutive_failures=3, circuit_open_until=9999999999.0)
-        provider._transport = good_transport
-        status, data = self.call("/data-plane/test-connection", {"provider_id": "tushare_pro"})
-        self.assertEqual(status, 200)
-        self.assertEqual(data["result"]["status"], "healthy")
-        self.assertIsInstance(data["result"]["latency_ms"], (int, float))
-        row = self.rows("SELECT * FROM data_source_health WHERE provider_id='tushare_pro'")[0]
-        self.assertEqual(row["status"], "healthy")
-        self.assertEqual(row["consecutive_failures"], 0)
-        self.assertEqual(row["circuit_open_until"], 0.0)
-        state = breaker.state("tushare_pro")
-        self.assertEqual(state["status"], "closed")
-        self.assertEqual(state["consecutive_failures"], 0)
-        self.assertEqual(state["circuit_open_until"], 0.0)
-        self.assertTrue(breaker.allow_request("tushare_pro"))
-        self.assertIsNone(row["last_error_code"])
-        self.assertIsNone(row["last_error_message"])
+        provider._transport = Mock(side_effect=RuntimeError("boom " + SECRET))
+        # The legacy call is not a confirmation of a market and sample.
+        self.assertEqual(self.call("/data-plane/test-connection", {"provider_id":"tushare_pro"})[0],400)
+        def account():
+            _,state=self.call("/data-plane/providers")
+            return next(p for p in state["connections"] if p["connection_id"]=="tushare_pro")
+        def probe(key):
+            c=account()
+            sample=next(s for s in c["coverage"] if s["capability"]=="daily_ohlcv")
+            return self.call("/data-plane/connections",dict(action="verify",request_id=key,
+                connection_id=c["connection_id"],expected_revision=c["revision"],market="CN",
+                capability="daily_ohlcv",upstream="tushare",sample_id=sample["sample_id"]))
+        self.assertEqual(probe("missing")[0],400)
+        self.assertEqual(self.rows("SELECT * FROM data_source_health"),[])
+        _,data=self.call("/data-plane/config",{"provider_id":"tushare_pro","patch":{"token":SECRET}})
+        self.assertEqual(probe("disabled")[0],400)
+        provider._transport.assert_not_called()
+        self.call("/data-plane/preferences",{"updates":[{"provider_id":"tushare_pro","enabled":True}]})
+        status,data=probe("failed")
+        self.assertEqual(status,200)
+        self.assertEqual(data["result"]["status"],"unavailable")
+        self.assertNotIn(SECRET,json.dumps(data))
+        self.assertEqual(account()["health"]["consecutive_failures"],1)
+        self.assertEqual(probe("failed")[1]["result"],data["result"])
+        provider._transport.assert_called_once()
+        self.assertNotIn(SECRET,str([tuple(r) for r in self.rows("select * from data_source_verifications")]))
+        self.assertEqual(self.call("/data-plane/connections",
+            dict(action="update",connection_id="tushare_pro",request_id="bad",expected_revision=1,
+                 profile="enterprise:a",enabled=True))[0],400)
+        self.assertEqual(probe("retry")[0],200)
+        self.assertEqual(account()["health"]["consecutive_failures"],2)
 
     def test_custom_provider_slot_is_closed_with_structured_code(self):
         self.assertEqual(self.call("/data-plane/custom-providers", token="wrong")[0], 403)

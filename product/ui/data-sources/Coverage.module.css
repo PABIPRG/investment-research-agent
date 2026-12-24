@@ -1,0 +1,101 @@
+.hint {
+  margin: 0 0 12px;
+  color: var(--hh-muted);
+  font: 13px/20px var(--dsw-font-family);
+}
+.grid {
+  overflow-anchor: none;
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: collapse;
+  font: 14px/20px var(--dsw-font-family);
+}
+.grid th,
+.grid td {
+  padding: 3px 0;
+  font-weight: 400;
+  text-align: center;
+  border-bottom: 0.5px solid var(--hh-line);
+}
+.grid th:first-child {
+  text-align: left;
+  width: 28%;
+}
+.grid thead th {
+  color: var(--hh-muted);
+  padding: 6px 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.grid td > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--hh-ink);
+  border: none;
+  border-radius: var(--hh-radius-md);
+  min-height: 34px;
+  width: min(100%, 96px);
+  padding: 4px 0;
+  font: 13px/20px var(--dsw-font-family);
+  cursor: pointer;
+}
+.grid td > span,
+.grid td > button[data-tone='quiet'] {
+  color: var(--hh-muted);
+}
+.grid td > button[data-tone='attention'] {
+  color: var(--hh-warning);
+}
+@media (hover: hover) {
+  .grid td > button:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+.grid td > button[aria-expanded='true'] {
+  background: var(--dsw-alias-button-ghost-active-fill);
+  font-weight: 500;
+}
+.grid .panel {
+  text-align: left;
+  padding: 0;
+  border-bottom: none;
+}
+.clip {
+  overflow: clip;
+}
+.detail {
+  padding: 14px 0 16px;
+  border-bottom: 0.5px solid var(--hh-line);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.head h3 {
+  margin: 0;
+  font: 500 14px/22px var(--dsw-font-family);
+}
+.detail li:last-child {
+  border-bottom: none;
+}
+.detail > div + div {
+  border-bottom: 0.5px solid var(--hh-line);
+  padding: 8px 0 12px;
+}
+@container (max-width: 395px) {
+  .grid {
+    font-size: 13px;
+  }
+  .grid td > button {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .grid th:first-child {
+    padding-right: 4px;
+  }
+}

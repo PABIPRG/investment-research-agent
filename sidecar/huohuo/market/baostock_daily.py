@@ -57,13 +57,15 @@ def _query(sdk, sym, lookback, start, end, adjustment="2"):
     return rows[-lookback:]
 
 
-def read_sdk(sdk, code, lookback, *, indices=False, adjustment="2"):
+def read_sdk(sdk, code, lookback, *, indices=False, adjustment="2", start_date=None, end_date=None):
     """由隔离子进程调用；公开 SDK 日线价格元/股、成交量股、成交额元、换手率%。"""
     if adjustment not in {'2', '3'}: raise ValueError('unsupported adjustment')
     sym = symbol(code, indices)
     lookback = bounded_int(lookback, 20, 250, 'lookback')
-    end = datetime.now(CN).date()
-    start = end - timedelta(days=lookback * 2 + 20)
+    end = datetime.strptime(end_date,"%Y-%m-%d").date() if end_date else datetime.now(CN).date()
+    start = datetime.strptime(start_date,"%Y-%m-%d").date() if start_date else end - timedelta(days=lookback * 2 + 20)
+    if not 0 <= (end-start).days <= 520:
+        raise ValueError("unsupported Baostock history window")
     logged_in = False
     try:
         login = sdk.login(user_id='anonymous', password='123456')

@@ -7,6 +7,7 @@ export function sourceName(source?: string) {
         sina: '新浪财经',
         eastmoney_delayed: '东方财富 · 延迟收盘参考',
         tencent: '腾讯证券',
+        cninfo: '巨潮资讯',
         'akshare.stock_financial_abstract': '新浪财经 · 财务摘要',
         'akshare.stock_profile_cninfo': '巨潮资讯 · 公司资料',
       } as Record<string, string>
@@ -25,6 +26,7 @@ export function evidenceTitle(row: Evidence) {
   if (row.values?.profile) return `${row.values?.name || '公司'}资料`
   if (row.values?.price != null) return `${row.values.name || '证券'}报价`
   if (row.scope?.operation === 'market_quote') return '本次行情依据'
+  if (row.scope?.operation === 'announcements') return '公司公告清单'
   return `${sourceName(row.source)}记录`
 }
 export const judgementLabels: Record<string, string> = {

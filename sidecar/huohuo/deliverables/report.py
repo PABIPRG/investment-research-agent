@@ -22,6 +22,11 @@ def _local_time(value):
     return '未知'
 
 
+def _provider(source):
+    return (source.get('source') or '、'.join(source.get('content_upstreams', []))
+            or source.get('tool_id') or '未知来源')
+
+
 def _index_section(table, source):
     rows = table['rows']
     values = [row['close'] for row in rows if row['close'] is not None]
@@ -30,7 +35,7 @@ def _index_section(table, source):
     coverage = f'{len(values)} 个有效收盘点位'
     if missing:
         coverage += f'，{missing} 条缺失，图中断线显示'
-    provider = source.get('source') or '未知来源'
+    provider = _provider(source)
     provider = {'akshare.stock_zh_index_daily': '新浪财经',
                 'akshare.stock_zh_index_hist_csindex': '中证指数'}.get(provider, provider)
     warnings = ''.join(f'<p class="warning">{escape(w)}</p>' for w in source.get('warnings', []))
@@ -194,7 +199,7 @@ def _timing(source):
 def _sources(tables, metadata):
     references = []
     for eid, source in metadata['sources'].items():
-        provider = source.get('source') or source.get('tool_id') or '未知来源'
+        provider = _provider(source)
         timing = _timing(source)
         notes = _source_notes(source)
         warning = f'<p class="warning">{escape(notes)}</p>' if notes else ''
@@ -240,7 +245,7 @@ def render_svg(tables, metadata):
     if item.get('origin') == 'model_analysis' and ids:
         notes.append('标注的来源供核对，模型分析未经独立核验。')
     for i, source in enumerate(metadata['sources'].values(), 1):
-        provider = source.get('source') or source.get('tool_id') or '未知来源'
+        provider = _provider(source)
         status = _source_notes(source)
         notes.append(f'[{i}] {provider}　{_timing(source)}' + (f'　{status}' if status else ''))
     if metadata['limitations']:

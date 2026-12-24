@@ -12,10 +12,7 @@ def brief_message(db, name, scope, saved, result):
     pre = scope['period'] == 'pre'
     title = f"{name} · {'盘前简报' if pre else '收盘复盘'}"
     if saved and saved['outcome'] == 'completed':
-        rows = db.execute(
-            'SELECT document FROM evidence WHERE attempt_id=? AND id IN (SELECT value FROM json_each(?))',
-            (saved['run_id'], json.dumps(result.get('evidence_ids') or [])),
-        )
+        rows = db.executions.brief_documents(saved['run_id'], json.dumps(result.get('evidence_ids') or []))
         documents = [json.loads(row['document']) for row in rows]
         bodies = {
             _body(doc, scope['entity_id'].split(':')[-1], pre)
@@ -33,11 +30,7 @@ def brief_message(db, name, scope, saved, result):
     if saved and saved['outcome'] == 'failed':
         if result.get('error'):
             gap = ' '.join(result['error'].split())[:200]
-        row = db.execute(
-            "SELECT document FROM evidence WHERE attempt_id=? AND json_extract(document,'$.status')!='ok' "
-            'ORDER BY created_at DESC,id DESC LIMIT 1',
-            (saved['run_id'],),
-        ).fetchone()
+        row = db.executions.brief_summary(saved['run_id'])
         if row:
             gap = _source_gap(json.loads(row['document'])) or gap
     return {'title': title, 'body': f'本次{"盘前简报" if pre else "收盘复盘"}未完成。{gap}'}

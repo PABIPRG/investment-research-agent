@@ -15,6 +15,7 @@ export function evidenceToolTitle(id: string) {
 // Exact saved adapter identifiers. The tool ID below identifies the fire tool,
 // while these identifiers describe the upstream system that supplied its data.
 const providers = new Map<string, string>([
+  ['cninfo', '巨潮资讯'],
   ['sina', '新浪财经'],
   ['eastmoney', '东方财富'],
   ['eastmoney_delayed', '东方财富 · 延迟收盘参考'],
@@ -61,6 +62,7 @@ const externalExecutionOperations = new Set([
   'market_quote',
   'market_technical',
   'news',
+  'announcements',
   'market_brief',
 ])
 

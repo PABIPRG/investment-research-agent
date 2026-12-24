@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...models import EntityInstance
+from ...normalizer import qualified_security_code
 from ..contracts import ToolCall
 from ..helpers import (
     empty,
@@ -37,10 +38,34 @@ def _resolve_entity(call: ToolCall, *type_codes: str) -> EntityInstance | None:
 
 
 def security_lookup(call: ToolCall):
-    entity = _resolve_entity(call, "ENTITY_01_01", "ENTITY_01_02", "ENTITY_01_04")
+    types = ("ENTITY_01_01", "ENTITY_01_02", "ENTITY_01_04")
+    name, code = param_name(call), param_code(call)
+    qualified = qualified_security_code(code or '')
+    if qualified:
+        code = qualified[0]
+    repository = call.ctx.repository
+    # 同码基金和股票、同简称的不同证券都需要保留，不能依赖标识符的遍历顺序。
+    matches = {item.entity_id: item for key in ("security_code", "fund_code", "bond_code")
+               for item in repository.find_by_identifier(key, code) if item.entity_type_code in types} if code else {}
+    if code and not matches:
+        # Historical codes must be aliases from the verified listing, never
+        # a suffix transformation or a same-prefix fund.
+        matches = {item.entity_id: call.ctx.get_entity(item.entity_id)
+                   for item in repository.find_by_name(code, type_codes=types, limit=30)}
+    if qualified:
+        market = {'SH':'SSE','SZ':'SZSE','BJ':'BSE','HK':'HKEX'}[qualified[1]]
+        matches = {key:item for key,item in matches.items() if item.identifiers.get('exchange') == market}
+    if name:
+        named = repository.find_by_name(name, type_codes=types, limit=30)
+        matches = {item.entity_id: call.ctx.get_entity(item.entity_id) for item in named
+                   if not code or item.entity_id in matches}
+    if len(matches) > 1:
+        return ok(call, data={"requires_confirmation": True,
+                              "candidates": [_entity_payload(item) for item in matches.values()]},
+                  warnings=["名称或代码对应多只证券，请核对类型、代码和市场后确认。"],
+                  source="research_entities.repository")
+    entity = next(iter(matches.values()), None)
     if entity is None:
-        code = param_code(call)
-        name = param_name(call)
         return empty(
             call,
             reason=f"实体库中没有匹配的证券：{code or name or '未提供代码/名称'}",

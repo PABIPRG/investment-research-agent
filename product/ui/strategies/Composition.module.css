@@ -1,0 +1,58 @@
+.pair,
+.costs,
+.exit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.costs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pair > label {
+  justify-content: space-between;
+  align-self: stretch;
+}
+.pair > label,
+.costs > label {
+  min-width: 0;
+}
+.condition {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.condition + .condition {
+  padding-top: 16px;
+  border-top: 1px solid var(--hh-line);
+}
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 500;
+  font-size: 0.9286rem;
+}
+.heading button {
+  border: 0;
+  padding: 4px 8px;
+  color: var(--hh-muted);
+  font-weight: 400;
+}
+.heading button:hover {
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+}
+.add {
+  align-self: flex-start;
+}
+.exit {
+  grid-template-columns: 1fr minmax(76px, 32%);
+  align-items: center;
+}
+.exit > label[class],
+.condition > label[class] {
+  min-height: 0;
+  align-items: center;
+  padding-block: 6px;
+}

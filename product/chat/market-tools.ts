@@ -2,6 +2,7 @@ import { citationLinks } from '../source-evidence.js'
 import { optionalProductOrigin } from './public-url.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { businessTool } from './business-tools.js'
+import { researchHeaders } from './research-turn.js'
 export const marketToolNames = ['query_market']
 export function createMarketTools(address: string, token: string, webOrigin?: string | (() => string | undefined)): ToolDefinition[] {
   const tool = businessTool('query_market', '读取真实市场资料：行情/技术指标需已确认对象，news 可查询该对象新闻或全市场快讯，scan 查询市场榜单，brief 整理盘前/盘后资料包并附带可取得的涨跌家数、涨跌停阈值候选、行业强弱与行业资金原值。保留来源时间、陈旧、缺失与单位未核验字段。只读查询不会建立监控或授权通知；持续跟进通过 create_mandate 确认范围和联系规则。', {
@@ -15,7 +16,7 @@ export function createMarketTools(address: string, token: string, webOrigin?: st
     min_amount_yi: { type: 'number', minimum: 0 },
   }, ['operation'], async (args, exec) => {
     const response = await fetch(new URL('/market/query', address), {
-      method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      method: 'POST', redirect: 'error', headers: { ...researchHeaders(exec.agent), Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: exec.agent!.session.id, call_id: exec.callId, arguments: args }),
       signal: AbortSignal.any([exec.signal, AbortSignal.timeout(45000)]),
     })

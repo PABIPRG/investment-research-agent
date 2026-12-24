@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Phase 1 数据平面 B3 零网络单测：Tushare Pro BYOK 适配器。
 
-全部通过注入假 transport 或 patch ``urllib.request.urlopen`` 拦截，
+全部通过注入假 transport 或 patch ``_open_endpoint`` 拦截，
 绝不访问任何外部网址；凭据泄漏断言覆盖异常消息、source_endpoint、
 raw_meta、check_health 与健康表全链路。
 """
@@ -210,7 +210,7 @@ class DefaultTransportTests(unittest.TestCase):
             return FakeHttpResponse(json.dumps({"code": 0, "msg": "", "data": None}).encode("utf-8"))
 
         payload = {"api_name": "trade_cal", "token": TOKEN, "params": {}, "fields": ""}
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             result = provider._default_transport("https://api.tushare.pro", payload, 15.0)
         self.assertEqual(result, {"code": 0, "msg": "", "data": None})
         request = captured["request"]
@@ -227,7 +227,7 @@ class DefaultTransportTests(unittest.TestCase):
         def fake_urlopen(request, timeout=None):
             raise urllib.error.URLError(f"connection refused for {TOKEN}")
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -247,7 +247,7 @@ class DefaultTransportTests(unittest.TestCase):
                 "https://api.tushare.pro", 401, f"unauthorized {TOKEN}", None, None
             )
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -263,7 +263,7 @@ class DefaultTransportTests(unittest.TestCase):
         def fake_urlopen(request, timeout=None):
             raise socket.timeout(f"timed out with {TOKEN}")
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -282,7 +282,7 @@ class DefaultTransportTests(unittest.TestCase):
             holder["response"] = response
             return response
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -300,7 +300,7 @@ class DefaultTransportTests(unittest.TestCase):
         def fake_urlopen(request, timeout=None):
             return FakeHttpResponse(b"not-json")
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -315,7 +315,7 @@ class DefaultTransportTests(unittest.TestCase):
         def fake_urlopen(request, timeout=None):
             return FakeHttpResponse(b"[1, 2]")
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -330,7 +330,7 @@ class DefaultTransportTests(unittest.TestCase):
         def fake_urlopen(request, timeout=None):
             return FakeHttpResponse(b"\xff\xfe")
 
-        with patch.object(urllib.request, "urlopen", fake_urlopen):
+        with patch("huohuo.data_plane.providers.tushare_pro._open_endpoint", fake_urlopen):
             with self.assertRaises(ProviderUnavailableError) as ctx:
                 provider._default_transport(
                     "https://api.tushare.pro",
@@ -908,6 +908,26 @@ class OtherCapabilityTests(unittest.TestCase):
             provider.fetch(request, CONFIG)
         self.assertEqual(transport.calls, [])
 
+    def test_empty_complete_and_interrupted_disclosure_windows(self):
+        request=DataRequest(capability='announcements',symbol='600519',asset_class='a_share',
+                            end_date='2026-12-19',params={'days':730})
+        payload=success(['ts_code','ann_date','title'],[])
+        transport=FakeTransport(lambda _payload:payload)
+        provider=TushareProProvider(transport=transport)
+        result=provider.fetch(request,CONFIG)
+        self.assertEqual(transport.calls[0][1]['params']['start_date'],'20241219')
+        self.assertTrue(result.raw_meta['complete'])
+        self.assertEqual(result.records,[])
+        payload['data']['items']=[['600519.SH','20261101','公告']]
+        payload['data']['has_more']=False
+        self.assertTrue(provider.fetch(request,CONFIG).raw_meta['complete'])
+        payload['data']['has_more']=True
+        with self.assertRaises(ProviderUnavailableError):
+            provider.fetch(request,CONFIG)
+        payload['data']=None
+        with self.assertRaises(ProviderUnavailableError):
+            provider.fetch(request,CONFIG)
+
     def test_trading_calendar_filters_and_sorts(self):
         def handler(payload):
             return success(
@@ -1140,7 +1160,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(len(self.tushare_transport.calls), 1)
         self.assertEqual(self.baostock_calls, [])
 
-    def test_volume_verified_persisted_and_cache_hit(self):
+    def test_volume_verified_on_each_execution_without_persisting(self):
         self.enable_tushare()
         request = self.request(requires_volume_verified=True)
         first = self.gateway.fetch(request)
@@ -1148,16 +1168,12 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(first.volume_verified)
         self.assertEqual(first.volume_unit, "shares")
         rows = self.bar_cache.query_bars("600519", "a_share", "none", "2025-01-02", "2025-01-03")
-        self.assertEqual(len(rows["records"]), 2)
-        self.assertTrue(all(int(row["volume_verified"]) == 1 for row in rows["records"]))
-        self.assertEqual({row["provider_id"] for row in rows["records"]}, {"tushare_pro"})
-        self.assertEqual({row["volume_unit"] for row in rows["records"]}, {"shares"})
-        # 二次查询：缓存命中，零上游调用。
+        self.assertFalse(rows["records"])
         second = self.gateway.fetch(request)
-        self.assertTrue(second.cache_hit)
+        self.assertFalse(second.cache_hit)
         self.assertTrue(second.volume_verified)
         self.assertEqual(second.volume_unit, "shares")
-        self.assertEqual(len(self.tushare_transport.calls), 1)
+        self.assertEqual(len(self.tushare_transport.calls), 2)
         self.assertEqual(self.baostock_calls, [])
 
     def test_rate_limited_falls_back_to_baostock(self):

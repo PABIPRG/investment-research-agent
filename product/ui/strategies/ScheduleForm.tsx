@@ -11,11 +11,13 @@ type ScheduleDraft = Omit<StrategySchedule, 'retest_days' | 'lookback_days'> & {
 }
 export function ScheduleForm({
   initial,
+  backtestsOnly = false,
   strategies,
   busy,
   submit,
 }: {
   initial: StrategySchedule
+  backtestsOnly?: boolean
   strategies: Strategy[]
   busy: boolean
   submit: (value: StrategySchedule) => void
@@ -55,7 +57,7 @@ export function ScheduleForm({
         <>
           <FieldGroup title="验证范围">
             <fieldset disabled={busy}>
-              {strategies.map((s) => (
+              {eligible.map((s) => (
                 <label className={form.choice} key={s.id}>
                   <input
                     type="checkbox"
@@ -72,36 +74,55 @@ export function ScheduleForm({
                   {s.name} · {s.securities.map((x) => x.name).join('、')}
                 </label>
               ))}
-              {!eligible.length && <p>保存的策略会自动加入。</p>}
+              {!eligible.length && (
+                <p>{backtestsOnly ? '请先保存一条可回测策略。' : '保存的策略会自动加入。'}</p>
+              )}
             </fieldset>
           </FieldGroup>
-          <FieldGroup title="验证动作">
-            <fieldset disabled={busy}>
-              {(
-                [
-                  ['backtest', '定期回测'],
-                  ['shadow', '更新影子验证'],
-                  ['evolve', '生成并执行演进结果'],
-                ] as const
-              ).map(([key, name]) => (
-                <label className={form.choice} key={key}>
-                  <input
-                    type="checkbox"
-                    checked={value.actions.includes(key)}
-                    onChange={(e) =>
-                      change(
-                        'actions',
-                        e.target.checked
-                          ? [...value.actions, key]
-                          : value.actions.filter((a) => a !== key),
-                      )
-                    }
-                  />
-                  {name}
-                </label>
-              ))}
-            </fieldset>
-          </FieldGroup>
+          {backtestsOnly ? (
+            <FieldGroup title="定期回测">
+              <label className={form.choice}>
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={value.actions.includes('shadow')}
+                  onChange={(e) =>
+                    change('actions', e.target.checked ? ['backtest', 'shadow'] : ['backtest'])
+                  }
+                />
+                收盘后更新已确认起点的模拟记录
+              </label>
+              <p>移出会解除该策略的来源约定。新加入或调整时间与样本后，请重新确认资料源。</p>
+            </FieldGroup>
+          ) : (
+            <FieldGroup title="验证动作">
+              <fieldset disabled={busy}>
+                {(
+                  [
+                    ['backtest', '定期回测'],
+                    ['shadow', '更新影子验证'],
+                    ['evolve', '生成并执行演进结果'],
+                  ] as const
+                ).map(([key, name]) => (
+                  <label className={form.choice} key={key}>
+                    <input
+                      type="checkbox"
+                      checked={value.actions.includes(key)}
+                      onChange={(e) =>
+                        change(
+                          'actions',
+                          e.target.checked
+                            ? [...value.actions, key]
+                            : value.actions.filter((a) => a !== key),
+                        )
+                      }
+                    />
+                    {name}
+                  </label>
+                ))}
+              </fieldset>
+            </FieldGroup>
+          )}
           <FieldGroup title="执行时间与样本">
             <div className={form.grid}>
               <label>
@@ -141,26 +162,28 @@ export function ScheduleForm({
               />
             </label>
           </FieldGroup>
-          <FieldGroup title="候选建议" hint="建议只进入候选记录，应用时仍需你确认。">
-            <label className={form.choice}>
-              <input
-                type="checkbox"
-                checked={value.event_candidates}
-                disabled={busy}
-                onChange={(e) => change('event_candidates', e.target.checked)}
-              />
-              按上述时间读取范围内证券新闻，生成候选建议（最多 20 只）
-            </label>
-            <label className={form.choice}>
-              <input
-                type="checkbox"
-                checked={value.archive_recall}
-                disabled={busy}
-                onChange={(e) => change('archive_recall', e.target.checked)}
-              />
-              市场环境匹配时，建议召回范围内的归档策略
-            </label>
-          </FieldGroup>
+          {!backtestsOnly && (
+            <FieldGroup title="候选建议" hint="建议只进入候选记录，应用时仍需你确认。">
+              <label className={form.choice}>
+                <input
+                  type="checkbox"
+                  checked={value.event_candidates}
+                  disabled={busy}
+                  onChange={(e) => change('event_candidates', e.target.checked)}
+                />
+                按上述时间读取范围内证券新闻，生成候选建议（最多 20 只）
+              </label>
+              <label className={form.choice}>
+                <input
+                  type="checkbox"
+                  checked={value.archive_recall}
+                  disabled={busy}
+                  onChange={(e) => change('archive_recall', e.target.checked)}
+                />
+                市场环境匹配时，建议召回范围内的归档策略
+              </label>
+            </FieldGroup>
+          )}
         </>
       )}
       <div className={form.actions}>
@@ -170,7 +193,8 @@ export function ScheduleForm({
           disabled={
             busy ||
             (value.enabled &&
-              ((!value.strategy_ids.length && eligible.length > 0) || !value.actions.length))
+              ((!value.strategy_ids.length && (backtestsOnly || eligible.length > 0)) ||
+                !value.actions.length))
           }
         >
           预览后台约定

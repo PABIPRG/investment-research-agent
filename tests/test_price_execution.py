@@ -34,6 +34,38 @@ class PriceExecutionTests(unittest.TestCase):
         self.core.tick()
         return job
 
+    def test_unbound_price_history_cannot_surface_through_other_views_after_upgrade(self):
+        from huohuo.server import Service
+        from huohuo.mandate_history import history_page
+        from huohuo.data_plane.mandate_reads import filter_results
+
+        # The legacy producer writes an actual decision and delivered in-app
+        # message, but has no gateway and never created a job binding.
+        self.market.price = 1388.71
+        mid = self.create('<=', 1400)['mandate']['mandate_id']
+        job = self.execute()
+        self.assertIn('1388.71', str(self.core.get('alice',mid)['results']))
+        self.core.store.close()
+        for _ in range(2):
+            with Service(dict(host='127.0.0.1', port=0, database=str(self.path), principal='alice')) as service:
+                core = service.mandates
+                try:
+                    detail = core.get('alice',mid)
+                    self.assertEqual(detail['source_agreement']['status'],'waiting_for_binding')
+                    self.assertEqual(detail['notifications'][0]['status'],'delivered')
+                    self.assertIsNone(detail['baseline'])
+                    self.assertEqual(detail['decisions'][0]['condition_result'],'unknown')
+                    self.assertEqual(detail['results'][0]['structured_result'],{'source_status':'unavailable'})
+                    for view in (detail, core.get('alice',mid,summary=True), core.notifications.in_app('alice'),
+                                 service.repo.get('alice',job['execution_id']),
+                                 *(history_page(core,'alice',mid,kind) for kind in
+                                   ('activity','research','notifications','evidence'))):
+                        self.assertNotIn('1388.71',str(view))
+                    self.assertNotIn('1388.71',str(filter_results(core.store,'alice',detail,chat='chat')))
+                    self.assertFalse(service.data_plane_gateway.ledger.contexts('alice','chat'))
+                finally:
+                    core.store.close()
+
     def test_program_price_unmet_then_met_once_persists_and_uses_bound_source(self):
         from huohuo.research_partner.price_execution import eligible
         mid = self.create()['mandate']['mandate_id']
@@ -146,6 +178,24 @@ class PriceExecutionTests(unittest.TestCase):
         with self.assertRaises(Conflict): run(self.server(), job['attempt_id'], job['lease_token'])
         self.assertEqual(self.repo.evidence('alice', job['execution_id']), [])
 
+    def test_legacy_document_cannot_be_downgraded_to_a_compact_price_by_stripping_raw(self):
+        from huohuo.research_partner.market_sources import price_evidence
+        original = collect_market(SCOPE,self.market)
+        validate_market_document(original,SCOPE)
+        compact = price_evidence(original)
+        self.assertNotIn("raw",compact)
+        validate_market_document(compact,SCOPE)
+        altered = copy.deepcopy(original)
+        del altered["raw"]
+        with self.assertRaises(Invalid):
+            validate_market_document(altered,SCOPE)
+        altered["schema_version"] = 2
+        with self.assertRaises(Invalid):
+            validate_market_document(altered,SCOPE)
+        compact["values"]["items"][0]["price"] += 1
+        with self.assertRaises(Invalid):
+            validate_market_document(compact,SCOPE)
+
     def test_optional_fields_missing_allow_price_but_not_missing_metric(self):
         response = self.market.query({}); response['complete'] = False
         row = response['data']['items'][0]; row['volume_ratio'] = None; row['turnover'] = None
@@ -157,7 +207,7 @@ class PriceExecutionTests(unittest.TestCase):
         self.assertTrue(fresh_for_contact(doc, SCOPE, datetime.now(timezone.utc).timestamp()))
         self.create(); self.core.tick(); job = self.repo.claim('test')
         ev = self.repo.save_evidence(job['attempt_id'], job['lease_token'], doc)
-        values = bound_metrics(self.core.store._connect(), job['attempt_id'], {'evidence_ids': [ev['evidence_id']]}, SCOPE)
+        values = bound_metrics(self.core.store.repositories, job['attempt_id'], {'evidence_ids': [ev['evidence_id']]}, SCOPE)
         self.assertEqual(values['price']['value'], 90)
         self.assertNotIn('volume_ratio', values)
         self.assertNotIn('turnover', values)

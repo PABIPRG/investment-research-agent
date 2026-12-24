@@ -38,6 +38,9 @@ def validate_custom_endpoint_url(url: str, *, allow_local_network: bool = False,
         try:
             addresses = [ipaddress.ip_address(parts.hostname)]
         except ValueError:
+            if resolver is None:
+                # Registration is local. Resolve and check all addresses again at request time.
+                return url
             addresses = [ipaddress.ip_address(row[4][0]) for row in resolver(parts.hostname, port, type=socket.SOCK_STREAM)]
         if not addresses:
             raise ValueError()
@@ -62,7 +65,8 @@ def _mapping(value, name):
 def normalize_custom_http_spec(spec: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(spec, dict) or set(spec) - {"capabilities", "asset_classes", "adjustments", "records_path", "field_map", "transport"}:
         raise Invalid("自定义规格字段无效")
-    caps = _strings(spec.get("capabilities"), "capabilities", CAPABILITIES)
+    caps = _strings(spec.get("capabilities"), "capabilities",
+                    tuple(c for c in CAPABILITIES if c not in ("sector_membership", "intraday_ohlcv")))
     assets = _strings(spec.get("asset_classes", ["a_share"]), "asset_classes", ASSET_CLASSES)
     adjustments = _strings(spec.get("adjustments", ["none"]), "adjustments", ADJUSTMENTS, "daily_ohlcv" in caps)
     path = spec.get("records_path", "")
@@ -136,6 +140,9 @@ class HttpCustomProvider:
             if self.meta.requires_config and not key:
                 raise Invalid("尚未配置认证密钥")
             url = self.meta.endpoint_url
+            from ..transport import before_custom, custom_endpoint_allowed
+            if not custom_endpoint_allowed(url):
+                raise Invalid("请改用内置来源或去掉地址所带的参数")
             if health and t["health_path"]:
                 url = urljoin(url, t["health_path"])
             validate_custom_endpoint_url(url, allow_local_network=t["allow_local_network"], resolver=self._resolver)
@@ -154,6 +161,7 @@ class HttpCustomProvider:
             else:
                 p = urlsplit(url)
                 url = urlunsplit((p.scheme,p.netloc,p.path,urlencode(parse_qsl(p.query)+list(params.items())),""))
+            before_custom(self.meta.provider_id)
             status, data, _ = self._transport(url, method="GET" if health else t["method"], headers=headers, body=body, timeout=t["timeout_sec"])
             if status != 200: raise Invalid(f"接口返回 HTTP {status}，要求 HTTP 200 且禁止重定向")
             if len(data)>MAX_RESPONSE_BYTES: raise Invalid("接口响应超过大小限制")

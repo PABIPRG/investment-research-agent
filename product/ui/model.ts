@@ -4,6 +4,8 @@ import { ApiError } from './shared/api.js'
 export type ResearchConclusion = { title: string; body: string; truncated?: boolean }
 
 export interface ResearchResult {
+  review_status?: 'summary_only'
+  review_note?: string
   execution_id?: string
   summary?: string
   error?: string
@@ -12,6 +14,7 @@ export interface ResearchResult {
 }
 /** Browser read models; unknown fields never become generated facts. */
 export interface Execution {
+  source_status?: 'unavailable' | 'summary_only'
   execution_id: string
   question: string
   status: string

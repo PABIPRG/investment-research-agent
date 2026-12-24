@@ -75,6 +75,8 @@ class FakeBarsProvider:
         self._date_key = date_key
 
     def fetch(self, request, config):
+        if request.capability == "trading_calendar":
+            return DataResponse(self.meta.provider_id,"L1",request.capability,[{"trade_date":d} for d in SESSIONS])
         self.calls.append(request)
         if self.fail:
             raise RuntimeError('上游不可用')
@@ -119,6 +121,8 @@ class HistoryWiringTests(unittest.TestCase):
 
         self.clock = clock
         self.registry = DataProviderRegistry(self.store)
+        from source_fixtures import calendar
+        calendar(self.registry,SESSIONS)
         self.cache = DailyBarCache(self.store, clock=clock)
         self.gateway = DataGateway(
             self.registry, clock=clock, bar_cache=self.cache,
@@ -130,6 +134,8 @@ class HistoryWiringTests(unittest.TestCase):
     def provider(self, provider_id, **kwargs):
         instance = FakeBarsProvider(self.registry.get_meta(provider_id), **kwargs)
         self.registry.register(instance)
+        from source_fixtures import grant
+        grant(self.registry,provider_id)
         return instance
 
     def test_provider_priority_switch_changes_routing(self):
@@ -166,20 +172,20 @@ class HistoryWiringTests(unittest.TestCase):
         self.assertEqual(len(baostock.calls), 2)
         self.assertEqual(len(akshare.calls), 1)
 
-    def test_qfq_same_day_cache_hit_and_none_incremental(self):
+    def test_qfq_same_day_and_none_reload_whole_window(self):
         baostock = self.provider('baostock')
         sina = self.provider('sina_tencent')
-        # qfq 同日缓存：首次全量落盘，第二次命中且零上游调用。
+        # 两次独立执行，每次重取全窗。
         rows1, evidence1 = collect(self.history, STOCK, '2026-10-01', '2026-10-09', self.clock)
         self.assertFalse(evidence1['cache_hit'])
         self.assertEqual(baostock.calls[0].adjustment, 'qfq')
         self.assertEqual(len(baostock.calls), 1)
         rows2, evidence2 = collect(self.history, STOCK, '2026-10-01', '2026-10-09', self.clock)
-        self.assertTrue(evidence2['cache_hit'])
-        self.assertEqual(len(baostock.calls), 1)
+        self.assertFalse(evidence2['cache_hit'])
+        self.assertEqual(len(baostock.calls), 2)
         self.assertEqual(rows2, rows1)
-        self.assertEqual(self.cache.stats()['total_bars'], 7)
-        # none 增量缓存（ETF）：首次全量，尾部扩展只抓缺口并合并，再取同窗命中。
+        self.assertEqual(self.cache.stats()['total_bars'], 0)
+        # ETF 扩展区间仍然重取全部日期。
         rows1, evidence1 = collect(self.history, ETF, '2026-10-01', '2026-10-09', self.clock)
         self.assertFalse(evidence1['cache_hit'])
         self.assertEqual(sina.calls[0].asset_class, 'etf')
@@ -188,19 +194,21 @@ class HistoryWiringTests(unittest.TestCase):
         rows2, evidence2 = collect(self.history, ETF, '2026-10-01', '2026-10-14', self.clock)
         self.assertFalse(evidence2['cache_hit'])
         self.assertEqual(len(sina.calls), 2)
-        self.assertEqual(sina.calls[1].start_date, '2026-10-10')
+        self.assertEqual(sina.calls[1].start_date, '2026-10-01')
         self.assertEqual(sina.calls[1].end_date, '2026-10-14')
         self.assertEqual([row['date'] for row in rows2], SESSIONS)
         rows3, evidence3 = collect(self.history, ETF, '2026-10-01', '2026-10-14', self.clock)
-        self.assertTrue(evidence3['cache_hit'])
-        self.assertEqual(len(sina.calls), 2)
-        self.assertEqual(self.cache.stats()['total_bars'], 17)  # qfq 7 + etf/none 10
+        self.assertFalse(evidence3['cache_hit'])
+        self.assertEqual(len(sina.calls), 3)
+        self.assertEqual(self.cache.stats()['total_bars'], 0)
 
     def test_requires_volume_routes_to_verified_source_and_fails_closed(self):
         baostock = self.provider('baostock')
         akshare = self.provider('akshare')
         tushare = self.provider('tushare_pro', volume_verified=True)
         self.registry.save_config('alice', 'tushare_pro', {'token': SECRET})
+        from source_fixtures import grant
+        grant(self.registry,"tushare_pro")
         self.registry.update_preferences('alice', [{'provider_id': 'tushare_pro', 'enabled': True}])
         rows, evidence = collect(
             self.history, STOCK, '2026-10-01', '2026-10-09', self.clock, requires_volume=True
@@ -216,6 +224,7 @@ class HistoryWiringTests(unittest.TestCase):
         self.assertTrue(tushare.calls[0].requires_volume_verified)
         # Fail-Closed：清空凭证后无量核验源 → ToolUnavailable，绝不静默空列表。
         self.registry.save_config('alice', 'tushare_pro', {'clear': True})
+        self.now[0] = datetime(2026, 10, 14, 15, 0, tzinfo=timezone.utc).timestamp()
         with self.assertRaises(ToolUnavailable) as caught:
             collect(
                 self.history, STOCK, '2026-10-12', '2026-10-14', self.clock, requires_volume=True
@@ -271,12 +280,15 @@ class HistoryWiringTests(unittest.TestCase):
         for row in result['records']:
             self.assertIn('date', row)
         self.assertEqual([row['date'] for row in result['records']], SESSIONS[:7])
-        # 同窗二次请求：缓存命中，零上游调用。
+        # 同窗二次请求仍然访问上游。
         again = self.history.index('2026-10-01', '2026-10-09')
-        self.assertTrue(again['cache_hit'])
-        self.assertEqual(len(baostock.calls), 1)
+        self.assertFalse(again['cache_hit'])
+        self.assertEqual(len(baostock.calls), 2)
         # 上游失败 → ToolUnavailable，绝不静默空列表。
         baostock.fail = True
+        with self.assertRaisesRegex(ToolUnavailable,"未收盘"):
+            self.history.index('2026-10-12','2026-10-14')
+        self.now[0] = datetime(2026,10,14,15,0,tzinfo=timezone.utc).timestamp()
         with self.assertRaises(ToolUnavailable) as caught:
             self.history.index('2026-10-12', '2026-10-14')
         self.assertIn('没有可用的同口径数据源', str(caught.exception))
@@ -318,6 +330,9 @@ class HistoryWiringTests(unittest.TestCase):
             # 接线后端到端可用：注册合成源，经实例网关真实取数一次。
             provider = FakeBarsProvider(server.data_plane_registry.get_meta('baostock'))
             server.data_plane_registry.register(provider)
+            from source_fixtures import grant,calendar
+            calendar(server.data_plane_registry,SESSIONS)
+            grant(server.data_plane_registry,"baostock")
             history.ctx._akshare = offline_calendar_akshare()
             clock = lambda: datetime(2026, 10, 9, 15, 0, tzinfo=timezone.utc).timestamp()
             rows, evidence = collect(history, STOCK, '2026-10-01', '2026-10-09', clock)

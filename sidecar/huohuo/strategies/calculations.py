@@ -21,6 +21,23 @@ def _versions_compatible(strategy):
 def _requires_volume(strategy):
     return bool(strategy.get('requires_volume_verified')) or strategy.get('kind')=='volume_breakout'
 
+
+def bar_fields(strategy):
+    if strategy.get("kind") == "composable":
+        from .composable import FIELDS
+        return FIELDS
+    return ("open","high","low","close") + (("volume",) if _requires_volume(strategy) else ())
+
+
+def replay_bars(ev, through, fields=None):
+    if ev.get("timeframe"):
+        return [{k:r[k] for k in ("timestamp",*fields)} if fields else r
+                for r in ev["records"] if r["timestamp"][:10] <= through]
+    rows = [r for r in ev["records"] if r["date"] <= through]
+    if not fields:
+        return rows
+    return [{k:r[k] for k in ("date",*fields)} for r in rows]
+
 def _signal_series_for_strategy(df,strategy,*,plugin_registry=None,principal=None):
     """按策略冻结引用取信号；插件包缺失、停用或指纹不符一律 Fail-Closed，绝不回退旧算法。"""
     ref=strategy.get('plugin_ref')
@@ -39,7 +56,7 @@ def _signal_series_for_strategy(df,strategy,*,plugin_registry=None,principal=Non
 def _legacy_backtest(strategy,payload,provider,clock):
     ins,outs,per,inside,outside,evidence={},{},{},[],[],[]
     for code in strategy['symbols']:
-        rows,ev=collect(provider,code,payload['start_date'],payload['end_date'],clock)
+        rows,ev=collect(provider,code,payload['start_date'],payload['end_date'],clock,requires_volume=_requires_volume(strategy))
         evidence.append(ev)
         if len(rows)<40:raise ToolUnavailable('历史日线不足 40 根，未形成回测结论')
         df=calc._make_df(rows);sig=calc.signal_series(df,strategy['kind'],strategy['params'])
@@ -64,16 +81,25 @@ def _legacy_backtest(strategy,payload,provider,clock):
           'oos_ok_ratio_pct':round(100*sum(p['oos_ok'] for p in per.values())/len(per),1),
           'equity_curve':{'in':calc._trim_curve(ci,400),'out':calc._trim_curve(co,400)}}},evidence
 
+def _history_start(strategy,docs,today):
+    old = docs.get('shadows','meta:'+strategy['id']) or {}
+    origin = (strategy.get('backtest') or {}).get('source_validation') or {}
+    start = old.get('history_from') or origin.get('from') or (today-timedelta(days=1095)).isoformat()
+    if (today-date.fromisoformat(start)).days > 1095:
+        raise ToolUnavailable('模拟历史超过1095天上限，请重新核对回测和起点')
+    return start
+
+
 def shadow_result(strategy,docs,provider,today,clock,*,plugin_registry=None,principal=None):
     if strategy.get('kind')=='composable':
         from .composable import shadow_result as composed_shadow
         return composed_shadow(strategy,docs,provider,today,clock)
     if isinstance(strategy.get('asset_pool'),dict):return _pool_shadow(strategy,docs,provider,today,clock)
     if strategy.get('definition_version')==2:return _shadow_v2(strategy,docs,provider,today,clock,plugin_registry=plugin_registry,principal=principal)
-    start=(today-timedelta(days=1095)).isoformat();end=today.isoformat()
+    start=_history_start(strategy,docs,today);end=today.isoformat()
     frames={};evidence=[]
     for code in strategy['symbols']:
-        rows,ev=collect(provider,code,start,end,clock)
+        rows,ev=collect(provider,code,start,end,clock,requires_volume=_requires_volume(strategy))
         if len(rows)<40:raise ToolUnavailable('影子验证需要至少 40 根历史日线用于指标预热')
         evidence.append(ev);frames[code]=calc._make_df(rows)
     # No mixed-as-of aggregate: a missing or stale symbol must not look like flat cash profit.
@@ -248,7 +274,8 @@ def _shadow_v2(strategy,docs,provider,today,clock,*,plugin_registry=None,princip
     # At the existing 1095-day bound fail explicitly; never silently restart or extend it.
     same_basis=old and all(old.get('signature',{}).get(k)==v for k,v in basis.items())
     start=old.get('history_from') if same_basis else None
-    start=start or (today-timedelta(days=365)).isoformat()
+    origin = (strategy.get("backtest") or {}).get("source_validation") or {}
+    start=start or origin.get("from") or (today-timedelta(days=365)).isoformat()
     if (today-date.fromisoformat(start)).days>1095:raise ToolUnavailable('影子历史超过1095天上限，需要明确建立新版本轨迹')
     frames={};evidence=[]
     for item in strategy['securities']:
@@ -274,7 +301,14 @@ def _shadow_v2(strategy,docs,provider,today,clock,*,plugin_registry=None,princip
         old_signature['sources']=signature['sources']
     same_signature=old and old_signature==signature
     # A -> B -> A starts a new segment, never resurrects A across an unobserved gap.
-    tid=old['trajectory_id'] if same_signature else 'STJ_'+digest([signature,(old or {}).get('trajectory_id'),day])[:24]
+    if origin:
+        # A new agreement can legitimately start at the same close as an archived segment.
+        signature['validated_basis'] = origin['basis']
+        same_signature = old and old_signature == signature
+    identity = [signature,(old or {}).get('trajectory_id'),day]
+    if origin:
+        identity.append(strategy.get('backtest_run'))
+    tid=old['trajectory_id'] if same_signature else 'STJ_'+digest(identity)[:24]
     meta={**old,'signature':signature} if same_signature else None
     if not meta:
         meta={'trajectory_id':tid,'track_from':day,'initial_capital':settings.shadow_initial_capital,
@@ -283,8 +317,13 @@ def _shadow_v2(strategy,docs,provider,today,clock,*,plugin_registry=None,princip
     if day<meta['track_from']:raise ToolUnavailable('行情早于影子跟踪起点')
     # Replay must retain the exact historical prefix; revisions cannot silently reset it.
     previous=docs.get('shadows',f'checkpoint:{sid}:{tid}')
-    prefixes={key:[r for r in ev['records'] if not previous or r['date']<=previous['day']] for key,ev in zip(frames,evidence)}
-    if previous and digest(prefixes)!=previous['prefix_hash']:raise ToolUnavailable('影子历史前缀已变化，拒绝改写既有轨迹；需重新预览建立新版本')
+    def prefix(through):
+        return digest({k:replay_bars(ev,through,origin.get('bar_fields')) for k,ev in zip(frames,evidence)})
+    if previous and prefix(previous['day'])!=previous['prefix_hash']:
+        if origin:
+            from .tracking import ContinuityBreak
+            raise ContinuityBreak('历史行情已有修订，暂停本次模拟。请重跑回测并重新确认起点')
+        raise ToolUnavailable('影子历史前缀已变化，拒绝改写既有轨迹；需重新预览建立新版本')
     paths={};gross={};hold={};closed=[];updates=[];capital=meta['initial_capital']/len(frames)
     for key,df in frames.items():
         sig=_signal_series_for_strategy(df,strategy,plugin_registry=plugin_registry,principal=principal)
@@ -304,7 +343,7 @@ def _shadow_v2(strategy,docs,provider,today,clock,*,plugin_registry=None,princip
     updates=[('shadows','meta:'+sid,meta),('shadows',f'meta:{sid}:{tid}',meta),
         ('shadows',f'trades:{sid}',closed),('shadows',f'trades:{sid}:{tid}',closed),
         ('shadows',f'snapshot:{sid}:{tid}:{day}',snapshot),
-        ('shadows',f'checkpoint:{sid}:{tid}',{'day':day,'prefix_hash':digest({key:ev['records'] for key,ev in zip(frames,evidence)})})]
+        ('shadows',f'checkpoint:{sid}:{tid}',{'day':day,'prefix_hash':prefix(day)})]
     return day,snapshot,updates,evidence
 
 
@@ -330,7 +369,7 @@ def _pool_rows(trades):
 def _pool_backtest(strategy,payload,provider,clock):
     frames={};evidence=[]
     for code in strategy['symbols']:
-        rows,ev=collect(provider,code,payload['start_date'],payload['end_date'],clock)
+        rows,ev=collect(provider,code,payload['start_date'],payload['end_date'],clock,requires_volume=_requires_volume(strategy))
         evidence.append(ev)
         if len(rows)<40:raise ToolUnavailable('资产池中的证券历史日线不足 40 根，未形成回测结论')
         frames[code]=calc._make_df(rows)
@@ -375,10 +414,10 @@ def _pool_backtest(strategy,payload,provider,clock):
 
 
 def _pool_shadow(strategy,docs,provider,today,clock):
-    start=(today-timedelta(days=1095)).isoformat();end=today.isoformat()
+    start=_history_start(strategy,docs,today);end=today.isoformat()
     frames={};evidence=[]
     for code in strategy['symbols']:
-        rows,ev=collect(provider,code,start,end,clock)
+        rows,ev=collect(provider,code,start,end,clock,requires_volume=_requires_volume(strategy))
         if len(rows)<40:raise ToolUnavailable('动态资产池影子验证需要每只证券至少 40 根历史日线')
         evidence.append(ev);frames[code]=calc._make_df(rows)
     try:

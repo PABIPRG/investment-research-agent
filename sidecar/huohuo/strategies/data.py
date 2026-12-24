@@ -25,7 +25,7 @@ def _proof(records, code, timeframe, source, adjustment, start, end, clock):
         "actual_window": [records[0]["timestamp"], records[-1]["timestamp"]],
         "bars": len(records),
         "sha256": digest(records),
-        # 完整记录只随 run evidence 保存，不进入面向模型的摘要。
+        # 仅用于当前计算及连续性核对，受管任务只留存摘要。
         "records": records,
     }
 
@@ -59,5 +59,66 @@ def load_strategy_bars(provider, code, start, end, timeframe, clock, *, require_
         records, code, timeframe, response.get("source"), response.get("adjustment"),
         start, end, clock,
     )
+    if response.get("expected_sessions"):
+        _verify_sessions(records,response["expected_sessions"],timeframe)
+        proof.update(frequency=timeframe,complete_through=last_day.isoformat(),
+                     gaps={"status":"complete"},price_type="exchange_ohlcv",currency="CNY",
+                     data_contract_version="composable-ohlcv-v1",normalization_version="cn-bars-v1",
+                     source_symbol=response.get("source_symbol",code),data_mode=response.get("data_mode"),
+                     volume_unit=response.get("volume_unit","unknown"))
     proof["boundary_gaps_days"] = {"start": start_gap, "end": end_gap}
     return records, proof
+
+
+def intraday_response(history, code, start, end, timeframe):
+    """One price basis for the whole interval, including a scheduled replay."""
+    from datetime import timedelta
+    from ..data_plane import DataRequest, DataPlaneError, ProviderUnavailableError
+    from ..market.contracts import security_code
+    security_code(code)
+    gateway = history.gateway
+    cutoff = gateway._completed_cutoff()
+    recent = (date.fromisoformat(cutoff)-timedelta(days=45)).isoformat()
+    basis = "qfq" if timeframe == "30m" and start < recent else "none"
+    run = gateway.current
+    if run and run.approved:
+        need = next((n for n in run.approved.target.needs if n["capability"]=="intraday_ohlcv"),None)
+        if not need:
+            raise ToolUnavailable("请先核对分钟行情来源")
+        basis = need["adjustment"]
+    if basis == "qfq" and (timeframe != "30m" or start < "2020-01-02"):
+        raise ToolUnavailable("所选范围没有已核实的 30 分钟前复权行情")
+    if timeframe == "30m" and basis == "none" and start < recent:
+        raise ToolUnavailable("当前约定为近期未复权行情，不能拼接更早的前复权行情")
+    days = history._sessions(start,end)
+    if not days or days[-1] > cutoff:
+        raise ToolUnavailable("所选交易日尚未收盘")
+    req = DataRequest("intraday_ohlcv",code,principal=history.principal,adjustment=basis,
+                      start_date=start,end_date=end,expected_sessions=tuple(days),strict_window=True,
+                      params={"timeframe":timeframe},actions=("query","local","compute","backtest"))
+    try:
+        res = gateway.fetch(req)
+    except (DataPlaneError,ProviderUnavailableError) as exc:
+        raise ToolUnavailable("分钟行情不可用，请核对资料源、复权口径和区间") from exc
+    return {"records":res.records,"source":res.source_endpoint,"provider":res.provider_id,
+            "expected_sessions":days,"adjustment":res.adjustment,"calendar_status":"verified",
+            "volume_unit":res.volume_unit,"source_symbol":code,"data_mode":"real"}
+
+
+def _verify_sessions(records, days, timeframe):
+    if timeframe == "1d":
+        valid = [row["timestamp"] for row in records] == list(days)
+    else:
+        from zoneinfo import ZoneInfo
+        step = int(MINUTE_PERIODS[timeframe])
+        expected = [(day,hour*60+minute+offset) for day in days
+                    for hour,minute in ((9,30),(13,0)) for offset in range(step,121,step)]
+        observed = []
+        for row in records:
+            stamp = datetime.fromisoformat(row["timestamp"]).astimezone(ZoneInfo("Asia/Shanghai"))
+            if stamp.second or stamp.microsecond:
+                raise ToolUnavailable("分钟行情包含不完整的区间")
+            observed.append((stamp.date().isoformat(),stamp.hour*60+stamp.minute))
+        valid = observed == expected
+    if not valid:
+        raise ToolUnavailable("行情未完整覆盖交易日或盘中时段，请核对数据源与日期范围")

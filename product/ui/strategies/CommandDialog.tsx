@@ -1,3 +1,5 @@
+import { backtestRange } from './backtest-range.js'
+import { DirectorySetupBoundary } from '../data-sources/DirectorySettings.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { DatePicker } from '../shared/DatePicker.js'
@@ -78,11 +80,7 @@ export function CommandDialog({
       setBusy(false)
     }
   }
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
-  const backtestStart =
-    edit.strategy?.universe?.valid_from ??
-    new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)
-  const backtestEnd = edit.strategy?.universe?.valid_to ?? yesterday
+  const { start, end, max } = backtestRange(edit.strategy)
   return (
     <DetailPanel
       compact
@@ -122,12 +120,17 @@ export function CommandDialog({
           {edit.action === 'schedule' && edit.schedule && (
             <ScheduleForm
               initial={edit.schedule}
+              backtestsOnly={edit.backtestsOnly}
               strategies={edit.strategies || []}
               busy={busy}
               submit={(p) => void prepare(p)}
             />
           )}
-          {edit.action === 'create' && <StrategyForm submit={(p) => void prepare(p)} busy={busy} />}
+          {edit.action === 'create' && (
+            <DirectorySetupBoundary>
+              <StrategyForm submit={(p) => void prepare(p)} busy={busy} />
+            </DirectorySetupBoundary>
+          )}
           {edit.action === 'backtest' && (
             <form
               className={form.form}
@@ -156,15 +159,23 @@ export function CommandDialog({
               </p>
               <label>
                 开始日期
-                <DatePicker name="start" required defaultValue={backtestStart} disabled={busy} />
+                <DatePicker
+                  name="start"
+                  required
+                  min={edit.strategy?.universe?.valid_from}
+                  max={max}
+                  defaultValue={start}
+                  disabled={busy}
+                />
               </label>
               <label>
                 结束日期
                 <DatePicker
                   name="end"
-                  max={yesterday}
+                  min={edit.strategy?.universe?.valid_from}
+                  max={max}
                   required
-                  defaultValue={backtestEnd}
+                  defaultValue={end}
                   disabled={busy}
                 />
               </label>
@@ -207,7 +218,7 @@ export function CommandDialog({
                 可选择 40 至 1095 个自然日。
                 {edit.strategy?.kind === 'composable'
                   ? edit.strategy.universe
-                    ? ` 当前固定成分只对 ${edit.strategy.universe.valid_from} 至 ${edit.strategy.universe.valid_to} 有效；费用按策略规则中声明的佣金、卖出税和滑点计算。`
+                    ? ` 名单有效期为 ${edit.strategy.universe.valid_from} 至 ${edit.strategy.universe.valid_to}。费用按策略规则计算。`
                     : ' 按组合规则声明的 K 线周期、成交时点和费用参数计算。'
                   : edit.strategy?.definition_version === 2
                     ? '滑点是预期价格与成交价格的差额。这里填 5，表示每成交 1 万元估算 5 元。对比一直持有的收益时也使用相同费率。'
@@ -235,9 +246,9 @@ export function CommandDialog({
           <div ref={summary} tabIndex={-1} className={local.previewSummary}>
             <StrategyConfirmation edit={edit} preview={preview} />
           </div>
-          <div className={local.previewActions}>
+          <div className={form.actions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
-              {confirmationLabel(edit)}
+              {confirmationLabel(edit, preview.starts_simulation)}
             </button>
             {hasForm && (
               <button

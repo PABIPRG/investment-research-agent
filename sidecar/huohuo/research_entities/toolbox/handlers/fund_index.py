@@ -80,7 +80,13 @@ def fund_lookup(call: ToolCall):
         return empty(call, reason="基金查询需要代码或名称。", source=FUND_PROVIDER)
     from ...security_search import fund_catalog
     from ...security_identity import fund_records
-    catalog = fund_catalog()
+    gateway = getattr(getattr(call,"ctx",None), "data_plane_gateway", None)
+    if gateway is not None:
+        from ....data_plane.providers.directory import DirectoryAccess
+        access = DirectoryAccess(gateway, call.ctx.data_plane_principal)
+        catalog = fund_catalog(access=access)
+    else:
+        catalog = fund_catalog()
     if catalog['status'] != 'ok':
         return unavailable(call, "基金名录暂不可用或已过期，请重试。", source=FUND_PROVIDER)
     found = [r for r in catalog['rows'] if str(r.get('基金代码', '')).zfill(6) == code] if code else []

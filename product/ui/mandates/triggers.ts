@@ -13,6 +13,7 @@ export const triggerLabels: Record<string, string> = {
 const hookLabels: Record<string, string> = {
   'financial.summary_changed': '财务摘要变化',
   'company.profile_changed': '公司资料变化',
+  'company.announcements_changed': '公司公告更新',
   'quote.snapshot_changed': '证券报价变化',
   'market.quote_changed': '行情变化',
   'market.technical_changed': '技术指标变化',
@@ -24,6 +25,7 @@ const hookLabels: Record<string, string> = {
 const hookDescriptions: Record<string, string> = {
   'financial.summary_changed': '取得新的财务摘要后，核对与你的研究问题有关的变化。',
   'company.profile_changed': '公司资料更新后，核对是否影响原有判断。',
+  'company.announcements_changed': '披露清单有新公告时，核对标题、发布时间和原文链接。',
   'quote.snapshot_changed': '取得新报价后，按你保存的条件进行核对。',
   'market.quote_changed': '行情更新后，检查是否达到约定条件。',
   'market.technical_changed': '技术指标更新后，检查与你的委托有关的变化。',
@@ -99,6 +101,7 @@ export function intradayProgress(item: MandateView, t: UiText = text) {
 export function nextTrigger(item: MandateView, t: UiText = text) {
   if (item.mandate.status === 'paused') return t('schedule.paused')
   if (item.mandate.status === 'ended') return t('schedule.ended')
+  if (item.monitoring?.status) return item.monitoring.detail
   const mode = item.revision.contact_policy?.mode
   if (mode && mode !== 'condition') {
     const next = item.schedules

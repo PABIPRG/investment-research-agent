@@ -48,6 +48,7 @@ export function ResearchHistory({
                 ? '本次没有完成，完整说明与已有资料保留在下方。'
                 : finding.detail)}
         </p>
+        {x.result?.review_note && <p className={css.note}>{x.result.review_note}</p>}
         <p className={css.note}>
           {statuses[x.status] || '状态待核对'} ·{' '}
           {x.mandate_revision ? `第 ${x.mandate_revision} 版约定` : '约定版本未记录'}

@@ -1,4 +1,5 @@
 """研究建议按当前已确认画像校准；复用证据台账，不写投资事实或交易。"""
+from storage_fixtures import raw_connection
 import copy
 import tempfile
 import unittest
@@ -30,7 +31,7 @@ class ResearchReviewTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def evidence(self, status='ok', principal='alice', session='chat', cid=None):
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             db.execute('INSERT OR REPLACE INTO research_tool_calls VALUES(?,?,?,?,?,?,?,?,?)',
                 ('source',principal,session,'fixture','financials_lookup','hash',canonical({'confirmation_id':cid or self.cid}),
                  canonical({'status':status,'source':'synthetic','data':{'metrics':[]}}),self.repo.clock()))
@@ -45,6 +46,30 @@ class ResearchReviewTest(unittest.TestCase):
     def arguments(self):
         return {'confirmation_id':self.cid,'signal':{'action':'买入','risk_score':.8,'confidence':.7,'target_price':120.,'reasoning':'合成研究判断'},
             'perspectives':[{'role':r,'summary':'合成论点','evidence_ids':['source']} for r in ROLES]}
+
+    def test_review_requires_live_inputs_and_rechecks_on_history_and_replay(self):
+        from huohuo.data_plane import DataGateway, DataProviderRegistry
+        from test_source_gateway import Synthetic, daily
+        reg = DataProviderRegistry(self.core.store)
+        Synthetic(reg)
+        gateway = self.core.store.source_gateway = DataGateway(reg)
+        args = self.arguments()
+        with self.assertRaises(Invalid):
+            self.review.run("alice", "chat", "review", args)
+        rights = dict.fromkeys(["evidence", "session", "model", "derived", "retain"], "allow")
+        reg.connections.command("alice", {"action":"update","connection_id":"baostock",
+            "expected_revision":1,"request_id":"allow-review","scope":{"rights":rights}})
+        proof = gateway.fetch(daily(principal="alice", connection_ids=("baostock",))).provenance
+        with self.repo.session(write=True):
+            gateway.ledger.bind("alice","chat","tool","source",[proof],
+                                {"status":"ok","source":"synthetic","data":{"metrics":[]}})
+        receipt = self.review.run("alice","chat","review",args)
+        self.assertEqual(receipt, self.review.history("alice",{})["items"][0])
+        reg.update_preferences("alice", [{"provider_id":"baostock","enabled":False}])
+        self.assertNotIn("合成论点", str(self.review.history("alice",{})))
+        self.assertEqual(self.review.run("alice","chat","review",args)["status"], "unavailable")
+        with self.assertRaises(Invalid):
+            self.review.run("alice","chat","other",args)
 
     def test_server_profile_calibrates_and_preserves_original_evidence_and_facts(self):
         self.profile()
@@ -113,7 +138,7 @@ class ResearchReviewTest(unittest.TestCase):
         self.assertIn('fundamentals',r['coverage']['unverified_roles'])
 
     def test_shared_research_rate_bound_preserves_replay_and_bounded_source_metadata(self):
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             db.execute('UPDATE research_tool_calls SET result=? WHERE id=?',
                 (canonical({'status':'ok','source':'合成来源'*2000,'data':{}}),'source'))
         a=self.arguments()

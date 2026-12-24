@@ -14,11 +14,11 @@ from ..research_partner.models import NotificationPreferences
 from ..research_partner.contact_policy import parse_quiet_hours, quiet_hours_until, parse_contact_policy
 from .attention import Attention
 from .presentation import decision_message, evolution_preview_message, external_message, strategy_signal_message
+from ..data_plane.mandate_reads import hide_notification, visible_notification
 
 class Notifications:
     def __init__(self, core, adapters=None):
         self.core=core;self.store=core.store
-        core.repo.path.chmod(0o600)
         self.adapters=adapters or {} # 不读取旧凭据，不装配旧 dispatcher。
         from .webpush import WebPush
         self.webpush=WebPush(self)
@@ -28,12 +28,12 @@ class Notifications:
 
     def channel_config(self, principal, channel):
         if channel=='webpush':return self.webpush.config(principal)
-        row=self.store._connect().execute('SELECT config FROM notification_channels WHERE principal=? AND channel=?',(principal,channel)).fetchone()
+        row=self.store.repositories.notifications.channel(principal, channel)
         return json.loads(row[0]) if row else {}
 
     def channel_revision(self, principal, channel):
-        if channel=='webpush':return 1 if self.store._connect().execute('SELECT 1 FROM notification_webpush_keys WHERE id=1').fetchone() else 0
-        row=self.store._connect().execute('SELECT revision FROM notification_channels WHERE principal=? AND channel=?',(principal,channel)).fetchone()
+        if channel=='webpush':return 1 if self.store.repositories.webpush.initialized() else 0
+        row=self.store.repositories.notifications.channel_revision(principal, channel)
         return row[0] if row else 0
 
     def _source_message(self, row):
@@ -42,13 +42,7 @@ class Notifications:
             return {'title': row['title'], 'body': row['body']}
         if row['title'] and row['body']:
             return {'title': row['title'], 'body': row['body']}
-        signal = self.store._connect().execute(
-            'SELECT s.*,d.document AS strategy_document FROM strategy_signals s '
-            "JOIN strategy_documents d ON d.principal=s.principal "
-            "AND d.collection='strategies' AND d.id=s.strategy_id "
-            'WHERE s.id=? AND s.principal=?',
-            (row['source_id'], row['principal']),
-        ).fetchone()
+        signal = self.store.repositories.signals.with_strategy(row['source_id'], row['principal'])
         if not signal:
             return {'title': row['title'] or '策略买卖信号', 'body': row['body'] or '策略信号记录待核对。'}
         strategy = json.loads(signal['strategy_document'] or '{}')
@@ -58,7 +52,7 @@ class Notifications:
         })
 
     def config(self, principal):
-        row=self.store._connect().execute('SELECT * FROM notification_config WHERE principal=?',(principal,)).fetchone()
+        row=self.store.repositories.notifications.config(principal)
         prefs=self.store.get_notification_preferences(principal,self.core.instance)
         return {'revision':row['revision'] if row else 0,'enabled':bool(row['enabled']) if row else False,
                 'channels':prefs.channels if prefs else ['app'],'timezone':prefs.timezone if prefs else 'Asia/Shanghai',
@@ -82,11 +76,15 @@ class Notifications:
             for c in body['channels'] if body['enabled'] else []:
                 if c!='app' and not configured(c,self.webpush.config(principal) if c=='webpush' else configs[c]):raise Invalid(f'{CHANNELS[c]}配置不完整，请补齐后启用')
             for c,cfg in configs.items():
-                self.store._connect().execute('INSERT INTO notification_channels VALUES(?,?,?,1) ON CONFLICT(principal,channel) DO UPDATE SET config=excluded.config,revision=notification_channels.revision+CASE WHEN notification_channels.config!=excluded.config THEN 1 ELSE 0 END',(principal,c,canonical(cfg)))
-            now=datetime.now(timezone.utc);version=current['revision']+1;db=self.store._connect()
+                self.store.repositories.notifications.save_channel(principal, c, canonical(cfg))
+            now=datetime.now(timezone.utc);version=current['revision']+1;db=self.store.repositories
             self.store.save_notification_preferences(NotificationPreferences(principal_id=principal,instance_id=self.core.instance,timezone=body['timezone'],quiet_hours=quiet,channels=body['channels'],updated_at=now))
-            db.execute('INSERT INTO notification_config VALUES(?,?,?,?) ON CONFLICT(principal) DO UPDATE SET revision=excluded.revision,enabled=excluded.enabled,updated_at=excluded.updated_at',(principal,version,int(body['enabled']),now.isoformat()))
-            db.execute('INSERT INTO notification_config_audit(principal,revision,body,created_at) VALUES(?,?,?,?)',(principal,version,canonical({**body,'external':{c:public_config(c,cfg) for c,cfg in configs.items()}}),now.isoformat()))
+            db.notifications.save_config(principal, version, int(body['enabled']), now.isoformat())
+            db.notifications.audit(
+                principal, version,
+                canonical({**body,'external':{c:public_config(c,cfg) for c,cfg in configs.items()}}),
+                now.isoformat(),
+            )
         return self.config(principal)
 
     def _adaptive_now(self):
@@ -135,40 +133,32 @@ class Notifications:
             if type(window) in (int,float):
                 cap=datetime.fromtimestamp(window,timezone.utc)
                 expires_at=cap if expires_at is None else min(expires_at,cap)
-        self.store._connect().execute('INSERT OR IGNORE INTO notification_app_prompts VALUES(?,?)',(decision.decision_id,mandate.principal_id))
+        self.store.repositories.notifications.save_prompt(decision.decision_id, mandate.principal_id)
         for channel in cfg['channels']:
             if channel not in CHANNELS:continue
-            self.store._connect().execute(
-                "INSERT OR IGNORE INTO notification_queue("
-                "decision_id,principal,source_kind,source_id,mandate_id,revision,generation,channel,status,"
-                "eligible_at,expires_at,updated_at,created_at,config_revision,"
-                "priority,priority_version,priority_detail,"
-                "adaptive_threshold,adaptive_version,adaptive_detail,research_decision_id"
-                ") VALUES(?,?,'mandate',?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    decision.decision_id,
-                    mandate.principal_id,
-                    decision.decision_id,
-                    mandate.mandate_id,
-                    decision.mandate_revision,
-                    generation,
-                    channel,
-                    decision.eligible_at.timestamp() if decision.eligible_at else now,
-                    expires_at.timestamp() if expires_at else now+86400,
-                    now,
-                    now,
-                    self.channel_revision(mandate.principal_id,channel),
-                    priority['score'],
-                    priority['version'],
-                    detail,
-                    decision.adaptive_threshold,
-                    decision.adaptive_version or "",
-                    adaptive_detail,
-                    decision.decision_id,
-                ),
+            self.store.repositories.notifications.enqueue(
+                decision_id=decision.decision_id,
+                principal=mandate.principal_id,
+                source_id=decision.decision_id,
+                mandate_id=mandate.mandate_id,
+                revision=decision.mandate_revision,
+                generation=generation,
+                channel=channel,
+                eligible_at=decision.eligible_at.timestamp() if decision.eligible_at else now,
+                expires_at=expires_at.timestamp() if expires_at else now+86400,
+                updated_at=now,
+                created_at=now,
+                config_revision=self.channel_revision(mandate.principal_id,channel),
+                priority=priority['score'],
+                priority_version=priority['version'],
+                priority_detail=detail,
+                adaptive_threshold=decision.adaptive_threshold,
+                adaptive_version=decision.adaptive_version or "",
+                adaptive_detail=adaptive_detail,
+                research_decision_id=decision.decision_id,
             )
 
-    def enqueue_strategy(self, signal):
+    def enqueue_strategy(self, signal, *, inputs=()):
         """Queue a confirmed paper fill on the user's currently enabled channels.
 
         No historical signal is replayed when notifications are later enabled.
@@ -178,37 +168,45 @@ class Notifications:
         if not cfg['enabled']:
             return {'state': 'disabled', 'channels': []}
         channels = [channel for channel in cfg['channels'] if channel in CHANNELS]
+        gateway = getattr(self.store,"source_gateway",None)
+        if gateway:
+            permitted = []
+            for channel in channels:
+                try:
+                    gateway.ledger.authorize(signal["principal"],inputs,("notify",),recipient=channel)
+                except Invalid:
+                    continue
+                permitted.append(channel)
+            if channels and not permitted:
+                return {'state':'disabled', 'channels':[]}
+            channels = permitted
         message = strategy_signal_message({
             **signal,
             'strategy_name': signal.get('strategy_name') or signal.get('name') or signal['strategy_id'],
         })
         for channel in channels:
-            self.store._connect().execute(
-                'INSERT OR IGNORE INTO notification_queue('
-                'decision_id,principal,source_kind,source_id,mandate_id,revision,generation,'
-                'channel,status,eligible_at,expires_at,updated_at,config_revision,priority,'
-                'priority_version,priority_detail,created_at,adaptive_version,adaptive_detail,title,body'
-                ') VALUES(?,?,\'strategy_signal\',?,\'\',?,0,?,\'queued\',?,?,?,?,95,'
-                '\'unified-v1\',?,?,\'v1:bypass\',?,?,?)',
-                (
-                    'signal:' + signal['id'], signal['principal'], signal['id'],
-                    signal['strategy_revision'], channel, now,
-                    # A next-bar fill is only actionable around the current session;
-                    # stale signals remain in strategy history but are not pushed later.
-                    now + 86400, now,
-                    self.channel_revision(signal['principal'], channel),
-                    json.dumps({
-                        'source': 'strategy_signal',
-                        'adaptive': 'bypass',
-                        'reason': 'confirmed_paper_fill',
-                    }, ensure_ascii=False, sort_keys=True),
-                    now,
-                    json.dumps({
-                        'action': 'bypass',
-                        'reason': 'strategy_signal_hard_event',
-                    }, ensure_ascii=False, sort_keys=True),
-                    message['title'], message['body'],
-                ),
+            self.store.repositories.notifications.enqueue_strategy(
+                decision_id='signal:' + signal['id'],
+                principal=signal['principal'],
+                source_id=signal['id'],
+                revision=signal['strategy_revision'],
+                channel=channel,
+                eligible_at=now,
+                expires_at=now + 86400,
+                updated_at=now,
+                config_revision=self.channel_revision(signal['principal'], channel),
+                priority_detail=json.dumps({
+                    'source': 'strategy_signal',
+                    'adaptive': 'bypass',
+                    'reason': 'confirmed_paper_fill',
+                }, ensure_ascii=False, sort_keys=True),
+                created_at=now,
+                adaptive_detail=json.dumps({
+                    'action': 'bypass',
+                    'reason': 'strategy_signal_hard_event',
+                }, ensure_ascii=False, sort_keys=True),
+                title=message['title'],
+                body=message['body'],
             )
         return {'state': 'queued' if channels else 'no_channel', 'channels': channels}
 
@@ -219,6 +217,10 @@ class Notifications:
         receipts, but never fan out to external channels or consume adaptive
         soft-message quota.
         """
+        with self.store.transaction():
+            return self._enqueue_evolution(principal, strategy_id, strategy_name, preview, applied)
+
+    def _enqueue_evolution(self, principal, strategy_id, strategy_name, preview, applied):
         cfg = self.config(principal)
         now = self.core.repo.clock()
         token = preview.get('preview_token') if isinstance(preview, dict) else None
@@ -235,54 +237,41 @@ class Notifications:
         if type(raw_expiry) in (int, float):
             expires = min(expires, float(raw_expiry))
         for channel in channels:
-            self.store._connect().execute(
-                'INSERT OR IGNORE INTO notification_queue('
-                'decision_id,principal,source_kind,source_id,mandate_id,revision,generation,'
-                'channel,status,eligible_at,expires_at,updated_at,config_revision,priority,'
-                'priority_version,priority_detail,created_at,adaptive_version,adaptive_detail,title,body'
-                ') VALUES(?,?,?,?,\'\',0,0,?,\'queued\',?,?,?,?,85,'
-                '\'unified-v1\',?,?,\'v1:bypass\',?,?,?)',
-                (
-                    'evolution:' + token, principal, source_kind, token, channel, now, expires, now,
-                    self.channel_revision(principal, channel),
-                    json.dumps({
-                        'source': source_kind,
-                        'strategy_id': strategy_id,
-                        'state': 'applied' if applied else 'pending',
-                        'delivery_scope': 'app_only',
-                        'soft_quota': 'excluded',
-                        'adaptive': 'not_applied' if not applied else 'completed_programmatically',
-                    }, ensure_ascii=False, sort_keys=True),
-                    now,
-                    json.dumps({
-                        'action': 'bypass',
-                        'reason': 'internal_only_evolution_result',
-                    }, ensure_ascii=False, sort_keys=True),
-                    message['title'], message['body'],
-                ),
+            self.store.repositories.notifications.enqueue_evolution(
+                decision_id='evolution:' + token,
+                principal=principal,
+                source_kind=source_kind,
+                source_id=token,
+                channel=channel,
+                eligible_at=now,
+                expires_at=expires,
+                updated_at=now,
+                config_revision=self.channel_revision(principal, channel),
+                priority_detail=json.dumps({
+                    'source': source_kind,
+                    'strategy_id': strategy_id,
+                    'state': 'applied' if applied else 'pending',
+                    'delivery_scope': 'app_only',
+                    'soft_quota': 'excluded',
+                    'adaptive': 'not_applied' if not applied else 'completed_programmatically',
+                }, ensure_ascii=False, sort_keys=True),
+                created_at=now,
+                adaptive_detail=json.dumps({
+                    'action': 'bypass',
+                    'reason': 'internal_only_evolution_result',
+                }, ensure_ascii=False, sort_keys=True),
+                title=message['title'],
+                body=message['body'],
             )
         return {'state': 'queued' if channels else 'no_channel', 'channels': channels}
 
     def list(self, principal, *, decision_ids=None):
-        where = ("principal=? AND source_kind IN "
-                 "('mandate','strategy_signal','evolution_preview','evolution_applied')")
-        params = [principal]
-        if decision_ids is not None:
-            where += " AND source_kind='mandate' AND decision_id IN (" + ','.join('?' for _ in decision_ids) + ')'
-            params.extend(decision_ids)
-        rows = self.store._connect().execute(
-            'SELECT * FROM notification_queue WHERE ' + where +
-            ' ORDER BY priority DESC,eligible_at ASC,updated_at DESC LIMIT 200',
-            params,
-        ).fetchall()
+        rows = self.store.repositories.notifications.visible(principal, decision_ids)
         items = []
         for row in rows:
             if row['source_kind'] == 'mandate':
                 message = decision_message(self.store, row['research_decision_id'])
-                decision = self.store._connect().execute(
-                    'SELECT reason_code,condition_result,detail AS decision_detail FROM contact_decisions WHERE decision_id=?',
-                    (row['research_decision_id'],),
-                ).fetchone()
+                decision = self.store.repositories.notifications.reason(row['research_decision_id'])
                 extra = dict(decision) if decision else {
                     'reason_code': '', 'condition_result': None, 'decision_detail': '',
                 }
@@ -312,12 +301,10 @@ class Notifications:
                 'message_title': message['title'],
                 'message_body': message['body'],
             })
+            if not visible_notification(self.store,row):
+                hide_notification(items[-1])
             if row['channel']=='webpush':
-                items[-1]['device_results']=[dict(item) for item in self.store._connect().execute(
-                    'SELECT d.id,d.label,r.status,r.detail FROM notification_webpush_deliveries r '
-                    'JOIN notification_webpush_devices d ON d.id=r.subscription_id '
-                    'WHERE r.decision_id=? AND d.principal=? ORDER BY d.created_at,d.id',
-                    (row['decision_id'],principal))]
+                items[-1]['device_results']=[dict(item) for item in self.store.repositories.webpush.deliveries(row['decision_id'], principal)]
         return {'items': items[:200]}
 
     def in_app(self, principal):
@@ -329,21 +316,14 @@ class Notifications:
                 not any(ident.startswith(prefix) for prefix in ('decision:', 'signal:', 'evolution:'))):
             raise Invalid('提醒标识无效')
         with self.store.transaction():
-            db=self.store._connect()
+            db=self.store.repositories
             if ident.startswith('decision:'):
-                row = db.execute(
-                    "SELECT 1 FROM notification_queue WHERE principal=? AND research_decision_id=?",
-                    (principal, ident[9:]),
-                ).fetchone()
+                row = db.notifications.research_delivered(principal, ident[9:])
             else:
-                row = db.execute(
-                    "SELECT 1 FROM notification_queue WHERE principal=? AND decision_id=? "
-                    "AND channel='app' AND status='delivered'",
-                    (principal, ident),
-                ).fetchone()
+                row = db.notifications.delivered(principal, ident)
             if not row:
                 raise Invalid('提醒不存在或不属于当前用户')
-            db.execute('INSERT OR IGNORE INTO notification_app_responses VALUES(?,?,?)',(principal,ident,self.core.repo.clock()))
+            db.notifications.acknowledge(principal, ident, self.core.repo.clock())
         return {'ok':True}
 
     def _in_app(self, principal):
@@ -353,35 +333,30 @@ class Notifications:
         now=self.core.repo.clock()
         quiet=cfg['quiet_hours']
         active=cfg['enabled'] and 'app' in cfg['channels'] and not (quiet and quiet_hours_until(quiet,datetime.fromtimestamp(now,timezone.utc),cfg['timezone']))
-        rows=self.store._connect().execute("SELECT * FROM notification_queue WHERE principal=? AND channel='app' AND status='delivered' AND research_decision_id IS NOT NULL ORDER BY updated_at",(principal,)).fetchall() if active else []
+        rows=self.store.repositories.notifications.app_deliveries(principal) if active else []
         for row in rows:
             if row['channel']!='app' or row['status']!='delivered':continue
             ident='decision:'+row['decision_id']
-            if self.store._connect().execute('SELECT 1 FROM notification_app_responses WHERE principal=? AND notification_id=?',(principal,ident)).fetchone():continue
+            if self.store.repositories.notifications.responded(principal, ident):continue
+            if not visible_notification(self.store,row):
+                continue
             message=decision_message(self.store,row['decision_id'])
-            persistent=bool(self.store._connect().execute('SELECT 1 FROM notification_app_prompts WHERE decision_id=? AND principal=?',(row['decision_id'],principal)).fetchone())
+            persistent=bool(self.store.repositories.notifications.prompt(row['decision_id'], principal))
             items.append({'id':ident,'kind':'mandate','persistent':persistent,**message,'mandate_id':row['mandate_id'],'decision_id':row['decision_id'],'created_at':row['updated_at']})
         if active:
             for r in self.attention.list(principal)['items']:
                 if not self.attention.live(r):continue
                 if r['snooze_until'] and r['snooze_until']>now:continue
-                delivered=self.store._connect().execute("SELECT 1 FROM notification_queue WHERE attention_id=? AND channel='app' AND status='delivered' AND decision_id=?",(r['id'],f'attention:{r["id"]}:{r["round"]}')).fetchone()
+                delivered=self.store.repositories.notifications.attention_delivered(
+                    r['id'], f'attention:{r["id"]}:{r["round"]}',
+                )
                 if delivered:
                     items.append({'id':f'attention:{r["id"]}:{r["round"]}','kind':'attention','persistent':True,'attention_id':r['id'],'title':r['title'],'body':r['body'],'mandate_id':r['mandate_id'],'execution_id':r['execution_id'],'session_id':r['session_id'],'created_at':r['created_at']})
-            for row in self.store._connect().execute(
-                "SELECT q.*,s.strategy_id FROM notification_queue q "
-                "LEFT JOIN strategy_signals s ON q.source_kind='strategy_signal' AND s.id=q.source_id "
-                "WHERE q.principal=? AND q.channel='app' AND q.status='delivered' "
-                "AND q.source_kind IN "
-                "('strategy_signal','evolution_preview','evolution_applied') "
-                "ORDER BY q.priority DESC,q.updated_at DESC,q.source_id LIMIT 100",
-                (principal,),
-            ):
+            for row in self.store.repositories.notifications.app_queue(principal):
                 ident = row['decision_id']
-                if self.store._connect().execute(
-                    'SELECT 1 FROM notification_app_responses WHERE principal=? AND notification_id=?',
-                    (principal, ident),
-                ).fetchone():
+                if not visible_notification(self.store,row):
+                    continue
+                if self.store.repositories.notifications.responded(principal, ident):
                     continue
                 items.append({
                     'id': ident,
@@ -396,7 +371,7 @@ class Notifications:
                     } else None,
                     'created_at': row['updated_at'],
                 })
-        for row in self.store._connect().execute("SELECT * FROM notification_tests WHERE principal=? AND channel='app' AND status='delivered' ORDER BY created_at DESC LIMIT 20",(principal,)):
+        for row in self.store.repositories.notifications.test_deliveries(principal):
             if row['channel']=='app' and row['status']=='delivered':
                 from .testing import TITLE,CONTENT
                 items.append({'id':'test:'+row['test_id'],'kind':'test','title':TITLE,'body':CONTENT,'created_at':row['updated_at']})
@@ -407,8 +382,8 @@ class Notifications:
         # All notification sources share this transaction, eligibility checks and
         # delivery state machine. Only source-specific validity checks differ.
         with self.store.transaction():
-            db=self.store._connect();now=self.core.repo.clock()
-            q=db.execute('SELECT * FROM notification_queue WHERE decision_id=? AND channel=?',(decision_id,channel)).fetchone()
+            db=self.store.repositories;now=self.core.repo.clock()
+            q=db.notifications.find(decision_id, channel)
             if not q:return None
             if recheck_permit is not None:
                 if q['status']!='in_flight' or q['permit_id']!=recheck_permit:return None
@@ -420,25 +395,27 @@ class Notifications:
             message=None
             target=None
             source=q['source_kind']
+            mode = None
             if source=='attention':
                 self.attention.sync_mandates()
-                attention=db.execute('SELECT * FROM notification_attention WHERE id=?',(q['attention_id'],)).fetchone()
+                attention=db.attention.find(q['attention_id'])
                 if not attention or not self.attention.live(attention):
                     reason='事项已解决、失效或待交互来源需要重新核对'
                 elif attention['snooze_until'] and attention['snooze_until']>now:
-                    db.execute("UPDATE notification_queue SET status='deferred',eligible_at=? WHERE decision_id=? AND channel=?",(attention['snooze_until'],decision_id,channel));return None
+                    db.notifications.defer_attention(attention['snooze_until'], decision_id, channel);return None
                 message={'title':attention['title'],'body':attention['body']} if attention else None
                 target={'huohuo-view':'chat' if attention and attention['session_id'] else 'mandates',
                         'mandate':q['mandate_id'],'execution':attention['execution_id'] if attention else None,
                         'session':attention['session_id'] if attention else None,'attention':q['attention_id']}
             elif source=='mandate':
                 mandate=self.store.get_mandate_internal(q['mandate_id'])
-                generation=db.execute('SELECT generation FROM mandate_generation WHERE mandate_id=?',(q['mandate_id'],)).fetchone()
+                generation=db.mandates.generation(q['mandate_id'])
                 if (not mandate or mandate.status!='tracking' or mandate.current_revision!=q['revision']
                         or not generation or generation[0]!=q['generation']):
                     reason='委托状态、版本或取消代次已改变'
                 else:
                     policy=parse_contact_policy(self.store.get_revision(mandate.mandate_id,mandate.current_revision).contact_policy)
+                    mode = policy.mode
                     if q['adaptive_version'].endswith(':enforce'):
                         from .adaptive import SOFT_MODES,load_policy
                         adaptive=load_policy(self.store,q['principal'])
@@ -452,12 +429,7 @@ class Notifications:
                 message=decision_message(self.store,decision_id) if reason is None else None
                 target={'huohuo-view':'mandates','mandate':q['mandate_id'],'decision':decision_id}
             elif source=='strategy_signal':
-                row=db.execute(
-                    'SELECT s.*,d.document AS strategy_document FROM strategy_signals s '
-                    "JOIN strategy_documents d ON d.principal=s.principal AND d.collection='strategies' "
-                    'AND d.id=s.strategy_id WHERE s.id=? AND s.principal=?',
-                    (q['source_id'],q['principal']),
-                ).fetchone()
+                row=db.signals.with_strategy(q['source_id'], q['principal'])
                 if not row:
                     reason='策略信号记录不存在'
                 else:
@@ -470,21 +442,13 @@ class Notifications:
                     message=self._source_message(q)
                     target={'huohuo-view':'evolution','strategy':row['strategy_id'],'signal':row['id']}
             elif source in {'evolution_preview', 'evolution_applied'}:
-                record=db.execute(
-                    "SELECT document FROM strategy_documents WHERE principal=? "
-                    "AND collection='evolution_previews' AND id=?",
-                    (q['principal'],q['source_id']),
-                ).fetchone()
+                record=db.strategies.evolution_preview(q['principal'], q['source_id'])
                 preview=json.loads(record[0]) if record else {}
                 meta=json.loads(q['priority_detail'] or '{}')
                 strategy_id=meta.get('strategy_id')
                 if strategy_id=='pool':
                     strategies=[
-                        json.loads(row[0]) for row in db.execute(
-                            "SELECT document FROM strategy_documents WHERE principal=? "
-                            "AND collection='strategies'",
-                            (q['principal'],),
-                        )
+                        json.loads(row[0]) for row in db.strategies.definitions(q['principal'])
                     ]
                     enabled=any(
                         item.get('status')=='active'
@@ -492,11 +456,7 @@ class Notifications:
                         for item in strategies
                     )
                 else:
-                    strategy_row=db.execute(
-                        "SELECT document FROM strategy_documents WHERE principal=? "
-                        "AND collection='strategies' AND id=?",
-                        (q['principal'],strategy_id),
-                    ).fetchone() if strategy_id else None
+                    strategy_row=db.strategies.definition(q['principal'], strategy_id) if strategy_id else None
                     strategy=json.loads(strategy_row[0]) if strategy_row else {}
                     policy=strategy.get('execution_policy') or {}
                     enabled=(
@@ -515,6 +475,10 @@ class Notifications:
                 target={'huohuo-view':'evolution','strategy':strategy_id,'preview':q['source_id']}
             else:
                 reason='未知通知来源'
+            if reason is None:
+                from ..data_plane.tasks import notification_allowed
+                if not notification_allowed(self.store,q,mode):
+                    reason='资料源或发送范围待确认'
             if reason is None and now>=q['expires_at']:
                 reason='通知许可已过期'
             if reason is None and not cfg['enabled']:
@@ -528,16 +492,16 @@ class Notifications:
                     and not configured(q['channel'],self.channel_config(q['principal'],q['channel']))):
                 reason='渠道配置已清除'
             if reason:
-                db.execute("UPDATE notification_queue SET status='cancelled',detail=?,updated_at=? WHERE decision_id=? AND channel=?",(reason,now,decision_id,channel));return None
+                db.notifications.cancel(reason, now, decision_id, channel);return None
             quiet=cfg['quiet_hours']
             until=quiet_hours_until(quiet,datetime.fromtimestamp(now,timezone.utc),cfg['timezone']) if quiet else None
             if until:
-                db.execute("UPDATE notification_queue SET status='deferred',eligible_at=?,detail='处于静默时段',updated_at=? WHERE decision_id=? AND channel=?",(until.timestamp(),now,decision_id,channel));return None
+                db.notifications.defer(until.timestamp(), now, decision_id, channel);return None
             permit=recheck_permit or uuid.uuid4().hex
             if recheck_permit is None:
-                db.execute("UPDATE notification_queue SET status='in_flight',permit_id=?,attempts=attempts+1,updated_at=? WHERE decision_id=? AND channel=?",(permit,now,decision_id,channel))
+                db.notifications.reserve(permit, now, decision_id, channel)
             else:
-                db.execute('UPDATE notification_queue SET updated_at=? WHERE decision_id=? AND channel=? AND permit_id=?',(now,decision_id,channel,permit))
+                db.notifications.touch(now, decision_id, channel, permit)
             result=dict(q)|{
                 'permit_id': permit,
                 'attempts': q['attempts']+(0 if recheck_permit else 1),
@@ -547,7 +511,7 @@ class Notifications:
                 'preview_token': q['source_id'] if source == 'evolution_preview' else None,
             }
             if channel!='app':
-                public=self.store._connect().execute("SELECT value FROM meta WHERE key='notification_public_origin'").fetchone()
+                public=self.store.repositories.notifications.origin()
                 result.update(channel_config=self.channel_config(q['principal'],channel),**external_message(message,target,channel,public[0] if public else None))
                 result['destination']=result['channel_config'].get('destination','configured')
             if channel=='webpush':result['webpush_target']=target
@@ -556,16 +520,16 @@ class Notifications:
     def settle(self, permit, status, detail=''):
         if status not in {'accepted','delivered','unknown','failed','retry'}:raise Invalid('回执状态无效')
         with self.store.transaction():
-            db=self.store._connect();now=self.core.repo.clock()
-            q=db.execute('SELECT * FROM notification_queue WHERE decision_id=? AND permit_id=? AND channel=?',(permit['decision_id'],permit['permit_id'],permit['channel'])).fetchone()
+            db=self.store.repositories;now=self.core.repo.clock()
+            q=db.notifications.by_permit(permit['decision_id'], permit['permit_id'], permit['channel'])
             if not q or q['status'] not in {'in_flight','unknown','accepted'}:return
             if status=='retry' and q['attempts']>=3:status='failed'
-            db.execute('UPDATE notification_queue SET status=?,detail=?,eligible_at=?,updated_at=? WHERE decision_id=? AND channel=?',(status,detail,now+60*q['attempts'],now,q['decision_id'],q['channel']))
-            db.execute('INSERT INTO notification_receipts(decision_id,permit_id,status,detail,created_at,channel) VALUES(?,?,?,?,?,?)',(q['decision_id'],q['permit_id'],status,detail,now,q['channel']))
+            db.notifications.settle(status, detail, now+60*q['attempts'], now, q['decision_id'], q['channel'])
+            db.notifications.save_receipt(q['decision_id'], q['permit_id'], status, detail, now, q['channel'])
 
     def sync_research_channels(self):
         # 只补仍在等待的有效联系决定；历史终态与 unknown 不因配置变化重放。
-        rows=self.store._connect().execute("SELECT DISTINCT q.decision_id,q.generation,d.job_id FROM notification_queue q JOIN contact_decisions d ON d.decision_id=q.research_decision_id WHERE q.status IN ('queued','deferred','retry') AND q.expires_at>?",(self.core.repo.clock(),)).fetchall()
+        rows=self.store.repositories.notifications.channels_to_sync(self.core.repo.clock())
         for row in rows:
             for decision in self.store.list_contact_decisions_for_job(row['job_id']):
                 if decision.decision_id==row['decision_id']:
@@ -573,14 +537,14 @@ class Notifications:
 
     def tick(self):
         with self.store.transaction():
-            db=self.store._connect();now=self.core.repo.clock()
+            db=self.store.repositories;now=self.core.repo.clock()
             self.sync_research_channels()
             self.attention.sync_mandates()
             self.attention.enqueue()
             now=self.core.repo.clock()
-            db.execute("UPDATE notification_queue SET status='unknown',detail='发送后未取得确定回执，禁止自动重发',updated_at=? WHERE status='in_flight' AND updated_at<?",(now,now-60))
+            db.notifications.mark_unknown(now, now-60)
             self.webpush.recover()
-            ids=[(r[0],r[1]) for r in db.execute("SELECT decision_id,channel FROM notification_queue WHERE status IN ('queued','deferred','retry') AND eligible_at<=? ORDER BY priority DESC,eligible_at ASC,decision_id,channel",(now,))]
+            ids=[(r[0],r[1]) for r in db.notifications.eligible(now)]
         for did,channel in ids:
             permit=self.reserve(did,channel)
             if not permit:continue

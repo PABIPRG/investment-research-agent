@@ -109,6 +109,11 @@ def _build_calendar(ctx: ToolContext) -> TradingCalendar:
         if not dates:
             return TradingCalendar(source="unavailable")
         return TradingCalendar(dates, source="akshare")
+    gateway = getattr(ctx, "data_plane_gateway", None)
+    if gateway is not None:
+        # Only an explicitly requested calendar may make an extra source call.
+        # A warning about staleness is not such a request.
+        return getattr(ctx,"verified_calendar",None) or TradingCalendar(source="unavailable")
     # 生产路径：读取/刷新已校验交易日历；不可用时绝不猜测工作日。
     try:
         from ...market.calendar import TradingCalendar as VerifiedCalendar

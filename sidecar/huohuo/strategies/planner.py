@@ -13,10 +13,12 @@ from .legacy.runtime import runtime
 
 
 def ingest(service, principal, events):
+    from ..data_plane.tasks import check_strategy_action
+    check_strategy_action(service.store,"events",{})
     if not isinstance(events, list) or len(events) > 100: raise Invalid('每批最多接受 100 条策略来源事件')
     accepted = []
     with service.store.transaction():
-        db = service.store._connect(); policy = schedule.read(service, principal)
+        db = service.store.repositories; policy = schedule.read(service, principal)
         docs = Documents(service.store, principal)
         allowed_bindings = [s for sid in policy['strategy_ids'] for s in (docs.get('strategies', sid) or {}).get('securities', [])]
         for event in events:
@@ -34,9 +36,9 @@ def ingest(service, principal, events):
             assert_supported(normalized['securities'])
             event={**event,'securities':normalized['securities']}
             fp = digest(event)
-            old = db.execute('SELECT fingerprint FROM strategy_events WHERE principal=? AND id=?', (principal, event['id'])).fetchone()
+            old = db.strategies.event_fingerprint(principal, event['id'])
             if old and old['fingerprint'] != fp: raise Conflict('同一来源事件不能替换内容')
-            db.execute('INSERT OR IGNORE INTO strategy_events VALUES(?,?,?,?,?)', (principal, event['id'], fp, canonical(event), at))
+            db.strategies.add_event(principal, event['id'], fp, canonical(event), at)
             if not policy['enabled'] or not policy['event_candidates'] or not {s['instrument_key'] for s in normalized['securities']}.issubset({s.get('instrument_key') for s in allowed_bindings}): continue
             from ..research_partner.models import EventEnvelope
             from ..research_partner.strategy_plans import now
@@ -59,7 +61,7 @@ def heartbeat(service, principal, job_id, token):
 
 def finish(service, principal, job_id, token, result):
     with service.store.transaction():
-        db = service.store._connect(); row = service.tasks.bound(principal, job_id, token, terminal=True)
+        db = service.store.repositories; row = service.tasks.bound(principal, job_id, token, terminal=True)
         if row['result_hash']:
             previous=json.loads(row['result'])
             if previous['strategy_input_hash'] != digest(result): raise Conflict('同一执行不能重复提交不同结果')
@@ -75,7 +77,7 @@ def finish(service, principal, job_id, token, result):
             exact(result, ('status', 'candidates'))
             if result['status'] != 'completed' or not isinstance(result['candidates'], list) or len(result['candidates']) > 3:
                 raise Invalid('策略候选数量或状态无效')
-            event = json.loads(db.execute('SELECT document FROM strategy_events WHERE principal=? AND id=?', (principal, event_id)).fetchone()[0])
+            event = json.loads(db.strategies.event_document(principal, event_id)[0])
             allowed = event['securities']; docs = Documents(service.store, principal)
             saved = []
             for candidate in result['candidates']:

@@ -43,14 +43,10 @@ export function useAccount() {
     const abort = new AbortController()
     const changed = () => void refresh(abort.signal)
     changed()
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') changed()
-    }, 60000)
     window.addEventListener('huohuo-investment-changed', changed)
     return () => {
       generation.current++
       abort.abort()
-      window.clearInterval(timer)
       window.removeEventListener('huohuo-investment-changed', changed)
     }
   }, [refresh])

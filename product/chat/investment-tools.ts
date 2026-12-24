@@ -1,10 +1,11 @@
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {isIndexScope} from '../index-alert.js'
 import {positionRiskQuestion} from '../position-risk-summary.js'
+import {beijingTradeTime, securityMarketLabel} from '../entities/presentation.js'
 import {businessApi,businessTool,confirmBusiness,cancelled,requestKey,textField,versionField,type Ask} from './business-tools.js'
 export const investmentToolNames = ['read_investment_facts','preview_investment_change','commit_investment_change','read_investment_collection','bind_mandate_investment_collection']
 const number={type:'number',minimum:0,maximum:1e12}
-const payload={type:'object',additionalProperties:false,properties:{security:{type:'object',additionalProperties:false,required:['entity_id','instrument_key','identity_version'],properties:{entity_id:textField,instrument_key:textField,identity_version:textField}},ticker:{type:'string',pattern:'^[0-9]{6}$'},name:textField,quantity:number,cost_price:{anyOf:[number,{type:'null'}]},effective_at:textField,reason:{type:'string',maxLength:500},remove:{type:'boolean'},side:{type:'string',enum:['buy','sell']},price:{...number,exclusiveMinimum:0},fees:number,traded_at:textField,affects_holdings:{type:'boolean'},trade_request_id:textField,operation:{type:'string',enum:['amend','void']}}}
+const payload={type:'object',additionalProperties:false,properties:{security:{type:'object',additionalProperties:false,required:['entity_id','instrument_key','identity_version'],properties:{entity_id:textField,instrument_key:textField,identity_version:textField}},ticker:{type:'string',pattern:'^(?:[0-9]{6}|[08][0-9]{4})$'},name:textField,quantity:number,cost_price:{anyOf:[number,{type:'null'}]},effective_at:textField,reason:{type:'string',maxLength:500},remove:{type:'boolean'},side:{type:'string',enum:['buy','sell']},price:{...number,exclusiveMinimum:0},fees:number,traded_at:textField,affects_holdings:{type:'boolean'},trade_request_id:textField,operation:{type:'string',enum:['amend','void']}}}
 const labels:Record<string,string>={holding:'持仓录入/校正',watchlist:'自选变更',trade:'实际成交记录',revision:'成交更正/撤销'}
 export function investmentQuestion(p:any):string{
   if(p.command==='position_risk')return positionRiskQuestion(p)
@@ -16,15 +17,37 @@ export function investmentQuestion(p:any):string{
     const r=p.after.risk_profile
     return `确认保存风险偏好？${r.label}，${r.score}/${r.max_score} 分。\n${r.answers.map((x:any)=>x.label).join('\n')}\n仅供研究背景，不改变持仓、委托、通知或交易。`
   }
-  const a=p.payload, code=a.ticker||p.impact?.entry?.ticker
+  const a=p.payload, code=p.impact?.entry?.ticker||a.ticker
   const before=p.before.holdings.find((x:any)=>x.ticker===code), after=p.after.holdings.find((x:any)=>x.ticker===code)
-  const unit=after?.quantity_unit||before?.quantity_unit||'股/份'
+  const recorded=p.after.trades?.find((t:any)=>t.request_id===p.impact?.entry?.request_id)
+  const unit=after?.quantity_unit||before?.quantity_unit||recorded?.quantity_unit||'股/份'
   const number=(v:any)=>v==null?'未知':Number(v).toLocaleString('zh-CN',{maximumFractionDigits:6})
-  const when=(v:any)=>v?new Date(v).toLocaleString('zh-CN'):'未提供'
   const values:Record<string,string>={buy:'买入',sell:'卖出',amend:'更正',void:'撤销'}
-  const lines=[`确认${labels[p.command]||'投资记录'}？`, `证券：${a.name||after?.name||after?.display_name||p.impact?.entry?.name||before?.name||code||'原成交证券'}${code?'（'+code+'）':''}`]
-  const identity=after||p.after.watchlist.find((x:any)=>x.ticker===code)||before
-  lines.push(identity?.identity_status==='verified'?`类型/市场：${identity.asset_type==='fund'?'基金':'股票'} · ${identity.exchange} · ${identity.instrument_key}`:'证券身份待核实；手工记录不授予策略资格')
+  const identity=after||p.after.watchlist.find((x:any)=>x.ticker===code)||p.before.watchlist?.find((x:any)=>x.ticker===code)||before||recorded
+  const beijing=identity?.exchange==='BSE' && identity.identity_status==='verified'
+  const when=(v:string)=>v?(beijing?beijingTradeTime(v):new Date(v).toLocaleString('zh-CN')):'未提供'
+  const name=a.name||after?.name||after?.display_name||p.impact?.entry?.name||before?.name||recorded?.display_name||recorded?.name
+  if(p.command==='holding' && p.impact?.local_clear_notice){
+    const label=name && name!==code ? name+'（'+code+'）' : code
+    return [
+      '确认清零这笔持仓？',
+      label+' · 北交所 · 人民币',
+      '持仓数量：'+number(before.quantity)+' → 0 '+unit,
+      p.impact.local_clear_notice,
+      '原单位成本：'+(before.cost_price==null?'未知':number(before.cost_price)+' 元/'+unit),
+      '持仓确认时间：'+when(a.effective_at),
+      '原因：'+a.reason,
+    ].join('\n')
+  }
+  const lines=[`确认${labels[p.command]||'投资记录'}？`, `证券：${name||code||'原成交证券'}${name&&code?'（'+code+'）':''}`]
+  if(beijing)lines[1]+=' · 北交所 · 人民币'
+  else if(identity?.exchange==='HKEX' && identity.identity_status==='verified')
+    lines.push(securityMarketLabel('HKEX',identity.currency)+'柜台，仅变更自选')
+  else lines.push(identity?.identity_status==='verified'?`类型/市场：${identity.asset_type==='fund'?'基金':'股票'} · ${identity.exchange} · ${identity.instrument_key}`:'证券身份待核实；手工记录不授予策略资格')
+  if(p.impact?.entry?.trade_ticker && p.impact.entry.trade_ticker!==code)
+    lines.push('成交当时代码 '+p.impact.entry.trade_ticker+'，持仓按现代码 '+code+' 汇总。')
+  if(beijing && a.traded_at && p.command==='trade')lines.push('成交时间：'+when(a.traded_at))
+  if(beijing && p.impact?.position_risk_impact?.length)lines.push(...p.impact.position_risk_impact)
   if(p.command==='watchlist')lines.push(`自选：${a.remove?'移除':'添加或更新'}；数量 ${p.before.watchlist.length} → ${p.after.watchlist.length}`)
   else {
     lines.push(`持仓数量：${before?number(before.quantity):p.before.holdings_status==='not_recorded'?'尚未录入':'0'} → ${after?number(after.quantity):'0'} ${unit}`,
@@ -46,11 +69,15 @@ export function investmentQuestion(p:any):string{
       }
     }
     if(typeof a.affects_holdings==='boolean')lines.push(`持仓处理：${a.affects_holdings?'同步更新持仓':'只补成交记录，不调整持仓'}`)
-    if(a.traded_at||a.effective_at)lines.push(`发生/确认时间：${when(a.traded_at||a.effective_at)}`)
+    if((a.traded_at||a.effective_at) && !(beijing && p.command==='trade'))lines.push(`发生/确认时间：${when(a.traded_at||a.effective_at)}`)
   }
   if(a.reason)lines.push(`原因：${a.reason}`)
   if(p.impact?.gaps?.length)lines.push(...p.impact.gaps.map((g:any)=>`历史缺口：${g.detail}`))
-  if(p.impact?.position_risk_impact?.length)lines.push(...p.impact.position_risk_impact,'会按已确认的持仓风险约定更新对应委托；不向券商下单。')
+  if(p.impact?.position_risk_impact?.length) {
+    if(!beijing)lines.push(...p.impact.position_risk_impact)
+    if(identity?.exchange!=='BSE' && p.impact.price_alert_status!=='unsupported')
+      lines.push('会按已确认的持仓风险约定更新对应委托；不向券商下单。')
+  }
   else lines.push('保存不会向券商下单，不创建或结束委托；未知成本保留未知。')
   return lines.join('\n')
 }
@@ -58,9 +85,9 @@ export function createInvestmentTools(address:string,token:string,ask?:Ask):Tool
  const api=businessApi(address,token)
  return [
   businessTool('read_investment_facts','读取本用户持仓、自选、成交、修订、版本及程序计算的 cost_analysis 成本集中度（非实时市值权重，缺成本时完整权重未知）。未录入不等于空仓。include_account=true 时查询同一本地账户的市值、日盈亏、数量、行情时间与缺口，成功空记录为0不代表券商空仓；读取失败不当0。新增/更正使用预览与确认工具。',{include_account:{type:'boolean'}},[],async(a,e)=>{
-    try{return {ok:true,observed_at:new Date().toISOString(),data:a.include_account?{account:await api('/investment/account',e)}:await api('/investment',e)}}catch{return {ok:false,error:'investment_read_failed'}}
+    try{return {ok:true,observed_at:new Date().toISOString(),data:a.include_account?{account:await api('/investment/account/chat',e,{session_id:e.agent!.session.id})}:await api('/investment',e)}}catch{return {ok:false,error:'investment_read_failed'}}
   }),
-  businessTool('preview_investment_change','预览持仓校正、自选、实际成交或修订。不会保存投资事实；确认具体代码、数量、已知成本及发生时间后使用。股票和场内基金均可记录；从证券搜索/实体确认取得完整身份时，把 entity_id/instrument_key/identity_version 放在 security，程序复核后在投资预览确认时保存绑定；不要自行生成。旧记录无绑定显示待核实，不是策略资格；成本未知填 null。买卖须明确是否更新持仓，不能将计划当成交。',
+  businessTool('preview_investment_change','预览持仓校正、自选、实际成交或修订。不会保存投资事实；确认具体代码、数量、已知成本及发生时间后使用。沪深股票和场内基金可记录，北交所股票可人民币记账、加入自选，港股五位柜台仅限自选。仅将已有北交所持仓校正为零时，先用 read_investment_facts 读取本账户原持仓，沿用其现代码、记录名称（没有记录名称用现代码）和完整 security，quantity 填 0、cost_price 填 null，注明时间和原因。无需重查名录，不新增卖出或收益。京港新增、非零校正和新成交必须核实有效名录。从证券搜索或实体确认取得完整身份时，把 entity_id/instrument_key/identity_version 放在 security，程序复核后在投资预览确认时保存绑定；不要自行生成。旧记录无绑定显示待核实，不是策略资格；成本未知填 null。买卖须明确是否更新持仓，不能将计划当成交。',
    {command:{type:'string',enum:['holding','watchlist','trade','revision']},payload},['command','payload'],async(a,e)=>{
     const p={...a.payload}
     if(['trade','revision'].includes(a.command)){
