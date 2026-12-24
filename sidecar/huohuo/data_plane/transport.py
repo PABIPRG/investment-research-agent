@@ -114,6 +114,8 @@ def guarded_worker(kind, payload, *, timeout=15, limit=2_000_000):
                     permit()
                     proc.stdin.write(b"ok\n")
                     proc.stdin.flush()
+                elif line == b"rate_limited\n" and upstream == "mainland":
+                    raise ProviderUnavailableError("来源请求限流", code="RATE_LIMITED")
                 elif line.startswith(b"result ") and line.endswith(b"\n") and len(line) <= limit:
                     result = json.loads(line[7:])
                     if proc.wait() == 0:

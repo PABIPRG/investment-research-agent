@@ -28,6 +28,8 @@ def install(server):
     server.strategies.history.gateway = server.data_plane_gateway
     server.strategies.history.principal = server.config['principal']
     root = Path(server.config['database']).parent
+    server.data_plane_gateway.directory_root = root / "security-directory"
+    server.data_plane_gateway.directory_holdings = server.investment.directory_holdings
     server.transfer = TransferService(server.mandates.store, server.mandates.instance)
     server.market = MarketData(gateway=server.data_plane_gateway,principal=server.config['principal'])
     server.mandates.store.source_gateway = server.data_plane_gateway

@@ -55,6 +55,15 @@ def _failure(exc):
     return "unavailable"
 
 
+def _breaker_key(req, route):
+    cid = route.account.connection_id
+    if req.capability != "security_directory":
+        return cid
+    # One failing board must not block funds, direct lookups or another owner.
+    board = req.params.get("board") if route.upstream == "mainland" else None
+    return 'directory:' + digest([req.principal, cid, route.upstream, board, bool(req.symbol)])
+
+
 class DataGateway:
     def __init__(self, registry: DataProviderRegistry, *, limiter: TokenBucketLimiter | None = None,
                  breaker: CircuitBreaker | None = None, clock: Callable[[],float] = time.monotonic,
@@ -170,7 +179,7 @@ class DataGateway:
                 return
             if reason in ("unavailable","timeout","invalid"):
                 code = code or ("CONTRACT_MISMATCH" if reason == "invalid" else reason)
-                state = self.breaker.record_failure(cid,error_code=code,message=message)
+                state = self.breaker.record_failure(_breaker_key(req, route),error_code=code,message=message)
                 until = 0.
                 if state["status"] == "open":
                     until = reg._clock() + max(0., state["circuit_open_until"] - self.breaker._clock())
@@ -178,7 +187,7 @@ class DataGateway:
                                   consecutive_failures=state["consecutive_failures"], circuit_open_until=until,
                                   last_error_code=code, last_error_message=message)
             else:
-                self.breaker.record_success(cid)
+                self.breaker.record_success(_breaker_key(req, route))
                 reg.record_health(req.principal,cid,status="healthy")
 
     def _dispatch(self, run, req, routes, blocked):
@@ -193,7 +202,7 @@ class DataGateway:
             validate(self.registry,req,route)
             error_code = quality = None
             try:
-                if not self.breaker.allow_request(cid):
+                if not self.breaker.allow_request(_breaker_key(req, route)):
                     raise Rejected("circuit_open","circuit_open")
                 self._quota(run, req, route)
                 provider = self.registry.get_provider(c.adapter_id,req.principal)
@@ -255,7 +264,7 @@ class DataGateway:
                     reason, message = exc.reason, str(exc)
                 else:
                     return response, route
-            reasons[cid] = reason if reason == "rate_limited" else message
+            reasons[cid] = reason if reason == "rate_limited" or req.capability == "security_directory" else message
             self._record(run,req,route,reason,message,error_code,quality=quality)
             fallback = "unavailable" if reason in ("timeout","circuit_open") else reason
             if run.approved and reason == "timeout":

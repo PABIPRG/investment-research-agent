@@ -40,6 +40,10 @@ class _Directory:
     """Short-lived public identity only. Never share a snapshot across owners or grants."""
     def __init__(self):
         self.lock = threading.Lock()
+        self.boards = {}
+        self.single_locks = [threading.Lock() for _ in range(16)]
+        self.single = {}
+        self.reason = None
         self.identity_lock = threading.Lock()
         self.fund_lock = threading.Lock()
         self.names, self.queries = {}, {}
@@ -72,7 +76,12 @@ def _directory(access):
         owners = _directories.setdefault(access.gateway, {})
         old = owners.get(access.principal)
         if not old or old[0] != access.version:
-            owners[access.principal] = (access.version, _Directory())
+            fresh = _Directory()
+            # A change to CNINFO invalidates its hits but must not reset the
+            # independent exchanges' in-flight loads and timeout cooldowns.
+            if old and old[0][0] == access.directory_version:
+                fresh.lock, fresh.boards = old[1].lock, old[1].boards
+            owners[access.principal] = (access.version, fresh)
         return owners[access.principal][1]
 
 
@@ -84,10 +93,10 @@ def reset_cache():
         _lock, _name_records = _default.lock, _default.names
 
 
-def load_catalog():
+def load_catalog(board=None):
     from ..data_plane.transport import active, guarded_worker
     if active():
-        return guarded_worker("mainland",{},timeout=10)
+        return guarded_worker("mainland",{"board":board} if board else {},timeout=18 if board else 30)
     result = subprocess.run([sys.executable, '-m', 'huohuo.research_entities.security_search', '--catalog'],
                             capture_output=True, text=True, timeout=5, check=True, env=os.environ.copy())
     return json.loads(result.stdout)
@@ -137,8 +146,9 @@ def _search(query, loader=None, *, now=None, cache=None):
     keyword = normalize_text(text(query, 'query', 100)).casefold()
     current = time.time() if now is None else now
     stale = False
+    injected = cache is _default and loader is not None
     with cache.lock:
-        if (cache.catalog is None or current - cache.loaded >= TTL) and (loader is not None or current >= cache.retry):
+        if (cache.catalog is None or current - cache.loaded >= TTL) and (injected or current >= cache.retry):
             try:
                 rows = (loader or load_catalog)()
                 catalog = {}
@@ -155,12 +165,17 @@ def _search(query, loader=None, *, now=None, cache=None):
                 if cache.catalog and len(catalog) < len(cache.catalog) * .9:
                     raise ValueError('incomplete catalog')
                 cache.catalog, cache.loaded = list(catalog.values()), current
-            except Exception:
+                cache.retry, cache.reason = 0, None
+            except Exception as exc:
                 stale = True
-                if loader is None: cache.retry = current + CATALOG_RETRY
+                from .board_directory import failure_reason
+                cache.reason = failure_reason(exc)
+                if not injected:
+                    cache.retry = current + CATALOG_RETRY
         if cache.catalog is None or current - cache.loaded >= TTL: stale = True
-        rows, loaded = list(cache.catalog or []), cache.loaded
+        rows, loaded, reason = list(cache.catalog or []), cache.loaded, cache.reason
     source = {'provider':'AKShare stock_info_a_code_name','url':'https://www.akshare.xyz/data/stock/stock.html','fetched_at':datetime.fromtimestamp(loaded,timezone.utc).isoformat() if rows else None}
+    if reason: source["reason"] = reason
     ranked = []
     for item in rows:
         code, name = item['code'], item['name'].casefold()
@@ -464,6 +479,12 @@ def _lookup(query, loader=None, *, now=None, access=None):
                     sources.append({**SUGGEST_SOURCE, 'status': 'ok', 'fetched_at': current})
             except Exception:
                 sources.append({**SUGGEST_SOURCE, 'status': 'unavailable'})
+            if access and mainland and not public_keyword and explicit not in SOURCES:
+                from .board_directory import held_listing
+                held = held_listing(access, cache, keyword, explicit, current)
+                if _rank(held, keyword):
+                    rows.extend(held)
+                    sources.append({'provider':'交易所单证券核实','status':'ok'})
             unmatched = not _rank([r for r in rows if eligible(r.get('exchange'))], keyword)
             markets = market_targets(keyword, explicit, hints, unmatched=unmatched)
             markets = [m for m in markets if eligible(m)]
@@ -483,6 +504,21 @@ def _lookup(query, loader=None, *, now=None, access=None):
             if need_stocks and access and not access.allows('mainland'):
                 blocked.append('mainland')
                 sources.append({'provider':'AKShare stock_info_a_code_name','status':'unavailable','reason':'名录未启用'})
+            elif need_stocks and access and hasattr(access.gateway, 'directory_root'):
+                from .board_directory import targets, lookup as board_lookup
+                boards = [pool.submit(board_lookup, access, cache, key, keyword, current)
+                          for key in targets(keyword, explicit)]
+                for pending in boards:
+                    matches, source = pending.result()
+                    rows.extend(matches)
+                    sources.append(source)
+                    if source['status'] in ('unavailable','stale'):
+                        from .board_directory import alternate
+                        code = matches[0]['code'] if len(matches) == 1 else keyword
+                        backup = alternate(access, cache, code, current)
+                        if backup:
+                            rows.extend(backup)
+                            sources.append({'provider':'巨潮资讯 A 股披露主体名录','status':'ok'})
             elif need_stocks:
                 fallback = _search(keyword,(lambda:access.load('mainland')) if access else None,now=current,cache=cache)
                 sources.append({**fallback['source'], 'status': fallback['status']})
@@ -528,6 +564,9 @@ def _lookup(query, loader=None, *, now=None, access=None):
               'limitations': LIMITATIONS}
     if access:
         access.check()
+        failures = list(dict.fromkeys(s['reason'] for s in sources if s.get('reason') and s['status'] in ('unavailable','stale')))
+        if failures and not usable:
+            result['guidance'] = '；'.join(failures) + '。本轮无需重复请求，不能据此判断证券不存在。'
         # Only an explicit decision about an input attempted for this term
         # merits a setup action. A timeout or a valid partial hit does not.
         if status == 'unavailable' and not candidates:

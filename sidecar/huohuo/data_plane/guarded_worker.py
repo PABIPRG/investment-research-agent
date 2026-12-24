@@ -9,6 +9,10 @@ import threading
 from .transport import allowed_host
 
 
+class DirectoryRateLimit(Exception):
+    pass
+
+
 def _http(upstream, permit):
     import requests
     send = requests.adapters.HTTPAdapter.send
@@ -28,6 +32,9 @@ def _http(upstream, permit):
             response = send(self,request,*args,**kwargs)
         finally:
             context.authorized = False
+        if upstream == "mainland" and response.status_code == 429:
+            response.close()
+            raise DirectoryRateLimit()
         if 300 <= response.status_code < 400:
             response.close()
             raise ValueError("redirect blocked")
@@ -77,13 +84,19 @@ def main():
             import akshare as ak
             result = []
             # The combined SDK function also queries BSE. Keep exchange access independent.
-            for label in ("主板A股","科创板"):
+            board = payload.get("board")
+            if board not in (None, "sh", "star", "sz"):
+                raise ValueError("unsupported board")
+            for key, label in (("sh","主板A股"),("star","科创板")):
+                if board and board != key:
+                    continue
                 frame = ak.stock_info_sh_name_code(symbol=label)
                 result.extend({"code":str(code).zfill(6),"name":str(name)}
                               for code,name in zip(frame["证券代码"],frame["证券简称"]))
-            frame = ak.stock_info_sz_name_code(symbol="A股列表")
-            result.extend({"code":str(code).zfill(6),"name":str(name)}
-                          for code,name in zip(frame["A股代码"],frame["A股简称"]))
+            if board in (None, "sz"):
+                frame = ak.stock_info_sz_name_code(symbol="A股列表")
+                result.extend({"code":str(code).zfill(6),"name":str(name)}
+                              for code,name in zip(frame["A股代码"],frame["A股简称"]))
         elif kind == "akshare":
             _http(upstream,permit)
             from .akshare_worker import execute_request
@@ -98,4 +111,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except DirectoryRateLimit:
+        sys.stdout.write("rate_limited\n")

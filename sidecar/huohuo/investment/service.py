@@ -54,6 +54,13 @@ class Investment:
                 'risk_policy':risk_policy(document.get('risk_profile')),
                 'risk_profile_history':copy.deepcopy(document.get('risk_profile_history', [])),
                 'cost_analysis':cost_analysis([{**x,'name':x['display_name']} for x in holdings],document.get('holdings_recorded',False))}
+    def directory_holdings(self, principal, keyword):
+        """Only a matching saved binding can seed revalidation. Never export position facts."""
+        _, document, _ = self._load(principal)
+        bindings = document.get('security_bindings', {})
+        return [(row['ticker'], bindings[row['ticker']]) for row in document['default']
+                if row['ticker'] in bindings and keyword in (row['ticker'], (row.get('name') or '').casefold())]
+
     def read(self,principal):
         version,document,updated=self._load(principal)
         value=self._view(version,document,updated)

@@ -214,6 +214,11 @@ def resolve(query, catalog=None, prior=(), mention_texts=None, *, collection_pro
             local=Context([],['ENTITY_01_02'],context.portfolio_members)
         # 同码股票的旧确认不能替代这次明确的指数请求。普通代码查询仍由用户消歧。
         numeric_code = re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?', m.raw_text, re.I)
+        if numeric_code and not suffix:
+            # A leading instrument type is as explicit as a trailing one.
+            prefix = re.search(r'(股票|个股|基金|ETF)\s*$', query[:m.start_offset], re.I)
+            if prefix:
+                suffix = '股票' if prefix[1] in ('股票','个股') else '基金'
         if numeric_code or (suffix and any(c.entity_type_code == 'ENTITY_01_03' for c in candidates)):
             after = query[m.end_offset:]
             explicit_index = not suffix and (re.match(r'^\s*(?:的\s*)?(?:指数(?!基金)|点位)', after)
