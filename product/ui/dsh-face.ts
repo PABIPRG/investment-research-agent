@@ -82,7 +82,7 @@ export interface DshUiContext {
     }
   }
   uiConversation: {
-    userText: { register(rule: unknown): () => void }
+    userText?: { register(rule: unknown): () => void }
     events: {
       register(
         rule: import('@deepseek-ai/dsh-client-ui-conversation/client').ConversationNodeDefinition,

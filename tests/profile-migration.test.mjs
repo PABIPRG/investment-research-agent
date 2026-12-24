@@ -161,16 +161,35 @@ function fixture(t, options = {}) {
   return { root, home, web, target, old, data, config, calls, migrate, run }
 }
 
-test('migration checks the target host range, even when the disabled-by-host legacy plugin only admits the old DSH', async (t) => {
+test('migration continues after unrecognized and out-of-range host version warnings', async (t) => {
+  for (const version of ['unknown', '0.3.0-rc.5']) {
+    const f = fixture(t)
+    const messages = []
+    const result = await f.migrate({
+      release,
+      run: (args, stage) => (args[0] === '--version' ? version : f.run(args, stage)),
+      report: (message) => messages.push(message),
+    })
+    assert.equal(result.status, 'migrated')
+    assert.ok(messages.some((message) => /DSH/.test(message) && /提示/.test(message)))
+  }
+})
+
+test('migration reports an untested host once and preserves identity', async (t) => {
   t.mock.property(process.versions, 'node', '24.22.3')
   const f = fixture(t)
   const runWith = (host) => (args, stage) => (args[0] === '--version' ? host : f.run(args, stage))
   const target = { ...release, dsh: candidate.engines.dsh }
-  await assert.rejects(f.migrate({ release: target, run: runWith('0.3.0-alpha.1') }), /DSH/)
   assert.deepEqual(readdirSync(f.root), ['private dsh'])
   assert.equal(existsSync(f.target), false)
   assert.ok(read(join(f.web, 'package.json')).dependencies[name])
-  const outcome = await f.migrate({ release: target, run: runWith('0.3.0-rc.4') })
+  const messages = []
+  const outcome = await f.migrate({
+    release: target,
+    run: runWith('9.0.0-beta.1'),
+    report: (message) => messages.push(message),
+  })
+  assert.equal(messages.filter((message) => /9\.0\.0-beta\.1.*未验证/.test(message)).length, 1)
   assert.equal(outcome.status, 'migrated')
   assert.equal(read(join(f.data, 'instance.json')).principal, f.config.principal)
   assert.equal(existsSync(join(f.web, 'node_modules', name)), false)

@@ -17,6 +17,41 @@ import { fenceEvidenceLinks } from '../product/dsh-plugin/agent.js'
 import { apply as applyProduct, installChatCapabilities } from '../product/chat/tools.js'
 import { connectionHandler } from '../product/dsh-plugin/connection.js'
 import { connectedTool } from '../product/chat/connection.js'
+import { apply as applyPlugin } from '../product/dsh-plugin/index.js'
+
+test('宿主接口有差异时只提醒具体方法，继续实际启动流程', async (t) => {
+  const warnings: string[] = []
+  t.mock.method(console, 'warn', (message: string) => warnings.push(message))
+  const reachedRuntime = new Error('test runtime boundary')
+  const services = {
+    connection: { fetch: { register() {} } },
+    workspaceRegistry: { initializeDefault() {}, list() {} },
+    agentDefaultModel: { currentSelection() {} },
+    llm: { resolveModelInfo() {}, prepareCall() {} },
+  }
+  for (const [name, missing] of [
+    ['workspaceRegistry.initializeDefault', { workspaceRegistry: { list() {} } }],
+    ['workspaceRegistry.list', { workspaceRegistry: { initializeDefault() {} } }],
+    ['agentDefaultModel.currentSelection', { agentDefaultModel: {} }],
+    ['llm.prepareCall', { llm: { resolveModelInfo() {} } }],
+    ['llm.resolveModelInfo', { llm: { prepareCall() {} } }],
+    ['connection.fetch.register', { connection: { fetch: {} } }],
+  ] as const) {
+    const ctx = {
+      ...services,
+      ...missing,
+      get profileContext() {
+        throw reachedRuntime
+      },
+    }
+    await assert.rejects(
+      applyPlugin(ctx as unknown as Parameters<typeof applyPlugin>[0]),
+      (error: Error) => error === reachedRuntime,
+    )
+    assert.ok(warnings.pop()?.includes(name))
+    assert.equal(warnings.length, 0)
+  }
+})
 
 const userToken = 'user-token-123456789012345678901234'
 const workerToken = 'worker-token-must-never-be-retained'

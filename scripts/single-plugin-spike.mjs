@@ -17,6 +17,7 @@ const installed = join(profile, 'node_modules/@pab-iprg/huohuo-dsh')
 const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
 assert.equal(manifest.name, '@pab-iprg/huohuo-dsh')
 const overlay = join(root, 'controlled.patch.yml')
+const matrix = process.env.HUOHUO_SPIKE_MATRIX === '1'
 const phase7 = process.env.HUOHUO_PHASE7 === '1'
 const phase5 = phase7 || process.env.HUOHUO_PHASE5 === '1'
 const phase4 = phase5 || process.env.HUOHUO_PHASE4 === '1'
@@ -47,7 +48,9 @@ ${modelPhase ? '' : `- id: agent-default-model
     model: controlled-host
 `}- insert:
     - id: single-plugin-fixture
-      name: ${JSON.stringify(join(source, phase7 ? 'lib/tests/phase4-model.js' : phase5 ? 'lib/tests/phase5-model.js' : phase4 ? 'lib/tests/phase4-model.js' : modelPhase ? 'lib/tests/phase3-model.js' : 'lib/tests/single-plugin-model.js'))}
+      name: ${JSON.stringify(join(source, matrix ? 'lib/tests/dsh-matrix-model.js' : phase7 ? 'lib/tests/phase4-model.js' : phase5 ? 'lib/tests/phase5-model.js' : phase4 ? 'lib/tests/phase4-model.js' : modelPhase ? 'lib/tests/phase3-model.js' : 'lib/tests/single-plugin-model.js'))}
+${matrix ? `    - id: matrix-exit
+      name: ${JSON.stringify(join(source, 'lib/tests/mandate-uat-exit.js'))}` : ''}
 `, { mode: 0o600 })
 const child = spawn(process.execPath, [host, profileName, '--patch', overlay, '--host', '127.0.0.1', '--port', process.env.HUOHUO_SPIKE_WEB_PORT ?? '19257', '--no-open'], {
   cwd: root, stdio: ['pipe', 'pipe', 'pipe'], env: {
@@ -73,6 +76,12 @@ for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
     console.log('DSH authenticated entry ready; private runtime.json saved. Business preparation runs inside plugin.')
   }
 })
+// In matrix runs the parent owns stdin. EOF asks the fixture to exit via appExit.
+if (matrix) {
+  process.stdin.once('end', () => child.stdin.end())
+  process.stdin.resume()
+  child.once('exit', () => process.stdin.pause())
+}
 const stop = () => child.kill('SIGTERM')
 process.once('SIGINT', stop); process.once('SIGTERM', stop)
 child.once('error', console.error)

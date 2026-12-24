@@ -31,6 +31,9 @@ const tableText = value => String(value).replaceAll('|', '&#124;').replaceAll('\
 export function releaseBody({ version, filename, sha256, source, repository, runId, manifest, changes }) {
   // Promotion can point at an older artifact that predates the setup command.
   const setup = manifest.bin?.['huohuo-dsh'] === 'setup.js'
+  const dsh = manifest.engines?.dsh === '*'
+    ? '不限版本号，需提供火火所用的接口'
+    : tableText(manifest.engines?.dsh ?? '见包内 engines')
   const migrate = setup && manifest.huohuo?.profileMigration === 1
     ? `**旧版用户**请先停止使用同一 DSH 数据目录的进程，保留旧插件，运行 \`npx ${packageName}@${version} migrate\` 并确认。程序会备份、迁移记录并恢复原生 Web。没有旧安装时直接退出，已有业务记录时不会覆盖目标。见[老用户切换指南](https://github.com/${repository}/blob/${source}/docs/老用户切换指南.md)。\n\n`
     : ''
@@ -62,7 +65,7 @@ ${update}打开当前 DSH 进程打印的完整认证地址。模型在 DSH 设�
 
 | 产物 | 适用环境 | 架构 | 交付形式 | 用途与限制 |
 | --- | --- | --- | --- | --- |
-| \`${packageName}@${version}\` | DSH ${tableText(manifest.engines?.dsh ?? '见包内 engines')}；Node ${tableText(manifest.engines?.node ?? '见包内 engines')} | JS 插件；Python 依赖按平台准备 | npm latest | 需要 DSH 宿主，不是独立桌面程序 |
+| \`${packageName}@${version}\` | DSH ${dsh}，Node ${tableText(manifest.engines?.node ?? '见包内 engines')} | JS 插件；Python 依赖按平台准备 | npm latest | 需要 DSH 宿主，不是独立桌面程序 |
 | \`${filename}\` | 与 npm 插件相同 | 同上 | 本 Release 附件 | 与 npm 原包 SHA-512 一致，可通过 dsh plugin add 安装 |
 | \`SHA256SUMS\` | 不限 | 不限 | 本 Release 附件 | 校验 tgz，非代码签名或公证 |
 | Source code ZIP / tar.gz | 开发环境 | 不适用 | GitHub 自动源码包 | 不是预构建插件 |

@@ -12,9 +12,16 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { assertDshHost, supportsDsh } from '../runtime/dsh-compatibility.mjs'
 import { acquireLock, atomicJSON } from './bootstrap/state.js'
-import { dsh, inspect, name, setupProfile, type Run, type Release } from './profile-setup.js'
+import {
+  checkProfileHost,
+  dsh,
+  inspect,
+  name,
+  setupProfile,
+  type Run,
+  type Release,
+} from './profile-setup.js'
 import { prepareProfileData, assertEmptyTrial, assertUnchanged } from './profile-data.js'
 
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false })
@@ -238,9 +245,8 @@ export async function migrateProfile({
   const old = await legacyInstallation(home)
   if (!old) return { status: 'not-legacy' }
   if (!(await confirm(old.plugin.version))) return { status: 'cancelled' }
-  // The old Web plugin is read and removed, never started. Only the new
-  // distribution has to support this host. Check before taking locks/backing up.
-  const host = assertDshHost(run(['--version'], home).trim(), release.dsh)
+  // Neither an old Web plugin nor an unfamiliar host version blocks migration.
+  checkProfileHost(home, release.dsh, run, report)
   const profiles = join(home, 'profiles'),
     web = join(profiles, 'web'),
     source = join(web, dataDir)
@@ -254,7 +260,6 @@ export async function migrateProfile({
   let stage: string | undefined
   try {
     const existing = await destination(target, release)
-    if (existing && !supportsDsh(host, existing.component.dsh)) throw Error(conflict)
     const current = await legacyInstallation(home)
     if (!isDeepStrictEqual(current, old)) throw Error(changed)
     unlocks.push(await lock(owner))
@@ -278,12 +283,7 @@ export async function migrateProfile({
       await setupProfile({ home: stage, release, tarball, run })
     } else mkdirSync(candidate, { recursive: true, mode: 0o700 })
     const component = existing?.component ?? (await inspect(candidate))
-    if (
-      !component ||
-      component.version !== release.version ||
-      component.id !== release.id ||
-      !supportsDsh(host, component.dsh)
-    )
+    if (!component || component.version !== release.version || component.id !== release.id)
       throw Error(conflict)
     report('正在核对实例身份、数据库和业务文件…')
     const prepared = join(candidate, dataDir)

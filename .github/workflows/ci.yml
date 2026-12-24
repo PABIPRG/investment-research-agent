@@ -48,7 +48,7 @@ jobs:
       - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: 测试安装入口与源码导出保护
-        run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs tests/verify-npm-release.test.mjs tests/github-release.test.mjs tests/server-update.test.mjs
+        run: node --test tests/local-plugin-entry.test.mjs tests/export-handoff-guard.test.mjs tests/source-privacy.test.mjs tests/verify-npm-release.test.mjs tests/github-release.test.mjs tests/server-update.test.mjs tests/dsh-matrix.test.mjs
       - name: 验证精选源码导出与发布脚本
         run: |
           npm run handoff
@@ -62,6 +62,7 @@ jobs:
           lib/tests/security-bridge.test.js lib/tests/investment-bridge.test.js
           lib/tests/notification-entry.test.js lib/tests/browser-login.test.js lib/tests/navigation.test.js
           lib/tests/dsh-plugin.test.js lib/tests/source-evidence.test.js
+          lib/tests/dsh-plugin-preset.test.js lib/tests/workspace-files.test.js lib/tests/chat-upgrade.test.js
           lib/tests/product-connection.test.js lib/tests/deliverables.test.js
           lib/tests/capabilities.test.js lib/tests/brand-assets.test.js
           lib/tests/entity-tools.test.js lib/tests/entity-presentation.test.js lib/tests/research-tools.test.js

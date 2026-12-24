@@ -9,7 +9,12 @@ const out = resolve(process.env.HUOHUO_SMOKE_OUT)
 const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
 assert.equal(runtime.model, 'controlled')
 assert.equal(runtime.provider, 'synthetic')
-const root = join(runtime.instance, 'workspace')
+const root = join(
+  runtime.instance,
+  runtime.environment === 'controlled local single-plugin spike'
+    ? 'conversation-workspace'
+    : 'workspace',
+)
 const outside = join(runtime.instance, '外部合成资料.txt')
 const again = process.env.HUOHUO_SMOKE_REUSE === '1'
 const report = { status: 'not-tested', data: 'synthetic', model: 'controlled', checks: [] }
@@ -44,10 +49,12 @@ const download = async (name, path) => {
   assert.deepEqual(await readFile(saved), await readFile(path))
 }
 const denied = async (path) => {
-  const result = await page
-    .context()
-    .request.get(origin + '/api/file?' + new URLSearchParams({ path }))
-  assert.ok([403, 404].includes(result.status()), '裸路径不应返回文件内容 ' + result.status())
+  for (const method of ['GET', 'HEAD']) {
+    const result = await page
+      .context()
+      .request.fetch(origin + '/api/file?' + new URLSearchParams({ path }), { method })
+    assert.ok([403, 404].includes(result.status()), '裸路径不应返回文件内容 ' + result.status())
+  }
 }
 const previewHtml = async () => {
   await page.locator('iframe[data-html-preview]').last().waitFor({ timeout: 12000 })
@@ -97,6 +104,7 @@ try {
     pass(name + ' 原生卡片保留，下载与当前文件字节一致')
   }
   await denied(join(root, '手记/访谈.html'))
+  await denied(root)
   pass('即使文件已经通过对话交付，未绑定会话的裸路径仍然被拒绝')
   await open('访谈.html')
   await previewHtml()
@@ -107,7 +115,11 @@ try {
   const viewer = page.locator('[data-document-viewer-menu]:visible').last()
   await viewer.click()
   await page.getByText('代码', { exact: true }).last().click()
-  await page.locator('[data-code-preview]').filter({ hasText: '<!doctype html>' }).last().waitFor()
+  await page
+    .locator('[data-code-preview], [data-code-viewer]')
+    .filter({ hasText: '<!doctype html>' })
+    .last()
+    .waitFor()
   await viewer.click()
   await page.getByText('HTML', { exact: true }).last().click()
   await previewHtml()

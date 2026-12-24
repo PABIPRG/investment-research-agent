@@ -23,7 +23,7 @@
     - id: huohuo-file-media
       name: '@huohuo/research-agent/files'
       isolate: { fs: huohuo-media }
-      inject: [huohuoFiles]
+      inject: [huohuoFiles, workspaceRegistry]
       config: { surface: media }
 - id: agent-preset-registry
   config:
@@ -52,19 +52,13 @@
             config:
               - id: huohuo-file-scope
                 name: '@huohuo/research-agent/files'
-                inject: [huohuoFiles, tools, workingDirectory, sandboxPolicy, approval]
+                inject: [huohuoFiles, tools, sandboxPolicy, approval]
                 config: { surface: tools }
               - id: fs-observation-policy
                 name: '@deepseek-ai/dsh-fs-observation-policy'
               - id: tool-fs
-                name: '@deepseek-ai/dsh-tool-fs'
-                config: { readImage: false }
-              - id: huohuo-file-images
                 name: '@huohuo/research-agent/files'
-                inject: [fs, workingDirectory, systemPrompt, tools]
-                config: { surface: images }
-              - id: present
-                name: '@deepseek-ai/dsh-tool-present'
+                config: { surface: native }
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: tool-ask-user

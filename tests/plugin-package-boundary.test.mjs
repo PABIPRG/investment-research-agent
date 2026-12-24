@@ -47,6 +47,9 @@ test('only the explicit setup helper is allowed and npx cannot bring its own DSH
 })
 test('the package requires its stated DSH range across peers without a bundled or directly installed host', () => {
   const host = '@deepseek-ai/dsh'
+  assert.equal(manifest.engines.dsh, '*')
+  assert.equal(manifest.peerDependencies[host], '*')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '*')
   for (const extra of [
     { engines: {} },
     { peerDependencies: { ...manifest.peerDependencies, [host]: undefined } },

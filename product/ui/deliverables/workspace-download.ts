@@ -1,4 +1,4 @@
-import { basename } from 'node:path'
+import { basename, isAbsolute, resolve } from 'node:path'
 import type { WorkspaceFiles } from '../../chat/workspace-files.js'
 
 /** Native present refers to the current file. The caller obtains both root and
@@ -10,8 +10,12 @@ export async function downloadWorkspaceFile(
   signal: AbortSignal,
 ): Promise<Response> {
   const { fs } = access
+  // Older present events retain the original relative path. Only the stored
+  // session root can anchor it. Keep checking the resolved target for redirects.
+  if (!isAbsolute(root)) throw Error('无法确认交付时的会话目录')
+  const expected = isAbsolute(path) ? path : resolve(root, path)
   const file = await access.forPreview(root, path, signal)
-  if (fs.processPath(file) !== path) throw Error('交付文件位置已改变')
+  if (fs.processPath(file) !== expected) throw Error('交付文件位置已改变')
   const initial = await fs.stat(file, signal)
   if (initial?.type !== 'file' || initial.size === undefined) throw Error('交付文件不可用')
   const size = initial.size

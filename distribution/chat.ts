@@ -21,34 +21,34 @@ async function chatFiles(config: Instance) {
     dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@huohuo/chat-bundle'] } },
   }, null, 2) + '\n'
   const patch = await readFile(join(packageRoot, 'product/bundle/chat.patch.yml'), 'utf8')
-  const legacyPatch = await readFile(join(packageRoot, 'product/bundle/chat-legacy.patch.yml'), 'utf8')
-  const interactionsPrevious = await readFile(join(packageRoot, 'product/bundle/chat-before-interactions.patch.yml'), 'utf8')
-  const skillsPrevious = await readFile(join(packageRoot, 'product/bundle/chat-before-skills.patch.yml'), 'utf8')
-  const apiKeyPrevious = await readFile(join(packageRoot, 'product/bundle/chat-before-api-key.patch.yml'), 'utf8')
-  const modelMenuPrevious = await readFile(join(packageRoot, 'product/bundle/chat-before-model-menu.patch.yml'), 'utf8')
-  // 上一版仅开启了启动密钥引导；接受该已知差异并迁移，保留用户 Profile 配置。
-  const startupPromptPrevious = patch.replace('credentialOnboarding: false', 'credentialOnboarding: true')
-  const queryPatch = await readFile(join(packageRoot, 'product/bundle/chat-query.patch.yml'), 'utf8')
+  const previousPatches = await Promise.all([
+    'chat-legacy.patch.yml', 'chat-query.patch.yml', 'chat-before-interactions.patch.yml',
+    'chat-before-skills.patch.yml', 'chat-before-api-key.patch.yml', 'chat-before-model-menu.patch.yml',
+  ].map(name => readFile(join(packageRoot, 'product/bundle', name), 'utf8')))
+  const beforeNativeFiles = await readFile(join(packageRoot, 'product/bundle/chat-before-native-files.patch.yml'), 'utf8')
+  // Only these two managed presets also allowed the startup credential prompt.
+  previousPatches.push(beforeNativeFiles, ...[beforeNativeFiles, patch].map(content =>
+    content.replace('credentialOnboarding: false', 'credentialOnboarding: true')))
   const legacyManifest = JSON.parse(manifest)
   delete legacyManifest.dependencies['@huohuo/chat-ui']
   const bundle = JSON.stringify({ name: '@huohuo/chat-bundle', version: '1.0.0', private: true,
     dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '0.2.1-rc.2' } }, null, 2) + '\n'
   return { directory, patch, files: [
-    { name: 'package.json', content: manifest, legacy: JSON.stringify(legacyManifest, null, 2) + '\n' },
-    { name: 'chat-bundle/package.json', content: bundle, legacy: bundle },
-    { name: 'chat-bundle/cordis.patch.yml', content: patch, legacy: legacyPatch, previous: queryPatch, interactionsPrevious, skillsPrevious, apiKeyPrevious, modelMenuPrevious, startupPromptPrevious },
+    { name: 'package.json', content: manifest, previous: [JSON.stringify(legacyManifest, null, 2) + '\n'] },
+    { name: 'chat-bundle/package.json', content: bundle, previous: [] },
+    { name: 'chat-bundle/cordis.patch.yml', content: patch, previous: previousPatches },
   ] }
 }
 
 /** Check every product-owned file before touching either profile or the installed package. */
 export async function validateChatUpgrade(config: Instance): Promise<void> {
   const { directory, files } = await chatFiles(config)
-  for (const { name, content, legacy, previous, interactionsPrevious, skillsPrevious, apiKeyPrevious, modelMenuPrevious, startupPromptPrevious } of files) {
+  for (const { name, content, previous } of files) {
     const path = join(directory, name)
     let current: string
     try { current = await readFile(path, 'utf8') }
     catch (error: any) { if (error.code === 'ENOENT') continue; throw error }
-    if (!sameConfig(name, current, content) && !sameConfig(name, current, legacy) && !(previous && sameConfig(name, current, previous)) && !(interactionsPrevious && sameConfig(name, current, interactionsPrevious)) && !(skillsPrevious && sameConfig(name, current, skillsPrevious)) && !(apiKeyPrevious && sameConfig(name, current, apiKeyPrevious)) && !(modelMenuPrevious && sameConfig(name, current, modelMenuPrevious)) && !(startupPromptPrevious && sameConfig(name, current, startupPromptPrevious))) throw new Error(`聊天 Profile 已有不同配置，不覆盖：${path}`)
+    if (!sameConfig(name, current, content) && !previous.some(value => sameConfig(name, current, value))) throw new Error(`聊天 Profile 已有不同配置，不覆盖：${path}`)
   }
 }
 
@@ -57,14 +57,14 @@ export async function installChat(config: Instance, refresh = false): Promise<vo
   const { directory, patch, files } = await chatFiles(config)
   const revision = createHash('sha256').update(patch).update(await readFile(join(packageRoot, 'ui/client.js'))).digest('hex')
   await mkdir(join(directory, 'chat-bundle'), { recursive: true, mode: 0o700 })
-  for (const { name, content, legacy, previous, interactionsPrevious, skillsPrevious, apiKeyPrevious, modelMenuPrevious, startupPromptPrevious } of files) {
+  for (const { name, content, previous } of files) {
     const path = join(directory, name)
     try { await writeFile(path, content, { flag: 'wx', mode: 0o600 }) }
     catch (error: any) {
       if (error.code !== 'EEXIST') throw error
       const current = await readFile(path, 'utf8')
       if (!sameConfig(name, current, content)) {
-        if (!sameConfig(name, current, legacy) && !(previous && sameConfig(name, current, previous)) && !(interactionsPrevious && sameConfig(name, current, interactionsPrevious)) && !(skillsPrevious && sameConfig(name, current, skillsPrevious)) && !(apiKeyPrevious && sameConfig(name, current, apiKeyPrevious)) && !(modelMenuPrevious && sameConfig(name, current, modelMenuPrevious)) && !(startupPromptPrevious && sameConfig(name, current, startupPromptPrevious))) throw new Error(`聊天 Profile 已有不同配置，不覆盖：${path}`)
+        if (!previous.some(value => sameConfig(name, current, value))) throw new Error(`聊天 Profile 已有不同配置，不覆盖：${path}`)
         await writeFile(path + '.before-chat-shell', current, { mode: 0o600, flag: 'wx' }).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error })
         await writeFile(path, content, { mode: 0o600 })
       }

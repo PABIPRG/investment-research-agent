@@ -16,7 +16,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { runAttempt, workerLoop, type RuntimeFactory } from '../../distribution/worker.js'
 import { request, type Instance } from '../../distribution/instance.js'
 import { initializeConversationWorkspace } from './workspace.js'
-import { assertDshHost } from '../../runtime/dsh-compatibility.mjs'
+import { dshWarnings } from '../../runtime/dsh-compatibility.mjs'
 import { acquireLock, atomicJSON } from '../../distribution/bootstrap/state.js'
 import { interruptProcessTree } from '../../distribution/processes.js'
 import { prepareEnvironment, componentRelease, checkComponentCompatibility, activateComponents, DependencySourceError, type Command, type PreparationProgress } from '../../distribution/plugin-environment.js'
@@ -162,7 +162,8 @@ export class PluginRuntime {
     const hostManifest = new URL(import.meta.resolve('@deepseek-ai/dsh/package.json'))
     const host = JSON.parse(await readFile(hostManifest, 'utf8'))
     const plugin = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'))
-    assertDshHost(host.version, plugin.engines?.dsh)
+    for (const warning of dshWarnings(host.version, plugin.engines?.dsh, process.versions.node, host.engines?.node))
+      console.warn(warning)
     await mkdir(this.root, { recursive: true, mode: 0o700 })
     if (!this.unlock) {
       try { this.unlock = await acquireLock(join(this.root, 'runtime-owner.lock')) }

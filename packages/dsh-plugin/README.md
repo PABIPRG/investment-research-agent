@@ -84,13 +84,9 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 ## 版本兼容性
 
-本包支持以下组合。用 `dsh --version` 和 `node --version` 查看本机版本。核对 npm 默认版的要求请看[安装常见问题](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md#版本兼容性)。
+本包的 `engines.dsh` 为 `*`。DSH 正式版和预发布版均可尝试。版本读取失败、未验证的宿主或 Node.js 超出声明范围时，火火只提示并继续。安装和启动会检查 Web 组件、工作区、连接和模型接口。缺少必需接口时，请按提示检查宿主安装。部分旧版 DSH 将已发送的委托和摘录引用显示为普通文本，无法点击跳转。
 
-| DSH | 可用的 Node.js |
-| --- | --- |
-| `0.2.1-rc.2` 至 `0.2.1-rc.5` | 24.x ≥ 24.8.0 或 26.x |
-| `0.2.2-rc.1` 至 `0.2.2-rc.5` | 24.x ≥ 24.9.0 或 26.x |
-| `0.3.0-rc.1` 至 `0.3.0-rc.4` | 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1 |
+用 `dsh --version` 和 `node --version` 查看本机版本。火火推荐使用 Node.js 24.x（≥ 24.8.0）或 26.x。请同时参考 DSH 的要求。例如 DSH `0.3.0-rc.5` 需要 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1。旧插件仍使用各自声明的范围，见[版本兼容性](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md#版本兼容性)。
 
 ## 数据、更新与回退
 

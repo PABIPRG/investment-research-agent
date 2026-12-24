@@ -279,6 +279,12 @@ test('notes map actual assets to installation and explicitly preserve preview an
   assert.ok(body.includes(`dsh plugin --profile web add ${packageName}@${version}`))
   assert.ok(!body.includes('npx '))
 })
+test('release notes distinguish open DSH admission from legacy package limits', () => {
+  const body = dsh => releaseBody({ version, filename, sha256, source, repository, runId: 42,
+    manifest: { ...manifest, engines: { ...manifest.engines, dsh } } })
+  assert.ok(body('*').includes('DSH 不限版本号，需提供火火所用的接口'))
+  assert.ok(body('0.2.1-rc.2').includes('DSH 0.2.1-rc.2'))
+})
 test('a release with setup installs its own version and keeps updates in the original profile', () => {
   const body = releaseBody({ version,filename,sha256,source,repository,runId:42,
     manifest:{...manifest, bin:{'huohuo-dsh':'setup.js'}} })
