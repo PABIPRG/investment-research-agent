@@ -7,6 +7,7 @@ import {createInvestmentTools,investmentQuestion} from '../product/chat/investme
 import {createPersonalizationBridge} from '../product/ui/personalization/bridge.js'
 import {runPositionAttempt} from '../distribution/position-worker.js'
 import {createResearchReviewTools} from '../product/chat/research-review-tools.js'
+import {personalizationQuestion} from '../product/personalization-summary.js'
 const exec={agent:{session:{id:'inheritance-session'}},callId:'inheritance-test',signal:new AbortController().signal} as any
 const pid='00000000-0000-4000-8000-000000000001'
 const confirmed={answers:[{id:'business-confirm',selected:['确认执行']}]}
@@ -46,6 +47,19 @@ test('聊天阅读工具绑定同一学习服务，模型不能覆盖来源、�
     for(const field of ['surface','session_id','timestamp','ticker','context'])await assert.rejects(()=>t.execute({...a,[field]:'forged'},exec))
     assert.equal(calls,1)
   }finally{globalThis.fetch=original}
+})
+test('陪伴偏好使用现有个性化预览确认契约',async()=>{
+  const t=createPersonalizationTools('http://127.0.0.1:18880','fixture',async(q)=>{
+    assert.match((q as any)[0].question,/关注不等于持仓/)
+    assert.match((q as any)[0].question,/不授予委托、通知、交易/)
+    return confirmed
+  })
+  const preview=t.find(x=>x.name==='preview_personalization_change') as any
+  assert.ok(preview.parameters.properties.action.enum.includes('guidance'))
+  assert.equal(preview.parameters.properties.guidance.maxLength,1000)
+  const question=personalizationQuestion({payload:{action:'guidance',guidance:'关注不等于持仓'}})
+  assert.match(question,/关注不等于持仓/)
+  assert.match(question,/不授予委托、通知、交易/)
 })
 test('自然语言完整映射仍逐项展示原生确认；取消不保存',async()=>{
   const original=globalThis.fetch

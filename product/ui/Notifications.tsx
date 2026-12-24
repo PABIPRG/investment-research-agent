@@ -1,3 +1,4 @@
+import { StatusTag } from './shared/StatusTag.js'
 import { useSnapshot } from './shared/useSnapshot.js'
 import { ReadFeedback } from './shared/ReadFeedback.js'
 import page from './shared/Page.module.css'
@@ -6,21 +7,31 @@ import { useState } from 'react'
 import business from './Business.module.css'
 import panel from './shared/Panel.module.css'
 import type { EditSection } from './notifications/editor-model.js'
+import { notificationDraft, notificationPatch } from './notifications/editor-model.js'
+import { ChannelCards } from './notifications/ChannelCards.js'
+import notifyCss from './notifications/Channels.module.css'
+import { GeneralSettings } from './notifications/GeneralSettings.js'
 import { channelLabels, decisionText, deliveryLabels, type Config } from './notifications/model.js'
 import { NotificationTestDialog } from './notifications/NotificationTestDialog.js'
 import { NotificationTestHistory } from './notifications/NotificationTestHistory.js'
 import { NotificationEditor } from './notifications/NotificationEditor.js'
+import { WebPushPanel } from './webpush/WebPushPanel.js'
 import css from './Query.module.css'
-import { request } from './shared/api.js'
+import { errorText, request } from './shared/api.js'
 type Receipt = {
+  kind?: 'mandate' | 'strategy_signal' | 'evolution_preview' | 'evolution_applied'
   decision_id: string
   mandate_id: string
+  signal_id?: string
+  strategy_id?: string
+  preview_token?: string
   channel: string
   status: string
   decision_detail: string
   message_body?: string
   reason_code: string
   detail: string
+  device_results?: { id: string; label: string; status: string; detail: string }[]
 }
 export function NotificationsPage({
   visit,
@@ -31,7 +42,9 @@ export function NotificationsPage({
     [revision, setRevision] = useState(0),
     [notice, setNotice] = useState(''),
     [testChannel, setTestChannel] = useState<string>(),
-    [testRefresh, setTestRefresh] = useState(0)
+    [testRefresh, setTestRefresh] = useState(0),
+    [toggling, setToggling] = useState(false),
+    [toggleError, setToggleError] = useState('')
   const snapshot = useSnapshot<{ config: Config; rows: Receipt[] }>(
     `notifications:${revision}`,
     async (signal) => {
@@ -41,12 +54,32 @@ export function NotificationsPage({
       ])
       return { config, rows: result.items }
     },
-    { paused: !!section || !!testChannel, pollMs: () => 60000 },
+    { paused: !!section || !!testChannel || toggling, pollMs: () => 60000 },
   )
   const config = snapshot.data?.config,
     rows = snapshot.data?.rows ?? [],
     loading = snapshot.loading,
     error = snapshot.error
+
+  const toggleMaster = async (enabled: boolean) => {
+    if (!config || toggling) return
+    setToggling(true)
+    setToggleError('')
+    setNotice('')
+    try {
+      const draft = { ...notificationDraft(config, 'general'), enabled }
+      const next = await request<Config>(
+        'notification-config',
+        notificationPatch(config, 'general', draft),
+      )
+      snapshot.replace((old) => (old ? { ...old, config: next } : old))
+      setNotice(next.enabled ? '已开启提醒总开关。' : '已关闭提醒总开关，不再发送新提醒。')
+    } catch (e) {
+      setToggleError(errorText(e))
+    } finally {
+      setToggling(false)
+    }
+  }
   return (
     <main className={`${page.surface} ${business.page}`}>
       <header className={`${page.header} ${business.header}`}>
@@ -77,104 +110,54 @@ export function NotificationsPage({
           <section className={panel.panel} aria-labelledby="notify-general">
             <div className={panel.head}>
               <h2 id="notify-general">提醒总设置</h2>
-              <p>对所有委托的提醒生效。</p>
+              <p>对委托提醒和策略买卖信号生效。</p>
             </div>
-            <div className={panel.row}>
-              <div>
-                <span>提醒</span>
-                <b>{config.enabled ? '已开启' : '已关闭'}</b>
-              </div>
-              <button disabled={!!error} onClick={() => setSection('general')}>
-                调整总开关
-              </button>
-            </div>
-            <div className={panel.row}>
-              <div>
-                <span>静默时间</span>
-                <b>
-                  {config.quiet_hours
-                    ? `${config.quiet_hours.start}–${config.quiet_hours.end}`
-                    : '未设置'}
-                </b>
-              </div>
-              <button disabled={!!error} onClick={() => setSection('schedule')}>
-                调整时间
-              </button>
-            </div>
+            <GeneralSettings
+              config={config}
+              disabled={loading || !!error}
+              toggling={toggling}
+              toggleError={toggleError}
+              onToggleEnabled={(next) => void toggleMaster(next)}
+              onEditSchedule={() => setSection('schedule')}
+            />
           </section>
           <section className={panel.panel} aria-labelledby="notify-channels">
             <div className={panel.head}>
               <h2 id="notify-channels">联系渠道</h2>
-              <p>测试提醒会忽略静默时间。</p>
+              <div className={notifyCss.headMeta}>
+                <span>
+                  已启用 {config.channels.length} / {Object.keys(channelLabels).length} 个渠道
+                </span>
+                {!config.enabled && <StatusTag tone="warn">总开关已关闭</StatusTag>}
+              </div>
             </div>
-            <div className={`${business.tableWrap} ${panel.bleed}`}>
-              <table className={business.table}>
-                <thead>
-                  <tr>
-                    {['渠道', '状态', '适用范围', '操作'].map((label) => (
-                      <th key={label}>{label}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(channelLabels).map(([key, label]) => (
-                    <tr key={key}>
-                      <td>
-                        <strong>{label}</strong>
-                      </td>
-                      <td>
-                        {!config.channels.includes(key)
-                          ? '未启用'
-                          : key === 'app'
-                            ? '已启用'
-                            : config.external[key]?.configured
-                              ? '配置已保存'
-                              : '待补充配置'}
-                        {!config.enabled && config.channels.includes(key) && (
-                          <small>受总开关关闭影响</small>
-                        )}
-                      </td>
-                      <td>{key === 'app' ? '应用内提醒及证据回访' : '按全局配置发送提醒'}</td>
-                      <td>
-                        <button
-                          aria-label={`配置${label}`}
-                          disabled={loading || !!error}
-                          onClick={() => setSection(key as EditSection)}
-                        >
-                          配置
-                        </button>
-                        <button
-                          aria-label={`测试${label}提醒`}
-                          disabled={
-                            loading ||
-                            !!error ||
-                            !config.enabled ||
-                            !config.channels.includes(key) ||
-                            (key !== 'app' && !config.external[key]?.configured)
-                          }
-                          onClick={() => setTestChannel(key)}
-                        >
-                          发送测试提醒
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ChannelCards
+              config={config}
+              disabled={loading || !!error}
+              onConfigure={(next) => setSection(next)}
+              onTest={(channel) => setTestChannel(channel)}
+            />
           </section>
         </>
       )}
-      {section && config && (
+      {section === 'webpush' && config && (
+        <WebPushPanel
+          changed={() => setTestRefresh((n) => n + 1)}
+          config={config}
+          close={() => setSection(undefined)}
+          saved={(next) => snapshot.replace((old) => (old ? { ...old, config: next } : old))}
+        />
+      )}
+      {section && section !== 'webpush' && config && (
         <NotificationEditor
           key={section}
           section={section}
           config={config}
           close={() => setSection(undefined)}
-          saved={(next) => {
+          saved={(next, title) => {
             snapshot.replace((old) => (old ? { ...old, config: next } : old))
             setSection(undefined)
-            setNotice('修改已保存。')
+            setNotice(`已保存${title}。`)
           }}
         />
       )}
@@ -205,6 +188,16 @@ export function NotificationsPage({
                   {channelLabels[row.channel]} · {deliveryLabels[row.status] || '状态待核对'}
                 </h3>
                 <p>{row.message_body || decisionText(row.decision_detail, row.reason_code)}</p>
+                {row.channel === 'webpush' && (
+                  <>
+                    <p>{row.detail}</p>
+                    {row.device_results?.map((device) => (
+                      <p key={device.id}>
+                        {device.label} · {deliveryLabels[device.status] || '状态待核对'}
+                      </p>
+                    ))}
+                  </>
+                )}
                 <button onClick={() => visit(row.mandate_id, row.decision_id)}>查看这次提醒</button>
               </article>
             ))}

@@ -1,0 +1,92 @@
+.grid {
+  display: flex;
+  flex-direction: column;
+}
+.card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px 0;
+}
+.card + .card {
+  border-top: 0.5px solid var(--hh-line);
+}
+.card:last-child {
+  padding-bottom: 4px;
+}
+.identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  margin: 2px 0;
+  color: var(--hh-muted);
+}
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.titleRow strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--hh-ink);
+}
+
+.timeBadge {
+  font-variant-numeric: tabular-nums;
+}
+
+.desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--hh-muted);
+}
+
+.control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.switchState {
+  font-size: 0.7857rem;
+  color: var(--hh-muted);
+  white-space: nowrap;
+}
+
+.inlineError {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--hh-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--hh-danger) 8%, var(--hh-surface));
+  color: var(--hh-danger);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .card {
+    align-items: flex-start;
+  }
+}

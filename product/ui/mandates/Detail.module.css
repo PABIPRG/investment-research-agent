@@ -1,263 +1,239 @@
-.agreement {
-  margin: 0 0 24px;
+nav.tabs {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+  margin: -4px 0 16px;
+  padding-top: 4px;
 }
-.heading {
+/* A disabled tab strip must not pin itself over the field being edited. */
+nav.tabs:has(button:disabled),
+:global([data-huohuo-short-viewport]) nav.tabs {
+  position: relative;
+  top: auto;
+}
+nav.tabs > button {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  min-width: 0;
+  padding: 6px 2px;
+  font-size: 0.9286rem;
+}
+@media (max-width: 600px) {
+  nav.tabs {
+    top: -16px;
+  }
+  nav.tabs > button {
+    font-size: 0.8571rem;
+  }
+}
+.tabs small {
+  font-size: 0.7857rem;
+  font-variant-numeric: tabular-nums;
+}
+.tabStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.heroCard,
+.sectionCard,
+.progressCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-md, 12px);
+  background: var(--hh-surface);
+}
+.heroCard {
+  gap: 12px;
+  padding: 16px;
+  background: var(--hh-paper);
+}
+.progressCard[data-tone='accent'] {
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
+}
+.progressCard[data-tone='warn'] {
+  border-left: 3px solid var(--hh-warning);
+  background: var(--hh-warning-bg);
 }
 .heading h3 {
-  margin: 4px 0 0;
-  font-size: 20px;
-  line-height: 1.4;
-  font-weight: 600;
+  margin: 8px 0 0;
+  font-size: 1.1429rem;
+  line-height: 1.45;
+  font-weight: 500;
 }
-.eyebrow {
-  margin: 0;
+.pillRow,
+.primaryActions,
+.management {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.metaPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--hh-radius-pill, 999px);
+  font-size: 0.7857rem;
+  line-height: 1.45;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-surface);
   color: var(--hh-muted);
-  font-size: 12px;
-  line-height: 1.5;
 }
-.status {
-  flex: none;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  font-size: 12px;
-  line-height: 1.5;
+.ruleBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-surface);
 }
-.goalPreview {
-  margin: 12px 0 8px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 1.65;
+.ruleHead,
+.sectionHead,
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
-.agreement:has(.original[open]) .goalPreview {
-  display: none;
+.ruleLabel {
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+  font-weight: 500;
+}
+.ruleLink,
+.note a {
+  color: var(--dsw-alias-link);
+  font-size: 0.7857rem;
+  text-decoration: none;
+}
+.ruleLink:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .ruleLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    margin-block: -10px;
+  }
+}
+.rule,
+.sectionHead h3,
+.progressTitle,
+.failure h3 {
+  margin: 0;
+  font-weight: 500;
 }
 .rule {
-  margin: 4px 0 8px;
-  font-size: 16px;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.sectionHead h3 {
+  font-size: 0.9286rem;
+}
+.inlineHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.progressTitle {
+  font-size: 1.0714rem;
+}
+.bodyText,
+.note {
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
   line-height: 1.6;
 }
 .note {
-  margin: 8px 0 0;
-  color: var(--hh-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.note a {
-  color: var(--hh-accent);
-}
-.progress {
-  padding: 16px 20px;
-  background: var(--hh-paper);
-}
-.progress h3 {
-  margin: 8px 0;
-  font-size: 16px;
-  line-height: 1.5;
-}
-.progress > p:not(.note):not(.eyebrow),
-.next > p {
-  margin: 8px 0;
-  font-size: 14px;
-  line-height: 1.65;
-}
-.progress > button {
-  margin-top: 16px;
-}
-.next {
-  padding: 24px 0;
-}
-.next h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 0.8571rem;
 }
 .disclosure {
-  margin-top: 16px;
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 0.8571rem;
+  line-height: 1.6;
 }
 .disclosure > summary {
   width: fit-content;
   max-width: 100%;
-  color: var(--hh-accent);
+  color: var(--hh-muted);
   cursor: pointer;
-  padding: 4px 0;
 }
 .fullText {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-surface);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 .fullText p {
-  margin: 0 0 12px;
-}
-.edit {
-  border-top: 1px solid var(--hh-line);
-  margin-top: 20px;
-  padding-top: 20px;
-}
-.history {
-  padding-top: 20px;
-  border-top: 1px solid var(--hh-line);
-}
-.history > h3 {
   margin: 0 0 8px;
-  font-size: 16px;
-  line-height: 1.5;
 }
-.history > details {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--hh-line);
+.fullText p:last-child {
+  margin-bottom: 0;
 }
-.history > details > summary {
+.disclosureCard,
+.confirm {
+  padding: 12px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+}
+.disclosureCard {
+  font-size: 0.9286rem;
+}
+.disclosureCard > summary {
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1.5;
+  font-weight: 500;
 }
-.history > details[open] > summary {
-  margin-bottom: 20px;
+.disclosureBody,
+.edit {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hh-line);
 }
 .footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
   width: 100%;
-  align-items: center;
-}
-.primaryActions,
-.management {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .confirm {
   flex-basis: 100%;
-  padding: 16px;
-  background: var(--hh-paper);
-  border: 1px solid var(--hh-line);
 }
 .confirm p {
-  margin: 8px 0 12px;
+  margin: 6px 0 12px;
 }
-@media (max-width: 600px) {
-  .progress {
-    padding: 16px;
-  }
-  .footer {
-    gap: 8px;
-  }
-  .footer button {
-    min-height: 40px;
-  }
+.failure {
+  padding: 14px 16px;
+  border: 1px solid var(--hh-warning-line);
+  border-radius: var(--hh-radius-md, 12px);
+  background: var(--hh-warning-bg);
 }
-
-.tabs {
-  position: sticky;
-  top: -20px;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  margin: -8px 0 20px;
-  padding: 8px 0 12px;
-  background: var(--hh-surface);
-  border-bottom: 1px solid var(--hh-line);
+.failure h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
 }
-.tabs button {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-  padding: 8px 4px;
-  border: 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.tabs button[aria-pressed='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  font-weight: 600;
-}
-.tabs small {
-  font-size: 12px;
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
-}
-
-.decision {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--hh-line);
-  overflow-wrap: anywhere;
-}
-.decisionTitle {
+.failure > p {
   margin: 0;
-  font-size: 16px;
-  line-height: 1.5;
-}
-.researchConclusion {
-  white-space: pre-line;
-  line-height: 1.7;
-}
-.decisionFacts {
-  margin: 12px 0;
-  padding-left: 20px;
-  line-height: 1.7;
-}
-.decisionNext {
-  margin: 16px 0;
-  padding: 12px 16px;
-  background: var(--hh-paper);
-  line-height: 1.6;
-}
-.decisionNext strong {
-  display: block;
-  margin-bottom: 4px;
-}
-.deliveries {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 8px 0 16px;
-  color: var(--hh-muted);
-  font-size: 12px;
   line-height: 1.6;
 }
 @media (max-width: 600px) {
-  .primaryActions,
-  .management {
-    gap: 8px;
-  }
   .footer > .primaryActions,
   .footer > .management {
     flex-basis: 100%;
   }
-  .decisionTitle {
-    font-size: 14px;
+  .footer button {
+    min-height: 40px;
   }
-}
-
-.failure {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--hh-line);
-}
-.failure h3 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-  line-height: 1.5;
-}
-.failure > p {
-  line-height: 1.6;
 }

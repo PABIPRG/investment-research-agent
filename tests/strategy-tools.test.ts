@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createStrategyTools, strategyConfirmed } from '../product/chat/strategy-tools.js'
+import {
+  boundedStrategyChatView,
+  createStrategyTools,
+  losslessJson,
+  strategyConfirmed,
+  strategyChatView,
+} from '../product/chat/strategy-tools.js'
 import { createStrategyBridge } from '../product/ui/strategies/bridge.js'
+import { heldPositionCount } from '../product/ui/strategies/model.js'
 const approved = { answers: [{ id: 'strategy-confirm', selected: ['确认执行'] }] }
 test('策略确认只接受原生单选；自由回答/跳过/伪造不提交', () => {
   assert.equal(strategyConfirmed(approved), true)
@@ -15,39 +22,90 @@ test('策略确认只接受原生单选；自由回答/跳过/伪造不提交', 
   ])
     assert.equal(strategyConfirmed(a), false)
 })
-test('历史光伏查询只转发固定指数与时点，失败不伪装成策略提交未知', async () => {
+test('策略工具回执规范化为无损 JSON', () => {
+  assert.deepEqual(
+    losslessJson({ zero: -0, missing: Number.NaN, infinite: Infinity, rows: [{ value: -0 }] }),
+    { zero: 0, missing: null, infinite: null, rows: [{ value: 0 }] },
+  )
+})
+test('聊天精简策略列表仍区分跟踪、风险警示与等级，不附带进化长文', () => {
+  const strategies = [
+    { id: 'A', status: 'active', evolve: { state: 'watch', tier: 2, note: 'x'.repeat(19000) } },
+    { id: 'B', status: 'active', evolve: { state: 'active', tier: 2 } },
+    { id: 'C', status: 'candidate' },
+  ]
+  const view = boundedStrategyChatView({ strategies })
+  assert.equal(view.truncated, true)
+  assert.equal(view.strategies[0].status, 'active')
+  assert.deepEqual(view.strategies[0].evolve, { state: 'watch', tier: 2 })
+  assert.deepEqual(view.strategies[1].evolve, { state: 'active', tier: 2 })
+  assert.equal(view.strategies[2].evolve, undefined)
+})
+test('聊天查询与页面使用同一进化记录接口，保留分页和筛选且不发起确认', async () => {
   const previous = globalThis.fetch
+  const query = { strategy_id: 'STR_test', evolution_page: 2, changes_only: true }
+  const response = {
+    page: 2,
+    total: 100,
+    changed_total: 4,
+    events: [{ id: 'latest', changed: true }],
+  }
   const seen: any[] = []
   globalThis.fetch = async (url: any, init: any) => {
-    seen.push({ url: String(url), body: JSON.parse(init.body) })
-    return Response.json({ sector_constituents: { index_code: '970035', as_of: '2024-05-20' } })
+    seen.push([String(url), JSON.parse(init.body)])
+    return Response.json(response)
   }
-  const exec = {
-    agent: { session: { id: 'trusted-session' } },
-    callId: 'call-sector',
-    signal: new AbortController().signal,
-  } as any
   try {
-    const read = createStrategyTools('http://127.0.0.1:18840', 'fixture')[0]
-    const result = (await read.execute(
-      { sector_index_code: '970035', sector_as_of: '2024-05-20' },
-      exec,
-    )) as any
-    assert.equal(result.sector_constituents.as_of, '2024-05-20')
-    assert.equal(seen[0].url, 'http://127.0.0.1:18840/strategies/query')
-    assert.equal(seen[0].body.sector_index_code, '970035')
-    await assert.rejects(read.execute({ sector_index_code: '970035' }, exec))
-    globalThis.fetch = async () => {
-      throw Error('offline')
+    const tool = createStrategyTools('http://127.0.0.1:18840', 'fixture').find(
+      (x) => x.name === 'read_strategy_records',
+    ) as any
+    const exec = {
+      agent: { session: { id: 'chat' } },
+      callId: 'read-page',
+      signal: new AbortController().signal,
     }
-    const unavailable = (await read.execute({}, exec)) as any
-    assert.equal(unavailable.status, 'unavailable')
-    assert.equal('request_key' in unavailable, false)
+    assert.equal(tool.parameters.properties.evolution_page.minimum, 1)
+    assert.equal(tool.parameters.properties.changes_only.type, 'boolean')
+    assert.deepEqual(await tool.execute(query, exec), response)
+    await assert.rejects(tool.execute({ ...query, principal: 'other' }, exec))
+    assert.deepEqual(seen, [['http://127.0.0.1:18840/strategies/query', query]])
   } finally {
     globalThis.fetch = previous
   }
 })
-test('任意板块名称走同一工具入口，不用为CPO或航天另开工具', async () => {
+test('策略持仓摘要只计算实际持有，不把空仓监控行算成持仓', () => {
+  assert.equal(heldPositionCount([{ status: 'flat' }, { status: 'holding' }]), 1)
+  assert.equal(heldPositionCount([]), 0)
+  assert.equal(heldPositionCount(), 0)
+})
+test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确开关与操作', () => {
+  const tools = createStrategyTools('http://127.0.0.1:18840', 'fixture')
+  const manage = tools.find((x) => x.name === 'manage_strategy') as any
+  assert.ok(manage.parameters.properties.action.enum.includes('signal_policy'))
+  assert.ok(manage.parameters.properties.action.enum.includes('delete'))
+  assert.equal(manage.parameters.properties.payload.properties.paper_trade.type, 'boolean')
+  assert.equal(manage.parameters.properties.payload.properties.signal_notifications.type, 'boolean')
+  assert.equal(
+    manage.parameters.properties.payload.properties.evolution_notifications.type,
+    'boolean',
+  )
+  assert.equal(manage.parameters.properties.payload.properties.auto_apply_evolution.type, 'boolean')
+  assert.equal(
+    manage.parameters.properties.payload.properties.asset_pool.properties.top_n.maximum,
+    10,
+  )
+  assert.equal(manage.parameters.properties.payload.properties.securities.maxItems, 300)
+  assert.ok(manage.parameters.properties.payload.properties.kind.enum.includes('composable'))
+  assert.equal(
+    manage.parameters.properties.payload.properties.universe.properties.name.maxLength,
+    40,
+  )
+  const conditional = JSON.stringify(manage.parameters.properties.payload.allOf)
+  assert.match(conditional, /volume_breakout/)
+  assert.match(conditional, /vol_mult/)
+  assert.match(manage.description, /不修改真实持仓/)
+})
+test('任意板块名称经同一聊天入口解析，保留来源且失败不伪装成提交未知', async () => {
   const previous = globalThis.fetch
   const seen: any[] = []
   globalThis.fetch = async (url: any, init: any) => {
@@ -62,7 +120,9 @@ test('任意板块名称走同一工具入口，不用为CPO或航天另开工�
     signal: new AbortController().signal,
   } as any
   try {
-    const read = createStrategyTools('http://127.0.0.1:18840', 'fixture')[0]
+    const read = createStrategyTools('http://127.0.0.1:18840', 'fixture').find(
+      (x) => x.name === 'read_strategy_records',
+    ) as any
     for (const name of ['光伏板块', 'CPO板块', '航天板块']) {
       const result = (await read.execute({ universe_name: name }, exec)) as any
       assert.equal(result.universe.query, name)
@@ -72,12 +132,12 @@ test('任意板块名称走同一工具入口，不用为CPO或航天另开工�
       ['光伏板块', 'CPO板块', '航天板块'],
     )
     await assert.rejects(read.execute({ universe_as_of: '2024-05-20' }, exec))
-    await assert.rejects(
-      read.execute(
-        { universe_name: 'CPO板块', sector_index_code: '970035', sector_as_of: '2024-05-20' },
-        exec,
-      ),
-    )
+    globalThis.fetch = async () => {
+      throw Error('offline')
+    }
+    const unavailable = (await read.execute({}, exec)) as any
+    assert.equal(unavailable.status, 'unavailable')
+    assert.equal('request_key' in unavailable, false)
   } finally {
     globalThis.fetch = previous
   }
@@ -101,14 +161,16 @@ test('策略工具先预览再等原生回答；取消不commit，可信身份�
   try {
     const cancel = createStrategyTools('http://127.0.0.1:18840', 'fixture', async () => ({
       answers: [],
-    }))[1]
+    })).find((x) => x.name === 'manage_strategy') as any
     assert.equal(
       ((await cancel.execute({ action: 'create', payload: {} }, exec)) as any).status,
       'cancelled',
     )
     assert.equal(seen.length, 1)
     assert.equal(seen[0].body.session_id, 'trusted-session')
-    const ok = createStrategyTools('http://127.0.0.1:18840', 'fixture', async () => approved)[1]
+    const ok = createStrategyTools('http://127.0.0.1:18840', 'fixture', async () => approved).find(
+      (x) => x.name === 'manage_strategy',
+    ) as any
     await ok.execute({ action: 'create', payload: {} }, exec)
     assert.equal(seen.length, 3)
     assert.ok(seen[2].url.endsWith('/commit'))
@@ -151,4 +213,30 @@ test('页面桥限定路径与身份；提交失败明确保留未知，不自�
   } finally {
     globalThis.fetch = previous
   }
+})
+
+test('聊天策略结果有界且保留身份/版本/费用/同标的对照', () => {
+  const part = {
+    summary: { n_evaluated: 2, portfolio: { portfolio_return_pct: 1 } },
+    fees: 3,
+    curve: { nav: Array(1000).fill(1) },
+    per_symbol: { x: { ledger: Array(1000).fill(1) } },
+  }
+  const report = {
+    definition_version: 2,
+    costs: { commission_bps: 5 },
+    gross: { in: part, out: part },
+    net: { in: part, out: part },
+    buy_and_hold: { gross: { in: part, out: part }, net: { in: part, out: part } },
+    cost_sensitivity: [],
+    sources: [{ sha256: 'abc', volume_unit: 'unknown' }],
+  }
+  const full = { strategy: { securities: [{ instrument_key: 'SSE:513180' }] }, backtest: report }
+  const chat = strategyChatView(full)
+  assert.equal(chat.strategy.securities[0].instrument_key, 'SSE:513180')
+  assert.equal(chat.backtest.net.out.fees, 3)
+  assert.equal(chat.backtest.buy_and_hold.net.out.summary.portfolio.portfolio_return_pct, 1)
+  assert.equal(chat.backtest.sources[0].volume_unit, 'unknown')
+  assert.equal(chat.backtest.gross.out.curve, undefined)
+  assert.equal(full.backtest.gross.out.curve.nav.length, 1000)
 })

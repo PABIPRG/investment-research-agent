@@ -2,12 +2,15 @@ import { authenticationToken, reminderDestination, reminderCopyUrl } from './tar
 import './entry.css'
 
 const status = document.querySelector<HTMLElement>('#status')!
+const heading = document.querySelector<HTMLHeadingElement>('h1')!
+const recovery = document.querySelector<HTMLElement>('#recovery')!
 const form = document.querySelector<HTMLFormElement>('#auth')!
 const input = document.querySelector<HTMLInputElement>('#credential')!
 const submit = form.querySelector<HTMLButtonElement>('button')!
 const retry = document.querySelector<HTMLButtonElement>('#retry')!
 const guidance = document.querySelector<HTMLElement>('#guidance')!
 const copy = document.querySelector<HTMLButtonElement>('#copy')!
+const copyLabel = document.querySelector<HTMLLabelElement>('#copy-label')!
 const copyStatus = document.querySelector<HTMLElement>('#copy-status')!
 const manual = document.querySelector<HTMLElement>('#manual-copy')!
 const reminderUrl = document.querySelector<HTMLTextAreaElement>('#reminder-url')!
@@ -42,9 +45,24 @@ async function accessStatus(): Promise<number> {
 }
 async function check() {
   if (busy) return
-  form.hidden = guidance.hidden = loginHelp.hidden = true
-  if (!destination()) {
-    message('这条提醒链接不完整或已损坏。请打开火火，在「动态」查找这次提醒。')
+  form.hidden = guidance.hidden = loginHelp.hidden = recovery.hidden = true
+  const target = destination()
+  const activity = target === '/#huohuo-view=activity'
+  const home = target === '/#huohuo-view=chat'
+  heading.textContent = !target
+    ? '无法打开这条提醒'
+    : activity
+      ? '查看动态'
+      : home
+        ? '打开火火'
+        : '查看这次提醒'
+  document.title = heading.textContent + ' · 火火'
+  copyLabel.textContent = activity ? '动态入口' : home ? '火火入口' : '这次提醒的链接'
+  copy.textContent = '复制' + copyLabel.textContent
+  submit.textContent = activity ? '登录并查看动态' : home ? '登录并打开火火' : '登录并查看提醒'
+  if (!target) {
+    message('这条提醒链接不完整或已损坏。可以前往「动态」查找提醒，或返回火火首页。')
+    recovery.hidden = false
     return
   }
   setBusy(true)

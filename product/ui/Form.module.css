@@ -1,4 +1,6 @@
-.form {
+.form,
+.fields,
+.form > fieldset {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -41,17 +43,11 @@
 .group h3 {
   font-size: 1rem;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 500;
   margin: 0;
 }
 .group > header p {
   margin: 4px 0 0;
-}
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
 }
 .form fieldset {
   border: 0;
@@ -60,7 +56,7 @@
   min-width: 0;
 }
 .form legend {
-  font-weight: 600;
+  font-weight: 500;
   margin-bottom: 10px;
 }
 .form .choice {
@@ -69,6 +65,7 @@
   align-items: flex-start;
   gap: 8px;
   min-height: 40px;
+  cursor: pointer;
 }
 .actions {
   display: flex;
@@ -91,7 +88,7 @@
   font-size: 0.8571rem;
 }
 .steps strong {
-  color: var(--hh-accent);
+  color: var(--hh-ink);
 }
 .security {
   display: flex;
@@ -117,6 +114,9 @@
 .picker {
   position: relative;
 }
+.pickerField {
+  position: relative;
+}
 .picker > label {
   margin-bottom: 8px;
 }
@@ -128,10 +128,14 @@
   margin-top: 8px;
 }
 .picker summary {
-  color: var(--hh-accent);
+  color: var(--hh-muted);
   cursor: pointer;
   font-size: 0.8571rem;
   line-height: 1.5;
+}
+.picker summary:hover,
+.picker summary:focus-visible {
+  color: var(--hh-ink);
 }
 .picker details[open] > div {
   display: flex;
@@ -144,40 +148,72 @@
   z-index: 8;
   left: 0;
   right: 0;
-  top: 70px;
+  top: calc(100% + 6px);
   max-height: 250px;
   overflow: auto;
-  background: var(--hh-surface);
-  border: 1px solid var(--hh-line);
-  box-shadow: 0 8px 24px #16234820;
+  padding: 4px;
+  border-radius: var(--hh-radius-md, 12px);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 0;
+  box-shadow: var(--dsw-elevation-panel);
 }
-.results p {
-  padding: 12px;
+.resultStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+  line-height: 1.5;
+}
+.results .resultRetry {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 12px;
+  border-radius: var(--dsw-radius-md);
+  font-size: 0.8571rem;
+  line-height: 1.4;
+  color: var(--hh-ink);
+  border-color: var(--hh-line);
+  background: transparent;
+}
+.results .resultRetry:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .results ul {
   list-style: none;
   margin: 0;
-  padding: 4px;
+  padding: 0;
+}
+.results ul:empty {
+  display: none;
 }
 .results li button {
   width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
   text-align: left;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--hh-radius-sm, 8px);
+  background: transparent;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
-.results li[aria-selected='true'],
-.results li:hover {
-  background: var(--hh-soft);
+.results li[aria-selected='true'] button,
+.results li:hover button {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .results li span {
   color: var(--hh-muted);
+  font-size: 0.8571rem;
 }
 .error {
   padding: 10px 12px;
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   color: var(--hh-ink);
   background: var(--hh-paper);
 }
@@ -188,6 +224,7 @@
   margin-bottom: 16px;
   padding: 12px 16px;
   border: 1px solid var(--hh-warning-line);
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-warning-bg);
 }
 .discard p {
@@ -222,19 +259,32 @@
     margin-bottom: -16px;
     flex-wrap: wrap;
   }
-  .results {
-    top: 72px;
+  .actions:has(> button:nth-child(3)) {
+    gap: 6px;
+  }
+  .actions:has(> button:nth-child(3)) > button {
+    padding-inline: 7px;
+    flex-grow: 1;
+  }
+  [data-compact] .actions > button:only-child {
+    width: 100%;
+    min-height: 44px;
   }
   .summary {
     gap: 8px 12px;
   }
 }
-.form > fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+:global([data-huohuo-short-viewport]) .actions {
+  bottom: -16px;
+  margin-bottom: -16px;
+  padding-block: 5px;
 }
-
+:global([data-huohuo-short-viewport]) [data-detail-body]:has(.actions) {
+  scroll-padding-bottom: 60px;
+}
+:global([data-huohuo-short-viewport]) .actions > button {
+  min-height: 40px;
+}
 .grid > .group + .group {
   border-top: 0;
   padding-top: 0;

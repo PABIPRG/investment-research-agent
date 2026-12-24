@@ -48,6 +48,7 @@ class BaselineRecoveryIntegrationTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = Repository(Path(self.tmp.name) / 'business.db')
         self.core = Mandates(self.repo, 'baseline-fixture')
+        self.core.sources.quote_window = lambda now: 'open'
         self.core.entities.directory = lambda: {'status': 'ok', 'rows': [{'code': '600519', 'name': '贵州茅台'}],
                                                'source': {'provider': 'fixture'}}
         resolved = self.core.entities.resolve('alice', 'baseline-test', '600519股票')

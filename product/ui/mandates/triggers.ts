@@ -1,3 +1,4 @@
+import { text, uiLanguage, type UiText } from '../i18n/runtime.js'
 import type { MandateView } from './model.js'
 export const triggerLabels: Record<string, string> = {
   all: '全部跟进方式',
@@ -60,16 +61,51 @@ export function matchesTrigger(item: MandateView, value: string) {
     return mandateHooks(item).some((h) => h.id === 'investment.facts_revised')
   return triggerKind(item) === value
 }
-export function nextTrigger(item: MandateView) {
-  if (item.mandate.status === 'paused') return '恢复委托后再跟进'
-  if (item.mandate.status === 'ended') return '已结束'
+
+/** The sidecar owns the exchange calendar. A pending run can wait across a market break. */
+export function intradayProgress(item: MandateView, t: UiText = text) {
+  if (
+    item.mandate.status !== 'tracking' ||
+    !item.monitoring?.enabled ||
+    !item.monitoring.state ||
+    item.position_risk?.reason ||
+    item.executions.some(
+      (e) => e.mandate_revision === item.mandate.current_revision && e.status === 'running',
+    )
+  )
+    return
+  switch (item.monitoring.state) {
+    case 'waiting_open':
+      return {
+        title: t('arrival.marketClosed'),
+        detail: t('arrival.marketClosedDetail'),
+        attention: false,
+      }
+    case 'calendar_unavailable':
+      return {
+        title: t('arrival.calendarUnavailable'),
+        detail: t('arrival.calendarUnavailableDetail'),
+        attention: true,
+      }
+    case 'awaiting_quote':
+      return {
+        title: t('arrival.awaitingQuote'),
+        detail: t('arrival.awaitingQuoteDetail'),
+        attention: true,
+      }
+  }
+}
+
+export function nextTrigger(item: MandateView, t: UiText = text) {
+  if (item.mandate.status === 'paused') return t('schedule.paused')
+  if (item.mandate.status === 'ended') return t('schedule.ended')
   const mode = item.revision.contact_policy?.mode
   if (mode && mode !== 'condition') {
     const next = item.schedules
       ?.filter((s) => s.enabled !== false && Number.isFinite(Date.parse(s.next_due_at)))
       .sort((a, b) => Date.parse(a.next_due_at) - Date.parse(b.next_due_at))[0]
-    if (!next) return '已约定时间，日程待核对'
-    const time = new Intl.DateTimeFormat('zh-CN', {
+    if (!next) return t('schedule.unverified')
+    const time = new Intl.DateTimeFormat(uiLanguage() === 'en' ? 'en-GB' : 'zh-CN', {
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',
@@ -77,7 +113,7 @@ export function nextTrigger(item: MandateView) {
       hourCycle: 'h23',
       timeZone: next.timezone,
     }).format(new Date(next.next_due_at))
-    return `${time} · ${triggerLabels[mode] || '按约执行'}`
+    return `${time} · ${({ scheduled_delivery: t('schedule.delivery'), periodic_check: t('schedule.check'), due_reminder: t('schedule.reminder') } as Record<string, string>)[mode] || t('schedule.agreed')}`
   }
   if (item.monitoring?.enabled) return item.monitoring.detail.split('；')[0]
   return item.monitoring?.detail || '持续资料发现尚未接入'

@@ -11,6 +11,7 @@ from lxml import etree
 
 from .contracts import bounded_int
 from .http import read, read_json
+from .process import utf8_process_env
 
 WALLSTREETCN = 'https://api-one.wallstcn.com/apiv1/content/lives'
 ITHOME = 'https://www.ithome.com/rss/'
@@ -95,7 +96,8 @@ def bounded_feed(name, limit):
     bounded_int(limit, 1, 50, 'limit')
     result = subprocess.run([sys.executable, '-m', 'huohuo.market.news_feeds'],
                             input=json.dumps({'source': name, 'limit': limit}),
-                            capture_output=True, text=True, timeout=8)
+                            capture_output=True, text=True, encoding='utf-8',
+                            errors='strict', timeout=8, env=utf8_process_env())
     if result.returncode or len(result.stdout) > 1_000_000:
         raise ValueError('extended news source unavailable')
     rows = json.loads(result.stdout)

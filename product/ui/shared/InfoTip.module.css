@@ -1,0 +1,67 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.tipBtn {
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: transparent;
+  color: var(--hh-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  cursor: help;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.tipBtn:hover,
+.tipBtn:focus-visible,
+.wrap[data-open='true'] .tipBtn {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--hh-ink);
+}
+.tipBtn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.bubble {
+  position: fixed;
+  inset: auto;
+  z-index: 20;
+  margin: 0;
+  width: 280px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 8px 11px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--hh-ink);
+  box-shadow: var(--dsw-elevation-panel);
+  font-size: 0.8571rem;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+@media (pointer: coarse) {
+  .tipBtn::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}

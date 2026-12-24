@@ -2,14 +2,17 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { MandateCandidate, MandateOption } from './types.js'
 import { loadMandateCandidates } from './candidates.js'
 import css from './References.module.css'
+import { SearchInput } from '../shared/SearchInput.js'
 
 /** Transient search UI only. DSH owns selection CAS, reference tokens and drafts. */
 export function MandatePicker({
+  panelId,
   back,
   select,
   viewMandates,
   initialQuery = '',
 }: {
+  panelId: string
   back: () => void
   select: (candidate: MandateOption) => boolean
   viewMandates: () => void
@@ -65,34 +68,35 @@ export function MandatePicker({
   }, [active])
   const action = rows[0]?.kind === 'action' ? rows[0] : undefined
   const options = rows.filter((row): row is MandateOption => row.kind === 'reference')
+  const expanded = !loading && !action && options.length > 0
   const pick = (row: MandateOption) => {
     if (!select(row)) setError('草稿已变化，请关闭后重新选择委托。')
   }
   return (
-    <div className={`${css.menu} ${css.picker}`} role="dialog" aria-label="引用委托">
+    <div id={panelId} className={`${css.menu} ${css.picker}`} role="dialog" aria-label="引用委托">
       <div className={css.pickerHead}>
         <button type="button" onClick={back} aria-label="返回添加菜单">
           ‹
         </button>
         <strong>引用委托</strong>
       </div>
-      <input
+      <SearchInput
         ref={search}
         className={css.search}
-        type="search"
         role="combobox"
-        aria-expanded="true"
+        aria-expanded={expanded}
         aria-autocomplete="list"
         aria-label="搜索委托"
         placeholder="搜索名称、代码或目标"
         value={query}
-        aria-controls={id}
+        aria-controls={expanded ? id : undefined}
         aria-activedescendant={!loading && options.length ? `${id}-${active}` : undefined}
         onChange={(e) => {
           setQuery(e.target.value)
           setLoading(true)
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
           if (e.key === 'Enter') e.preventDefault()
           if (loading || action || !options.length) return
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

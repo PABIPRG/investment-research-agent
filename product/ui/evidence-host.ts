@@ -1,6 +1,7 @@
 import {
   evidencePath,
   evidenceRecords,
+  executionQuotePath,
   type EvidenceContext,
   type EvidenceOwner,
 } from '../source-evidence.js'
@@ -89,7 +90,7 @@ export function createEvidenceView(
       (session !== null && (!session || session.length > 200)) ||
       (execution !== null && !/^[a-f0-9-]{36}$/i.test(execution))
     )
-      return page(400, '证据坐标无效')
+      return page(400, '出处链接无效或已失效')
 
     try {
       const owned = await read(
@@ -100,10 +101,11 @@ export function createEvidenceView(
       if (!owned) return page(404, '此证据不存在或不属于所选记录')
       const { receipt, context } = owned
       const records = evidenceRecords(receipt, context)
-      const record = records.find((row) => row.path === path)
+      const selectedPath = path || (execution ? executionQuotePath(receipt) : '')
+      const record = records.find((row) => row.path === selectedPath)
       if (!record) return page(404, '此证据没有所选数据项')
       const browse =
-        path === '' && records.length > 1
+        selectedPath === '' && records.length > 1
           ? '<section class="evidence"><h2>留存条目</h2><ul>' +
             records
               .slice(1)

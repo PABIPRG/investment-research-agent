@@ -44,9 +44,12 @@ export async function askMandate(mandate: string, execution?: string) {
     revision: record?.mandate_revision ?? item.mandate.current_revision,
     ...(execution ? { execution } : {}),
   }
-  referenceSnapshot(target, item)
+  const saved = referenceSnapshot(target, item)
+  const name = saved.version_changed
+    ? saved.execution?.price_snapshot?.security || `第 ${target.revision} 版约定`
+    : mandateName(item)
   const mention = referenceMention(
-    `${mandateName(item)}·${detailScope(record?.scope ? { ...item, revision: { ...item.revision, scope: record.scope } } : item)}${execution ? '·本次研究' : ''}`,
+    `${name}·${detailScope(record?.scope ? { ...item, revision: { ...item.revision, scope: record.scope } } : item)}${execution ? '·本次研究' : ''}`,
     target,
   )
   primeDraftReferences(mention)

@@ -1,9 +1,61 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nativeFileInput, openNativeFiles } from '../product/ui/dsh/rc2-composer.js'
+import {
+  mountDshComposer,
+  nativeFileInput,
+  openNativeFiles,
+} from '../product/ui/dsh/native-composer.js'
+import { text } from '../product/ui/i18n/runtime.js'
 import { installMandateSource } from '../product/ui/dsh/mandate-source.js'
 import { listenPicker } from '../product/ui/references/picker-events.js'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+
+test('占位提示只改原文字节点，保留 DSH 的 React 插槽、复合提示和其他插件内容', (t) => {
+  const hint = 'native placeholder'
+  const fallback = { data: hint },
+    other = { data: 'custom placeholder' },
+    part = { data: hint }
+  const placeholder = (...nodes: { data: string }[]) => ({
+    get textContent() {
+      return nodes.map((node) => node.data).join('')
+    },
+    set textContent(_value) {
+      assert.fail('replacing a slot detaches the native React subtree')
+    },
+    ownerDocument: {
+      createTreeWalker() {
+        const iterator = nodes.values()
+        return { nextNode: () => iterator.next().value ?? null }
+      },
+    },
+  })
+  const root = {
+    querySelectorAll: (selector: string) =>
+      selector === '[data-composer-placeholder]'
+        ? [placeholder(fallback), placeholder(other), placeholder(part, { data: 'suffix' })]
+        : [],
+  }
+  for (const [key, value] of Object.entries({
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    NodeFilter: { SHOW_TEXT: 4 },
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+  const restore = mountDshComposer(root as unknown as HTMLElement, () => hint)
+  assert.equal(fallback.data, text('chat.placeholder'))
+  assert.equal(other.data, 'custom placeholder')
+  assert.equal(part.data, hint)
+  restore()
+  assert.equal(fallback.data, hint)
+})
 
 test('附件兼容入口只操作同一composer内唯一可用的原生文件输入', () => {
   let clicks = 0

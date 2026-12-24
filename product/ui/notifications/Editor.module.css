@@ -1,0 +1,189 @@
+.editorForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+label.switchCard {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.switchCard[data-disabled='true'] {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.switchCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switchCopy strong {
+  font-size: 0.9286rem;
+  font-weight: 500;
+  color: var(--hh-ink);
+}
+
+.switchCopy span {
+  font-size: 0.8571rem;
+  line-height: 1.45;
+  color: var(--hh-muted);
+}
+
+.noticeBanner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.8571rem;
+  line-height: 1.5;
+  border: 1px solid var(--hh-line);
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+}
+
+.noticeBanner[data-tone='warn'] {
+  border-color: var(--hh-warning-line);
+  background: var(--hh-warning-bg);
+  color: var(--hh-warning);
+}
+
+.noticeBanner[data-tone='danger'] {
+  border-color: color-mix(in srgb, var(--hh-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--hh-danger) 8%, var(--hh-surface));
+  color: var(--hh-danger);
+}
+
+.fieldHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fieldLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+  color: var(--hh-ink);
+}
+
+.optionalTag {
+  font-size: 0.7857rem;
+  font-weight: 400;
+  color: var(--hh-muted);
+}
+
+.savedTag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7857rem;
+  font-weight: 500;
+  background: var(--hh-paper);
+  color: var(--hh-muted);
+}
+
+.secretWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.secretWrap input {
+  padding-right: 58px;
+}
+
+.secretToggle {
+  position: absolute;
+  right: 6px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hh-muted);
+  font-size: 0.7857rem;
+}
+
+.secretToggle:hover {
+  color: var(--hh-ink);
+  background: var(--hh-paper);
+}
+
+.extractTip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hh-paper);
+  color: var(--hh-ink);
+  font-size: 0.8571rem;
+}
+
+.extractTip button {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.7857rem;
+}
+
+.dangerZone {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--hh-danger) 30%, var(--hh-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hh-danger) 4%, var(--hh-surface));
+}
+
+.dangerZone summary {
+  cursor: pointer;
+  font-size: 0.8571rem;
+  font-weight: 500;
+  color: var(--hh-danger);
+}
+
+.dangerZone[open] summary {
+  margin-bottom: 10px;
+}
+
+.footerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.footerHint {
+  min-width: 0;
+  font-size: 0.8571rem;
+  line-height: 1.45;
+  color: var(--hh-muted);
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .footerBar {
+    align-items: stretch;
+  }
+  .footerActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

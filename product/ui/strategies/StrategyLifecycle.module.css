@@ -1,0 +1,87 @@
+.lifecycle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 0;
+}
+.stateRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.stateRow > div {
+  min-width: 0;
+  text-wrap: balance;
+}
+.stateRow > button {
+  flex: none;
+}
+.outdated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--hh-warning);
+}
+.outdated > span {
+  white-space: nowrap;
+}
+.lifecycle p {
+  margin: 4px 0 0;
+  color: var(--hh-muted);
+}
+.meta {
+  color: var(--hh-muted);
+  font-size: 13px;
+}
+.trackProgress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  font-size: 13px;
+}
+.trackProgress progress {
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--hh-paper);
+  color: var(--hh-action);
+  appearance: none;
+}
+.trackProgress progress::-webkit-progress-bar {
+  background: var(--hh-paper);
+  border-radius: 8px;
+}
+.trackProgress progress::-webkit-progress-value {
+  background: var(--hh-action);
+  border-radius: 8px;
+}
+.trackProgress progress::-moz-progress-bar {
+  background: var(--hh-action);
+  border-radius: 8px;
+}
+.rule strong {
+  font-weight: 500;
+}
+@media (max-width: 600px) {
+  .stateRow {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .stateRow > div:first-child {
+    flex: 1 1 155px;
+  }
+  .stateRow .outdated {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .stateRow > button,
+  .outdated > button {
+    min-height: 40px;
+  }
+}

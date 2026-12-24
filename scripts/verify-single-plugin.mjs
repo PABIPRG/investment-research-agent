@@ -3,11 +3,12 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 const root = process.env.HUOHUO_SPIKE_ROOT
-assert.ok(root && resolve(root).startsWith('/private/tmp/huohuo-'), 'Set HUOHUO_SPIKE_ROOT to an explicitly prepared isolated consumer; see docs/单插件本地组合验证.md')
+assert.ok(root && /^\/(?:private\/)?tmp\/huohuo-[^/]+$/.test(resolve(root)), 'Set HUOHUO_SPIKE_ROOT to an explicitly prepared isolated consumer; see docs/单插件本地组合验证.md')
 const runtime = JSON.parse(await readFile(join(root, 'runtime.json'), 'utf8'))
 assert.equal(runtime.environment, 'controlled local single-plugin spike')
 assert.equal(runtime.root, resolve(root))
-assert.equal(runtime.instance, join(resolve(root), 'dsh/profiles/web/huohuo-data'))
+assert.ok(['web', 'huohuo'].some(name => runtime.profile === join(resolve(root), 'dsh/profiles', name)))
+assert.equal(runtime.instance, join(runtime.profile, 'huohuo-data'))
 const config = JSON.parse(await readFile(join(runtime.instance, 'instance.json'), 'utf8'))
 async function api(path, body) {
   const response = await fetch(`http://127.0.0.1:${config.port}${path}`, {

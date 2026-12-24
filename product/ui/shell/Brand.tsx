@@ -1,13 +1,25 @@
+import { useText } from '../i18n/useText.js'
+import { text, subscribeLocale } from '../i18n/runtime.js'
 import css from '../Query.module.css'
 const brandPath = 'api/huohuo/brand.png'
 export function BrandMark({ size = 32 }: { size?: number }) {
-  return <img src={brandPath} width={size} height={size} className={css.brandMark} alt="火火" />
+  const t = useText()
+  return (
+    <img
+      src={brandPath}
+      width={size}
+      height={size}
+      className={css.brandMark}
+      alt={t('brand.name')}
+    />
+  )
 }
 export function BrandName() {
+  const t = useText()
   return (
     <span className={css.brandName}>
-      <strong>火火</strong>
-      <small>投研伙伴 · 1.0.0</small>
+      <strong>{t('brand.name')}</strong>
+      <small>{t('brand.tagline')} · 1.0.0</small>
     </span>
   )
 }
@@ -46,13 +58,18 @@ export function brandMetadata() {
     link.type = 'image/png'
   }
   const rewrite = () => {
-    const next = document.title.replace(/(^| — )DeepSeek Harness$/, '$1火火')
+    const next = document.title.replace(
+      /(^| — )(DeepSeek Harness|火火|Huohuo)$/,
+      (_, prefix: string) => prefix + text('brand.name'),
+    )
     if (next !== document.title) document.title = next
   }
+  const stopLocale = subscribeLocale(rewrite)
   rewrite()
   const observer = new MutationObserver(rewrite)
   observer.observe(document.head, { subtree: true, childList: true, characterData: true })
   return () => {
+    stopLocale()
     observer.disconnect()
     document.title = originalTitle
     for (const { link, href, type } of previous) {

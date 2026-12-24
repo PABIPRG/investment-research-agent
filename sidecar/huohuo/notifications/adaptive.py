@@ -204,11 +204,13 @@ def quota_counts(store, principal: str, now: datetime, tz_name: str = "Asia/Shan
     db = store._connect()
     daily = db.execute(
         "SELECT COUNT(*) FROM notification_queue WHERE principal = ? "
+        "AND source_kind = 'mandate' AND adaptive_version NOT LIKE '%:bypass' "
         "AND created_at >= ? AND status <> 'cancelled'",
         (principal, _window_start(now, tz_name, 1)),
     ).fetchone()[0]
     weekly = db.execute(
         "SELECT COUNT(*) FROM notification_queue WHERE principal = ? "
+        "AND source_kind = 'mandate' AND adaptive_version NOT LIKE '%:bypass' "
         "AND created_at >= ? AND status <> 'cancelled'",
         (principal, _window_start(now, tz_name, 7)),
     ).fetchone()[0]

@@ -1,18 +1,20 @@
 .history {
   color: var(--hh-ink);
   background: var(--hh-surface);
-  border: 1px solid var(--hh-line);
-  width: min(540px, calc(100vw - 32px));
-  max-height: 65dvh;
+  border: 0;
+  border-radius: var(--dsw-radius-panel);
+  inset: var(--hh-dialog-inset, 0);
+  width: min(540px, calc(var(--hh-dialog-width, 100vw) - 32px));
+  max-height: min(65dvh, calc(var(--hh-dialog-height, 100dvh) - 32px));
   padding: 0;
-  box-shadow: 0 16px 64px #16234830;
+  box-shadow: var(--dsw-elevation-prominent);
 }
 .history,
 .history * {
   box-sizing: border-box;
 }
 .history::backdrop {
-  background: #1b274844;
+  background: var(--dsw-alias-bg-mask-1);
 }
 .history > div {
   padding: 20px;
@@ -35,9 +37,8 @@
 .history li + li {
   border-top: 1px solid var(--hh-line);
 }
-.history button {
-  border-radius: 999px;
-  corner-shape: round;
+.history button:not(.rename) {
+  border-radius: var(--hh-radius-md);
   background: transparent;
   color: var(--hh-ink);
   border: 1px solid var(--hh-line);
@@ -45,24 +46,65 @@
   font: inherit;
   cursor: pointer;
 }
-.history li button {
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.row .rename {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  padding: 0;
+  border-radius: var(--hh-radius-sm);
+  background: transparent;
+  color: var(--hh-muted);
+}
+.row .rename:is(:hover, :focus-visible) {
+  color: var(--hh-ink);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .row .rename {
+    width: 40px;
+    height: 40px;
+  }
+}
+.history .row .open {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
   border: 0;
   border-radius: 0;
-  width: 100%;
   padding: 12px 10px;
 }
-.history li button[aria-current='page'] {
-  background: var(--hh-soft);
+.history .row .open[aria-current='page'] {
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--dsw-specific-sidebar-nav-item-active);
 }
 .history small {
   font-size: 0.8571rem;
   color: var(--hh-muted);
 }
 .history strong {
-  font-weight: 550;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.error {
+  color: var(--hh-danger);
+  margin: 8px 0 0;
 }

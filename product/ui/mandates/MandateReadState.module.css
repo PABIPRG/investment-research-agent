@@ -7,8 +7,8 @@
   display: block;
   height: 10px;
   width: 64%;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--hh-soft) 65%, var(--hh-line));
+  border-radius: var(--hh-radius-pill, 999px);
+  background: var(--dsw-alias-bg-skeleton);
 }
 .summary .bar {
   width: 168px;
@@ -16,6 +16,7 @@
 }
 .loading {
   margin-top: 12px;
+  animation: skeletonAppear 140ms 80ms both;
 }
 .status {
   display: flex;
@@ -29,7 +30,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--hh-accent);
+  background: var(--hh-muted);
 }
 .toolbar {
   display: flex;
@@ -62,7 +63,7 @@
 .placeholderTitle .bar:last-child {
   width: 44px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--hh-radius-pill, 999px);
 }
 .placeholderGoal {
   display: grid;
@@ -124,25 +125,46 @@
   animation: turn 1.2s linear infinite;
 }
 .empty {
-  padding: 48px 12px 64px;
-  border-top: 1px solid var(--hh-line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 24px;
+  padding: clamp(24px, 8vh, 88px) 12px 40px;
 }
-.empty h2 {
-  margin: 0 0 10px;
-  font-size: 1.1429rem;
+.emptyHead h2 {
+  margin: 0 0 8px;
+  font-size: 1.2857rem;
+  line-height: 1.4;
   font-weight: 500;
 }
-.empty p {
+.emptyHead p {
   max-width: 44em;
-  margin: 0 0 24px;
+  margin: 0 auto;
   color: var(--hh-muted);
   font-size: 0.9286rem;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.empty .primary {
-  background: var(--hh-accent);
-  border-color: var(--hh-accent);
-  color: var(--hh-on-accent);
+.examples {
+  width: min(600px, 100%);
+  text-align: left;
+}
+.example {
+  display: grid;
+  grid-template-columns: 10em minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 14px 4px;
+  font-size: 14px;
+}
+.example + .example {
+  border-top: 0.5px solid var(--hh-line);
+}
+.example strong {
+  font-weight: 500;
+}
+.example span {
+  color: var(--hh-muted);
 }
 @keyframes breathe {
   0%,
@@ -158,12 +180,26 @@
     transform: rotate(360deg);
   }
 }
+@media (max-width: 720px) {
+  .example {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 600px) {
   .empty {
-    padding: 32px 0;
+    padding-block: 32px;
+  }
+}
+@keyframes skeletonAppear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .loading,
   .skeleton .bar,
   .dot,
   .refreshIcon[data-refreshing] {

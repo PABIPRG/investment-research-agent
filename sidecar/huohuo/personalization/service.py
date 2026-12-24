@@ -27,6 +27,8 @@ class Personalization:
                    'source_status':'ready' if snap.events else 'no_saved_events',
                    'notice':'根据已保存事件及阅读反馈调整资讯排序。'}
         value['profile_is_explicit']=snap.explicit_profile
+        guidance=snap.get('preferences','companion_guidance',{})
+        value['guidance']=guidance if isinstance(guidance,dict) else {}
         if not snap.explicit_profile:
             value['profile']['risk_source']='not_recorded'
             value['review']['explicit_risk_profile']['source']='not_recorded'
@@ -96,6 +98,22 @@ class Personalization:
                 card=self._feedback_subject(snap,body['card_id'])
                 return {**local_telemetry.record_feedback(snap,card['card_id'],body['sentiment'],self._meta(card)),
                         'subject':{'id':card['card_id'],'title':card['title']}}
+            if action=='guidance':
+                exact(body,('action','guidance'))
+                guidance=body['guidance']
+                if not isinstance(guidance,str) or len(guidance)>1000:
+                    raise Invalid('陪伴偏好必须是不超过1000字的文本')
+                value=guidance.strip()
+                if value:
+                    record={'text':value,'updated_at':datetime.now(timezone.utc).isoformat()}
+                    snap.set('preferences','companion_guidance',record)
+                else:
+                    snap.set('preferences','companion_guidance',{})
+                    record={}
+                return {
+                    'guidance':record,
+                    'permission_warning':'陪伴偏好只影响研究表达与后续复核方式，不授予委托、通知、交易或修改持仓的权限。',
+                }
             raise Invalid('不支持的偏好操作')
         except ValueError as e:raise Invalid(str(e)) from None
     def preview(self,principal,body):

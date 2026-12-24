@@ -6,13 +6,19 @@ from .validation import definition, exact
 from .legacy import gene_archive, regime
 
 
-def add(service, docs, kind, source_id, candidate, evidence):
-    value = definition(candidate)
+def add(service, docs, kind, source_id, candidate, evidence, *, bindings=None):
+    value = definition(candidate,bindings=bindings)
     if kind == 'archive':
         archived=next((a for a in gene_archive.all_archived(docs) if a.get('sid')==source_id),{})
         value['id'] = 'STR_' + digest([source_id,value['id'],archived.get('archived_at'),evidence[0].get('regime')])[:24]
         value['gene']=(docs.get('strategies',source_id) or {}).get('gene',value['gene'])
         value['mutated_from'] = source_id
+        parent=docs.get('strategies',source_id) or {}
+        from copy import deepcopy
+        value['lineage']=[{'parent_id':source_id,'parent_revision':parent.get('revision'),
+            'rule_semantics_version':parent.get('rule_semantics_version','legacy'),
+            'benchmark':deepcopy((parent.get('backtest') or {}).get('benchmark')),
+            'securities':deepcopy(parent.get('securities',[]))}]
     if docs.get('strategies', value['id']): return None
     fingerprint = digest(value); sid = 'SSG_' + digest([docs.principal, kind, source_id, fingerprint])[:32]
     document = {'candidate': value, 'evidence': evidence}
@@ -33,6 +39,10 @@ def prepare(service, docs, payload):
     if not row: raise Missing('候选建议不存在')
     if row['status'] != 'pending': raise Conflict('候选建议已经处理，请刷新')
     value = json.loads(row['document'])['candidate']
+    from .validation import check_identities
+    check_identities(value['securities'],allow_saved=True)
+    for origin in value.get('lineage',[]):
+        if (docs.get('strategies',origin['parent_id']) or {}).get('revision')!=origin['parent_revision']:raise Conflict('归档亲本版本已变化，请重新生成候选')
     if docs.get('strategies', value['id']): raise Conflict('同一策略已保存')
     if len(docs.all('strategies')) >= 100: raise Invalid('当前实例最多保存 100 项策略')
     return row, value
@@ -52,20 +62,29 @@ def accept(service, docs, payload, stamp):
 
 
 def recall(service, docs, policy):
-    market = regime.latest_regime(docs, as_of_date=service.today().isoformat()) or {}
-    # 过期市场状态不成为召回依据；没有本期有效基准时明确等待。
-    if market.get('date') != service.today().isoformat():
-        return {'suggestions': [], 'note': '缺少本期市场环境证据，未召回归档'}
-    active = [sid for sid, s in docs.all('strategies').items() if s.get('status') in ('candidate', 'active', 'watch')]
-    candidates = gene_archive.revival_candidates(docs, market.get('regime'), limit=100, exclude=active)
-    created = []
-    for archive in candidates:
-        old_id = archive.get('sid'); previous = docs.get('strategies', old_id) or {}
-        if old_id not in policy['strategy_ids'] or not previous.get('securities'): continue
-        value = {'name': '召回·' + str(archive.get('name', '策略'))[:90], 'kind': archive['kind'],
-                 'params': archive['params'], 'securities': previous['securities'],
-                 'direction': archive.get('direction', '其他'), 'rationale': '归档规则适配当前市场环境，确认后重新回测，不沿用旧收益结论'}
-        suggestion = add(service, docs, 'archive', old_id, value,
-                         [{'archive_id': old_id, 'regime': market.get('regime'), 'date': market['date']}])
-        if suggestion: created.append(suggestion)
-    return {'suggestions': created, 'note': '归档召回只生成建议，等待用户确认保存和重新验证'}
+    from . import market
+    from .validation import check_identities
+    created=[];skipped=[]
+    if not policy.get('enabled') or not policy.get('archive_recall'):
+        return {'suggestions':[],'note':'归档召回未获当前计划授权'}
+    for archive in gene_archive.all_archived(docs):
+        old_id=archive.get('sid');previous=docs.get('strategies',old_id) or {}
+        if old_id not in policy['strategy_ids'] or previous.get('status') in ('candidate','active','watch'):continue
+        current=market.latest(docs,previous,service.today().isoformat())
+        if current.get('date')!=service.today().isoformat() or current.get('regime') in (None,'unknown'):
+            skipped.append({'strategy_id':old_id,'status':'unknown','reason':current.get('reason','本期环境未知')});continue
+        if old_id not in {a['sid'] for a in gene_archive.revival_candidates(docs,current['regime'],limit=100)}:continue
+        bindings=archive.get('securities') or previous.get('securities')
+        if not bindings:skipped.append({'strategy_id':old_id,'reason':'归档身份缺失'});continue
+        if previous.get('definition_version')==2:
+            if any(archive.get(k)!=previous.get(k) for k in ('definition_version','rule_semantics_version','engine_version','data_contract_version','cost_model_version','securities')):
+                skipped.append({'strategy_id':old_id,'reason':'归档身份或版本不匹配'});continue
+            try:check_identities(bindings,allow_saved=True)
+            except (Invalid,Conflict):skipped.append({'strategy_id':old_id,'reason':'身份已变化或不可核验'});continue
+        value={'name':'召回·'+str(archive.get('name','策略'))[:90],'kind':archive['kind'],'params':archive['params'],
+            'securities':[{'code':s['code'],'name':s['name']} for s in bindings],
+            'direction':archive.get('direction','其他'),'rationale':'归档建议确认后重新回测，不沿用旧收益结论'}
+        suggestion=add(service,docs,'archive',old_id,value,[{'archive_id':old_id,'regime':current['regime'],
+            'date':current['date'],'context':current.get('context')}],bindings=bindings)
+        if suggestion:created.append(suggestion)
+    return {'suggestions':created,'skipped_subjects':skipped,'note':'归档召回只生成待确认建议；未知环境不召回，保存后重新验证'}

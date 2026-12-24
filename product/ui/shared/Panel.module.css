@@ -1,9 +1,9 @@
 /* A titled page block; whitespace between panels replaces stacked full-width rules. */
 .panel {
   margin: 0 0 16px;
-  padding: 18px 20px;
-  border: 1px solid var(--hh-line);
-  border-radius: 12px;
+  padding: 16px 20px;
+  border: 0.5px solid var(--hh-line);
+  border-radius: var(--dsw-radius-lg);
   background: var(--hh-surface);
 }
 .head {
@@ -15,14 +15,14 @@
 }
 .head h2 {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: 1.1429rem;
+  line-height: 1.45;
+  font-weight: 500;
 }
 .head p {
   margin: 0;
   color: var(--hh-muted);
-  font-size: 0.8571rem;
+  font-size: 13px;
   line-height: 1.5;
 }
 .row {
@@ -55,6 +55,11 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+.toolbar nav button {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.9286rem;
+}
 /* Previous page stays in place while the next one loads, so the panel does not jump. */
 .panel .bleed[aria-busy='true'] {
   opacity: 0.55;
@@ -63,13 +68,26 @@
 /* A table that runs to the panel edges. */
 .panel .bleed {
   max-width: none;
-  margin: 0 -20px -18px;
+  margin: 0 -20px -16px;
+  border-radius: 0 0 calc(var(--hh-radius-lg, 16px) - 1px) calc(var(--hh-radius-lg, 16px) - 1px);
+  overflow: hidden;
+}
+.panel .bleed:not(:last-child) {
+  margin-bottom: 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--hh-line);
+}
+.bleed thead th {
+  border-top: 1px solid var(--hh-line);
 }
 .bleed tr:last-child td {
   border-bottom: 0;
 }
 .bleed :is(th, td):first-child {
   padding-left: 20px;
+}
+.bleed :is(th, td):last-child {
+  padding-right: 20px;
 }
 /* Stacked disclosures inside one panel, divided by a single rule. */
 .stack > details {
@@ -81,6 +99,12 @@
   border-top: 0;
   padding-top: 0;
 }
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
 @media (max-width: 600px) {
   .panel {
     padding: 16px;
@@ -88,7 +112,13 @@
   .panel .bleed {
     margin: 0 -16px -16px;
   }
+  .panel .bleed:not(:last-child) {
+    margin-bottom: 12px;
+  }
   .bleed :is(th, td):first-child {
     padding-left: 16px;
+  }
+  .bleed :is(th, td):last-child {
+    padding-right: 16px;
   }
 }

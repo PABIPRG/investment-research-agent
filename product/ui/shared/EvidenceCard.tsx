@@ -61,7 +61,7 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
           </dl>
           <p className={css.note}>
             报价时间：{time(row.data_as_of)}
-            {!row.data_as_of && ' · 来源未提供时间，不能认定为实时行情'}
+            {!row.data_as_of && ' · 未标明报价时间，请勿当作实时行情'}
           </p>
         </>
       )}
@@ -78,8 +78,8 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
           </dl>
           <p className={css.note}>
             报价时间：{time(quote.asOf)}
-            {!quote.asOf && ' · 来源未提供可核对的时间'}
-            {quote.stale && ' · 时效尚未确认，请勿视为当前行情'}
+            {!quote.asOf && ' · 未标明可核对的报价时间'}
+            {quote.stale && ' · 行情时间暂无法确认，请勿当作当前最新价'}
           </p>
         </section>
       ))}
@@ -107,13 +107,13 @@ export function EvidenceCard({ row, context }: { row: Evidence; context?: string
         <p className={css.note}>
           {row.scope?.operation === 'market_brief'
             ? '以上为本次留存资料。'
-            : '未提供可打开的来源地址；以上是已留存资料。'}
+            : '该来源未提供外部链接，以上为当时保存的内容。'}
         </p>
       )}
       <details className={css.meta}>
         <summary>排查信息（可选）</summary>
         <p>资料编号：{row.evidence_id}</p>
-        <p>采集批次：{row.attempt_id}</p>
+        <p>执行批次：{row.attempt_id}</p>
       </details>
     </article>
   )

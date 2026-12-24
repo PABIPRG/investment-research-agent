@@ -2,7 +2,7 @@ import { money, securityName } from '../business-model.js'
 import css from '../Form.module.css'
 import type { InvestmentDraft } from './editor-model.js'
 import type { EditTarget, Preview } from './types.js'
-import { fmt, quantityUnit } from './types.js'
+import { fmt, identityLabel, quantityUnit } from './types.js'
 export function InvestmentPreview({
   preview,
   target,
@@ -32,7 +32,12 @@ export function InvestmentPreview({
             before?.name,
           )}
         </strong>
-        <span>{code}</span>
+        <span>
+          {code}
+          {identityLabel(after || watch || before || {})
+            ? ` · ${identityLabel(after || watch || before || {})}`
+            : ''}
+        </span>
       </div>
       {['trade', 'revision'].includes(target.kind) && (
         <dl className={css.summary}>

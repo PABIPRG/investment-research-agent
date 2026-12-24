@@ -8,7 +8,7 @@ import pandas as pd
 
 from huohuo.research_entities.models import EntityInstance
 from huohuo.research_entities.toolbox.contracts import ToolCall, ToolRequest
-from huohuo.research_entities.toolbox.handlers import coverage
+from huohuo.research_entities.toolbox.handlers import coverage, macro
 
 
 def _calendar_frame():
@@ -198,6 +198,43 @@ class ForexTests(unittest.TestCase):
             call("forex_rate_lookup", {}, frames={"forex_spot_em": RuntimeError("blocked")})
         )
         self.assertEqual(result.status, "unavailable")
+
+
+class MacroSeriesTests(unittest.TestCase):
+    def test_latest_records_are_selected_for_ascending_and_descending_sources(self):
+        rows = [
+            {"月份": "2026年01月份", "今值": 1.0},
+            {"月份": "2026年02月份", "今值": 2.0},
+            {"月份": "2026年10月份", "今值": 3.0},
+        ]
+        for values in (rows, list(reversed(rows))):
+            result = macro.macro_series_lookup(
+                call(
+                    "macro_series_lookup",
+                    {"name": "CPI", "limit": 2},
+                    frames={"macro_china_cpi": pd.DataFrame(values)},
+                )
+            )
+            self.assertEqual(result.status, "ok")
+            self.assertEqual(
+                [item["月份"] for item in result.data["records"]],
+                ["2026年10月份", "2026年02月份"],
+            )
+
+    def test_indicator_name_does_not_require_entity_confirmation(self):
+        result = macro.macro_series_lookup(
+            call(
+                "macro_series_lookup",
+                {"name": "居民消费价格指数", "limit": 1},
+                frames={
+                    "macro_china_cpi": pd.DataFrame(
+                        [{"日期": "2026-10-01", "今值": 100.7}]
+                    )
+                },
+            )
+        )
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.entity_ids, [])
 
 
 if __name__ == "__main__":

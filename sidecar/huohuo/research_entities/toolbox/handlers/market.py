@@ -15,7 +15,7 @@ from ...errors import SourceUnavailable
 from ..context import records_from_frame
 from ..contracts import ToolCall
 from ..helpers import empty, ok, param_name, unavailable
-from ..trading_calendar import calendar_for
+from ..trading_calendar import CalendarUnavailable, calendar_for
 
 
 def _limit(call: ToolCall, default: int, maximum: int = 100) -> int:
@@ -399,8 +399,15 @@ def limit_pool_lookup(call: ToolCall):
     except (TypeError, ValueError):
         days = 3
 
-    calendar = calendar_for(call.ctx)
-    latest = calendar.latest_on_or_before(call.ctx.today())
+    try:
+        calendar = calendar_for(call.ctx)
+        latest = calendar.latest_on_or_before(call.ctx.today())
+    except CalendarUnavailable as exc:
+        return unavailable(
+            call,
+            f"交易日历不可用，无法安全确定{display}交易日：{exc}",
+            source="market.calendar",
+        )
     cursor: date = latest
     attempted: list[str] = []
     frame = None
@@ -412,7 +419,11 @@ def limit_pool_lookup(call: ToolCall):
             frame = current
             chosen = cursor
             break
-        cursor = calendar.previous_trading_day(cursor)
+        try:
+            cursor = calendar.previous_trading_day(cursor)
+        except CalendarUnavailable:
+            # 覆盖区间用尽：停止逐日回溯，按已尝试日期如实返回。
+            break
 
     if frame is None or chosen is None:
         return empty(

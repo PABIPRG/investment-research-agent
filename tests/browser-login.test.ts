@@ -2,7 +2,33 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createBrowserLoginBridge, browserLoginPath } from '../product/ui/notification-entry/login-host.js'
 import { reminderCopyUrl, browserLoginUrl } from '../product/ui/notification-entry/target.js'
+import { webEntryUrl } from '../product/ui/dsh/web-host.js'
 const token='synthetic-current-process-credential'
+test('只使用宿主提供的唯一 Web 认证入口，其他来源和含糊结果都不返回', async () => {
+  const base = 'http://127.0.0.1/'
+  const web = { label: 'dsh web', open: true, url: base + '?token=' + token }
+  assert.equal(webEntryUrl({ connection: { authenticatedUrl: () => web.url } } as any, base), web.url)
+  const server = {}
+  for (const entries of [[web], [], [web, web], [{ ...web, open: false }],
+    [{ ...web, label: 'other' }], [{ ...web, url: 'https://invalid.example/?token=' + token }]]) {
+    const host = {
+      connection: {}, webServer: server,
+      emit(target: unknown, event: string, origin: string, output: unknown[]) {
+        assert.equal(target, server)
+        assert.equal(event, 'webserver/entry-url')
+        assert.equal(origin, base)
+        output.push(...entries)
+      },
+    }
+    const bridge = createBrowserLoginBridge(origin => webEntryUrl(host as any, origin))
+    const response = await bridge(new Request('https://example.invalid' + browserLoginPath, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    }))
+    const expected = entries.length === 1 && entries[0] === web
+    assert.equal(response.status, expected ? 200 : 503)
+    assert.equal((await response.text()).includes(token), expected)
+  }
+})
 test('提醒复制只保留合法定位，不携带认证凭据或任意跳转',()=>{
   const hash='#huohuo-view=chat'
   assert.equal(reminderCopyUrl('https://huohuo.example',hash),'https://huohuo.example/huohuo/open'+hash)

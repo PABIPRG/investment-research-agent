@@ -149,7 +149,7 @@ def latest_regime(store: JsonStore, as_of_date: str | None=None, *, code: str | 
         return record if isinstance(record, dict) else None
     best = None
     for key, rec in (store.all(_REGIME_COLLECTION) or {}).items():
-        if not isinstance(rec, dict) or not isinstance(key, str) or key == _LATEST_KEY:
+        if not isinstance(rec, dict) or not isinstance(key, str) or len(key)!=10 or key[4]!='-' or key[7]!='-':
             continue
         if str(key) <= as_of_date and (best is None or str(key) > best[0]):
             best = (str(key), rec)

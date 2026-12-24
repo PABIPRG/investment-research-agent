@@ -73,19 +73,19 @@ export function Detail({
             ) : (
               <p className={css.note}>
                 {task.data.status === 'cancelled'
-                  ? '这项研究已取消，没有可交付结果。'
+                  ? '这项研究已取消，未生成研究结果。'
                   : task.data.status === 'interrupted'
                     ? '执行已中断。可在对话中明确要求重试。'
                     : ['queued', 'running'].includes(task.data.status)
                       ? '研究进行中，完成后在这里显示结论。'
-                      : '尚无已保存的研究结果。'}
+                      : '暂无已保存的研究结果。'}
               </p>
             )}
           </section>
           <details className={css.meta}>
             <summary>排查信息（可选）</summary>
             <p>研究编号：{task.data.execution_id}</p>
-            <p>当前修订：{task.data.revision}</p>
+            <p>版本号：{task.data.revision}</p>
             {task.data.result?.error && <p>失败原文：{task.data.result.error}</p>}
           </details>
         </>

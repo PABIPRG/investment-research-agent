@@ -1,0 +1,67 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  border: 0;
+  border-left: 0.5px solid var(--hh-line);
+  font: 14px/1.5 var(--dsw-font-family);
+  padding: 0;
+}
+dialog.pane {
+  inset: var(--hh-dialog-inset, 0);
+  width: var(--hh-dialog-width, 100vw);
+  height: var(--hh-dialog-height, 100dvh);
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  border: 0;
+}
+.pane header {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 4px;
+  padding: 0 12px 0 20px;
+}
+.back {
+  transform: rotate(180deg);
+}
+.pane h2 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0 auto 0 0;
+}
+.pane a,
+.pane button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--hh-muted);
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+  font: inherit;
+}
+.pane :is(a, button):hover {
+  color: var(--hh-ink);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.pane iframe {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+.pane p {
+  margin: 16px 20px;
+  color: var(--hh-muted);
+}
+.pane p button {
+  color: var(--dsw-alias-link);
+}

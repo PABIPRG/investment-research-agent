@@ -1,12 +1,14 @@
 """公开发现处理器 → 持久证据 → 原生确认 → 对象工具；仅替换网络资料。"""
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from unittest.mock import patch
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
 from huohuo.contracts import Invalid
+from huohuo.deliverables.service import Deliverables
 from huohuo.execution import Repository
 from huohuo.mandates import Mandates
 from huohuo.research_entities.confirmation import EntityConfirmation
@@ -16,14 +18,23 @@ from huohuo.research_entities.tool_bridge import IsolatedToolContext, ResearchTo
 
 class InstrumentConfirmationTests(unittest.TestCase):
     def setUp(self):
+        from huohuo.research_entities.security_search import reset_cache
+        reset_cache()
+        self.addCleanup(reset_cache)
         self.tmp = tempfile.TemporaryDirectory()
         self.now = 1800000000
+        clock=patch('huohuo.research_entities.security_search.time.time',side_effect=lambda:self.now)
+        clock.start();self.addCleanup(clock.stop)
         self.repo = Repository(Path(self.tmp.name) / 'identity.sqlite', clock=lambda: self.now)
         self.core = Mandates(self.repo, 'identity-test')
         self.entities = EntityConfirmation(self.repo, directory=lambda: {
             'rows': [], 'status': 'ok', 'source': {'provider': '合成股票目录'}})
         self.calls = []
         self.funds = [{'基金代码': '513130', '基金简称': '合成恒生科技ETF', '基金类型': '指数型-股票'}]
+        directory = patch('huohuo.research_entities.security_search.load_fund_catalog',
+                          side_effect=lambda: self.funds)
+        directory.start()
+        self.addCleanup(directory.stop)
         self.bond = {'SECURITY_CODE': '127119', 'SECURITY_NAME_ABBR': '合成转债',
                      'CONVERT_STOCK_CODE': '000001', 'SECUCODE': '127119.SZ'}
         self.bridge = ResearchToolBridge(self.repo, self.entities, context_factory=self.context)
@@ -40,8 +51,6 @@ class InstrumentConfirmationTests(unittest.TestCase):
 
     def provider(self, name, **args):
         self.calls.append((name, args))
-        if name == 'fund_name_em':
-            return pd.DataFrame(self.funds)
         if name == 'bond_zh_cov_info':
             return pd.DataFrame([self.bond])
         if name in ('fund_etf_hist_sina', 'fund_open_fund_info_em'):
@@ -74,17 +83,80 @@ class InstrumentConfirmationTests(unittest.TestCase):
         self.assertIn('SEC:CN:A:000300', ids)
         self.assertTrue(result['requires_confirmation'])
 
+    def test_index_confirmation_to_offline_chart_uses_bound_daily_evidence(self):
+        confirmed = self.choose('沪深300', 'INDEX:CSI300')
+        provider = self.provider
+
+        def daily(name, **args):
+            if name == 'stock_zh_index_daily':
+                self.assertEqual(args, {'symbol': 'sh000300'})
+                return pd.DataFrame([{'date': '2026-10-23', 'close': 9999},
+                                     {'date': '2026-10-26', 'close': 4010},
+                                     {'date': '2026-10-27', 'close': 4020}])
+            return provider(name, **args)
+
+        self.provider = daily
+        source = self.bridge.run('alice', 'chat', 'daily', 'index_performance_lookup',
+                                 {'confirmation_id': confirmed['confirmation_id'],
+                                  'start_date': '2026-10-26', 'end_date': '2026-10-27'})
+        self.assertEqual(source['status'], 'ok', source)
+        files = Deliverables(Path(self.tmp.name) / 'workspace', self.bridge.delivery_evidence)
+        spec = {'format': 'html', 'title': '指数走势', 'content_kind': 'evidence',
+                'evidence_ids': [source['evidence_id']], 'limitations': '合成行情'}
+        for user, session in (('bob', 'chat'), ('alice', 'another-chat')):
+            with self.assertRaises(Invalid):
+                files.create(user, session, 'report', spec)
+        saved = files.create('alice', 'chat', 'report', spec)
+        html = files.download('alice', saved['id'])[1].decode()
+        self.assertIn('沪深300', html)
+        self.assertNotIn('2026-10-23', html)
+        self.assertLess(html.index('<td>4010</td>'), html.index('<td>4020</td>'))
+
+    def test_index_report_preserves_missing_closes_after_provider_fallback(self):
+        confirmed = self.choose('沪深300', 'INDEX:CSI300')
+        provider = self.provider
+        attempts = []
+
+        def daily(name, **args):
+            if name == 'stock_zh_index_daily':
+                attempts.append(name)
+                return pd.DataFrame()
+            if name == 'stock_zh_index_hist_csindex':
+                attempts.append(name)
+                self.assertEqual(args, {'symbol': '000300', 'start_date': '20261022', 'end_date': '20261027'})
+                return pd.DataFrame([{'日期': date(2026, 10, day), '指数代码': '000300', '收盘': value}
+                                     for day, value in [(22, 4010.5), (23, None), (26, 4030.25), (27, None)]])
+            return provider(name, **args)
+
+        self.provider = daily
+        source = self.bridge.run('alice', 'chat', 'fallback', 'index_performance_lookup',
+                                 {'confirmation_id': confirmed['confirmation_id'],
+                                  'start_date': '2026-10-22', 'end_date': '2026-10-27'})
+        self.assertEqual(source['status'], 'ok', source)
+        self.assertEqual(attempts, ['stock_zh_index_daily', 'stock_zh_index_hist_csindex'])
+        files = Deliverables(Path(self.tmp.name) / 'workspace', self.bridge.delivery_evidence)
+        saved = files.create('alice', 'chat', 'report', {
+            'format': 'html', 'title': '备用来源', 'content_kind': 'evidence',
+            'evidence_ids': [source['evidence_id']], 'limitations': '合成行情'})
+        html = files.download('alice', saved['id'])[1].decode()
+        self.assertIn('来源 · 中证指数', html)
+        self.assertIn('期末收盘（点）</dt><dd>缺失</dd>', html)
+        self.assertIn('<td>2026-10-23</td><td>缺失</td>', html)
+        self.assertIn('<td>2026-10-26</td><td>4030.25</td>', html)
+        self.assertEqual(html.count('<polyline '), 2)
+
     def test_fund_discovery_result_becomes_candidate_without_auto_confirmation(self):
         result = self.bridge.run('alice', 'chat', 'find-fund', 'fund_lookup', {'code': '513130'})
         self.assertEqual(result['status'], 'ok')
         self.assertEqual(self.entities.current('alice', 'chat'), [])
         confirmed = self.choose('513130', 'FUND:513130')
         self.assertEqual(confirmed['identifiers']['fund_code'], '513130')
-        self.assertIn('fund_name_em', confirmed['source_evidence']['source'])
+        self.assertEqual(confirmed['source_evidence']['source'], 'eastmoney.fund_directory')
         self.assertEqual(confirmed['source_evidence']['evidence_id'], result['evidence_id'])
-        with self.assertRaises(Invalid):
-            self.bridge.run('alice', 'chat', 'wrong-stock-tool', 'quote_history',
-                            {'confirmation_id': confirmed['confirmation_id']})
+        for tool in ('quote_history', 'financials_lookup', 'company_profile'):
+            with self.assertRaises(Invalid):
+                self.bridge.run('alice', 'chat', 'wrong-stock-tool-'+tool, tool,
+                                {'confirmation_id': confirmed['confirmation_id']})
 
     def test_bond_discovery_native_confirmation_then_terms_uses_exact_identity(self):
         result = self.bridge.run('alice', 'chat', 'find-bond', 'convertible_bond_lookup', {'code': '127119'})

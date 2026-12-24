@@ -1,9 +1,7 @@
 .root {
   color: var(--hh-ink);
   background: var(--hh-surface);
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
   min-width: 0;
 }
 .root * {
@@ -41,10 +39,6 @@
   font-size: 1rem;
   line-height: 1.5;
   margin: 16px 0 8px;
-}
-.root button[aria-pressed='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
 }
 .actions {
   margin: 16px 0 4px;
@@ -98,6 +92,7 @@
 }
 .feedback {
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
   padding: 12px;
   margin: 16px 0;

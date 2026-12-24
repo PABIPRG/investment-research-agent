@@ -155,10 +155,11 @@ export function TransferSection({ api: providedApi }: { api?: TransferRequest })
               </details>
               {uploads.length > 0 && (
                 <div className={css.uploads}>
-                  <h3>已上传的候选文件</h3>
+                  <h3>已选择的文件</h3>
                   {uploads.map((item) => (
                     <div key={item.upload_id}>
                       <button
+                        className={controls.toggle}
                         aria-pressed={upload?.upload_id === item.upload_id}
                         disabled={locked}
                         onClick={() => choose(item)}
@@ -166,7 +167,7 @@ export function TransferSection({ api: providedApi }: { api?: TransferRequest })
                         {item.filename}
                       </button>
                       <button disabled={locked} onClick={() => void remove(item.upload_id)}>
-                        移除候选
+                        移除文件
                       </button>
                     </div>
                   ))}

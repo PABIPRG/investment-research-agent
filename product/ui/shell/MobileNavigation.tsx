@@ -1,4 +1,6 @@
+import { useText } from '../i18n/useText.js'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { PresenceIcon } from './NavIcons.js'
 import { Navigation } from './Navigation.js'
 import type { Actions } from './types.js'
 import css from './MobileNavigation.module.css'
@@ -22,6 +24,7 @@ export function MobileNavigation({
   toggle: () => void
   settings: ReactNode
 }) {
+  const t = useText()
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   const dismiss = () => {
@@ -38,7 +41,7 @@ export function MobileNavigation({
     <>
       <button
         className={css.trigger}
-        aria-label="打开菜单"
+        aria-label={t('nav.openMenu')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
@@ -91,8 +94,8 @@ export function MobileNavigation({
         }}
       >
         <header className={css.head}>
-          <h2 id={`${id}-title`}>菜单</h2>
-          <button className={css.close} aria-label="关闭菜单" onClick={dismiss} autoFocus>
+          <h2 id={`${id}-title`}>{t('nav.menu')}</h2>
+          <button className={css.close} aria-label={t('nav.closeMenu')} onClick={dismiss} autoFocus>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 6 12 12M6 18 18 6" />
             </svg>
@@ -110,7 +113,8 @@ export function MobileNavigation({
         <footer className={css.footer}>
           {panel === null && (
             <button className={css.presence} onClick={toggle}>
-              {quiet ? '显示对话火火' : '隐藏对话火火'}
+              <PresenceIcon quiet={quiet} />
+              <span>{quiet ? t('nav.show') : t('nav.hide')}</span>
             </button>
           )}
           <div

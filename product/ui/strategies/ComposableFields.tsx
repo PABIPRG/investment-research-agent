@@ -1,6 +1,6 @@
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { Select } from '../shared/Select.js'
-import type { ComposableDraft } from './model.js'
+import type { ComposableDraft } from './composable-model.js'
 import form from '../Form.module.css'
 
 const fields = [

@@ -11,6 +11,22 @@ import { boundedManifest } from '../product/tools/bounded-operations.js'
 const job = { execution_id: 'execution', attempt_id: 'attempt', lease_token: 'synthetic-only' }
 const config = { host: '127.0.0.1', port: 1, worker_token: 'synthetic-only' } as Instance
 
+test('侧车已将休市任务归还队列时，worker 不启动模型或写入失败', async () => {
+  const previous = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = async (input) => {
+    calls.push(new URL(String(input)).pathname)
+    return Response.json({ ...job, policy: 'hook-model-gate-v1', mode: 'blocked', reason: 'intraday_deferred', phase: 'prepare' })
+  }
+  try {
+    const result = await runAttempt(config, job, new AbortController().signal, undefined, () => {
+      throw Error('休市期间不应启动模型')
+    })
+    assert.equal(result, 'completed')
+    assert.deepEqual(calls, ['/worker/attempts/attempt/model-admission'])
+  } finally { globalThis.fetch = previous }
+})
+
 for (const strategy of [false, true]) {
   for (const mode of ['blocked', 'program', 'missing', 'wrong-binding', 'old-server'] as const) {
     test(`${strategy ? '策略' : '普通'} worker ${mode} 时模型构造/启动/请求均为零`, async () => {

@@ -11,7 +11,7 @@ from .document import Document
 from .manual_trades import ManualTradeRequest, apply_trade
 from .trade_revisions import TradeRevisionRequest, apply_revision
 from .portfolio_performance import _snapshot
-from .instruments import instrument, identity, annotate
+from .instruments import instrument, identity, annotate, resolve_binding
 from .analysis import cost_analysis
 from .names import recorded_names, trade_metadata, restore_names, display_rows
 from .risk_questionnaire import questionnaire, score as score_risk
@@ -39,10 +39,11 @@ class Investment:
         return (row['version'],json.loads(row['document']),row['updated_at']) if row else (0,copy.deepcopy(EMPTY),None)
     def _view(self,version,document,updated):
         names=recorded_names(document)
-        holdings=display_rows(document['default'],names)
+        bindings=document.get('security_bindings',{})
+        holdings=display_rows(document['default'],names,bindings)
         return {'version':version,'status':'recorded' if version else 'not_recorded','updated_at':updated,
                 'holdings_status':'recorded' if document.get('holdings_recorded') else 'not_recorded','watchlist_status':'recorded' if document.get('watchlist_recorded') else 'not_recorded',
-                'holdings':holdings,'watchlist':display_rows(document['watchlist'],names),'trades':display_rows(document['manual_trades'],names),
+                'holdings':holdings,'watchlist':display_rows(document['watchlist'],names,bindings),'trades':display_rows(document['manual_trades'],names,bindings),
                 'revisions':document['trade_revisions'],'corrections':document['corrections'],
                 'risk_profile':copy.deepcopy(document.get('risk_profile')), 'risk_questionnaire':questionnaire(),
                 'risk_policy':risk_policy(document.get('risk_profile')),
@@ -70,7 +71,11 @@ class Investment:
         row=self.store._connect().execute('SELECT * FROM investment_versions WHERE principal=? AND version=?',(principal,version)).fetchone()
         if not row:raise Missing('事实快照不存在')
         return self._view(version,json.loads(row['document']),row['recorded_at'])
-    def _apply(self,document,command,payload):
+    def _apply(self,document,command,payload,binding=None):
+        payload=copy.deepcopy(payload)
+        reference=payload.pop('security',None)
+        if reference is not None and command not in ('holding','watchlist','trade'):
+            raise Invalid('此操作不接受证券身份变更')
         doc=Document(document)
         try:
             if command in ('trade','revision'):
@@ -139,12 +144,18 @@ class Investment:
         except ValueError as e:raise Invalid(str(e)) from e
         if command in ('holding','trade','revision') and (command=='holding' or payload.get('affects_holdings',True)):doc.value['holdings_recorded']=True
         if command=='watchlist':doc.value['watchlist_recorded']=True
+        if binding is not None:
+            doc.value.setdefault('security_bindings',{})[payload['ticker']]=copy.deepcopy(binding)
+            result['security_binding']=copy.deepcopy(binding)
         return doc.value,result
     def preview(self,principal,body):
         exact(body,('command','payload'))
         with self.store.transaction():
             version,document,_=self._load(principal)
-            after,result=self._apply(document,body['command'],body['payload'])
+            payload=body['payload']
+            if not isinstance(payload,dict):raise Invalid('业务参数须为对象')
+            binding=resolve_binding(document,payload.get('ticker'),payload.get('security')) if body['command'] in ('holding','watchlist','trade') else None
+            after,result=self._apply(document,body['command'],payload,binding)
             result=self._risk_effects(principal,document,after,result)
             pid=str(uuid.uuid4())
             self.store._connect().execute('INSERT INTO investment_previews VALUES(?,?,?,?,?,?)',(principal,pid,version,body['command'],canonical(body['payload']),canonical(result)))
@@ -161,7 +172,7 @@ class Investment:
             if receipt:return {'preview_id':pid,'receipt':json.loads(receipt['receipt'])}
             version,document,_=self._load(principal)
             if version!=p['version']:raise Conflict('事实版本已变化，请重新预览')
-            payload=json.loads(p['payload']);after,result=self._apply(document,p['command'],payload)
+            payload=json.loads(p['payload']);after,result=self._apply(document,p['command'],payload,json.loads(p['result']).get('security_binding'))
             result=self._risk_effects(principal,document,after,result)
             return {'preview_id':pid,'fact_version':version,'command':p['command'],'payload':payload,'before':self._view(version,document,None),'after':self._view(version,after,None),'impact':result}
     def commit(self,principal,body):
@@ -176,7 +187,7 @@ class Investment:
             if not p:raise Missing('预览不存在，请重新预览')
             version,document,_=self._load(principal)
             if version!=p['version']:raise Conflict('事实版本已变化，请刷新并重新预览；原输入已保留。')
-            payload=json.loads(p['payload']);after,result=self._apply(document,p['command'],payload)
+            payload=json.loads(p['payload']);after,result=self._apply(document,p['command'],payload,json.loads(p['result']).get('security_binding'))
             if after==document:
                 receipt={'saved':True,'facts':self.read(principal),'duplicate':True}
                 db.execute('INSERT INTO investment_receipts VALUES(?,?,?,?)',(principal,key,fingerprint,canonical(receipt)))
@@ -203,7 +214,7 @@ class Investment:
             codes=sorted({x['ticker'] for x in after['default']+document['default']+after['watchlist']+document['watchlist']})
             code=payload.get('ticker') or result.get('entry',{}).get('ticker')
             event_id='investment:'+digest([principal,version])
-            event={'event_id':event_id,'hook_type':'investment.facts_revised','schema_version':'1','producer':'huohuo-investment','occurred_at':at,'observed_at':at,'subject_ids':[identity(x) for x in ([code] if code else codes)],'source_version':str(version),'content_hash':digest(after),'payload':{'principal_id':principal,'fact_version':version,'previous_version':version-1,'change_type':p['command'],'feature_key':'watchlist' if p['command']=='watchlist' else 'holding:'+str(code),'ticker':code,'changed_fields':list(payload)}}
+            event={'event_id':event_id,'hook_type':'investment.facts_revised','schema_version':'1','producer':'huohuo-investment','occurred_at':at,'observed_at':at,'subject_ids':[(after.get('security_bindings',{}).get(x) or document.get('security_bindings',{}).get(x) or {'entity_id':identity(x)})['entity_id'] for x in ([code] if code else codes)],'source_version':str(version),'content_hash':digest(after),'payload':{'principal_id':principal,'fact_version':version,'previous_version':version-1,'change_type':p['command'],'feature_key':'watchlist' if p['command']=='watchlist' else 'holding:'+str(code),'ticker':code,'changed_fields':list(payload)}}
             db.execute('INSERT INTO investment_outbox VALUES(?,?,?,?,0)',(event_id,principal,version,canonical(event)))
             receipt={'saved':True,'facts':self._view(version,after,at),'event_id':event_id,'impact':result}
             db.execute('INSERT INTO investment_receipts VALUES(?,?,?,?)',(principal,key,fingerprint,canonical(receipt)))

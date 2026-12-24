@@ -1,0 +1,226 @@
+.sidebar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  background: var(--hh-canvas);
+  border-right: 0.5px solid var(--hh-line);
+  color: var(--hh-ink);
+}
+.head,
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.head {
+  flex: none;
+  justify-content: space-between;
+  height: 44px;
+  padding-left: 4px;
+  margin-bottom: 12px;
+}
+.collapse,
+.railToggle,
+.history,
+.newChat,
+.nav button,
+.session,
+.presence {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 0 10px;
+  min-height: 36px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--hh-ink);
+  text-align: left;
+  white-space: nowrap;
+}
+.collapse,
+.railToggle,
+.topActions button {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--hh-muted);
+}
+.railToggle {
+  position: relative;
+}
+.railHint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+.railToggle:is(:hover, :focus-visible) img {
+  opacity: 0;
+}
+.railToggle:is(:hover, :focus-visible) .railHint {
+  opacity: 1;
+}
+.sidebar .newChat {
+  justify-content: center;
+  min-height: 38px;
+  color: var(--hh-ink);
+  background: var(--dsw-alias-button-elevated-fill);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+}
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 12px -4px 0;
+  padding: 0 4px;
+  scrollbar-width: thin;
+}
+.nav,
+.recent,
+.foot,
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.recent {
+  margin-top: 18px;
+}
+.recent .history {
+  justify-content: space-between;
+  color: var(--hh-muted);
+  font-size: 13px;
+  min-height: 32px;
+}
+.recent .history[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.sessions ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.sessions li + li {
+  margin-top: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sessions li:not(:hover, :focus-within) .session:not([aria-current]) + button {
+    opacity: 0;
+  }
+}
+.sessions p {
+  color: var(--hh-muted);
+  font-size: 13px;
+  margin: 4px 10px;
+}
+.sessions p button {
+  background: none;
+  color: var(--dsw-alias-link);
+  padding: 0;
+  border: 0;
+}
+.session > span:first-child {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.navIcon {
+  display: grid;
+  place-items: center;
+}
+.navIcon,
+.presence svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.badge {
+  margin-left: auto;
+  color: var(--hh-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+  flex: none;
+  margin-left: auto;
+}
+.nav .dot {
+  display: none;
+}
+@media (hover: hover) {
+  .sidebar :is(.nav button, .collapse, .newChat, .history, .session, .presence):hover,
+  .topActions button:hover {
+    color: var(--hh-ink);
+    background: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+.sidebar :is(.nav button, .session)[aria-current='page'] {
+  background: var(--dsw-specific-sidebar-nav-item-active);
+}
+.foot {
+  flex: none;
+  padding-top: 8px;
+}
+.notice {
+  padding: 6px 10px;
+  color: var(--hh-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.notice strong {
+  font-weight: 400;
+}
+.settings :global(.VOzbGW_triggerRow) {
+  width: 100%;
+  margin: 0;
+}
+.settings :global(button[aria-haspopup='dialog']) {
+  height: 36px;
+  padding: 0 10px;
+  gap: 8px;
+}
+.sidebar[data-collapsed] {
+  padding: 8px 9px;
+}
+.sidebar[data-collapsed] .head {
+  padding-left: 0;
+  justify-content: center;
+}
+.sidebar[data-collapsed] :is(.nav button, .newChat, .presence, .history, .settings button) {
+  position: relative;
+  justify-content: center;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  gap: 0;
+}
+.sidebar[data-collapsed] .navLabel,
+.sidebar[data-collapsed] .badge {
+  display: none;
+}
+.sidebar[data-collapsed] .nav .dot {
+  display: block;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+@media (max-width: 600px) {
+  .topActions button {
+    width: 40px;
+    height: 40px;
+  }
+}

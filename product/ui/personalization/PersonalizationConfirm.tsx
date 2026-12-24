@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { request, errorText, ApiError } from '../shared/api.js'
 import { personalizationQuestion } from '../../personalization-summary.js'
 import type { PersonalPreview } from './model.js'
@@ -61,7 +61,11 @@ export function PersonalizationConfirm({
     >
       <div className={form.form}>
         <p className={form.question}>{personalizationQuestion(preview)}</p>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p ref={revealDialogAlert} role="alert">
+            {error}
+          </p>
+        )}
         <div className={form.actions}>
           <button data-variant="primary" disabled={busy || conflict} onClick={() => void perform()}>
             {unknown ? '核对保存结果' : '确认保存'}

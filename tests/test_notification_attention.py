@@ -116,9 +116,9 @@ class AttentionTests(unittest.TestCase):
         db=sqlite3.connect(':memory:')
         db.executescript("CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE contact_decisions(decision_id TEXT PRIMARY KEY);INSERT INTO contact_decisions VALUES('legacy');CREATE TABLE notification_queue(decision_id TEXT,principal TEXT,mandate_id TEXT,revision INTEGER,generation INTEGER,channel TEXT,status TEXT,eligible_at REAL,expires_at REAL,attempts INTEGER,detail TEXT,permit_id TEXT,updated_at REAL,config_revision INTEGER,priority INTEGER,priority_version TEXT,priority_detail TEXT,PRIMARY KEY(decision_id,channel));INSERT INTO notification_queue VALUES('legacy','alice','mandate',1,0,'wecom','unknown',1,9999999999,1,'uncertain','permit',1,1,50,'v1','{}');")
         migration=Path(__file__).resolve().parents[1]/'sidecar/huohuo/research_partner/migrations/023_notification_attention.sql'
-        db.executescript((migration.parent/'023_adaptive_notifications.sql').read_text())
+        db.executescript((migration.parent/'023_adaptive_notifications.sql').read_text(encoding='utf-8'))
         db.execute("UPDATE notification_queue SET created_at=1,adaptive_threshold=65,adaptive_version='v1:enforce',adaptive_detail='{}'")
-        db.executescript(migration.read_text())
+        db.executescript(migration.read_text(encoding='utf-8'))
         self.assertEqual(db.execute('SELECT created_at,adaptive_threshold,adaptive_version FROM notification_queue').fetchone(),(1,65,'v1:enforce'))
         self.assertEqual(db.execute('SELECT status,attempts,research_decision_id FROM notification_queue').fetchone(),('unknown',1,'legacy'))
         db.close()
@@ -134,7 +134,7 @@ class AttentionTests(unittest.TestCase):
         self.assertNotIn('低于', equal['body'])
 
     def test_new_research_prompt_is_restored_until_explicitly_viewed(self):
-        self.scope=fixtures.QUOTE_SCOPE;self.configure();self.create();self.core.tick();self.result()
+        fixtures.open_quotes(self);self.configure();self.create();self.core.tick();self.result()
         n=self.core.notifications
         row=n.in_app('alice')['items'][0]
         self.assertTrue(row['persistent'])
@@ -145,7 +145,7 @@ class AttentionTests(unittest.TestCase):
 
     def test_optional_unknown_fields_do_not_block_readable_projection(self):
         import json
-        self.scope=fixtures.QUOTE_SCOPE;self.configure();self.create();self.core.tick();self.result()
+        fixtures.open_quotes(self);self.configure();self.create();self.core.tick();self.result()
         db=self.core.store._connect()
         result=json.loads(db.execute('SELECT structured_result_json FROM research_job_results LIMIT 1').fetchone()[0])
         result.update(metrics=None,judgements=None)

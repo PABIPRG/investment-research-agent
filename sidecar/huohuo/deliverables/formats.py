@@ -6,8 +6,11 @@ import re
 from datetime import date
 
 from ..contracts import Invalid
+from .report import render_report, render_svg
 
 MEDIA = {'csv': 'text/csv; charset=utf-8', 'json': 'application/json; charset=utf-8',
+         'html': 'text/html; charset=utf-8',
+         'svg': 'image/svg+xml; charset=utf-8',
          'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
 
 
@@ -15,7 +18,7 @@ def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
 
 
-def cell(value, column):
+def cell(value, column, *, strict_date=False):
     if value is None:
         return None
     kind = column['type']
@@ -31,7 +34,9 @@ def cell(value, column):
         try:
             if not isinstance(value, str) or len(value) != 10:
                 raise ValueError()
-            date.fromisoformat(value)
+            day = date.fromisoformat(value)
+            if strict_date and day.isoformat() != value:
+                raise ValueError()
         except ValueError:
             raise Invalid('日期必须为 YYYY-MM-DD 或 null') from None
     return value
@@ -52,6 +57,10 @@ def csv_text(value):
 
 
 def render_file(fmt, tables, metadata):
+    if fmt == 'svg':
+        return render_svg(tables, metadata)
+    if fmt == 'html':
+        return render_report(tables, metadata)
     if fmt == 'json':
         return json_bytes({'metadata': metadata, 'sources': metadata['sources'], 'tables': tables})
     if fmt == 'csv':

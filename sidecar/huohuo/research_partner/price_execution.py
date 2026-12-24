@@ -2,12 +2,16 @@
 import json
 import math
 from ..contracts import Invalid
+from ..index_quotes import index_for, is_index, point_text
+from .contact_rules import index_policy_valid
 from .market_sources import collect_market
 from .market_freshness import fresh_for_contact
 
 
 def eligible(revision):
     policy = revision.get('contact_policy', {})
+    if is_index(revision.get('scope')):
+        return index_policy_valid(revision['scope'], policy)
     if revision.get('scope', {}).get('operation') != 'market_quote' or policy.get('mode', 'condition') not in {'condition', 'periodic_check'}:
         return False
     def price(c, depth=0):
@@ -47,10 +51,13 @@ def run(server, attempt, token, loader=None):
         raise Invalid('本次执行不是已确认的纯价格条件委托')
     from .model_admission import admit
     decision = admit(server, attempt, token, 'prepare')
+    if decision['reason'] == 'intraday_deferred':
+        return {'status': 'queued', 'execution_id': decision['execution_id']}
     if decision['mode'] != 'program':
         raise Invalid(decision['detail'])
     document = core.bound_source(job['execution_id'])
-    if document is None:
+    independent = document is None
+    if independent:
         try:
             document = loader(job['scope']) if loader else collect_market(job['scope'], server.market, server.calendar)
         except Exception:
@@ -64,11 +71,28 @@ def run(server, attempt, token, loader=None):
     decision = admit(server, attempt, token, 'prepare')
     if decision['mode'] != 'program':
         raise Invalid(decision['detail'])
+    index = index_for(job['scope'])
+    if index and independent:
+        # 初查有时先于周期采集。共用同一份来源记录，避免换源回退到更早的点位。
+        try:
+            core.sources.accept(server.config['principal'], document, refresh_pending=True)
+        except Invalid:
+            return repo.finish(attempt, token, {'status': 'failed', 'failure_code': 'source_stale_or_unknown',
+                'error': '指数点位过期或同一时刻报价有冲突，等待下一份有效行情。'})
     repo.runtime_receipt(attempt, token, {'session_id': 'program:price-condition-v1', 'message_id': 'calculation:'+attempt})
     row = document['values']['items'][0]
+    if index:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        quoted = datetime.fromisoformat(row['as_of']).astimezone(ZoneInfo('Asia/Shanghai'))
+        summary = (f"北京时间 {quoted:%Y-%m-%d %H:%M:%S}，{index.name}（{index.code}）报 {point_text(row['price'])} 点。"
+                   "已按本次约定核对点位，送达情况见提醒记录。")
+    else:
+        reading = f"{row.get('name') or row['code']}（{row['code']}）价格 {row['price']} 元/股"
+        summary = f"已按来源报价核对价格条件：{reading}，来源时间 {row['as_of']}。条件比较由程序执行，提醒是否送达请查看联系记录；不下单、不修改持仓。"
     # 条件结果与发送资格仍由receive_results/ContactDecisionService按正式规则计算。
     return repo.finish(attempt, token, {'status': 'succeeded', 'execution_id': job['execution_id'], 'scope': job['scope'],
-        'evidence_ids': [evidence['evidence_id']], 'summary': f"已按来源报价核对价格条件：{row.get('name') or row['code']}（{row['code']}）价格 {row['price']} 元/股，来源时间 {row['as_of']}。条件比较由程序执行，提醒是否送达请查看联系记录；不下单、不修改持仓。"})
+        'evidence_ids': [evidence['evidence_id']], 'summary': summary})
 
 
 def historical_snapshot(db, attempt_id, revision, result, decision, bound_document):
@@ -89,7 +113,8 @@ def historical_snapshot(db, attempt_id, revision, result, decision, bound_docume
     raw = document.get('raw', {})
     rows = document.get('values', {}).get('items', [])
     quote = rows[0] if len(rows) == 1 else {}
-    code = revision.scope['entity_id'].rsplit(':', 1)[-1]
+    index = index_for(revision.scope)
+    code = index.code if index else revision.scope['entity_id'].rsplit(':', 1)[-1]
     exchange = {'SSE': 'SH', 'SZSE': 'SZ'}[revision.scope['exchange']]
     state = decision.condition_result
     return {
@@ -98,14 +123,14 @@ def historical_snapshot(db, attempt_id, revision, result, decision, bound_docume
         'source': quote.get('source') or raw.get('source'),
         'field': 'price',
         'price': metric.get('value'),
-        'unit': metric.get('unit'),
+        'unit': 'point' if index else metric.get('unit'),
         'source_at': quote.get('as_of'),
         'observed_at': document.get('observed_at'),
         'delayed': quote.get('delayed', raw.get('delayed')),
         'source_stale': raw.get('stale'),
         'compared_at': decision.created_at.isoformat() if state in {'met', 'unmet'} else None,
         'condition': revision.contact_policy['condition'],
-        'rule': readable_rule(revision.contact_policy),
+        'rule': readable_rule(revision.contact_policy, revision.scope),
         'state': state if state in {'met', 'unmet'} else 'unknown',
         'evidence_ids': refs,
     }

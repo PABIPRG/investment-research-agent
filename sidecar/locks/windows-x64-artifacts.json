@@ -6,7 +6,7 @@
     "python": "3.13.18",
     "abi": "cp313"
   },
-  "requirementsSha256": "acb5dea55d39bda017e8c63c70fcfcd5dfb74eb987376d4612161257a9fd0900",
+  "requirementsSha256": "49a48f3b8d1ac0ecfd687c13fcb3b6fc7b3f040fb37d4346981bff49c578c191",
   "python": {
     "name": "cpython-3.13.18+20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.13.18%2B20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
@@ -175,6 +175,20 @@
       "requires_python": ">=3.7"
     },
     {
+      "name": "cffi",
+      "version": "2.1.1",
+      "requires_dist": [
+        "pycparser; implementation_name != \"PyPy\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/cffi/2.1.1/json",
+      "kind": "upstream-wheel",
+      "filename": "cffi-2.1.1-cp313-cp313-win_amd64.whl",
+      "size": 185688,
+      "url": "https://files.pythonhosted.org/packages/60/a6/8b149b2c3f2e11aaa1618ef64500b45f50f22c57a977a4dff1aff1f91042/cffi-2.1.1-cp313-cp313-win_amd64.whl",
+      "sha256": "1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d",
+      "requires_python": ">=3.10"
+    },
+    {
       "name": "charset-normalizer",
       "version": "3.5.2",
       "requires_dist": [],
@@ -197,6 +211,23 @@
       "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
       "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
       "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,!=3.6.*,>=2.7"
+    },
+    {
+      "name": "cryptography",
+      "version": "51.0.0",
+      "requires_dist": [
+        "cffi>=2.0.0; platform_python_implementation != \"PyPy\"",
+        "cffi>=2.1.1; python_full_version >= \"3.15\" and platform_python_implementation != \"PyPy\"",
+        "typing-extensions>=4.13.2; python_full_version < \"3.11\"",
+        "bcrypt>=3.1.5; extra == \"ssh\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/cryptography/51.0.0/json",
+      "kind": "upstream-wheel",
+      "filename": "cryptography-51.0.0-cp311-abi3-win_amd64.whl",
+      "size": 3969321,
+      "url": "https://files.pythonhosted.org/packages/d4/2b/8ef9a72f0285316ba55b7d001e678c9974ce052f5c1250c3d3f75fb22190/cryptography-51.0.0-cp311-abi3-win_amd64.whl",
+      "sha256": "2ba0ff8bcdc3f3da7440568ae98ebd9ca66047ffc0d9d690b4caf9faa9d8154f",
+      "requires_python": "!=3.9.0,!=3.9.1,>=3.9"
     },
     {
       "name": "decorator",
@@ -238,7 +269,7 @@
       "name": "html5lib",
       "version": "1.1",
       "requires_dist": [
-        "six (>=1.9)",
+        "six>=1.9",
         "webencodings",
         "genshi ; extra == 'all'",
         "chardet (>=2.2) ; extra == 'all'",
@@ -254,6 +285,18 @@
       "url": "https://files.pythonhosted.org/packages/6c/dd/a834df6482147d48e225a49515aabc28974ad5a4ca3215c18a882565b028/html5lib-1.1-py2.py3-none-any.whl",
       "sha256": "0d78f8fde1c230e99fe37986a60526d7049ed4bf8a9fadbad5f00e22e58e041d",
       "requires_python": ">=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*"
+    },
+    {
+      "name": "http-ece",
+      "version": "1.2.1",
+      "requires_dist": [
+        "cryptography>=2.5"
+      ],
+      "metadata_url": "https://pypi.org/pypi/http-ece/1.2.1/json",
+      "kind": "local-wheel",
+      "filename": "http_ece-1.2.1-py2.py3-none-any.whl",
+      "size": 4848,
+      "sha256": "9fde130781848cbd8a5799352c6148e7110988a342ae30db8a548805843436e7"
     },
     {
       "name": "idna",
@@ -281,8 +324,8 @@
       "metadata_url": "https://pypi.org/pypi/jsonpath/0.82.2/json",
       "kind": "local-wheel",
       "filename": "jsonpath-0.82.2-py3-none-any.whl",
-      "size": 5666,
-      "sha256": "67d5718f1c14047fa1da46a23c2aae3a29c7c7bdc819bdc43bd394ce9336cdbd"
+      "size": 5667,
+      "sha256": "d4da525ff12d9ec751e395429ce20d032bd0ab03cd763c1abcd82814741451ab"
     },
     {
       "name": "lxml",
@@ -473,6 +516,36 @@
       "requires_python": ">=3.10"
     },
     {
+      "name": "py-vapid",
+      "version": "1.9.6",
+      "requires_dist": [
+        "cryptography>=46",
+        "coverage; extra == \"test\"",
+        "flake8; extra == \"test\"",
+        "mock>=1.0; extra == \"test\"",
+        "pytest; extra == \"test\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/py-vapid/1.9.6/json",
+      "kind": "upstream-wheel",
+      "filename": "py_vapid-1.9.6-py2.py3-none-any.whl",
+      "size": 19428,
+      "url": "https://files.pythonhosted.org/packages/6b/46/8843d8e00eb4fcece8e12c109ecf5b17a3d4cc9355dab23c2585cb51ed3c/py_vapid-1.9.6-py2.py3-none-any.whl",
+      "sha256": "06d775951016f63f0d0d6dd8babd333fc2f831f0769fd5db2e1ec8cfbbccc70f",
+      "requires_python": null
+    },
+    {
+      "name": "pycparser",
+      "version": "3.12",
+      "requires_dist": [],
+      "metadata_url": "https://pypi.org/pypi/pycparser/3.12/json",
+      "kind": "upstream-wheel",
+      "filename": "pycparser-3.12-py3-none-any.whl",
+      "size": 62600,
+      "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "requires_python": ">=3.11"
+    },
+    {
       "name": "pydantic",
       "version": "2.12.3",
       "requires_dist": [
@@ -507,12 +580,12 @@
     },
     {
       "name": "pypdf",
-      "version": "6.21.3",
+      "version": "7.2.0",
       "requires_dist": [
         "typing_extensions>=4.0; python_version < \"3.11\"",
         "brotli>=1.2.0; extra == \"brotli\"",
-        "cryptography>3.0; extra == \"crypto\"",
-        "PyCryptodome; extra == \"cryptodome\"",
+        "cryptography>=43; extra == \"crypto\"",
+        "pycryptodome; extra == \"cryptodome\"",
         "flit; extra == \"dev\"",
         "pip-tools; extra == \"dev\"",
         "pre-commit; extra == \"dev\"",
@@ -521,27 +594,27 @@
         "pytest-timeout; extra == \"dev\"",
         "pytest-xdist; extra == \"dev\"",
         "wheel; extra == \"dev\"",
-        "myst_parser; extra == \"docs\"",
+        "myst-parser; extra == \"docs\"",
         "sphinx; extra == \"docs\"",
-        "sphinx_rtd_theme; extra == \"docs\"",
+        "sphinx-rtd-theme; extra == \"docs\"",
         "fonttools; extra == \"fonts\"",
         "arabic-reshaper; extra == \"full\"",
         "brotli>=1.2.0; extra == \"full\"",
-        "cryptography>3.0; extra == \"full\"",
+        "cryptography>=43; extra == \"full\"",
         "fonttools; extra == \"full\"",
-        "Pillow>=8.0.0; extra == \"full\"",
+        "pillow>=8.0.0; extra == \"full\"",
         "python-bidi; extra == \"full\"",
-        "Pillow>=8.0.0; extra == \"image\"",
+        "pillow>=8.0.0; extra == \"image\"",
         "arabic-reshaper; extra == \"rtl-text\"",
         "python-bidi; extra == \"rtl-text\""
       ],
-      "metadata_url": "https://pypi.org/pypi/pypdf/6.21.3/json",
+      "metadata_url": "https://pypi.org/pypi/pypdf/7.2.0/json",
       "kind": "upstream-wheel",
-      "filename": "pypdf-6.21.3-py3-none-any.whl",
-      "size": 409554,
-      "url": "https://files.pythonhosted.org/packages/50/e2/84ba4c41a3ceb69de4f4066a784eb34ecbf97e3a315152e17d7ea17ef499/pypdf-6.21.3-py3-none-any.whl",
-      "sha256": "c8ca4d9a360dbd5d4b9bb7a8389e2a9ae6a106bee722b496f918040ba2daa17e",
-      "requires_python": ">=3.9"
+      "filename": "pypdf-7.2.0-py3-none-any.whl",
+      "size": 428449,
+      "url": "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+      "sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+      "requires_python": ">=3.10"
     },
     {
       "name": "python-dateutil",
@@ -557,6 +630,29 @@
       "url": "https://files.pythonhosted.org/packages/5a/17/cebee01d1c0c1441174cf0456ddc91b280d79acb65340c05e41d77866ee8/python_dateutil-3.0.0-py2.py3-none-any.whl",
       "sha256": "3c79630202e4152c6add678446984236efe4f57e84d8e892aab0637bab82e9fd",
       "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,>=2.7"
+    },
+    {
+      "name": "pywebpush",
+      "version": "2.5.0",
+      "requires_dist": [
+        "aiohttp",
+        "cryptography>=47.0.0",
+        "http-ece>=1.1.0",
+        "requests>=2.21.0",
+        "py-vapid>=1.7.0",
+        "isort; extra == \"dev\"",
+        "bandit; extra == \"dev\"",
+        "black; extra == \"dev\"",
+        "mock; extra == \"dev\"",
+        "pytest; extra == \"dev\""
+      ],
+      "metadata_url": "https://pypi.org/pypi/pywebpush/2.5.0/json",
+      "kind": "upstream-wheel",
+      "filename": "pywebpush-2.5.0-py3-none-any.whl",
+      "size": 22520,
+      "url": "https://files.pythonhosted.org/packages/65/fc/32c8902ce796e8b21c229fa50478fd70e2be2fe7c3ac2259771cf1d5aa07/pywebpush-2.5.0-py3-none-any.whl",
+      "sha256": "b5f5d45024223a04e73fe17f7a8e62540f35bbcc62b49e64d0a1080ff2dc26f2",
+      "requires_python": ">=3.10"
     },
     {
       "name": "requests",
@@ -591,14 +687,14 @@
     },
     {
       "name": "soupsieve",
-      "version": "3.0.4",
+      "version": "4.0.0",
       "requires_dist": [],
-      "metadata_url": "https://pypi.org/pypi/soupsieve/3.0.4/json",
+      "metadata_url": "https://pypi.org/pypi/soupsieve/4.0.0/json",
       "kind": "upstream-wheel",
-      "filename": "soupsieve-3.0.4-py3-none-any.whl",
-      "size": 42458,
-      "url": "https://files.pythonhosted.org/packages/07/66/473f7ca0be0b06e38ee8c85ee2db184e3981bd769fac2e7c19c8a8865211/soupsieve-3.0.4-py3-none-any.whl",
-      "sha256": "8412826614f9c632227067d0985aeb9f584bd15efc852955430e097a9fe7afbf",
+      "filename": "soupsieve-4.0-py3-none-any.whl",
+      "size": 50158,
+      "url": "https://files.pythonhosted.org/packages/4f/18/d24df2f733ee0655c58717d51add4118a70e64692d0e47d403b9aac4cf98/soupsieve-4.0-py3-none-any.whl",
+      "sha256": "5e7494bfce90e06676cfb4c5c2cf22243e98e5cf24646bb1ecdda46d318550a0",
       "requires_python": ">=3.11.5"
     },
     {
@@ -746,9 +842,9 @@
   ],
   "validation": {
     "status": "metadata-validated",
-    "lockEntries": 41,
-    "upstreamWheels": 40,
-    "localWheels": 1,
+    "lockEntries": 47,
+    "upstreamWheels": 45,
+    "localWheels": 2,
     "compatibleTagsChecked": true,
     "windowsDependencyClosureChecked": true,
     "dependencyChecks": [
@@ -875,12 +971,22 @@
       {
         "package": "beautifulsoup4",
         "requirement": "soupsieve>=1.6.1",
-        "pinned": "3.0.4"
+        "pinned": "4.0.0"
       },
       {
         "package": "beautifulsoup4",
         "requirement": "typing-extensions>=4.0.0",
         "pinned": "4.16.0"
+      },
+      {
+        "package": "cffi",
+        "requirement": "pycparser; implementation_name != \"PyPy\"",
+        "pinned": "3.12"
+      },
+      {
+        "package": "cryptography",
+        "requirement": "cffi>=2.0.0; platform_python_implementation != \"PyPy\"",
+        "pinned": "2.1.1"
       },
       {
         "package": "html5lib",
@@ -891,6 +997,11 @@
         "package": "html5lib",
         "requirement": "webencodings",
         "pinned": "0.6.1"
+      },
+      {
+        "package": "http-ece",
+        "requirement": "cryptography>=2.5",
+        "pinned": "51.0.0"
       },
       {
         "package": "openpyxl",
@@ -911,6 +1022,11 @@
         "package": "pandas",
         "requirement": "tzdata; sys_platform == \"win32\"",
         "pinned": "2026.5"
+      },
+      {
+        "package": "py-vapid",
+        "requirement": "cryptography>=46",
+        "pinned": "51.0.0"
       },
       {
         "package": "pydantic",
@@ -946,6 +1062,31 @@
         "package": "python-dateutil",
         "requirement": "tzdata",
         "pinned": "2026.5"
+      },
+      {
+        "package": "pywebpush",
+        "requirement": "aiohttp",
+        "pinned": "3.14.5"
+      },
+      {
+        "package": "pywebpush",
+        "requirement": "cryptography>=47.0.0",
+        "pinned": "51.0.0"
+      },
+      {
+        "package": "pywebpush",
+        "requirement": "http-ece>=1.1.0",
+        "pinned": "1.2.1"
+      },
+      {
+        "package": "pywebpush",
+        "requirement": "requests>=2.21.0",
+        "pinned": "2.34.2"
+      },
+      {
+        "package": "pywebpush",
+        "requirement": "py-vapid>=1.7.0",
+        "pinned": "1.9.6"
       },
       {
         "package": "requests",
@@ -995,6 +1136,6 @@
     ],
     "nativeDllImports": "not-tested",
     "windowsRuntime": "not-tested",
-    "pipDryRun": "not-tested (avoids downloading full binary wheels; all tags and dependency markers validated from official metadata)"
+    "pipDryRun": "passed (offline, --require-hashes, CPython 3.13.18, win_amd64, 47 wheels on macOS)"
   }
 }

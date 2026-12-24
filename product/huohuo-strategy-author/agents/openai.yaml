@@ -1,0 +1,3 @@
+interface:
+  display_name: "火火策略包开发"
+  short_description: "根据研究规则改写火火策略示例，离线检查并生成可导入的策略包"

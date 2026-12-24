@@ -1,12 +1,13 @@
 import { time } from '../model.js'
+import { AskMandate } from '../references/AskMandate.js'
 import { channelLabels, decisionText, deliveryLabels } from '../notifications/model.js'
 import { MandateEvidence } from './MandateEvidence.js'
 import { sourceName } from '../shared/evidence-display.js'
 import css from '../Query.module.css'
-import { sourceReason, type MandateView } from './model.js'
+import { sourceProblem, type MandateView } from './model.js'
 import { contactOutcome } from './readable-model.js'
 import { decisionPresentation } from './decision-presentation.js'
-import detail from './Detail.module.css'
+import detail from './Decisions.module.css'
 export function MandateDecisions({
   current,
   returnDecision,
@@ -14,6 +15,7 @@ export function MandateDecisions({
   current: MandateView
   returnDecision?: string
 }) {
+  const problem = sourceProblem(current)
   return (
     <section aria-label="复核与提醒记录">
       {!current.decisions?.length && <p className={css.note}>还没有复核与提醒记录。</p>}
@@ -70,6 +72,7 @@ export function MandateDecisions({
                     <p className={css.readBody}>{linked.result.summary}</p>
                   </details>
                 )}
+                {deliveryStatus}
               </>
             ) : (
               <>
@@ -89,8 +92,18 @@ export function MandateDecisions({
                   </p>
                 )}
                 <div className={detail.decisionNext}>
-                  <strong>你需要做什么</strong>
-                  {view.next}
+                  <div>
+                    <strong>你需要做什么</strong>
+                    <span>{view.next}</span>
+                  </div>
+                  {d.condition_result !== 'unmet' && (
+                    <AskMandate
+                      mandate={current.mandate.mandate_id}
+                      execution={linked.result?.execution_id}
+                      tone="secondary"
+                      label="带这条记录问火火"
+                    />
+                  )}
                 </div>
                 {deliveryStatus}
                 <details className={css.readMore}>
@@ -115,7 +128,6 @@ export function MandateDecisions({
             <details className={css.meta}>
               <summary>执行与排查信息</summary>
               {conclusion && version}
-              {conclusion && deliveryStatus}
               <p>原始判断：{d.detail || '未记录'}</p>
               {!conclusion && linked.result?.summary && <p>执行说明：{linked.result.summary}</p>}
               <p>复核编号：{d.decision_id}</p>
@@ -124,9 +136,7 @@ export function MandateDecisions({
           </article>
         )
       })}
-      {current.source_check && current.source_check.status !== 'ok' && (
-        <p className={css.note}>最近资料检查：{sourceReason(current.source_check.detail)}</p>
-      )}
+      {problem && <p className={css.note}>最近资料检查：{problem}</p>}
     </section>
   )
 }

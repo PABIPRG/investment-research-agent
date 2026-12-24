@@ -1,17 +1,18 @@
 /** Plugin-owned components only. Never invokes the standalone product installer. */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, rename, statfs } from 'node:fs/promises'
+import { mkdir, readFile, rm, rename, readdir, statfs } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { resolvePython } from '../runtime/python.mjs'
 import { atomicJSON } from './bootstrap/state.js'
 import { downloadArtifact, extractArchive, verifyArtifact } from './bootstrap/artifact.js'
 import type { Artifact } from './bootstrap/release.js'
+import { dependencyContractRunner, dependencyReuseRunner, type DependencyContract } from './dependency-reuse.js'
 
-export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number; dependencyCount?: number }
+export type PreparationProgress = { stage: string; bytes?: number; totalBytes?: number; dependencyCount?: number; dependenciesInstalled?: boolean; dependenciesReused?: number }
 export type ComponentRelease = { format: 1; version: string; id: string; files: Record<string, string>; migrations: Record<string, string> }
 export type Command = (command: string, args: string[], onStdout?: (chunk: string) => void, pipInstall?: true) => Promise<void>
 export class DependencySourceError extends Error {
-  constructor(readonly reason: 'network' | 'missing-distribution', message: string) { super(message) }
+  constructor(readonly reason: 'network' | 'missing-distribution' | 'incomplete-download', message: string) { super(message) }
 }
 const defaultIndexes = [
   'https://pypi.org/simple',
@@ -27,8 +28,8 @@ function dependencyIndexes(override?: string): string[] {
   return [url.href]
 }
 // These locks pin the full dependency set. Read the new venv locally before pip fetches anything.
-export const dependencyCountRunner = String.raw`import importlib.metadata as metadata
-import pathlib,re,sys
+const dependencyCheckRunner = String.raw`import importlib.metadata as metadata
+import json,pathlib,re,sys
 from pip._vendor.packaging.requirements import Requirement
 from pip._vendor.packaging.utils import canonicalize_name
 
@@ -50,23 +51,82 @@ for lock in sys.argv[1:]:
             raise ValueError('Dependency count requires consistent pins')
         pins[name] = specs[0]
 
-count = 0
+pending = []
 for name, spec in pins.items():
     try:
         installed = metadata.version(name)
     except metadata.PackageNotFoundError:
-        count += 1
-    else:
-        count += not spec.contains(installed, prereleases=True)
-print(count, flush=True)`
+        pending.append(name)
+        continue
+    if not spec.contains(installed, prereleases=True):
+        pending.append(name)
+`
+export const dependencyPlanRunner = dependencyCheckRunner + '\nprint(json.dumps(pending), flush=True)'
+export const dependencyVerificationRunner = dependencyCheckRunner + '\nassert not pending, "Dependency versions differ from lock: " + ", ".join(pending)'
+// AKShare eagerly imports hundreds of provider modules. Keep the same lazy
+// boundary as the business services: check discoverability without loading every
+// provider on each startup. Import native runtime dependencies and the API itself.
+export const environmentProbeRunner = 'import ssl,sqlite3,pydantic,requests,numpy,pandas,py_mini_racer; import importlib.util; assert importlib.util.find_spec("akshare") is not None; import huohuo.server'
 // Older system Python may bundle pip without raw progress. Keep installation
 // compatible: those versions still report package/activity updates without bytes.
-export const pipProgressRunner = `import os,runpy,sys
+export const pipProgressRunner = `import os,runpy,sys,time
 os.environ['PIP_CONFIG_FILE'] = os.devnull
 try:
  from pip._internal.cli import cmdoptions
  raw = 'raw' in cmdoptions.progress_bar().choices
 except (ImportError,AttributeError,TypeError):
+ raw = False
+try:
+ from pip._internal.operations.prepare import RequirementPreparer
+ prepare_linked_requirement = RequirementPreparer._prepare_linked_requirement
+except (ImportError,AttributeError):
+ pass
+else:
+ # With --require-hashes pip prepares and verifies the full file before returning.
+ def track_prepared_dependency(self, req, *args, **kwargs):
+  result = prepare_linked_requirement(self, req, *args, **kwargs)
+  if req.name:
+   print('Huohuo dependency prepared ' + req.name, flush=True)
+  return result
+ RequirementPreparer._prepare_linked_requirement = track_prepared_dependency
+ print('Huohuo dependency tracking active', flush=True)
+# Load the preparation module first, as some pip versions have a circular
+# import when the download module loads before the requirement classes.
+try:
+ from pip._internal.network import download as pip_download
+ response_chunks = pip_download.response_chunks
+except (ImportError,AttributeError):
+ pass
+else:
+ def track_transfer(response, *args, **kwargs):
+  try:
+   total = max(0, int(response.headers.get('Content-Length') or 0))
+  except (TypeError,ValueError):
+   total = 0
+  source = 'cache' if getattr(response, 'from_cache', False) else 'network'
+  received = reported = 0
+  last = time.monotonic()
+  print(f'Huohuo transfer 0 {total} {source} receiving', flush=True)
+  try:
+   for chunk in response_chunks(response, *args, **kwargs):
+    received += len(chunk)
+    now = time.monotonic()
+    if now - last >= 0.4:
+     print(f'Huohuo transfer {received} {total} {source} receiving', flush=True)
+     last, reported = now, received
+    yield chunk
+  except Exception:
+   if total and received < total:
+    print(f'Huohuo transfer {received} {total} {source} incomplete', flush=True)
+   elif received != reported:
+    print(f'Huohuo transfer {received} {total} {source} receiving', flush=True)
+   raise
+  if total and received < total:
+   print(f'Huohuo transfer {received} {total} {source} incomplete', flush=True)
+   from pip._internal.exceptions import NetworkConnectionError
+   raise NetworkConnectionError('Incomplete dependency download: connection ended before Content-Length')
+  print(f'Huohuo transfer {received} {total} {source} complete', flush=True)
+ pip_download.response_chunks = track_transfer
  raw = False
 sys.argv = ['pip', *sys.argv[1:], '--progress-bar=' + ('raw' if raw else 'off')]
 try:
@@ -77,6 +137,11 @@ except ImportError:
 runpy.run_module('pip', run_name='__main__')`
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 const readJSON = async (file: string) => JSON.parse(await readFile(file, 'utf8'))
+function validContract(value: unknown): value is DependencyContract {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length > 0 && Object.keys(value).length <= 512
+    && Object.entries(value).every(([name, digest]) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) && typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)))
+}
 export async function componentRelease(directory: string): Promise<ComponentRelease> {
   const release = await readJSON(join(directory, 'component-release.json')) as ComponentRelease
   if (release.format !== 1 || !release.version || !release.files || !release.migrations
@@ -98,6 +163,7 @@ export async function checkDisk(root: string, required = 1024 * 1024 * 1024) {
 export async function prepareEnvironment(options: {
   root: string; packageDirectory: string; command: Command; signal: AbortSignal
   progress: (progress: PreparationProgress) => Promise<void>; explicitPython?: string; managed?: boolean; pipIndex?: string
+  onDependencyPlan?: (names: string[]) => void
   discover?: typeof resolvePython; fetcher?: typeof fetch; disk?: typeof checkDisk
 }): Promise<{ python: string; environment: string }> {
   const { root, packageDirectory, command, signal, progress } = options
@@ -174,23 +240,57 @@ export async function prepareEnvironment(options: {
   const requirements = await readFile(requirementsPath)
   if (!requirements.length || !/^[\w.-]+==/m.test(requirements.toString()) || !requirements.includes('--hash=sha256:')) throw Error('业务依赖锁缺失或无摘要，请重新安装插件。')
   const key = sha(identity + ':' + sha(requirements) + ':' + sha(await readFile(buildRequirementsPath)))
+  let contract: DependencyContract | undefined
+  try {
+    let output = ''
+    await command(python.executable, ['-c', dependencyContractRunner, buildRequirementsPath, requirementsPath], chunk => { if (output.length <= 65536) output += chunk })
+    const value: unknown = output.length <= 65536 ? JSON.parse(output) : null
+    if (validContract(value)) contract = value
+  } catch { /* Older pip or an unknown lock layout uses the existing hash-locked installer. */ }
+  signal.throwIfAborted()
   const environment = join(root, 'environments', key)
   const executable = join(environment, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
-  const probe = ['-c', 'import ssl,sqlite3,pydantic,requests,akshare; import huohuo.server']
-  const versions = ['-c', 'import importlib.metadata as m,re,pathlib,sys; pins=re.findall(r"^([\\w.-]+)==([^ \\n]+)",pathlib.Path(sys.argv[1]).read_text(),re.M); assert pins; assert all(m.version(name)==version for name,version in pins), "Dependency versions differ from lock"', requirementsPath]
+  const probe = ['-c', environmentProbeRunner]
+  const versions = ['-c', dependencyVerificationRunner, buildRequirementsPath, requirementsPath]
   let complete = false
   try { complete = (await readJSON(join(environment, 'complete.json'))).key === key } catch {}
   if (complete) {
     // A marker alone is never sufficient evidence that the interpreter still works.
-    await progress({ stage: '校验已有业务环境' })
+    await progress({ stage: '校验已有业务环境', dependenciesInstalled: true, ...(contract ? { dependenciesReused: Object.keys(contract).length } : {}) })
     try {
       await command(executable, ['-m', 'pip', '--isolated', 'check'])
       await command(executable, versions)
       await command(executable, probe)
+      // Enrich legacy markers only after the existing environment passes all checks.
+      if (contract) await atomicJSON(join(environment, 'complete.json'), { key, identity, requirements: sha(requirements), contract })
       return { python: executable, environment: key }
     } catch {
       signal.throwIfAborted()
       await rename(environment, environment + '.damaged-' + randomUUID())
+    }
+  }
+  let seed: { directory: string; names: string[] } | undefined
+  if (contract) {
+    // Only completed, owned slots with the same interpreter and recorded artifact
+    // contract qualify. Legacy markers are learned on an ordinary successful start.
+    const slots = await readdir(join(root, 'environments'), { withFileTypes: true }).catch((error: any) => { if (error.code === 'ENOENT') return []; throw error })
+    for (const slot of slots) {
+      if (!slot.isDirectory() || !/^[a-f0-9]{64}$/.test(slot.name) || slot.name === key) continue
+      const directory = join(root, 'environments', slot.name)
+      let saved: any
+      try { saved = await readJSON(join(directory, 'complete.json')) } catch { continue }
+      if (saved.key !== slot.name || saved.identity !== identity || !validContract(saved.contract)) continue
+      const names = Object.keys(contract).filter(name => saved.contract[name] === contract![name])
+      if (names.length === Object.keys(contract).length && Object.keys(saved.contract).length === names.length) {
+        const existingPython = join(directory, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+        await progress({ stage: '校验已有业务环境', dependenciesInstalled: true, dependenciesReused: names.length })
+        try {
+          await command(existingPython, ['-m', 'pip', '--isolated', 'check'])
+          await command(existingPython, versions)
+          await command(existingPython, probe)
+          return { python: existingPython, environment: slot.name }
+        } catch { signal.throwIfAborted() }
+      } else if (names.length > (seed?.names.length ?? 0)) seed = { directory, names }
     }
   }
   // Only the incomplete candidate slot is replaced. Existing completed slots and DB remain untouched.
@@ -198,45 +298,79 @@ export async function prepareEnvironment(options: {
   await mkdir(join(root, 'environments'), { recursive: true, mode: 0o700 })
   await progress({ stage: '准备独立业务环境' })
   await command(python.executable, ['-m', 'venv', environment])
-  let dependencyCount: number | undefined
+  let dependenciesReused: number | undefined
+  if (seed) {
+    await progress({ stage: '复用已安装的业务依赖' })
+    try {
+      let output = ''
+      await command(executable, ['-c', dependencyReuseRunner, seed.directory, JSON.stringify(seed.names)], chunk => { if (output.length <= 8192) output += chunk })
+      const names: unknown = output.length <= 8192 ? JSON.parse(output) : null
+      if (!Array.isArray(names) || !names.every(name => typeof name === 'string' && seed!.names.includes(name))) throw Error('Invalid dependency reuse result')
+      dependenciesReused = new Set(names).size
+    } catch {
+      signal.throwIfAborted()
+      // A partially copied candidate cannot be selected. Leave the source intact.
+      await rm(environment, { recursive: true, force: true })
+      await progress({ stage: '准备独立业务环境' })
+      await command(python.executable, ['-m', 'venv', environment])
+      dependenciesReused = 0
+    }
+  }
+  let plan: string[] | undefined
   try {
     let output = ''
-    await command(executable, ['-c', dependencyCountRunner, buildRequirementsPath, requirementsPath], chunk => {
-      output += chunk.slice(0, 16 - output.length)
+    const limit = 8192
+    await command(executable, ['-c', dependencyPlanRunner, buildRequirementsPath, requirementsPath], chunk => {
+      if (output.length <= limit) output += chunk.slice(0, limit + 1 - output.length)
     })
-    const count = output.trim()
-    if (/^\d{1,6}$/.test(count)) dependencyCount = Number(count)
+    const names: unknown = output.length <= limit ? JSON.parse(output) : null
+    if (Array.isArray(names) && names.every(name => typeof name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))) {
+      plan = [...new Set<string>(names)]
+    }
   } catch {
     // Counting is advisory. Compatibility failures here must leave pip as the authority.
   }
   signal.throwIfAborted()
+  if (plan) options.onDependencyPlan?.(plan)
+  const dependencyCount = plan?.length
   const indexes = dependencyIndexes(options.pipIndex)
   const stage = dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖'
-  await progress({ stage, dependencyCount })
+  const reuseProgress = dependenciesReused === undefined ? {} : { dependenciesReused }
+  await progress({ stage, dependencyCount, ...reuseProgress })
   let preferred = 0
+  let bypassCache = false
   for (const [lock, flag] of [[buildRequirementsPath, '--only-binary=:all:'], [requirementsPath, '--no-build-isolation']]) {
-    for (let attempt = 0; attempt < indexes.length; attempt++) {
+    if (contract && plan) {
+      const names = [...(await readFile(lock, 'utf8')).matchAll(/^([\w.-]+)==/gm)].map(match => match[1].toLowerCase().replace(/[-_.]+/g, '-'))
+      if (!plan.some(name => names.includes(name))) continue
+    }
+    for (let attempt = 0; attempt < Math.max(2, indexes.length); attempt++) {
       signal.throwIfAborted()
       const source = (preferred + attempt) % indexes.length
       try {
         await command(executable, ['-c', pipProgressRunner, '--isolated', 'install', '--disable-pip-version-check',
           '--no-input', '--require-hashes', '--index-url', indexes[source], '--retries', '0', '--timeout', '20',
-          '--cache-dir', join(root, 'cache/pip'), flag, '-r', lock], undefined, true)
+          ...(bypassCache ? ['--no-cache-dir'] : ['--cache-dir', join(root, 'cache/pip')]), flag, '-r', lock], undefined, true)
         preferred = source
         break
       } catch (error) {
         signal.throwIfAborted()
-        if (!(error instanceof DependencySourceError) || attempt + 1 === indexes.length) throw error
-        await progress({ stage: '正在切换业务依赖下载源', dependencyCount })
+        if (!(error instanceof DependencySourceError)) throw error
+        // A truncated cached response must not poison the next attempt. Keep the
+        // healthy shared cache intact, but bypass it for the remainder of this run.
+        if (error.reason === 'incomplete-download') bypassCache = true
+        const limit = indexes.length === 1 && error.reason !== 'incomplete-download' ? 1 : Math.max(2, indexes.length)
+        if (attempt + 1 >= limit) throw error
+        await progress({ stage: indexes.length === 1 ? '正在重试业务依赖下载' : '正在切换业务依赖下载源', dependencyCount, ...reuseProgress })
       }
     }
   }
-  await progress({ stage: '检查依赖版本与可用性' })
+  await progress({ stage: '检查依赖版本与可用性', dependencyCount, dependenciesInstalled: true, ...reuseProgress })
   await command(executable, ['-m', 'pip', '--isolated', 'check'])
   await command(executable, versions)
   await command(executable, probe)
   signal.throwIfAborted()
-  await atomicJSON(join(environment, 'complete.json'), { key, identity, requirements: sha(requirements) })
+  await atomicJSON(join(environment, 'complete.json'), { key, identity, requirements: sha(requirements), ...(contract ? { contract } : {}) })
   return { python: executable, environment: key }
 }
 

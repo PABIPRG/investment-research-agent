@@ -5,6 +5,29 @@ import {createHash} from 'node:crypto'
 // 公开导出统一检测本机路径、代理配置目录和内部记录链接。
 export const privateSourcePattern = /\/Users\/[^/\s"'`]+\/|\.codex[\\/]|https?:\/\/(?:linear\.app(?:[/?#]|$)|(?:chatgpt\.com|chat\.openai\.com)\/(?:c|space)(?:[/?#]|$))|codex:\/\/threads(?:[/?#]|$)/i
 
+/** 核对导出 .mjs 的相对 .mjs 导入；只解析语法，不执行模块或探测网络。 */
+export async function assertExportModuleDependencies(root,paths){
+ const {default:ts}=await import('typescript')
+ const selected=new Set(paths)
+ for(const path of selected){
+  if(!path.endsWith('.mjs'))continue
+  const ast=ts.createSourceFile(path,await readFile(join(root,path),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS)
+  const check=node=>{
+   if(!node||!ts.isStringLiteralLike(node)||!node.text.startsWith('.'))return
+   const specifier=node.text.split(/[?#]/)[0]
+   if(!specifier.endsWith('.mjs'))return
+   const target=posix.normalize(posix.join(posix.dirname(path),specifier))
+   if(!selected.has(target))throw Error(`源码导出缺少模块依赖：${path} → ${target}`)
+  }
+  const visit=node=>{
+   if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node))check(node.moduleSpecifier)
+   if(ts.isCallExpression(node)&&node.expression.kind===ts.SyntaxKind.ImportKeyword)check(node.arguments[0])
+   ts.forEachChild(node,visit)
+  }
+  visit(ast)
+ }
+}
+
 /** 只覆盖完全未动过的本工具导出。包括构建缓存在内的未知内容一律拒绝。 */
 export async function assertPristineExport(root){
  if((await lstat(root)).isSymbolicLink())throw Error('拒绝覆盖符号链接导出目录')

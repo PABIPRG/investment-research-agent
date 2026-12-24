@@ -135,7 +135,7 @@ def theme_lookup(call: ToolCall):
 
 
 def benchmark_lookup(call: ToolCall):
-    from adapter.benchmark import candidate_benchmarks
+    from ..benchmark import candidate_benchmarks
 
     entity = first_entity(call)
     code = entity_code(entity) or param_code(call)

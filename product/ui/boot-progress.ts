@@ -37,7 +37,7 @@ export function installBootProgress(): void {
         ? '火火界面与功能'
         : ids.some((id) => /conversation|editor|composer/.test(id))
           ? '对话与编辑器组件'
-          : 'DSH 基础组件'
+          : '基础运行组件'
       add(batch.url, name)
     }
     for (const el of document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>(
@@ -101,7 +101,10 @@ export function installBootProgress(): void {
   }
   const check = () => {
     if (stopped) return
-    if (document.querySelector('[data-huohuo-navigation]')) {
+    const navigation = document.querySelector('[data-huohuo-navigation]')
+    const entry = document.querySelector<HTMLElement>('[data-huohuo-entry]')?.dataset.huohuoEntry
+    const panel = document.documentElement.dataset.huohuoPanel
+    if (navigation && ((panel && panel !== 'chat') || entry === 'ready' || entry === 'error')) {
       finish()
       return
     }
@@ -141,7 +144,12 @@ export function installBootProgress(): void {
   const observer = new MutationObserver((records) => {
     if (records.some((record) => !root.contains(record.target))) check()
   })
-  observer.observe(document.documentElement, { childList: true, subtree: true })
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-huohuo-entry', 'data-huohuo-panel'],
+  })
   let timing: PerformanceObserver | undefined
   try {
     timing = new PerformanceObserver((list) => {

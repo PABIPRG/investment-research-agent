@@ -4,6 +4,11 @@ import {executionListQuery} from '../product/research-query.js'
 import {createChatTools} from '../product/chat/tools.js'
 import {read} from '../product/ui/model.js'
 const id='11111111-1111-4111-8111-111111111111'
+test('一次性列表按绑定关系筛选，状态与分页可组合，其他分类不开放',()=>{
+  assert.equal(executionListQuery({category:'once'}),'?category=once')
+  assert.equal(executionListQuery({category:'once',status:'failed',before:id}),'?status=failed&before='+id+'&category=once')
+  for (const category of ['mandate', '', null, 0]) assert.throws(()=>executionListQuery({category}))
+})
 test('聊天和页面使用同一分页参数，旧的空参数调用继续可用',async()=>{
  const previous=globalThis.fetch,urls:string[]=[]
  globalThis.fetch=async(input)=>{urls.push(String(input));return Response.json({executions:[],limit:50,has_more:false,next_cursor:null})}

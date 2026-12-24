@@ -1,5 +1,5 @@
-import { useRef } from 'react'
-import { SlidingPill } from '../shared/SlidingPill.js'
+import { useText } from '../i18n/useText.js'
+import { ViewSwitch } from '../shared/ViewSwitch.js'
 import css from './Conversation.module.css'
 export function ViewTabs({
   view,
@@ -8,16 +8,14 @@ export function ViewTabs({
   view: 'chat' | 'trajectory'
   select: (view: 'chat' | 'trajectory') => void
 }) {
-  const container = useRef<HTMLDivElement>(null)
+  const t = useText()
   return (
-    <div ref={container} className={css.viewTabs} aria-label="会话视图">
-      <SlidingPill container={container} selected={view} />
-      <button aria-pressed={view === 'chat'} onClick={() => select('chat')}>
-        对话
-      </button>
-      <button aria-pressed={view === 'trajectory'} onClick={() => select('trajectory')}>
-        轨迹
-      </button>
-    </div>
+    <ViewSwitch
+      label={t('chat.views')}
+      value={view}
+      onChange={select}
+      className={css.viewTabs}
+      options={{ chat: t('nav.chat'), trajectory: t('chat.trajectory') }}
+    />
   )
 }

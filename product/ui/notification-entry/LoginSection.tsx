@@ -1,3 +1,4 @@
+import { useText } from '../i18n/useText.js'
 import { productFetch } from '../transport.js'
 import { useEffect, useRef, useState } from 'react'
 import controls from '../shared/Controls.module.css'
@@ -5,6 +6,7 @@ import css from '../capabilities/Capabilities.module.css'
 import local from './Login.module.css'
 import { browserLoginUrl } from './target.js'
 export function LoginSection() {
+  const t = useText()
   const [link, setLink] = useState(''),
     [busy, setBusy] = useState(false)
   const [manual, setManual] = useState(false)
@@ -34,38 +36,37 @@ export function LoginSection() {
         body: '{}',
         signal: AbortSignal.timeout(15000),
       })
-      if (!response.ok) throw Error('暂时无法获取登录链接，请确认本页仍已登录后重试。')
+      if (!response.ok) throw Error(t('login.failed'))
       const data = await response.json(),
         url = typeof data.path === 'string' ? browserLoginUrl(data.path, location.origin) : null
-      if (!url) throw Error('登录链接无法核验，请重新获取。')
+      if (!url) throw Error(t('login.invalid'))
       setLink(url)
     } catch (e) {
-      setError(e instanceof Error ? e.message : '获取失败，请重试。')
+      setError(e instanceof Error ? e.message : t('login.retry'))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <section className={`${css.root} ${controls.controls} ${local.root}`} aria-label="访问与登录">
+    <section
+      className={`${css.root} ${controls.controls} ${local.root}`}
+      aria-label={t('settings.login')}
+    >
       <header className={css.header}>
         <div>
-          <h2>访问与登录</h2>
+          <h2>{t('settings.login')}</h2>
         </div>
       </header>
-      <h3>在其他浏览器登录</h3>
-      <p>
-        获取登录链接，复制到自己的另一个浏览器打开。登录后，重新打开通知里的提醒链接，即可回到对应记录。
-      </p>
-      <p className={css.caption}>
-        持有此链接的人可以访问本实例，请只在自己的浏览器使用。服务重启后需要重新获取。
-      </p>
+      <h3>{t('login.other')}</h3>
+      <p>{t('login.hint')}</p>
+      <p className={css.caption}>{t('login.safety')}</p>
       <button disabled={busy} onClick={() => void prepare()}>
-        {busy ? '正在获取…' : '获取登录链接'}
+        {busy ? t('login.busy') : t('login.get')}
       </button>
       {error && <p role="alert">{error}</p>}
       {link && (
         <div className={local.link}>
-          <label htmlFor="browser-login-link">仅供本人使用的登录链接</label>
+          <label htmlFor="browser-login-link">{t('login.private')}</label>
           <input
             id="browser-login-link"
             ref={field}
@@ -84,16 +85,16 @@ export function LoginSection() {
                   try {
                     await navigator.clipboard.writeText(link)
                     setManual(false)
-                    setMessage('登录链接已复制，请在自己的另一个浏览器中打开。')
+                    setMessage(t('login.copied'))
                     setError('')
                   } catch {
                     setManual(true)
-                    setError('浏览器未允许自动复制，请选中上方链接，使用系统的复制菜单。')
+                    setError(t('login.copyFailed'))
                   }
                 })()
               }}
             >
-              复制登录链接
+              {t('login.copy')}
             </button>
             <button
               onClick={() => {
@@ -103,7 +104,7 @@ export function LoginSection() {
                 setError('')
               }}
             >
-              清除链接
+              {t('login.clear')}
             </button>
           </div>
         </div>

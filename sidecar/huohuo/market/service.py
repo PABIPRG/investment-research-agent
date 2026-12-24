@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .contracts import CN, TTL, envelope, finite_json, latest_time, source_time, utc_now, validate
 from .http import DIAGNOSTIC_PREFIX
+from .process import utf8_process_env
 
 MAX_STALE = {"quotes": 600, "scan": 600, "technical": 86400, "news": 3600, "brief": 3600}
 
@@ -22,12 +23,12 @@ MAX_STALE = {"quotes": 600, "scan": 600, "technical": 86400, "news": 3600, "brie
 def isolated_provider(request, timeout=None):
     # 盘后可串行补一次腾讯报价，给补源留出有界预算。
     if timeout is None:
-        timeout = 22 if request.get("_closing_at") else 18
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
+        timeout = 22 if request.get("_closing_at") or request.get("_execution_at") else 18
+    env = utf8_process_env(PYTHONPATH=str(Path(__file__).resolve().parents[2]))
     completed = subprocess.run(
         [sys.executable, "-m", "huohuo.market.provider"], input=json.dumps(request),
-        text=True, capture_output=True, timeout=timeout, env=env, check=True,
+        text=True, encoding="utf-8", errors="strict", capture_output=True,
+        timeout=timeout, env=env, check=True,
     )
     # 只转交适配器生成的脱敏诊断，不能把任意子进程输出传给模型或用户。
     for line in (completed.stderr or "").splitlines()[-20:]:

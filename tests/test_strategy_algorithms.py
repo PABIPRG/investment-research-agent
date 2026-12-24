@@ -29,6 +29,21 @@ class Algorithms(unittest.TestCase):
   trades=strategies.simulate_trades(tiny,pd.Series([1,0,0]))
   self.assertEqual(trades[0]['entry_price'],30)
   self.assertEqual(trades[0]['exit_price'],40)
+ def test_shadow_replay_exposes_idempotent_fill_transactions(self):
+  import pandas as pd
+  from huohuo.strategies.legacy import shadow
+  frame=pd.DataFrame([
+   {'date':'2025-01-01','open':10,'close':10},
+   {'date':'2025-01-02','open':20,'close':20},
+   {'date':'2025-01-03','open':30,'close':30},
+   {'date':'2025-01-04','open':40,'close':40},
+  ])
+  state=shadow._replay_pos(frame,pd.Series([1,1,0,0]),100, '600519')
+  self.assertEqual([x['side'] for x in state['transactions']],['buy','sell'])
+  self.assertEqual([x['signal_date'] for x in state['transactions']],['2025-01-01','2025-01-03'])
+  self.assertEqual([x['trade_date'] for x in state['transactions']],['2025-01-02','2025-01-04'])
+  self.assertEqual(state['transactions'][0]['price'],20)
+  self.assertEqual(state['transactions'][1]['price'],40)
 
 class EvolutionBoundaries(unittest.TestCase):
  setUp=fixtures.StrategyDomainTests.setUp
@@ -41,9 +56,10 @@ class EvolutionBoundaries(unittest.TestCase):
   s=self.create();docs=Documents(self.core.store,'alice')
   with self.core.store.transaction():
    s={**s,'status':'active','verification_status':'passed','backtest':{'thresholds_pass':True}}
+   docs.set('shadows','meta:'+s['id'],{'trajectory_id':'controlled-v2'})
    docs.set('strategies',s['id'],s)
    for i,nav in enumerate([1,1.01,1.02,1.03,1.05]):
-    docs.set('shadow_equity',f'2025-09-{20+i:02}',{'overall_nav':nav,'strategies':{s['id']:{'nav':nav,'initial_capital':100000,'equity':nav*100000}}})
+    docs.set('shadow_equity',f'2025-09-{20+i:02}',{'overall_nav':nav,'strategies':{s['id']:{'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'}}})
   return s,docs
  def test_confirmed_apply_creates_child_and_rejects_stale_evidence(self):
   s,docs=self.seed_positive_shadow();generated=self.command('evolve',{'strategy_id':s['id'],'revision':s['revision']})
@@ -94,10 +110,11 @@ class EvolutionBoundaries(unittest.TestCase):
   second=self.command('create',{'name':'第二项合成亲本','kind':'ma_cross','params':{'fast':5,'slow':20},
       'securities':[{'code':'000001','name':'平安银行'}],'direction':'利好','rationale':'受控重组回归'})['strategy']
   with self.core.store.transaction():
+   docs.set('shadows','meta:'+second['id'],{'trajectory_id':'controlled-v2'})
    docs.set('strategies',second['id'],{**second,'status':'active','verification_status':'passed','backtest':{'thresholds_pass':True}})
    for i,nav in enumerate([1,1.02,1.04,1.06,1.08]):
     key=f'2025-09-{20+i:02}';row=docs.get('shadow_equity',key)
-    row['strategies'][second['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000}
+    row['strategies'][second['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'}
     row['overall_nav']=(row['strategies'][s['id']]['nav']+nav)/2
     docs.set('shadow_equity',key,row)
   version=self.service.read('alice')['state_version']
@@ -107,6 +124,67 @@ class EvolutionBoundaries(unittest.TestCase):
   self.assertEqual(len([a for a in actions if a['type']=='promote']),2)
   self.assertTrue(any(a.get('parent_b') for a in actions))
   self.assertEqual(docs.get('strategies',s['id'])['evolve']['tier'],1)
+  # Clearing a warning on an already promoted strategy is not a second parent.
+  with self.core.store.transaction():
+   docs.set('strategies',s['id'],{**s,'evolve':{'tier':2,'state':'watch'}})
+  version=self.service.read('alice')['state_version']
+  preview=self.command('evolve',{'scope':'pool','state_version':version})['evolution']
+  actions=preview['actions']
+  self.assertTrue(any(a.get('sid')==s['id'] and a.get('from')=='watch' and a.get('to')=='active' for a in actions))
+  self.assertFalse(any(a.get('parent_b') or a.get('parent')==s['id'] for a in actions))
+  self.assertEqual(docs.get('strategies',s['id'])['evolve']['state'],'watch')
+ def test_first_promotion_lifts_warning_and_still_allows_eligible_children(self):
+  from huohuo.strategies.evolution_records import read_evolution_page
+  s,docs=self.seed_positive_shadow()
+  sid=s['id']
+  with self.core.store.transaction():
+   docs.set('strategies',sid,{**s,'evolve':{'state':'watch','tier':1}})
+  payload={'strategy_id':sid,'revision':s['revision']}
+  preview=self.command('evolve',payload)['evolution']
+  self.assertTrue(preview['actions'][0]['clears_warning'])
+  query={'strategy_id':sid,'evolution_page':1}
+  self.assertEqual(read_evolution_page(self.service,'alice',query)['total'],0)
+  self.assertTrue(any(a.get('parent')==sid for a in preview['actions']))
+  confirmation=self.prepare('apply',{**payload,'preview_token':preview['preview_token']})
+  self.assertIn('升级并解除风险警示',confirmation['summary'])
+  self.service.commit('alice','chat',{'preview_id':confirmation['preview_id'],'request_key':confirmation['request_key']})
+  current=docs.get('strategies',sid)
+  self.assertEqual((current['status'],current['evolve']['state'],current['evolve']['tier']),('active','active',2))
+  self.assertTrue(all(r['status']=='candidate' for key,r in docs.all('strategies').items() if key!=sid))
+  page=read_evolution_page(self.service,'alice',query)
+  self.assertEqual((page['total'],page['changed_total']),(1,1))
+  entry=page['events'][0]
+  self.assertFalse(entry['automatic'])
+  self.assertTrue(entry['actions'][0]['clears_warning'])
+  children=[a['sid'] for a in entry['actions'] if a['type']=='mutate']
+  self.assertEqual(set(children),set(docs.all('strategies'))-{sid})
+  for child in children:
+   self.assertEqual(read_evolution_page(self.service,'alice',{**query,'strategy_id':child})['total'],0)
+ def test_warning_clears_only_after_an_eligible_confirmed_assessment(self):
+  s,docs=self.seed_positive_shadow()
+  sid=s['id']
+  payload={'strategy_id':sid,'revision':s['revision']}
+  warned={**s,'evolve':{'state':'watch','tier':2}}
+  with self.core.store.transaction():
+   docs.set('strategies',sid,{**warned,'backtest':{'extended_backtest':{'per_symbol':{
+    '600519':{'in_winrate_pct':85,'out_winrate_pct':30,'out_trades':8}}}}})
+  self.assertEqual(self.command('evolve',payload)['evolution']['actions'],[])
+  with self.core.store.transaction():docs.set('strategies',sid,warned)
+  preview=self.command('evolve',payload)['evolution']
+  self.assertEqual(preview['preview_status'],'pending')
+  self.assertEqual(len(preview['actions']),1)
+  self.assertEqual(docs.get('strategies',sid)['evolve']['state'],'watch')
+  confirm=self.prepare('apply',{**payload,'preview_token':preview['preview_token']})
+  self.assertIn('解除风险警示',confirm['summary'])
+  self.assertNotIn('升级',confirm['summary'])
+  with self.core.store.transaction():docs.set('shadows','changed',{'evidence':True})
+  with self.assertRaises(Conflict):
+   self.service.commit('alice','chat',{'preview_id':confirm['preview_id'],'request_key':confirm['request_key']})
+  self.assertEqual(docs.get('strategies',sid)['evolve']['state'],'watch')
+  fresh=self.command('evolve',payload)['evolution']
+  self.command('apply',{**payload,'preview_token':fresh['preview_token']})
+  self.assertEqual(docs.get('strategies',sid)['evolve']['state'],'active')
+  self.assertEqual(len(docs.all('strategies')),1)
  def test_source_evidence_binding_and_prior_insufficient_not_counted(self):
   from huohuo.contracts import Invalid
   body={'name':'来源验证','kind':'momentum','params':{'n':10},'securities':[{'code':'600519','name':'贵州茅台'}],
@@ -131,7 +209,9 @@ class EvolutionBoundaries(unittest.TestCase):
   self.service.history=IndexFailure()
   result=self.command('shadow',{'strategy_id':s['id'],'revision':s['revision']})
   self.assertEqual(result['run']['status'],'completed')
-  self.assertIsNone(docs.get('market_regime',docs.get('market_regime','_latest'))['regime'])
+  from huohuo.strategies import market
+  self.assertEqual(market.latest(docs,s,self.service.today().isoformat())['regime'],'unknown')
+  self.assertEqual(docs.get('market_regime','_latest'),'2025-09-29')
  def test_hibernation_is_skipped_and_retains_index_evidence(self):
   s=self.create();s=self.command('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':'2025-01-01','end_date':'2025-09-30'})['strategy']
   docs=Documents(self.core.store,'alice')
@@ -156,15 +236,16 @@ class EvolutionBoundaries(unittest.TestCase):
   b=self.command('create',{'name':'仅两日的合成策略','kind':'momentum','params':{'n':6},
       'securities':[{'code':'000001','name':'平安银行'}],'direction':'利好','rationale':'验证样本不足门槛'})['strategy']
   with self.core.store.transaction():
+   docs.set('shadows','meta:'+b['id'],{'trajectory_id':'controlled-v2'})
    docs.set('strategies',b['id'],{**b,'status':'active','verification_status':'passed','backtest':{'thresholds_pass':True}})
    for key,nav in [('2025-09-23',1.04),('2025-09-24',1.08)]:
-    row=docs.get('shadow_equity',key);row['strategies'][b['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000};docs.set('shadow_equity',key,row)
+    row=docs.get('shadow_equity',key);row['strategies'][b['id']]={'nav':nav,'initial_capital':100000,'equity':nav*100000,'trajectory_id':'controlled-v2','engine_version':'strategy-date-aligned-v2'};docs.set('shadow_equity',key,row)
   version=self.service.read('alice')['state_version']
   generated=self.command('evolve',{'scope':'pool','state_version':version})
   self.assertEqual(generated['run']['status'],'completed')
   self.assertFalse(any(a.get('sid')==b['id'] or a.get('parent')==b['id'] or a.get('parent_b')==b['id'] for a in generated['evolution']['actions']))
   item=next(p for p in generated['evolution']['per_strategy'] if p['strategy_id']==b['id'])
-  self.assertIn('2 个有效影子日期',item['reason'])
+  self.assertIn('已模拟跟踪 2 个交易日',item['reason'])
   single=self.command('evolve',{'strategy_id':b['id'],'revision':b['revision']})
   self.assertEqual(single['evolution']['status'],'waiting_data')
  def test_insufficient_oos_cannot_generate_mutation_or_be_parent(self):
@@ -173,3 +254,24 @@ class EvolutionBoundaries(unittest.TestCase):
   r=self.command('evolve',{'strategy_id':s['id'],'revision':s['revision']})
   self.assertEqual(r['run']['status'],'completed')
   self.assertFalse(any(a['type']=='mutate' for a in r['evolution']['actions']))
+ def test_unknown_rule_rejected_explicitly(self):
+  import pandas as pd
+  from huohuo.strategies.legacy import evolution_02
+  df=pd.DataFrame([{'date':'2025-01-01','open':10,'high':11,'low':9,'close':10,'volume':100}])
+  with self.assertRaises(ValueError):
+   strategies.signal_series(df,'unknown_kind',{})
+  with self.assertRaises(ValueError):
+   evolution_02._mutate_params('unknown_kind',{},0)
+ def test_v2_backtest_populates_per_symbol_and_enables_overfit_check(self):
+  from huohuo.strategies.legacy import fitness
+  s=self.create()
+  r=self.command('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':'2025-01-01','end_date':'2025-09-30'})
+  self.assertEqual(r['run']['status'],'completed')
+  extended=r['backtest']['extended_backtest']
+  per=extended.get('per_symbol')
+  self.assertIsInstance(per,dict)
+  self.assertIn('600519',per)
+  for key in ('in_winrate_pct','in_trades','in_cum_ret_pct','out_winrate_pct','out_trades','out_cum_ret_pct','oos_ok'):
+   self.assertIn(key,per['600519'])
+  ov=fitness.overfit_of(extended,gap_pct=25.0,min_trades=1)
+  self.assertNotEqual(ov['basis'],'not_run')

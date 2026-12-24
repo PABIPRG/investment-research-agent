@@ -327,7 +327,7 @@ class ComposableDomainTests(unittest.TestCase):
         })
 
     def test_establish_backtest_shadow_and_generate_child_candidate(self):
-        created = self.command("create", strategy_payload())
+        created = self.command("create", {**strategy_payload(), "auto_apply_evolution": False})
         strategy = created["strategy"]
         self.assertEqual(strategy["status"], "candidate")
         backtest = self.command("backtest", {

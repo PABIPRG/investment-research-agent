@@ -1,6 +1,6 @@
 import { Select } from '../shared/Select.js'
 import { useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import form from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { ApiError, errorText, request } from '../shared/api.js'
@@ -59,7 +59,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
       if (e instanceof ApiError && e.status === 409) setPreview(undefined)
       else {
         setUnknown(true)
-        setError('保存结果待核对，请先核对回执；不要重新填写问卷。')
+        setError('刚才的保存状态暂不确定，请先核对保存结果，不用重新填写问卷。')
       }
     } finally {
       setBusy(false)
@@ -77,7 +77,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
       if (result.receipt?.saved) finish()
       else {
         setUnknown(false)
-        setError('尚无保存回执。请核对预览后明确确认，或取消。')
+        setError('尚未确认保存结果。请核对预览后重新确认，或取消。')
       }
     } catch (e) {
       setError(errorText(e))
@@ -99,7 +99,7 @@ export function RiskEditor({ facts, close }: { facts: Facts; close: () => void }
     >
       <div className={form.form}>
         {error && (
-          <p role="alert" className={form.error}>
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
             {error}
           </p>
         )}

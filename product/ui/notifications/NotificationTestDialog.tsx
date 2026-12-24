@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { request, errorText } from '../shared/api.js'
 import { channelLabels, type Config } from './model.js'
 import { testStatuses, type NotificationTest } from './test-model.js'
 import form from '../Form.module.css'
 export function NotificationTestDialog({
   channel,
+  subscriptionId,
   config,
   close,
   changed,
 }: {
   channel: string
+  subscriptionId?: string
   config: Config
   close: () => void
   changed: () => void
@@ -19,6 +21,7 @@ export function NotificationTestDialog({
     revision = useRef(config.revision)
   const [receipt, setReceipt] = useState<NotificationTest>(),
     [busy, setBusy] = useState(true),
+    [attempt, setAttempt] = useState(0),
     [error, setError] = useState('')
   const attempted = useRef(false)
   useEffect(() => {
@@ -28,6 +31,7 @@ export function NotificationTestDialog({
       {
         operation: 'prepare',
         channel,
+        ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
         expected_revision: revision.current,
         request_key: key.current,
       },
@@ -43,7 +47,7 @@ export function NotificationTestDialog({
         if (!abort.signal.aborted) setBusy(false)
       })
     return () => abort.abort()
-  }, [channel])
+  }, [channel, subscriptionId, attempt])
   const send = async () => {
     if (!receipt || attempted.current) return
     attempted.current = true
@@ -109,7 +113,7 @@ export function NotificationTestDialog({
       <div className={form.form}>
         {busy && !receipt && <p role="status">正在核对已保存的渠道与接收目标…</p>}
         {error && (
-          <p role="alert" className={form.error}>
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
             {error}
           </p>
         )}
@@ -134,6 +138,21 @@ export function NotificationTestDialog({
           </>
         )}
         <div className={form.actions}>
+          {!receipt && error && !attempted.current && (
+            <button
+              type="button"
+              data-variant="primary"
+              disabled={busy}
+              onClick={() => {
+                // 复用原请求标识核对同一条记录，不进入发送流程。
+                setBusy(true)
+                setError('')
+                setAttempt((n) => n + 1)
+              }}
+            >
+              重试核对
+            </button>
+          )}
           {receipt?.status === 'prepared' && !attempted.current && (
             <button
               type="button"

@@ -126,6 +126,9 @@ class Repository:
 
     def request_research(self, principal, key, scope, question):
         """仅供经 user 认证的当场研究入口；委托任务不能借此补造人工授权。"""
+        from .index_quotes import is_index
+        if is_index(scope):
+            raise Invalid('指数点位提醒须先确认指数和委托条件')
         with self.connection(True) as db:
             result = self.create(principal, key, scope, question)
             if db.execute('SELECT 1 FROM execution_jobs WHERE execution_id=?', (result['execution_id'],)).fetchone():
@@ -152,7 +155,9 @@ class Repository:
             self._event(db, execution_id, "execution.created")
             return self._view(self._owned(db, principal, execution_id))
 
-    def recent(self, principal, status=None, before=None):
+    def recent(self, principal, status=None, before=None, *, category=None):
+        if category not in (None, 'once'):
+            raise Invalid('invalid research category')
         if status is not None and status not in ('queued','running','succeeded','failed','interrupted','cancelled'):
             raise Invalid('invalid research status')
         if before is not None:
@@ -164,12 +169,19 @@ class Repository:
                 raise Invalid('invalid research cursor') from None
         with self.connection() as db:
             where = "principal=? AND COALESCE(json_extract(scope,'$.kind'),'research')!='strategy'"
+            # Apply the same ownership filter to the keyset anchor and the page.
+            # An unfiltered history request still includes mandate executions.
+            if category == 'once' and db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='execution_jobs'").fetchone():
+                where += ' AND NOT EXISTS (SELECT 1 FROM execution_jobs x WHERE x.execution_id=executions.id)'
+            anchor_where = where
             args = [principal]
             if status is not None:
                 where += ' AND status=?'
                 args.append(status)
             if before is not None:
-                anchor = db.execute("SELECT created_at,id FROM executions WHERE principal=? AND id=? AND COALESCE(json_extract(scope,'$.kind'),'research')!='strategy'", (principal,before)).fetchone()
+                anchor = db.execute('SELECT created_at,id FROM executions WHERE ' + anchor_where + ' AND id=?',
+                                    (principal,before)).fetchone()
                 if anchor is None:
                     raise Invalid('invalid research cursor')
                 where += ' AND (created_at < ? OR (created_at = ? AND id < ?))'
@@ -222,6 +234,12 @@ class Repository:
                 raise Invalid('invalid execution lane')
             clause = "COALESCE(json_extract(scope,'$.kind'),'research') != 'strategy'" if lane == 'research' else "json_extract(scope,'$.kind')='strategy'"
             args = []
+            core = getattr(getattr(self, 'core_store', None), 'mandates', None)
+            if lane == 'research' and core is not None:
+                from .research_partner.intraday import claim_filter
+                session_clause, operations = claim_filter(core, self.clock())
+                clause += session_clause
+                args.extend(operations)
             if lane == 'strategy_compute': clause += " AND json_extract(scope,'$.action')!='candidate'"
             if lane == 'strategy_candidate': clause += " AND json_extract(scope,'$.action')='candidate'"
             if principal is not None: clause += ' AND principal=?'; args.append(principal)
@@ -232,6 +250,9 @@ class Repository:
             row = db.execute("SELECT * FROM executions WHERE status='queued' AND " + clause + " ORDER BY " + order + " LIMIT 1", args).fetchone()
             if row is None:
                 return None
+            if lane == 'research' and core is not None:
+                from .research_partner.initial_quote import bind_on_claim
+                bind_on_claim(db, row, self.clock())
             attempt_id, token = str(uuid.uuid4()), secrets.token_urlsafe(32)
             fence = row["fence"] + 1
             db.execute("INSERT INTO attempts(id,execution_id,worker,fence,token_hash,status,lease_until,started_at) VALUES(?,?,?,?,?,'running',?,?)",

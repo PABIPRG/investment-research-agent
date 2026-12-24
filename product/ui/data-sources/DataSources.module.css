@@ -58,6 +58,7 @@
 }
 .preview {
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   padding: 16px;
   margin-top: 16px;
 }

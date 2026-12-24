@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import tempfile
 import unittest
 from datetime import date
@@ -135,7 +136,8 @@ class CalendarTests(unittest.TestCase):
             calendar = TradingCalendar(path, lambda: self.doc, now=lambda: NOW)
             calendar.refresh()
             self.assertTrue(calendar.is_trading_day(date(2026, 10, 8)))
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            if os.name != "nt":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             def fail():
                 raise TimeoutError()
             restarted = TradingCalendar(path, fail, now=lambda: "2026-10-28T02:00:01+00:00")

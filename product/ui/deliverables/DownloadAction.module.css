@@ -1,15 +1,26 @@
+/* Keep the DSH icon and file details. The action slot shares the details grid
+   so its status can wrap under both columns without squeezing out the name. */
+:global([data-presented-file]):has(.root) {
+  height: auto;
+  min-height: 60px;
+}
+:global([data-presented-file] > div):has(.root) {
+  display: grid;
+  position: static;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+}
+:global([data-presented-file] > div > div):has(.root),
+:global([data-presented-file]) div:has(> .root),
 .root {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
+  display: contents;
 }
 .root button {
   min-height: 36px;
+  white-space: nowrap;
   padding: 6px 12px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-alias-radius-control);
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -18,33 +29,115 @@
 .root button:disabled {
   cursor: wait;
 }
+.actions {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+/* The DSH action slot has coordinates only. The native card suffix controls
+   visibility, never the file we fetch. Check the response MIME separately. */
+.preview {
+  display: none;
+}
+:global(
+    [data-presented-file]:has(
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\']):is(
+          [title$='.svg' i],
+          [title$='.html' i]
+        )
+    )
+  )
+  .preview {
+  display: inline-block;
+  color: var(--dsw-alias-link);
+}
+.preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.actions button:last-child {
+  position: relative;
+  z-index: 2;
+}
+.actions button:focus-visible {
+  outline: 2px solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
 .root span {
-  max-width: 18rem;
+  grid-column: 1 / -1;
+  scroll-margin-block-end: 4rem;
   color: var(--dsw-alias-label-secondary);
   font-size: 0.8571rem;
   overflow-wrap: anywhere;
 }
-@media (max-width: 600px) {
+.root span:empty {
+  position: absolute;
+}
+@container (max-width: 360px) {
+  :global([data-presented-file]):has(.root) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  :global([data-presented-file] > div):has(.root) {
+    display: contents;
+  }
+  /* On a stacked card, keep the native preview target on the file row.
+     The full-width download control owns the next row. */
+  :global([data-presented-file]):has(.root) > button {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .actions {
+    grid-column: 1 / -1;
+  }
+  .root button {
+    flex: 1;
+  }
+  :global([data-presented-file] span:has(+ [data-presented-description])) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 600px), (pointer: coarse) {
   .root button {
     min-height: 44px;
   }
 }
 
-/* 原生交付卡片的中性色按 DSH 主题标记切换；火火使用自己的系统主题映射。 */
-:global(html[data-huohuo-ui] [data-presented-file]) {
-  --deliverable-fill: var(--dsw-alias-bg-layer-1);
-  --deliverable-hover: var(--dsw-alias-interactive-bg-hover);
-  --dsw-alias-label-tertiary: var(--dsw-alias-label-secondary);
-}
-
-/* 首版卡片以下载为主动作；火火当前布局未展示 DSH 的右侧文件预览。 */
-:global(html[data-huohuo-ui] [data-presented-file] > button) {
+/* Only replace the workspace-path opener for cards with our authenticated action. */
+:global(html[data-huohuo-ui] [data-presented-file]):has(.root)
+  > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\']),
+:global(html[data-huohuo-ui] span:not(:has(button))):has(
+  + :global(
+    [data-presented-files-row]
+      [data-presented-file]
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\'])
+  )
+) {
   display: none;
 }
-:global(html[data-huohuo-ui] [data-presented-description] > span:first-child) {
+:global(
+  html[data-huohuo-ui]
+    [data-presented-files-row]
+    [data-presented-file]:has(
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\'])
+    )
+    [data-presented-description]
+    > span:first-child
+) {
   display: inline;
 }
-:global(html[data-huohuo-ui] [data-presented-description] > span:last-child:not(:first-child)) {
+:global(
+  html[data-huohuo-ui]
+    [data-presented-files-row]
+    [data-presented-file]:has(
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\'])
+    )
+    [data-presented-description]
+    > span:last-child:not(:first-child)
+) {
   display: none;
 }
 :global(html[data-huohuo-ui] [data-huohuo-deliverable-artifact='hidden']) {

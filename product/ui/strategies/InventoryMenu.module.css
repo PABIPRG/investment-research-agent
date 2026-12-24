@@ -1,0 +1,105 @@
+.menu {
+  position: relative;
+}
+.more {
+  margin-left: auto;
+}
+.menu summary {
+  cursor: pointer;
+  list-style: none;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu summary:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.more summary {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 32px;
+  color: var(--hh-muted);
+  border-radius: var(--hh-radius-sm);
+}
+.more summary:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.pendingMenu summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--hh-warning-line);
+  border-radius: var(--hh-radius-md);
+  background: var(--hh-warning-bg);
+  color: var(--hh-warning);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.menu [data-menu-panel] {
+  position: absolute;
+  translate: var(--menu-shift, 0px) 0;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  min-width: 144px;
+  max-width: min(300px, calc(100vw - 32px));
+  max-height: var(--menu-space, 260px);
+  overflow-y: auto;
+  background: var(--dsw-alias-bg-layer-2);
+  border-radius: var(--hh-radius-md);
+  padding: 4px;
+  box-shadow: var(--dsw-elevation-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menu[data-open-up='true'] > [data-menu-panel] {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.pendingMenu [data-menu-panel] {
+  right: 0;
+  left: auto;
+  width: 260px;
+}
+.menu [data-menu-panel] button {
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--hh-radius-sm);
+  background: transparent;
+  color: var(--hh-ink);
+  font-weight: 400;
+  white-space: normal;
+  text-align: left;
+}
+.menu [data-menu-panel] button:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.menu.more [data-menu-panel] button:first-child {
+  margin-left: 0;
+}
+.menu [data-menu-panel] button[data-variant='danger'] {
+  color: var(--hh-danger);
+}
+.menuDivider {
+  height: 1px;
+  background: var(--dsw-alias-border-l3);
+  margin: 4px 2px;
+}
+@media (max-width: 640px) {
+  .menu summary,
+  .menu [data-menu-panel] button {
+    min-height: 40px;
+  }
+  .more summary {
+    width: 40px;
+  }
+}

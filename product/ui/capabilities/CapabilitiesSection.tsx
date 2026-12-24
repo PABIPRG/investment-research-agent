@@ -1,9 +1,11 @@
+import page from '../shared/Page.module.css'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { request } from '../shared/api.js'
 import controls from '../shared/Controls.module.css'
 import { Select } from '../shared/Select.js'
+import { SearchInput } from '../shared/SearchInput.js'
 import { useState } from 'react'
 import { CapabilityRow } from './CapabilityRow.js'
 import {
@@ -54,14 +56,13 @@ export function CapabilitiesSection({
       <div className={css.filters}>
         <label className={css.search}>
           搜索工具与 Skill
-          <input
+          <SearchInput
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="名称、用途或内部名称"
-            type="search"
           />
         </label>
-        <div className={css.types} role="group" aria-label="能力类型">
+        <div className={page.chips} role="group" aria-label="能力类型">
           {(['all', 'tool', 'skill'] as const).map((value) => (
             <button key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>
               {value === 'all' ? '全部' : value === 'tool' ? 'Tool' : 'Skill'}

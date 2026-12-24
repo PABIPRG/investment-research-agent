@@ -130,7 +130,7 @@ class Disambiguator:
         entity = self.repository.get(candidate.entity_id)
         if entity is None:
             return candidate.entity_id
-        return (
+        code = (
             entity.identifiers.get("security_code")
             or entity.identifiers.get("company_code")
             or entity.identifiers.get("fund_code")
@@ -138,6 +138,8 @@ class Disambiguator:
             or entity.identifiers.get("bond_code")
             or entity.entity_id
         )
+        namespace = 'stock' if entity.entity_type_code in ('ENTITY_01_01','ENTITY_02_01') else entity.entity_type_code
+        return namespace + ':' + code
 
     def _distinct_underlying(self, candidates: list[EntityCandidate]) -> set[str]:
         return {self._underlying_key(candidate) for candidate in candidates}
@@ -145,7 +147,7 @@ class Disambiguator:
     def _company_security_pair(
         self, scored: list[EntityCandidate], context: Context
     ) -> tuple[EntityCandidate, EntityCandidate] | None:
-        if len(scored) < 2:
+        if len(scored) < 2 or len(self._distinct_underlying(scored)) != 1:
             return None
         first, second = scored[0], scored[1]
         if {first.entity_type_code, second.entity_type_code} != {"ENTITY_01_01", "ENTITY_02_01"}:

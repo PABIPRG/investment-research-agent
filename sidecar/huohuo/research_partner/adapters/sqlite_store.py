@@ -251,8 +251,13 @@ class SqliteBusinessStore:
                             raise StorageUnavailable('升级前备份校验失败')
                     finally:
                         target.close()
-                    with staging.open('rb') as saved:
-                        os.fsync(saved.fileno())
+                    # Windows rejects fsync on some read-only file handles. Open the
+                    # completed snapshot for read/write and sync the OS descriptor.
+                    saved = os.open(staging, os.O_RDWR | getattr(os, 'O_BINARY', 0))
+                    try:
+                        os.fsync(saved)
+                    finally:
+                        os.close(saved)
                     staging.replace(backup)
                 finally:
                     staging.unlink(missing_ok=True)

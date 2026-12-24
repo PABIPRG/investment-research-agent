@@ -9,13 +9,14 @@
     ".": "./lib/product/tools/index.js",
     "./chat-tools": "./lib/product/chat/tools.js",
     "./chat-guard": "./lib/product/chat/guard.js",
+    "./files": "./lib/product/chat/workspace-files.js",
     "./ui-host": "./lib/product/ui/host.js",
     "./strategy-worker": "./lib/product/strategy-worker.js"
   },
   "engines": {
     "node": "^24.8.0 || ^26.0.0",
     "npm": "^11.0.0",
-    "dsh": "0.2.1-rc.2"
+    "dsh": ">=0.2.1-rc.2 <=0.2.1-rc.5 || >=0.2.2-rc.1 <=0.2.2-rc.5 || >=0.3.0-rc.1 <=0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -57,8 +58,8 @@
     "dsh:demo": "node scripts/verify-single-plugin.mjs",
     "update:instance": "node scripts/retired-distribution.mjs",
     "dev:start": "node scripts/retired-distribution.mjs",
-    "tools:generate": "node scripts/generate-research-tools.mjs",
-    "tools:check": "node scripts/generate-research-tools.mjs --check",
+    "tools:generate": "node scripts/generate-research-tools.mjs && node scripts/generate-entity-presentation.mjs",
+    "tools:check": "node scripts/generate-research-tools.mjs --check && node scripts/generate-entity-presentation.mjs --check",
     "pack:release": "npm run check && npm run build && npm run plugin:pack",
     "smoke:skills": "node scripts/smoke-skills.mjs",
     "handoff": "node scripts/export-handoff.mjs",
@@ -72,23 +73,45 @@
     "@deepseek-ai/dsh": "0.2.1-rc.2",
     "@deepseek-ai/dsh-agent": "0.2.1-rc.2",
     "@deepseek-ai/dsh-agent-loop": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.1-rc.2",
     "@deepseek-ai/dsh-app-boot": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-fs": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-fs-observation-policy": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-home-paths": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-launch-environment": "0.2.1-rc.2",
     "@deepseek-ai/dsh-llm": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-sandbox": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-sandbox-policy": "0.2.1-rc.2",
     "@deepseek-ai/dsh-sdk-client": "0.2.1-rc.2",
     "@deepseek-ai/dsh-session": "0.2.1-rc.2",
     "@deepseek-ai/dsh-session-projection": "0.2.1-rc.2",
     "@deepseek-ai/dsh-session-query": "0.2.1-rc.2",
     "@deepseek-ai/dsh-skill": "0.2.1-rc.2",
     "@deepseek-ai/dsh-skill-filesystem": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-subprocess": "0.2.1-rc.2",
     "@deepseek-ai/dsh-system-prompt": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-tool-fs": "0.2.1-rc.2",
     "@deepseek-ai/dsh-tool-present": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-tools": "0.2.1-rc.2"
+    "@deepseek-ai/dsh-tools": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-user-approval": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-working-directory": "0.2.1-rc.2",
+    "semver": "7.8.5"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-fs-local": "0.2.1-rc.2",
     "@types/node": "24.7.2",
     "@types/react": "18.3.26",
     "esbuild": "0.25.11",
+    "lucide-static": "1.88.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@modelcontextprotocol/client": "2.3.0",
+    "fflate": "0.8.3",
+    "undici": "8.12.2",
+    "ws": "8.23.0",
+    "zod": "4.6.7"
   }
 }

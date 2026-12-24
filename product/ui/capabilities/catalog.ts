@@ -24,8 +24,11 @@ const toolTitles: Record<string, string> = {
   read_legacy_imports: '查看旧数据与导入回执',
   import_legacy_data: '导入已上传的旧数据',
   manage_industry_chain: '管理产业链资料与研报增量',
+  read_data_sources: '查看数据源与路由状态',
+  manage_data_sources: '切换数据源优先级与测试连接',
   query_market: '查询行情、新闻与市场扫描',
   read_strategy_records: '读取策略与验证记录',
+  list_strategy_plugins: '查询策略包目录',
   manage_strategy: '建立与验证策略',
   submit_quote_research: '提交单次报价研究',
   list_research: '查询单次研究记录',
@@ -48,6 +51,8 @@ const toolTitles: Record<string, string> = {
   read_investment_collection: '读取持仓与自选集合',
   bind_mandate_investment_collection: '关联委托与投资记录',
   read_notification_settings: '读取提醒配置',
+  list_browser_push_devices: '查询浏览器推送设备',
+  remove_browser_push_device: '移除浏览器推送设备',
   read_pending_reminders: '查看待处理事项',
   respond_pending_reminder: '处理提醒安排',
   list_notification_deliveries: '查询联系记录',
@@ -60,6 +65,19 @@ const toolTitles: Record<string, string> = {
   confirm_research_entities: '确认研究对象',
 }
 const nativeTools = [
+  { name: 'read', title: '读取文件', description: '读取工作区文本，支持按行查看。' },
+  { name: 'read_image', title: '查看图片', description: '使用支持图片的模型查看本地图片。' },
+  {
+    name: 'write',
+    title: '写入文件',
+    description: '在工作区生成或更新文本文件，可自定义 HTML、SVG 等格式。',
+  },
+  { name: 'edit', title: '编辑文件', description: '在已读取的文本中精确替换指定内容。' },
+  {
+    name: 'present',
+    title: '交付文件',
+    description: '把已有文件显示为可下载的文件卡片，支持 DSH 原生预览。',
+  },
   {
     name: 'skill',
     title: '加载 Skill',
@@ -71,7 +89,7 @@ const nativeTools = [
     description: '澄清信息或提供选项。',
   },
 ]
-const registeredNote = '本版本已注册，实际可用性以调用回执为准。'
+const registeredNote = '当前版本已内置，实际是否可用取决于对应数据源与配置。'
 
 export async function readCapabilityCatalog(
   address: string,
@@ -112,6 +130,7 @@ export async function readCapabilityCatalog(
               : registeredNote,
         ...([
           'read_strategy_records',
+          'list_strategy_plugins',
           'manage_strategy',
           'strategy_pool_lookup',
           'strategy_evolution_preview',
@@ -129,9 +148,9 @@ export async function readCapabilityCatalog(
       kind: 'tool',
       description: tool.description,
       category: '交互基础',
-      source: 'DSH 原生装配',
+      source: '系统基础能力',
       status: 'registered',
-      note: '产品 Bundle 声明装载的原生基础工具，仍受火火允许名单约束。',
+      note: '火火内置的基础交互能力，仅在安全范围内运行。',
     })
   }
   if (allowedChatToolNames.some((name) => !items.some((x) => x.id === name)))
@@ -153,7 +172,7 @@ export async function readCapabilityCatalog(
       category: '任务方法',
       source: '火火自带 Skill',
       status: 'registered',
-      note: '来自当前安装包的 Skill 文件，并已列入产品允许名单。Skill 负责方法说明，不授予额外权限。',
+      note: '火火内置的任务方法说明，用来指导研究步骤，不会额外扩大操作权限。',
       ...(id === 'huohuo-strategies' ? { action: 'strategy' as const } : {}),
       ...(id === 'huohuo-investment-facts' ? { action: 'investment' as const } : {}),
     })

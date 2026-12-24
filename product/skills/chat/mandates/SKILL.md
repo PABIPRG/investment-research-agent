@@ -25,6 +25,8 @@ manage_mandate 的 definition 现在支持 reminder_time（北京时间每日 HH
 
 ## 可执行资料发现与联系规则
 
+对盘中持续行情条件，以保存结果或最新的 get_mandate 为准。market_quote 在交易时段每分钟检查，quote_snapshot 每 15 分钟检查。monitoring.state 的 waiting_open 表示委托已保存，午休、收市和非交易日暂停检查，开市后自动继续。calendar_unavailable 表示暂无法确认交易时段，awaiting_quote 表示行情待更新。两种情况均不能据此断言未到价。open 只表示处于检查时段，是否达到条件及是否送达分别核对执行与提醒记录。用户明确约定的定时任务仍按保存的日程执行。
+
 财务摘要、market_quote 行情、market_technical 日线技术、news 新闻与 market_brief（pre 盘前、post 盘后）可持续发现来源版本。先确认实体，再明确范围、时间、条件与模型调用；create_mandate 的原生确认后才持久启用。备注不会执行任意监控。
 
 contact_rule 支持条件联系、每日定时交付、定时条件检查、到时直接提醒。数值指标须来自对应行情/技术范围，阈值和 AND/OR 关系向用户解释并确认；未知不当作不满足或已命中。日历未知时等候，不以工作日猜测交易日。条件重试预算默认为零。规则保存产生版本、撤销旧执行资格；不会自行订阅持仓之外的新证券或发送未启用的外部渠道。
@@ -48,6 +50,10 @@ contact_rule 支持条件联系、每日定时交付、定时条件检查、到�
 
 ## 避免重复确认
 
+- 指数点位提醒支持上证指数、深证成指、创业板指和沪深300。先核对确认回执含 market_quote，原样使用 execution_entity_id 与 exchange。只给 000001 时先区分上证指数与平安银行。其他指数尽早说明盘中覆盖限制，不追问无用选项，不替换为同码股票或 ETF。
+- 用 create_mandate 保存 market_quote，contact_rule.mode 为 condition，condition 使用单个 numeric、metric 为 price、threshold 为正数点位。跌至或不高于用 <=，跌破用 <，涨至或不低于用 >=，超过用 >。用户没说方向时先澄清。不要把点位换算为金额、涨跌幅或 ETF 价格。
+- notify_on 使用 transition。首次有效检查已经满足就提醒一次，持续满足不重复，离开后再次满足沿用冷却（默认 60 分钟）。盘中每分钟检查一次，可能错过两次检查间的短暂穿越。真实送达看提醒记录。改约用 manage_mandate 并带完整规则，切换标的须有新确认。
+- create_mandate 在展示保存授权前检查范围、规则、对象确认和原回执。返回 reused=true 时说明已找到原委托，按回执里的当前状态回答。预检失败时说明原因，不换调用编号继续请求授权。
 - 对象确认回答“研究谁”，保存委托确认回答“持续做什么、何时检查、何时联系”。先复用本会话有效 confirmation_id，不再询问同一名称和代码。
 - 范围、时间、阈值及联系方式已清楚时，直接调用 create_mandate。最终保存授权统一由工具的原生确认完成，不在调用前另用 ask_user_question 或普通文字再问“是否创建/是否确认保存”。只有缺少会改变委托定义的信息时才澄清。
 - 工具已返回成功 mandate_id 时，使用 get_mandate 回查，不再次调用 create_mandate。不同时间、阈值或范围的委托分别保存，并在最终确认中解释各项差异；不能只因证券相同就自动合并。

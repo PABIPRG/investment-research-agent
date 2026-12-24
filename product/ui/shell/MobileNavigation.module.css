@@ -6,12 +6,9 @@
   width: 44px;
   height: 44px;
   padding: 10px;
-  border: 1px solid var(--hh-line);
+  border: 0;
   color: var(--hh-ink);
   background: var(--hh-surface);
-}
-.trigger {
-  margin-left: auto;
 }
 .trigger svg,
 .close svg {
@@ -24,21 +21,19 @@
 }
 .drawer {
   position: fixed;
-  inset: 0 0 0 auto;
-  width: min(340px, calc(100vw - 24px));
+  inset: var(--hh-dialog-inset, 0);
+  width: min(340px, calc(var(--hh-dialog-width, 100vw) - 24px));
   max-width: none;
-  height: 100dvh;
+  height: var(--hh-dialog-height, 100dvh);
   max-height: none;
   margin: 0 0 0 auto;
   padding: 0;
   border: 0;
   border-left: 1px solid var(--hh-line);
-  border-radius: 24px 0 0 24px;
+  border-radius: var(--hh-radius-lg, 24px) 0 0 var(--hh-radius-lg, 24px);
   background: var(--hh-surface);
   color: var(--hh-ink);
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 14px/1.5 var(--dsw-font-family);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -48,7 +43,7 @@
   animation: enter 180ms ease-out;
 }
 .drawer::backdrop {
-  background: color-mix(in srgb, var(--hh-ink) 30%, transparent);
+  background: var(--dsw-alias-bg-mask-1);
 }
 .head {
   display: flex;
@@ -61,7 +56,7 @@
 .head h2 {
   font-size: 1.2857rem;
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 500;
   margin: 0;
 }
 .navigation {
@@ -88,10 +83,18 @@
   color: var(--hh-ink);
   text-align: left;
 }
+.presence {
+  justify-content: flex-start;
+}
+.presence svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
 .navigation button[aria-current='page'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-  font-weight: 600;
+  background: var(--dsw-specific-sidebar-nav-item-active);
+  color: var(--hh-ink);
+  font-weight: 500;
 }
 .navigation button:not([aria-current='page']):hover,
 .presence:hover {
@@ -102,7 +105,7 @@
   flex-direction: column;
   gap: 8px;
   flex: none;
-  padding: 16px 12px max(16px, env(safe-area-inset-bottom));
+  padding: 16px 12px;
   margin-top: auto;
   border-top: 1px solid var(--hh-line);
 }
@@ -112,7 +115,31 @@
   width: 100%;
   min-height: 44px;
   padding: 10px 16px;
+  gap: 12px;
   color: var(--hh-ink);
+}
+.settings :global(.VOzbGW_triggerRow) {
+  width: 100%;
+  margin: 0;
+}
+.settings :global(button[aria-haspopup='dialog'] svg) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+/* When the fixed header and footer would crowd out the links, scroll as one list. */
+:global([data-huohuo-short-viewport]) .drawer {
+  overflow-y: auto;
+}
+:global([data-huohuo-short-viewport]) .navigation {
+  flex: none;
+  overflow: visible;
+}
+:global([data-huohuo-short-viewport]) .head {
+  position: sticky;
+  top: 0;
+  padding-block: 4px;
+  background: var(--hh-surface);
 }
 @keyframes enter {
   from {

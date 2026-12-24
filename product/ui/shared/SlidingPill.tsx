@@ -1,15 +1,13 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import css from './SlidingPill.module.css'
 
-/** The same selection marker and easing for product navigation and conversation views. */
+/** Sliding underline for the product view tabs. */
 export function SlidingPill({
   container,
   selected,
-  variant = 'pill',
 }: {
   container: RefObject<HTMLElement>
   selected: string | null
-  variant?: 'pill' | 'underline'
 }) {
   const pill = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -42,14 +40,5 @@ export function SlidingPill({
       cancelAnimationFrame(frame)
     }
   }, [container, selected])
-  return (
-    <span
-      ref={pill}
-      className={css.pill}
-      data-variant={variant}
-      data-sliding-pill
-      hidden
-      aria-hidden="true"
-    />
-  )
+  return <span ref={pill} className={css.pill} data-sliding-pill hidden aria-hidden="true" />
 }

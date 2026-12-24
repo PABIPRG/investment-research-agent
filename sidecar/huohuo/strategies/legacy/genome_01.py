@@ -11,13 +11,23 @@ def regime_gate_default() -> dict:
 def _clean_direction(direction: Any) -> str:
     return direction if str(direction or '') in ('利好', '利空') else '其他'
 
-def gene_for(kind: str, params: dict, symbols: list[str], direction: Any, *, event_type: str | None=None, meta: dict | None=None) -> dict:
+def gene_for(kind: str, params: dict, symbols: list[str], direction: Any, *, event_type: str | None=None,
+             meta: dict | None=None, asset_pool: dict | None=None) -> dict:
     """从一次候选/变异的既有字段构造 genome（供落库用）。"""
-    return {'factor': {'family': str(kind), 'params': dict(params or {})}, 'scope': {'pool_ref': {'event_type': str(event_type or '').strip() or None, 'direction': _clean_direction(direction)}}, 'symbols': [str(s) for s in symbols or [] if str(s)], 'direction': _clean_direction(direction), 'regime_gate': regime_gate_default(), 'meta': dict(meta or {})}
+    scope = {'pool_ref': {'event_type': str(event_type or '').strip() or None, 'direction': _clean_direction(direction)}}
+    if isinstance(asset_pool, dict):
+        scope['portfolio'] = {
+            'top_n': int(asset_pool['top_n']),
+            'rebalance_days': int(asset_pool['rebalance_days']),
+            'ranking_days': int(asset_pool['ranking_days']),
+            'weighting': str(asset_pool['weighting']),
+        }
+    return {'factor': {'family': str(kind), 'params': dict(params or {})}, 'scope': scope, 'symbols': [str(s) for s in symbols or [] if str(s)], 'direction': _clean_direction(direction), 'regime_gate': regime_gate_default(), 'meta': dict(meta or {})}
 
 def default_genome(record: dict) -> dict:
     """老记录无 `gene` 时，由平铺字段推导缺省基因（不写库，仅读取侧回退）。"""
-    return gene_for(record.get('kind') or '', record.get('params') or {}, record.get('symbols') or [], record.get('direction'), event_type=None)
+    return gene_for(record.get('kind') or '', record.get('params') or {}, record.get('symbols') or [],
+                    record.get('direction'), event_type=None, asset_pool=record.get('asset_pool'))
 
 def read_gene(record: dict) -> dict:
     """读策略基因：有 `gene` 用，否则回退 v1 推导；并归一关键字段防脏数据。"""

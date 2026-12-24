@@ -1,6 +1,6 @@
 # Skill 与 Tool 能力目录及聊天接入
 
-更新：2026-11-04。适用产品：`@huohuo/research-agent` 1.0.0 候选；设计基线：V1.4。本轮在 `a439583` 基线上实现聊天业务操作，不代表截图实例版本、数据源在线、真实模型验收或公开发布。后续增删能力必须同时更新本目录、对应注册源和入口说明。
+更新：2026-12-24。适用产品：`@pab-iprg/huohuo-dsh` 本地候选；设计基线：V1.4。以下目录对应当前注册源；历史实施记录保留各自日期，不代表 npm 已发布内容、截图实例版本、数据源在线或真实模型验收。后续增删能力必须同时更新本目录、对应注册源和入口说明。
 
 ## 1. 使用入口与状态口径
 
@@ -27,37 +27,42 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `huohuo-mandates` | 明确交代持续研究，或管理已有委托 | 创建、查询、修改、暂停、恢复、结束；联系备注不等于任意条件已编译执行 | [持续委托](../product/skills/chat/mandates/SKILL.md) |
 | `huohuo-investment-facts` | 查询或录入持仓、自选、成交和修订 | 读取 → 预览 → 原生确认 → 保存；沪深股票及场内基金，未知成本保留未知 | [投资事实](../product/skills/chat/investment-facts/SKILL.md) |
 | `huohuo-notifications` | 查询或调整联系偏好 | 脱敏读取、非密钥设置、清除渠道；密钥仍在安全表单填写 | [通知偏好](../product/skills/chat/notifications/SKILL.md) |
-| `huohuo-strategies` | 建立候选、回测、影子验证、进化预案与确认应用 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
-| `huohuo-deliverables` | 用户要求导出或取回 CSV、JSON、Excel 研究成果 | 原始证据直接投影或明确标注模型整理；独立文件、来源说明、认证下载；有界且不执行代码/公式 | [成果交付](../product/skills/chat/deliverables/SKILL.md) |
+| `huohuo-strategies` | 建立候选、回测、影子验证、预授权自进化与人工确认接口 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
+| `huohuo-deliverables` | 预览和下载任意主题的 HTML 报告、独立 SVG，导出及取回 CSV、JSON、Excel | 可只写文字，也可组合指标、折线、柱图、产业链图谱、关系图、流程图和表格。区分原始数据、用户材料与模型分析。HTML 和 SVG 支持认证预览与下载，离线无脚本 | [成果交付](../product/skills/chat/deliverables/SKILL.md) |
 | `huohuo-bounded-quote` | 后台已接受的固定研究执行 | 根据可信 Scope 执行报价、公司资料或财务摘要；不能自行扩大范围 | [后台研究](../product/skills/bounded-quote/SKILL.md) |
 
 聊天 Skill 从 `product/skills/chat/` 加载，允许名单在 `product/chat/policy.ts`；guard 校验名称与参数，默认 home/cwd 扫描关闭。后台 Skill 由 `product/tools/index.ts` 注册。后台的名称保留了报价历史命名，具体范围以可信 operation 为准。
 
-## 3. 当前 Tool：聊天 116 个，后台另有 1 个
+## 3. 当前 Tool：聊天 126 个，后台另有 1 个
 
-聊天组成：63 个资料研究工具、2 个结构化研究审查工具，其余为任务、实体/委托、低吸做T、投资事实/集合/偏好、持仓风险、个性化、通知、页面、策略、产业链、导入和原生交互。总数由注册源检查，不能当作全部通过真实数据验收的数量。
+聊天组成：63 个资料研究工具、2 个结构化研究审查工具，其余为任务、实体/委托、低吸做T、投资事实/集合/偏好、持仓风险、个性化、通知、数据源、页面、策略、产业链、导入和原生交互。总数由注册源检查，不能当作全部通过真实数据验收的数量。
 
 | 分类 | 名称 | 用途与边界 |
 |---|---|---|
 | 结构化研究审查（2） | `review_research_decision`、`read_research_reviews` | 九视角研究与多空/风险审查方法接入 DSH；程序绑定当前已确认画像、事实版本、同会话主体证据并校准原建议。保留原始与有效建议和未知，不自动跟踪或交易 |
 | 单次研究任务（7） | `submit_quote_research`、`list_research`、`get_research`、`research_events`、`research_evidence`、`cancel_research`、`retry_research` | 提交、分页及按状态读取历史任务/详情/事件/证据、显式取消或重试；queued 不等于完成 |
 | 实体与委托（7） | `resolve_research_scope`、`search_securities`、`confirm_research_entities`、`create_mandate`、`list_mandates`、`get_mandate`、`manage_mandate` | 解析、候选搜索、保存真实选择、委托生命周期；确认对象不自动授予持续研究或通知许可 |
+
 | 低吸与做T（2） | `create_t_trade_reminder`、`manage_t_trade_reminder` | 低吸到价后按用户设定涨幅建立一次做T观察，只发应用内提醒，不交易、不改持仓；观察至下一交易日收盘，来源委托失效或窗口结束自动结束；A股 T+1 与无底仓限制在确认和回执中说明；读取状态复用 `get_mandate` 的 t_trade |
 | 投资事实/集合（5） | `read_investment_facts`、`preview_investment_change`、`commit_investment_change`、`read_investment_collection`、`bind_mandate_investment_collection` | 同一台账的查询、预览、真实确认保存与集合关联；read_investment_facts(include_account=true)与首页共用账户行情投影，含来源时间/空值/缺口；版本冲突及提交未知不当成功 |
 | 风险偏好（3） | `assess_risk_preference`、`parse_risk_preferences`、`preview_risk_adjustment` | 三题／八题、自然语言待核对答案、滑块调整和画像预算；程序计分并确认保存，原始推断与有效画像分别保留 |
 | 持仓风险（2） | `preview_position_risk_change`、`read_investment_risk` | 全局／单仓止盈止损、成本冻结、删除覆盖和重新布防；复用投资事实确认和正式委托执行，程序比较价格，不额外调用研究模型 |
-| 个性化（5） | `read_personalized_research`、`preview_personalization_change`、`commit_personalization_change`、`refresh_personalized_sources`、`record_personalized_interaction` | 同一实例卡片、策略匹配、本机反馈、开关／清除和偏好复盘；预览确认与回执核对，不修改风险偏好或联系授权 |
+| 个性化（5） | `read_personalized_research`、`preview_personalization_change`、`commit_personalization_change`、`refresh_personalized_sources`、`record_personalized_interaction` | 同一实例卡片、策略匹配、本机反馈、长期陪伴偏好、开关／清除和偏好复盘；偏好只影响研究表达与复核，不授予委托、通知、交易或修改持仓权限 |
 | 旧数据迁入（2） | `read_legacy_imports`、`import_legacy_data` | 从设置上传文件后，读取候选/回执/只读档案；生成分类差异并经原生确认后原子导入，不继承旧授权或运行队列 |
-| 市场资料（1） | `query_market` | 行情、扫描、日线技术指标、新闻、盘前/盘后资料包；简报按同次执行截止时间组合技术指标和个股定向新闻，分项保留部分成功、窗口不足与超时；盘前核查前一交易日收盘起的市场快讯、个股新闻和巨潮公告，记录分页与时间精度缺口；新闻为标题线索，影响待核实；盘后可用腾讯报价补缺失的量比或换手率，记录指标各自的来源与时间；东财报价重定向仅在固定目标、路径与参数核验通过后用于盘后收盘参考，延迟报价不进入盘中价格触发；来源异常自动兜底，成功结果不展示限流或切源过程；HTTP 状态与失败分类仅留内部日志；news/brief 可显式 include_slow 扩展全市场来源，逐源报告失败；只读结果留存证据，不自动创建监控 |
+| 市场资料（1） | `query_market` | 行情、扫描、日线技术指标、新闻、盘前/盘后资料包；简报按同次执行截止时间组合技术指标、个股定向新闻以及可取得的涨跌家数、涨跌停阈值候选、行业强弱和行业资金原值，分项保留部分成功、时间未知、窗口不足与超时；盘前核查前一交易日收盘起的市场快讯、个股新闻和巨潮公告，记录分页与时间精度缺口；新闻为标题线索，影响待核实；盘后可用腾讯报价补缺失的量比或换手率，记录指标各自的来源与时间；东财报价重定向仅在固定目标、路径与参数核验通过后用于盘后收盘参考，延迟报价不进入盘中价格触发；来源异常自动兜底，成功结果不展示限流或切源过程；HTTP 状态与失败分类仅留内部日志；news/brief 可显式 include_slow 扩展全市场来源，逐源报告失败；只读结果留存证据，不自动创建监控 |
 | `manage_industry_chain` | 管理实例产业链资料与研报增量 | 状态只读；下载、刷新、删除与增量需原生确认；增量绑定本会话证据 |
-| 策略业务（2） | `read_strategy_records`、`manage_strategy` | 保存、回测、影子、预案和确认应用；原生确认、版本及幂等由程序验证 |
-| 通知（9） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder` | 全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
+| 策略业务（3） | `read_strategy_records`、`list_strategy_plugins`、`manage_strategy` | 保存、回测、影子、预案、策略虚拟持仓与买卖通知；原生确认、版本及幂等由程序验证，不修改真实持仓或执行交易。`list_strategy_plugins` 只读返回已启用策略包目录（含参数 schema 与数据要求）；`manage_strategy` 支持 plugin（package_id、version）创建 Tier 1 声明式策略，参数由程序按 params_schema 严格校验。本地 .hhstrat.zip 导入、启停与卸载保留在「验证与演进 → 策略包」安全表单，不向聊天暴露任意文件路径 |
+| 通知（11） | `read_notification_settings`、`list_notification_deliveries`、`update_notification_preferences`、`clear_notification_channel`、`prepare_notification_test`、`send_notification_test`、`read_notification_tests`、`read_pending_reminders`、`respond_pending_reminder`、`list_browser_push_devices`、`remove_browser_push_device` | 浏览器设备查询/移除复用通知领域，首次授权只在浏览器完成。全局渠道统一生效；服务端待处理查询与查看/稍后/忽略，页面和聊天共用状态。显式确认后才发送单条手动测试；unknown 不重发，不接收密钥或任意接收目标 |
+| 数据源管理（2） | `read_data_sources`、`manage_data_sources` | 脱敏查询数据源分层、优先级、启用状态、健康与本地缓存；原生确认后切换数据源启用状态、调整优先级、清除已保存凭据或清理日线缓存，以及测试连通性。不接收或输出明文密钥，凭据仅在「设置 → 资料源」安全表单填写；仅覆盖沪深 A 股与 A 股场内 ETF |
 | 页面入口（1） | `open_product_view` | 返回对话、委托、投资、提醒、动态、策略的受控链接，可定位所属委托；设置返回原生菜单路径，当前平台没有公开打开 API |
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
-| 研究成果交付（2） | `create_research_file`、`read_research_file` | CSV、JSON、基础 XLSX；本会话工具证据、当前用户已完成研究的成功结果投影或模型整理，配套来源说明；后台证据须属于当前成功尝试且已被结果采纳；只生成受控副本并通过 DSH 卡片下载，不开放任意文件或公式；安装/真实模型验证状态见成果交付记录 |
+| DSH 工作区文件（5） | `read`、`read_image`、`write`、`edit`、`present` | 读写与编辑文本、读取图片、交付文件。火火不按扩展名筛选，工作区外按操作和文件请求确认。图片读取取决于模型，预览类型沿用宿主 |
+| 研究成果交付（2） | `create_research_file`、`read_research_file` | HTML 按模型给出的顺序排版，SVG 单独绘制一张图。两者使用 `content_kind=report`。原始数据由程序读取，用户摘录与对话原文核对，模型整理值和关系未经独立核实。保留指数日线便捷调用、CSV、JSON、基础 XLSX。直接证据限本会话，后台证据限本人成功任务当前尝试且已被结果采纳。DSH 卡片提供认证下载，另附交付说明。见[成果交付记录](研究成果交付设计与实施.md) |
 | 后台研究（另计 1） | `read_security_snapshot` | 只读取本次执行绑定的研究范围；不能理解为后台拥有聊天的全部工具 |
 
-业务 Tool 装配见 `product/chat/tools.ts`，实体确认见 `product/chat/entity-tools.ts`，委托见 `product/chat/mandate-tools.ts`，低吸做T见 `product/chat/t-trade-tools.ts`，投资事实见 `product/chat/investment-tools.ts`，通知见 `notification-tools.ts`，页面入口见 `navigation-tools.ts`；最终由 `product/chat/guard.ts` 限制可调用范围。
+证券搜索复用股票/基金来源与已登记指数词典（含 000001/HSTECH），返回独立分类、交易绑定、逐源证据与候选有效期；complete 仅指声明来源成功，不指全市场。原生确认绑定主体、会话、快照与真实回答。同会话有效确认在读取旧快照时也实时复用，兼容参数 reconfirm 不强制重复提问；改选先解析明确的新对象或类型。选项前置明确类型文字，Web 根据程序生成的问题 ID 内的类型编码映射图标；6 个一级类别提供色系，20 个二级类型配置本地 Lucide 图形，旧问题保留兼容路径，其他原生客户端仍可读完整类型文字。委托列表与详情从已保存的确认回执读取类型并复用同一标记，不从执行用证券 ID 猜公司身份；缺少类型的历史记录不编造类型。展示覆盖不表示所有类型均有真实来源、工具或执行资格，公司与股票身份及工具权限保持独立。投资事实保存完整绑定，用户数量/成本不被来源覆盖；旧格式可读不提升策略资格。股票型 ETF 的 v2 回测、独立费用影子和演进已接原接口；真实放量、ETF 事件和跨境环境仍受下文门禁限制，无新增 Tool/Skill。
+
+业务 Tool 装配见 `product/chat/tools.ts`，实体确认见 `product/chat/entity-tools.ts`，委托见 `product/chat/mandate-tools.ts`，低吸做T见 `product/chat/t-trade-tools.ts`，投资事实见 `product/chat/investment-tools.ts`，通知见 `notification-tools.ts`，页面入口见 `navigation-tools.ts`；最终由 `product/chat/guard.ts` 限制可调用范围。实体确认的兼容与受控验收见[去重与类型辨识记录](实现记录/实体确认去重与类型辨识.md)。
 
 ### 63 个研究工具完整目录
 
@@ -81,7 +86,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `event_timeline_lookup` | 事件时间线：优先盯盘服务事件流，服务不可用时回退个股新闻。 | 已注册；依赖实例/来源 |
 | `financials_lookup` | 财务数据：A 股财务摘要指标，按报告期返回最近若干期。 | 已注册；依赖实例/来源 |
 | `fund_holdings_lookup` | 基金持仓：基金季度持仓；当年为空时回退上一年。 | 已注册；依赖实例/来源 |
-| `fund_lookup` | 基金查询：全市场基金名录检索（代码/简称）。 | 已注册；依赖实例/来源 |
+| `fund_lookup` | 基金查询：全市场基金名录检索（代码/简称），与证券搜索共享东方财富目录缓存。 | 已注册；依赖实例/来源 |
 | `fund_performance_lookup` | 基金表现：已核实交易所的 ETF 用新浪历史价格，其他基金用单位净值走势；市场未知不猜测。 | 已注册；依赖实例/来源 |
 | `index_constituents_lookup` | 指数成分：指数成分股，新浪失败时回退中证指数。 | 已注册；依赖实例/来源 |
 | `index_lookup` | 指数查询：指数实时快照与实体信息。 | 已注册；依赖实例/来源 |
@@ -165,6 +170,9 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 | 用户动作 / 页面入口 | 现有接口与状态所有者 | 聊天现状 / 缺口 | 当前接入方式 | 确认、影响及验收重点 |
 |---|---|---|---|---|
+| 在对话中生成研究报告或独立图形，预览、缩放、下载和回查 | 既有成果服务与认证下载桥，侧车保存文件及原始证据 | 已有生成和回查工具。预览与缩放属于展示交互 | HTML 编排、SVG 图形复用 DSH 文件卡和火火右栏 | 统计图继承来源表的数据性质，推断关系用虚线并标注。缺值不补零。按原事件坐标读取，校验失败不显示。HTML 空沙箱，SVG 图片预览，切换对话关闭。下载失败可重试同一份静态文件 |
+| 读写编辑并交付普通文件，打开文件卡片或正文文件名 | DSH 工作区、交付事件、原生右栏 | 聊天调用原生五个文件工具，预览和下载属于用户交互 | 复用实际会话工作区，普通文件与结构化研究成果分别校验 | 工作区外逐次确认操作和路径，外部交付仅限同一工作区本次运行的已授权版本 |
+| 最近对话和历史对话重命名 | DSH `sessions.using` 和 `binding.session.rename` | 对话管理由本人在界面操作，模型不代改手动标题 | 复用 DSH 标题及持久化 | 取消与失败不更改标题。验证非当前会话、手动标题保护、刷新及重启 |
 | 查询、刷新、筛选单次研究，查看结果/事件/证据/来源 | `client.tsx`；`/executions`；执行与证据领域 | 已有 list/get/events/evidence 工具 | 复用；由研究 Skill 编排，状态筛选在完整台账中执行后分页 | 每页最多 50 条，before/next_cursor 翻阅；切换状态回首屏；来源链接只作资料 |
 | 提交、取消、重试单次研究 | 执行服务；页面主要查询，聊天发起命令 | 已有 submit/cancel/retry 工具 | 复用 | 取消与重试显式意图、当前 revision、连接中断先对账 |
 | 解析和确认对象、创建委托 | 实体确认服务、`/mandates` | 已接入 | 复用研究与委托 Skill | 真实用户确认回执；多对象逐项保留；不默选第一项 |
@@ -182,12 +190,22 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 读取/刷新消推配置、渠道可用状态和投递记录 | `Notifications.tsx`；`/notifications/config`、`/notifications` | 已接通 | `read_notification_settings`、`list_notification_deliveries`；通知 Skill | 只返回脱敏配置；accepted/delivered/unknown 的语义与页面一致 |
 | 启停提醒、选择渠道、设置或关闭每日静默时段 | 同一通知配置服务 | 已接通 | `update_notification_preferences` 与通知 Skill | 只修改已声明非密钥字段；版本校验；跨午夜/全天静默；不改变委托研究条件，不自动发送测试消息 |
 | 填写/修改/清除企业微信、Server 酱、邮件凭据与目标 | 安全配置表单 → 通知领域 | 填写/修改保留安全表单，清除已接通 | 聊天链接到消推配置；完成后脱敏读取核对，`clear_notification_channel` 原生确认清除 | 密钥不进入聊天/Tool 输出；清除、接收目标变更须明确确认；不开放任意主机/凭据工具 |
+| 查看/启停/调整优先级/测试连接数据源，清理本地日线缓存 | `DataPlanePanel.tsx`；`/data-plane/*`；数据源注册表与本地日线缓存 | 已接通读取与受控管理 | `read_data_sources`、`manage_data_sources`；凭据填写保留安全表单 | 密钥不进入聊天/Tool 输出；清除凭据与清理缓存须原生确认；自定义 HTTP/MCP 数据源当前版本仅占位，不开放任意主机 |
+| 下载示例、开发指南和开发资料包 | `StrategyDownloads.tsx` 与[策略包开发指南](../product/huohuo-strategy-author/references/guide.md) | 浏览器保存随客户端构建的静态文件，不写业务状态 | `huohuo-strategy-author` 供外部编程 AI 使用，不计入火火内置聊天 Skill，不新增 Tool | 资料包与示例均不自动安装。外部 Skill 不获得运行、安装或确认权限 |
+| 查询已装策略包、选择 Tier 1 策略包建策略；管理策略包（导入/启停/卸载/导出） | `StrategyPage.tsx`、`StrategyForm.tsx`、`StrategyPluginsDialog.tsx`；`GET /strategies/plugins` 与策略包注册表 | 目录查询与策略包建策略已接通；包管理命令保留页面 | `list_strategy_plugins` 只读目录；`manage_strategy` 的 `plugin` + `params` 创建 Tier 1 策略；复用策略 Skill | 参数由程序按 `params_schema` 严格校验；`.hhstrat.zip` 本地导入、启停与卸载留在「验证与演进 → 策略包」安全表单，不向聊天暴露任意文件路径或安装命令 |
+| 收起持久的委托成果、策略信号或演进提醒 | `POST /notifications/in-app/respond` → `Notifications.acknowledge_app` → `notification_app_responses` | **CHAT-GAP-01：尚无等价聊天命令**；现有 `respond_pending_reminder` 仅处理 `ATN_…` 待处理事项 | 页面复用通知领域持久化；不能描述为纯本机展示，也不能借用待处理事项命令伪称完成 | 校验当前主体及真实提醒 ID；重复响应幂等；保存后服务端提醒列表不再返回该项；不改变投递回执、不重发通知 |
 | 从投递记录回访委托和证据 | 页面 `visit` + 委托详情 | 已可查委托并生成页面链接 | 现有 get 工具与 `open_product_view` | 校验所属主体与真实 ID；不将回访当作新委托 |
-| 回到对话、切换业务页、定位记录 | `Shell.tsx` / DSH layout；无新业务状态 | 已注册页面入口 | `open_product_view`，仅枚举本产品页面及所属记录 | 导航不保存业务、不授权；不开放任意 URL 或 JS；UI 不可用时返回明确入口 |
+| 回到对话、切换业务页、定位记录 | `Shell.tsx` / DSH layout；普通导航为 UI 状态，提醒回访另由通知领域记录响应 | 已注册页面入口 | `open_product_view`，仅枚举本产品页面及所属记录 | 生成链接不保存业务、不授权；点击提醒链接的响应见上行；不开放任意 URL 或 JS；UI 不可用时返回明确入口 |
 | 新建/打开历史对话、侧栏展开/收起、重连 | DSH 会话/布局/连接服务 | 页面调用原生服务 | 复用 DSH；聊天需要导航时再接受控适配，不复制会话存储 | 不清除会话、不冒充后台业务取消；权限与连接错误保留 |
 | 复制提醒链接、获取和复制本实例登录链接 | 通知回访页与「设置 → 访问与登录」 | 复用 DSH 认证与浏览器剪贴板 | 页面操作，无聊天 Tool | 通知只带提醒坐标。登录凭据仅在本人已登录设置中按需获取，聊天不读取凭据 |
 | 模型配置、其他原生设置、复制/分享/导出等原生会话动作 | DSH 原生界面；具体装配与 API 待逐项确认 | 未验证完整能力矩阵 | 先审计原生能力；方法可归 Skill，能调用且有明确需求再适配 Tool | 模型密钥留在安全表单；分享/导出明确范围与用户授权；不将未核实按钮写成已支持 |
 | 页签、搜索清除、展开/折叠、返回列表、滚动定位、取消未保存编辑 | 页面局部状态 | 不需要持久业务 Tool | 复用 UI；聊天以查询、结果分组和取消待提交草稿承接 | 不为纯视觉状态增加业务服务；取消草稿不撤销已保存事实 |
+
+### 已登记的聊天接入缺口
+
+**CHAT-GAP-01：收起持久应用内提醒。** 页面已支持 `decision:`、`signal:`、`evolution:` 三类提醒的服务端响应记录；聊天的待处理事项工具仅覆盖 `ATN_…`，不能代替这项操作。用户在聊天提出此需求时，应引导到页面处理，不声称已经保存。当前暂未接入的原因是三类提醒的聊天查询、目标确认及回执协议尚未统一；本次修正目录与状态口径，不新增 Tool 或修改权限。
+
+负责人：项目维护者。处理节点：下一次提醒交互或通知聊天能力调整交付前。关闭条件：复用现有通知领域补齐查询与受控命令，验证主体归属、重复请求、未知结果对账，以及页面/聊天响应后的刷新和重启持久性；同步注册、允许名单、Skill 与本目录后关闭。此前不得将通知能力描述为页面与聊天完全等价。
 
 ### 实施顺序与证据要求
 
@@ -232,6 +250,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 4. 运行 `npm run capabilities:check` 及与变化匹配的工具契约检查、聚焦测试及必要类型/构建；涉及发现/装配再做原生 Skill/Tool 回放。页面和聊天同一操作验证同一持久结果、取消、冲突与结果未知分支。
 5. 核对文档链接和源码/发行收录。文档改动不重复完整模型/UAT；新增用户行为须真实入口验收，不用工具数量或文档代替完成证据。
 6. 更新对应 Linear 事项的证据链须遵守授权；代码、自动化、受控 UAT、真实资料、真实通知、发布分别标记。没有证据则明确“未验证”。
+7. 替换 DSH 入口或升级宿主时，按[原生能力核对表](研究成果交付设计与实施.md#原生能力核对表)逐项核对用户能完成的操作。记录沿用、适配、限制及遗漏。对有意限制说明具体风险和保留的操作路径，针对可能消失的入口补真实回放。
 
 本目录关联已有事项：PAB-43（研究工具注册与清单）、PAB-52（投资事实）、PAB-54（事实快照与委托范围）、PAB-51（消推配置与回访）。关联表示追溯，不宣称这些事项已完成；本轮不创建新事项，也不修改其状态。
 
@@ -256,6 +275,12 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 首页账户与read_investment_facts(include_account=true)复用Investment只读账户投影、MarketData现有来源及缓存；不新增Tool、账户状态或独立调度器。固定GET /investment/account由DSH已认证桥转发；只向来源发送本地持仓/当日成交涉及的公开证券代码，不发送数量、成本、主体或交易明细。账户显式investment行情范围支持instrument识别的沪深股票与场内基金；默认研究市场查询仍为A股。最多20只，缺失/未知单位/时间/报价不会作为0参与合计。空本地记录显示0并注明尚未录入；不是券商空仓确认。旧报价金额带时间标为参考；日盈亏核对昨收、当日成交/费用及数量更正，无法对齐时保留未知；未录入分红税费不在口径内。
 
+### 盘中条件委托与查询分类（未发布源码候选）
+
+沿用 `create_mandate`、`manage_mandate` 和 `get_mandate`。仅对持续的 `condition` 行情委托，程序按北京时间和可靠日历控制检查。`market_quote` 以 60 秒、`quote_snapshot` 以 900 秒为来源检查间隔。午休、夜间和非交易日等待开市，日历未知和报价不可用分开提示。创建成功只表示保存成功。向用户解释进展时读取 `monitoring.state`、检查情况和执行记录。定时约定、主动研究与通知资格沿用原有规则。
+
+「一次性研究」在查询分页前排除委托绑定的记录。委托详情、历史和聊天工具 `list_research` 保留原有查询范围。工具数量和权限不变。受控验收范围见[盘中委托与一次性研究](实现记录/盘中委托与一次性研究.md)。
+
 ### 确定性价格提醒（2026-10-29）
 
 `create_mandate` / `revise_mandate` 仍是聊天接入，页面和聊天共用正式联系规则及同一委托状态。market_quote 范围中已确认的纯价格数值条件（以及只含它们的 all/any）由程序在原 research_jobs → execution/attempt → evidence → contact_decisions → notification 链执行，不额外调用模型；语义条件、其他指标和研究仍使用既有 DSH Skill。价格和时间可核验而量比/换手率缺失时，价格可判断，其他指标保持未知。过期、错误身份、错误单位、撤销代次和失效租约不获得发送资格。
@@ -266,6 +291,14 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 ### 实体提及归并（2026-10-29）
 
 `resolve_research_scope` 继续持有解析入口，侧车按相同的已解析标准实体 ID 生成 `discussion_subjects`，原始 `mentions` 保留。`confirm_research_entities` 按讨论对象提问、保存单份回执；Scope 同步去重。同名、同代码或候选重叠不能直接合并；公司与证券仍是有关联的不同实体，不扩大回执 operations。新快照使用 `discussion_subjects_v1`，旧快照继续兼容原提及协议，不改写历史回执。无新增 Tool/Skill。
+
+## 2026-12-24 创建委托前校验与回执核对
+
+`create_mandate` 在请求保存授权前，通过用户身份调用 `POST /mandates/preflight`。预检只读，复用创建时的对象确认、范围和规则校验。同一用户、会话、用户指令和完整定义的重复调用可查回原委托，`reused=true` 表示这次没有新建。用户取消或提交结果未知时不自动补写。新的指令或条件变化仍需独立授权，正式保存会再次检查对象和规则。支持范围以已确认对象的可执行操作为准。工具数量和授权方式保持不变。详见[实现与验证](实现记录/创建委托前校验与回执核对.md)。
+
+### 指数点位提醒（2026-12-24）
+
+在未发布源码中，`resolve_research_scope` 和 `confirm_research_entities` 能为上证指数、深证成指、创业板指和沪深300确认指数身份与行情市场。`create_mandate` 和 `manage_mandate` 复用 `market_quote`，支持单一正数点位及高于、不低于、低于、不高于四种比较。程序从指数报价绑定 `point`，不以同码证券或 ETF 代替。其他指数在保存前说明覆盖范围。指数点位委托只核对该指数，不能通过 `bind_mandate_investment_collection` 绑定持仓或自选。详情、改约和回看均沿用「我的委托」。未新增 Tool、Skill 或行情源。详见[执行与验收边界](实现记录/指数点位提醒.md)。
 
 ## 2026-10-29 委托确认与刷新补充
 
@@ -288,7 +321,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 `open_product_view` 从DSH webApp.getAdvertisedUrl读取已解析的公开入口并生成完整链接，部署使用publicUrl、本地使用实际网页来源，不把内部回环 API 当用户网页地址。展示侧仅修正已知产品视图格式的历史回环链接。
 
-应用内正式提醒与经确认的应用内测试，由全局提示组件展示；查询/测试仍复用既有通知工具与权威回执，未增加工具数量。关闭/稍后看是本机展示状态，不是新的业务写操作，不冒充服务端已读；跨页保持提示与唯一火火。详见 [实施与验证](设计基线/V1.4-全局提醒与稳定刷新.md)。
+应用内正式提醒与经确认的应用内测试由全局提示组件展示。持久的委托成果、策略信号及演进提醒在“收起”或回访时调用 `POST /notifications/in-app/respond`，由通知领域保存响应记录，后续列表不再返回该项；这是服务端写操作，不是纯本机隐藏，也不把投递状态改成用户已读。普通非持久提示与测试提示保留本机展示状态。`ATN_…` 待处理事项的查看/稍后/忽略另走 Attention 服务，已有聊天入口；两类响应不能互相替代。持久提醒的聊天缺口及关闭条件见第 5 节 CHAT-GAP-01。[最初展示实现记录](设计基线/V1.4-全局提醒与稳定刷新.md)保留历史语义，不代表当前全部提醒行为。
 
 ## 2026-11-02 提醒闭环
 
@@ -304,14 +337,35 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 
 `get_mandate` 同源投影当前失败的原因、影响与允许动作；`manage_mandate` 的 `retry_baseline`/`retry_failed` 仍须原生确认，并核对主体、当前约定版本、取消代次、失败执行及幂等键。恢复只创建当前资料的新任务，不补造原时点结论。页面和聊天复用原领域命令；异常提醒沿用统一 Attention、全局渠道与送达状态，不另建异常通知队列。详见[工作区整合验收](待提交工作区集成与验收.md)。
 
-## 独立 DSH 插件装配
+## 当前单插件装配
 
-`@pab-iprg/huohuo-dsh` 复用本目录的完整注册源，在专用 `huohuo-dsh` preset 中安装六个 Skill 和 116 个允许调用的工具名（含原生 `skill`、`ask_user_question` 和实体确认）。插件装配原有火火 UI、页面操作、成果生成和下载。产品页面和聊天使用当前连接的同一份实例数据。本机和服务器连接复用相同能力。
+`@pab-iprg/huohuo-dsh` 复用本目录的完整注册源，在 `huohuo-dsh` preset 中安装六个 Skill 和 126 个允许调用的工具名（含原生文件操作、`skill`、`ask_user_question` 和实体确认）。插件在当前 DSH Web 宿主中装配火火 UI、页面操作、成果生成与下载，并管理本 Profile 的 Python 侧车和后台循环。
 
-「设置 → 火火连接」由宿主管理绑定和凭据。本机连接只读取用户明确选择的固定私有配置，服务器连接核验配对凭据。页面请求携带实例作用域，切换或断开后旧页面提交会被拒绝。原生 DSH standard/PTC/minimal/creator 不安装火火工具或守卫。证据链接保留实例身份围栏。
+业务数据归当前 Profile 的 `huohuo-data`；页面和聊天读取同一运行实例。设置提供“火火运行状态”，用于查看准备状态、取消或重试；不再通过“火火连接”选择另一独立实例，也不以配对凭据连接另一聊天服务。DSH 继续管理 Web 认证、会话与模型凭据；正式业务授权仍由侧车校验。证据链接与页面请求保留实例身份围栏。
 
-用户流程与兼容版本见 [插件说明](../packages/dsh-plugin/README.md)，当前接入方案及本地验证范围见 [完整界面接入](插件完整界面接入.md)。
+当前用户流程见 [插件说明](../packages/dsh-plugin/README.md)，装配契约见 [单插件架构](单插件架构与阶段验收.md)，受控消费者验收见 [本地组合验证](单插件本地组合验证.md)。旧 [完整界面接入](插件完整界面接入.md)记录独立产品加连接插件的历史方案，不作为当前操作步骤。
+
+## 策略阶段与风险警示
+
+`read_strategy_records` 与页面共用「待回测 → 跟踪中 → 已停止」三个阶段。跟踪中的 `evolve.state=watch` 表示风险警示，精简列表仍保留进化标记与等级。策略池的 `counts` 和 `lifecycle` 只按阶段归类，带警示的策略纳入 `active`。可从 `per_strategy[].risk_warning` 查看警示，从 `evolution_counts.watch` 查看警示数量。
+
+`manage_strategy` 仍通过现有的 `evolve` 和 `apply` 处理调整。风险警示生效后保留已有模拟记录，按原设置继续跟踪。已升级策略的 `promote` 从 `watch` 回到 `active` 时仅解除警示。调整建议应用前保留当前标签。
+
+在 `read_strategy_records` 中同时传 `strategy_id` 和 `evolution_page` 可按策略查看进化记录。页码从 1 开始，每页 3 条，按时间倒序排列。传 `changes_only: true` 只看已生效的变化。这种查询不能同时传 `request_key`。同一次评估的预案和成功应用只展示一次，失败记录保留在全部记录中。策略家族树通过已有的 `mutated_from` 和 `gene.meta` 记录关联来源，选择、展开和收起仅影响页面显示。
+
+「我的策略」按 `asset_pool` 区分固定篮子和动态资产池，证券名称与代码同列。输入完整策略 ID 时，页面在当前列表中沿已记录的父子关系双向查找，包含重组策略的两个来源。家族搜索和状态筛选只影响页面显示。`read_strategy_records` 指定 `strategy_id` 时仍精确查询单条策略。
 
 ## 后台验证默认安排
 
 后台验证默认开启，工作日北京时间 17:00 运行回测、影子验证和演进预案，回测间隔 7 天，样本 365 天。无策略时等待，后台设置入口始终可用。`read_strategy_records` 与页面读取同一 `automation`，`default_enrollment` 是只读的默认纳入标识。已确认保存的策略在同一事务内加入默认计划；用户保存明确范围或关闭后保留该选择。`manage_strategy` 的 schedule 使用既有参数，空实例可以先保存等待计划；新闻候选及归档召回仍需明确范围。正式计划与任务继续由委托核心持有。
+
+新策略默认开启 `paper_trade`、`signal_notifications`、`evolution_notifications` 与 `auto_apply_evolution`。影子验证产生新的下一交易日开盘模拟成交后，程序幂等写入独立策略虚拟持仓和买卖信号；提醒总开关及当前渠道有效时，应用内与其他已启用渠道各接收一次。后台生成有效单策略演进结果后，程序核验预案版本、时效、当前状态和用户预授权，原子应用 `promote`、`demote`、`retire` 或 `mutate`，再写应用内结果通知；全池预案仍由用户确认。资产池策略通过 `asset_pool:{top_n,rebalance_days,ranking_days,weighting:"equal"}` 定义候选范围内的技术规则过滤、动量排名、定期换股和等权再平衡；固定策略仍限 1–3 只，资产池限 2–20 只，自进化子代沿用同一数量边界。自进化通知固定只走 `app` 通道，不发送任何外部渠道，也不占软消息自适应配额。历史策略缺 `auto_apply_evolution` 时保持关闭。`signal_policy` 可经原生确认调整四项开关。策略、进化与委托提醒共用统一去重、状态、优先级审计、重试、unknown 和回执规则；策略成交固定高优先级并明确绕过硬性自适应，不占软消息学习配额。策略虚拟持仓与演进状态不属于投资事实，不自动修改券商或用户持仓，不执行交易；历史信号不会在升级后补发。
+
+
+## 固定 ETF 与动态 A 股资产池的兼容边界
+
+固定篮子支持1–3只已确认沪深A股/股票型场内ETF，使用v2身份、单边费用和独立连续影子轨迹。首次默认5/0/0bps；后续手动省略costs与后台重测继承最后成功费用，页面表单同样继承，显式改费须预览确认。正常增量行情和滚动回测不重置轨迹，历史前缀修订仍拒绝重写。
+
+动态资产池保留2–20只A股及asset-pool-v1原无费用口径；本轮不支持ETF动态排名换仓，不把历史无费用结果改称v2。固定v2与资产池均沿原执行策略控制研究持仓、信号通知和预授权演进；旧策略缺少授权字段时关闭，不因升级补开。v2实际费用成交通过适配写入原strategy_positions/strategy_signals，不修改真实投资事实；只有当前实际观测日的新成交才具备通知资格，不回放历史成交提醒。新段与旧段净值不拼接，来源/身份门禁保留。真实外发与长期前瞻另行验收。
+
+证券身份、ETF事件、量单位、跨境环境限制及完整证据见[证券闭环记录](设计基线/证券闭环/README.md)。

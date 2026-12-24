@@ -27,6 +27,7 @@ class ApiTests(unittest.TestCase):
         self.service.shutdown()
         self.service.server_close()
         self.thread.join()
+        self.service.mandates.store.close()
         self.temp.cleanup()
 
     def call(self, path, body=None, token="user-secret", headers=None):
@@ -41,6 +42,28 @@ class ApiTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_mandate_preflight_uses_user_auth_and_returns_committed_receipt_only(self):
+        entities = self.service.mandates.entities
+        entities.directory = lambda: dict(status='ok', rows=[dict(code='600519', name='贵州茅台')],
+                                          source={'provider': 'fixture'})
+        r = entities.resolve('owner', 'chat', '600519股票')
+        c = entities.confirm('owner', 'chat', r['snapshot_id'], r['version'],
+                             {r['mentions'][0]['mention_id']: SCOPE['entity_id']}, 'answer')
+        body = dict(session_id='chat', confirmation_id=c['confirmations'][0]['confirmation_id'],
+                    source_message_ref='turn:7', request_key='chat:first-call', goal='仅测试', scope=SCOPE,
+                    contact_note='本地查看')
+        path = '/mandates/preflight'
+        self.assertEqual(self.call(path, body, token='worker-secret')[0], 403)
+        self.assertEqual(self.call(path, dict(body, confirmation_id='forged'))[0], 400)
+        self.assertEqual(self.call(path, body), (200, {'status': 'ready'}))
+        self.assertEqual(self.call('/mandates')[1]['items'], [])
+        status, saved = self.call('/mandates', body)
+        self.assertEqual(status, 201)
+        status, replay = self.call(path, dict(body, request_key='chat:next-call'))
+        self.assertEqual((status, replay['status']), (200, 'saved'))
+        self.assertEqual(replay['data']['mandate'], saved['mandate'])
+        self.assertEqual(len(self.call('/mandates')[1]['items']), 1)
+
     def test_execution_history_query_is_bounded_and_owner_only(self):
         for i in range(53):
             item=self.service.repo.create('owner','page-'+str(i),SCOPE,'history')
@@ -50,6 +73,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(first['executions']),50)
         status,last=self.call('/executions?status=cancelled&before='+first['next_cursor'])
         self.assertEqual((status,len(last['executions']),last['has_more']),(200,3,False))
+        self.assertEqual(self.call('/executions?category=once&status=cancelled&before='+first['next_cursor']), (200,last))
+        for query in ('category=unknown', 'category=', 'category=once&category=once'):
+            self.assertEqual(self.call('/executions?' + query)[0], 400)
         self.assertEqual(self.call('/executions?status=cancelled',token='worker-secret')[0],403)
         for path in ['/executions?status=bad','/executions?status=failed&status=cancelled','/executions?before=bad','/executions?url=http://evil','/executions?status=','/health?status=failed']:
             self.assertEqual(self.call(path)[0],400,path)
@@ -114,12 +140,23 @@ class ApiTests(unittest.TestCase):
         from huohuo.research_entities.security_search import reset_cache
         reset_cache()
 
-        with patch("huohuo.research_entities.security_search.load_catalog", return_value=[{"code":"002518","name":"科士达"}]):
+        stocks = [{"code":"002518","name":"科士达"}, {"code":"000002","name":"万科Ａ"}]
+        funds = [{"基金代码":"000002", "基金简称":"合成同码基金"}]
+        with patch("huohuo.research_entities.security_search.suggest", side_effect=TimeoutError()), \
+             patch("huohuo.research_entities.security_search.load_catalog", return_value=stocks), \
+             patch("huohuo.research_entities.security_search.load_fund_catalog", return_value=funds) as load:
             self.assertEqual(403,self.call("/entities/search", {"query":"科士达"},token="worker-secret")[0])
+            load.assert_not_called()
             status,result=self.call("/entities/search", {"query":"科士达"})
             self.assertEqual(200,status)
             self.assertEqual("002518",result["candidates"][0]["code"])
             self.assertTrue(result["requires_confirmation"])
+            status,result=self.call("/entities/search", {"query":"000002"})
+            self.assertEqual(200,status)
+            self.assertEqual([(r["kind"], r["instrument_key"]) for r in result["candidates"]],
+                             [("fund", None), ("stock", "SZSE:000002")])
+            self.assertEqual(result["coverage"], "partial")
+            load.assert_called_once()
             self.assertEqual([],self.call("/mandates")[1]["items"])
             self.assertEqual([],self.call("/executions")[1]["executions"])
             self.assertEqual(400,self.call("/entities/search", {"query":"科士达","url":"https://evil.invalid"})[0])

@@ -88,6 +88,26 @@ class PersonalizationTest(unittest.TestCase):
         for sentiment,count in [('useful',1),('useless',1),('neutral',0)]:
             self.save(self.svc.preview('owner',{'action':'feedback','card_id':cid,'sentiment':sentiment}))
             self.assertEqual(self.svc.read('owner')['learning']['feedback_count'],count)
+    def test_companion_guidance_is_confirmed_persistent_and_not_permission(self):
+        guidance='只关注半导体、AI 算力和影视；关注不等于持仓；以证据、风险和等待验证为主，不建议直接买卖。'
+        p=self.svc.preview('owner',{'action':'guidance','guidance':guidance})
+        self.assertEqual(p['before']['guidance'],{})
+        self.assertEqual(p['after']['guidance']['text'],guidance)
+        saved=self.save(p)
+        self.assertEqual(saved['impact']['guidance']['text'],guidance)
+        self.assertIn('不授予',saved['impact']['permission_warning'])
+        restarted=Personalization(self.core.store).read('owner')
+        self.assertEqual(restarted['guidance']['text'],guidance)
+        self.assertEqual(self.core.store._connect().execute('SELECT count(*) FROM mandates').fetchone()[0],0)
+        cleared=self.save(self.svc.preview('owner',{'action':'guidance','guidance':''}))
+        self.assertEqual(cleared['impact']['guidance'],{})
+        self.assertEqual(self.svc.read('owner')['guidance'],{})
+    def test_companion_guidance_validates_length_and_owner(self):
+        with self.assertRaises(Invalid):
+            self.svc.preview('owner',{'action':'guidance','guidance':'x'*1001})
+        p=self.svc.preview('owner',{'action':'guidance','guidance':'合成陪伴偏好'})
+        with self.assertRaises(Missing):
+            self.svc.inspect('other',p['preview_id'])
     def test_atomic_failure_preserves_state_and_no_receipt(self):
         p=self.svc.preview('owner',{'action':'learning','enabled':True})
         self.core.store._connect().execute("CREATE TRIGGER fail_personal BEFORE INSERT ON personalization_audit BEGIN SELECT RAISE(ABORT,'fail'); END")

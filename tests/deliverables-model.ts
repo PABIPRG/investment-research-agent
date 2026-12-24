@@ -2,26 +2,145 @@
 import assert from 'node:assert/strict'
 import { LlmAdapter, ToolCallId, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
+import { nativeFixture } from './native-file-fixture.js'
 export const inject = ['llm']
+
+const chain = {
+  format: 'svg', content_kind: 'report', title: 'CPO 产业链图谱（合成样本）',
+  evidence_ids: [], limitations: '示意图仅描述技术环节，不代表特定企业的实际供应关系。虚线表示推断。',
+  blocks: [{
+    type: 'diagram', layout: 'industry_chain', origin: 'model_analysis',
+    nodes: [
+      { id: 'light', group: '上游 · 器件', label: '光源与驱动', detail: '提供光信号与电驱动' },
+      { id: 'chip', group: '上游 · 器件', label: '交换芯片', detail: '处理与转发数据' },
+      { id: 'lens', group: '上游 · 器件', label: '光纤阵列', detail: '连接片上光路与外部光纤' },
+      { id: 'engine', group: '中游 · 集成', label: '光引擎', detail: '电信号与光信号转换' },
+      { id: 'package', group: '中游 · 集成', label: '共封装', detail: '缩短高速电信号传输距离' },
+      { id: 'attach', group: '中游 · 集成', label: '光耦合与连接', detail: '对准、固定与封装测试' },
+      { id: 'system', group: '下游 · 应用', label: '数据中心交换机', detail: '关注端口密度、功耗与可维护性' },
+      { id: 'network', group: '下游 · 应用', label: '集群互连', detail: '结合带宽与链路可靠性评估' },
+    ],
+    edges: [
+      { from: 'light', to: 'engine', label: '供光' },
+      { from: 'chip', to: 'package', label: '共同封装' },
+      { from: 'lens', to: 'attach', label: '光路对准' },
+      { from: 'engine', to: 'system', label: '光电转换' },
+      { from: 'package', to: 'system' },
+      { from: 'attach', to: 'network', inferred: true },
+    ],
+  }],
+}
+
+function mixedReport(evidence_id: string) {
+  return {
+    format: 'html', content_kind: 'report', title: '渠道复盘 · 销售与回款（合成样本）',
+    evidence_ids: [evidence_id], limitations: '演示使用合成数据。销售与回款统计时点不同，金额差不能直接当作逾期欠款。',
+    tables: [
+      { name: '周度明细', origin: 'evidence', evidence_id, records_path: ['data', 'weekly'], columns: [
+        { key: 'date', label: '统计日期', type: 'date' },
+        { key: 'stores', label: '门店', type: 'number', unit: '家' },
+        { key: 'sales', label: '销售额', type: 'number', unit: '万元' },
+        { key: 'receipts', label: '回款', type: 'number', unit: '万元' },
+      ] },
+      { name: '区域明细', origin: 'user_provided', source_text: '华东 +8%，华南 -3%，华北 0%，西部缺失。', columns: [
+        { key: 'region', label: '区域', type: 'text' }, { key: 'growth', label: '销售额同比', type: 'percent' },
+      ], rows: [
+        { region: '华东', growth: .08 }, { region: '华南', growth: -.03 },
+        { region: '华北', growth: 0 }, { region: '西部', growth: null },
+      ] },
+    ],
+    blocks: [
+      { type: 'paragraph', title: '本期观察', origin: 'model_analysis',
+        text: '最后一周，销售额和回款都达到已记录的八周高点。门店数量也在增加，判断单店表现还需要可比门店数据。' },
+      { type: 'metrics', title: '第 8 周', table: '周度明细', row: 0, columns: ['sales', 'receipts', 'stores'] },
+      { type: 'line', title: '八周销售与回款', table: '周度明细', x: 'date', y: ['sales', 'receipts'] },
+      { type: 'bar', title: '各区域销售额同比', table: '区域明细', x: 'region', y: ['growth'] },
+      { type: 'paragraph', title: '统计口径', origin: 'evidence', evidence_id, field_path: ['data', 'method'] },
+      { type: 'table', table: '周度明细' },
+      { type: 'diagram', title: '回款复核流程', layout: 'flowchart', origin: 'model_analysis',
+        nodes: [
+          { id: 'invoice', label: '核对发票与合同', shape: 'terminal' },
+          { id: 'received', label: '款项到账？', shape: 'decision' },
+          { id: 'check', label: '登记入账日期' },
+          { id: 'follow', label: '跟进未收款原因' },
+        ],
+        edges: [
+          { from: 'invoice', to: 'received' }, { from: 'received', to: 'check', label: '是' },
+          { from: 'received', to: 'follow', label: '否' }, { from: 'follow', to: 'received', label: '更新进度' },
+        ] },
+    ],
+  }
+}
+
+const textReport = {
+  format: 'html', content_kind: 'report', title: '调研访谈提纲（合成样本）', evidence_ids: [],
+  limitations: '访谈准备材料，尚未采集实际反馈。',
+  blocks: [
+    { type: 'paragraph', title: '访谈问题', origin: 'user_provided', text: '客户收到货后，通常要等多久才会付款？' },
+    { type: 'paragraph', title: '追问思路', origin: 'model_analysis',
+      text: '请对方挑一笔最近到账的订单，从签收开始回顾开票、验收、对账和付款的日期。\n\n如果某个环节比合同约定更久，再追问发生了什么、由谁跟进，以及当时如何解决。' },
+  ],
+}
 export function apply(ctx: Context) {
   assert.ok(process.env.HUOHUO_SKILLS_PROOF, '仅允许隔离验收')
   ctx.llm.registerAdapter(['huohuo-skills-fixture'], createDeliverablesAdapter())
 }
 export function createDeliverablesAdapter() {
   class Fixture extends LlmAdapter {
-    async listModels(provider: string) { return [{ provider, id: 'controlled', name: '成果受控验收', inputModalities: ['text' as const] }] }
-    async resolveModel(provider: string, id: string) { return { provider, id, name: '成果受控验收', inputModalities: ['text' as const], context: { contextWindow: 128000 }, defaultMaxTokens: 2048 } }
+    async listModels(provider: string) { return [{ provider, id: 'controlled', name: '成果受控验收', inputModalities: ['text' as const, 'image' as const] }] }
+    async resolveModel(provider: string, id: string) { return { provider, id, name: '成果受控验收', inputModalities: ['text' as const, 'image' as const], context: { contextWindow: 128000 }, defaultMaxTokens: 2048 } }
     async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
       let name = '', args: any = {}, text = '成果受控验收'
       if (options.purpose !== 'session-title') {
         const start = options.messages.findLastIndex(m => m.role === 'user' && m.source?.kind === 'user')
         const input = start < 0 ? '' : JSON.stringify(options.messages[start].content)
-        const format = /交付回放\s+(CSV|JSON|Excel)/i.exec(input)?.[1].toLowerCase()
+        const format = /交付回放\s+(CSV|JSON|Excel|HTML|SVG)/i.exec(input)?.[1].toLowerCase()
+        const mixed = input.includes('HTML 图文')
+        const plain = input.includes('HTML 文字')
         const results = options.messages.slice(start + 1).filter(m => m.role === 'tool')
         const previous = () => JSON.parse(results.at(-1)!.content.filter(b => b.type === 'text').map(b => b.text).join(''))
-        if (!format) text = '受控验收：仅接受“交付回放 CSV / JSON / Excel”，未连接真实模型。'
+        const native = nativeFixture(input, results)
+        if (native) ({ name, args, text } = native)
+        else if (!format) text = '受控验收：仅接受“交付回放 CSV / JSON / Excel / HTML / SVG”，未连接真实模型。'
         else if (results.length === 0) { name = 'skill'; args = { name: 'huohuo-deliverables' } }
-        else if (results.length === 1) { name = 'market_overview_lookup' }
+        else if (format === 'svg' && results.length === 1) {
+          name = 'create_research_file'; args = chain
+        } else if (format === 'svg') {
+          assert.equal(previous().ok, true, JSON.stringify(previous()))
+          assert.equal(previous().file.format, 'svg')
+          text = '已生成 SVG 产业链图谱（合成样本） `' + previous().file.filename + '`，可在卡片中预览或下载。'
+        }
+        else if ((plain && results.length === 2) || (mixed && results.length === 3)) {
+          const result = previous()
+          assert.equal(result.ok, true, JSON.stringify(result))
+          assert.equal(result.file.content_kind, 'report')
+          text = '已生成 HTML ' + (mixed ? '图文' : '文字') + '报告（合成样本）。下载后可离线查看。'
+        } else if (plain && results.length === 1) {
+          name = 'create_research_file'; args = textReport
+        } else if (mixed && results.length === 1) {
+          name = 'market_overview_lookup'
+        } else if (mixed && results.length === 2) {
+          assert.equal(previous().status, 'ok')
+          name = 'create_research_file'; args = mixedReport(previous().evidence_id)
+        } else if (format === 'html' && results.length === 1) {
+          name = 'resolve_research_scope'; args = { query: '沪深300' }
+        } else if (format === 'html' && results.length === 2) {
+          const snapshot = previous().data
+          name = 'confirm_research_entities'; args = { snapshot_id: snapshot.snapshot_id, version: snapshot.version }
+        } else if (format === 'html' && results.length === 3) {
+          const receipt = previous().confirmations?.[0]
+          if (!receipt) text = '未确认指数，本轮没有生成报告。'
+          else {
+            name = 'index_performance_lookup'
+            args = { confirmation_id: receipt.confirmation_id, start_date: '2026-07-01', end_date: '2026-09-30' }
+          }
+        } else if (format === 'html' && results.length === 4) {
+          const source = previous()
+          assert.equal(source.status, 'ok')
+          name = 'create_research_file'
+          args = { format, title: '沪深300三季度走势（合成样本）', content_kind: 'evidence',
+            evidence_ids: [source.evidence_id], limitations: '样本仅用于交付验收，缺失数据未补零。' }
+        } else if (results.length === 1) { name = 'market_overview_lookup' }
         else if (results.length === 2) {
           const source = previous()
           assert.equal(source.status, 'ok')
@@ -43,7 +162,11 @@ export function createDeliverablesAdapter() {
           const quirk = input.includes('回查展示回归')
             ? '\n\n<file_cards> </file_cards>\n\n![银行研究成果](/workspace/.huohuo-deliverables/银行研究成果-deadbeef.xlsx)\n\n'
             : ''
-          text = `已生成 ${format.toUpperCase()} 合成研究成果及来源说明。${quirk}请使用文件卡片的下载按钮保存；未知成本保留未知。这是受控数据与模型验收。`
+          text = format === 'html'
+            ? '已生成 HTML 合成研究成果及来源说明。文件中含三季度指数走势图和明细，下载后可离线打开。合成行情有一处缺失，图中已断开。'
+            : `已生成 ${format.toUpperCase()} 合成研究成果及来源说明。${quirk}请使用文件卡片的下载按钮保存；未知成本保留未知。这是受控数据与模型验收。`
+          if (!quirk && format !== 'html')
+            text += '\n\n文件 `' + previous().file.filename + '` 和 `交付说明.json`。'
         }
       }
       if (name) {

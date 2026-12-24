@@ -16,6 +16,7 @@ export function initialDraft(target: EditTarget): InvestmentDraft {
   return {
     security: row
       ? {
+          ...row,
           code: row.ticker,
           name: securityName(row.ticker, row.display_name, row.name, target.securityName),
         }
@@ -42,13 +43,26 @@ export function previewCommand(target: EditTarget, d: InvestmentDraft, requestId
   if (!d.security) throw Error('请先搜索并选择证券。')
   const ticker = d.security.code,
     name = d.security.name
+  const security =
+    d.security.instrument_key && d.security.entity_id && d.security.identity_version
+      ? {
+          security: {
+            entity_id: d.security.entity_id,
+            instrument_key: d.security.instrument_key,
+            identity_version: d.security.identity_version,
+          },
+        }
+      : {}
   if (target.kind === 'remove')
     return {
       command: 'watchlist',
-      payload: { ticker, name, reason: target.watch?.reason || '', remove: true },
+      payload: { ticker, name, ...security, reason: target.watch?.reason || '', remove: true },
     }
   if (target.kind === 'watchlist')
-    return { command: 'watchlist', payload: { ticker, name, reason: d.reason, remove: false } }
+    return {
+      command: 'watchlist',
+      payload: { ticker, name, ...security, reason: d.reason, remove: false },
+    }
   const at = new Date(d.at)
   if (!Number.isFinite(at.getTime())) throw Error('请选择有效的记录时间。')
   if (target.kind === 'holding')
@@ -57,6 +71,7 @@ export function previewCommand(target: EditTarget, d: InvestmentDraft, requestId
       payload: {
         ticker,
         name,
+        ...security,
         quantity: Number(d.quantity),
         cost_price: d.price === '' ? null : Number(d.price),
         effective_at: at.toISOString(),
@@ -76,6 +91,7 @@ export function previewCommand(target: EditTarget, d: InvestmentDraft, requestId
       payload: {
         request_id: requestId,
         ticker,
+        ...security,
         ...(name !== '名称待补充' ? { name } : {}),
         ...trade,
         affects_holdings: d.affects,

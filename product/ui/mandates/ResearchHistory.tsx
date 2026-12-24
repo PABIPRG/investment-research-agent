@@ -2,7 +2,7 @@ import { evidenceHref } from '../../source-evidence.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { time } from '../model.js'
 import { MandateEvidence } from './MandateEvidence.js'
-import { researchFinding } from '../shared/evidence-display.js'
+import { researchFinding, sourceName } from '../shared/evidence-display.js'
 import css from '../Query.module.css'
 import detail from './Detail.module.css'
 import { statuses, type MandateView, type PriceSnapshot } from './model.js'
@@ -141,6 +141,8 @@ function failureRuns(rows: Execution[]) {
 }
 
 function HistoricalPrice({ snapshot }: { snapshot: PriceSnapshot }) {
+  const index = snapshot.unit === 'point'
+  const heading = index ? '本次指数点位快照' : '本次价格条件快照'
   const state = { met: '条件满足', unmet: '条件未满足', unknown: '条件待核实' }[snapshot.state]
   const delay =
     snapshot.source_stale === true || snapshot.delayed === true
@@ -149,10 +151,13 @@ function HistoricalPrice({ snapshot }: { snapshot: PriceSnapshot }) {
         ? '来源标记无延迟'
         : '来源未标明延迟'
   const rows = [
-    ['证券', snapshot.security],
-    ['行情提供方', snapshot.source || '未记录'],
-    ['行情字段', '价格（price）'],
-    ['比较采用的报价', snapshot.price == null ? '未知' : `${snapshot.price} 元/股`],
+    [index ? '指数' : '证券', snapshot.security],
+    ['行情提供方', snapshot.source ? sourceName(snapshot.source) : '未记录'],
+    ['行情字段', index ? '指数点位' : '价格（price）'],
+    [
+      '比较采用的报价',
+      snapshot.price == null ? '未知' : `${snapshot.price} ${index ? '点' : '元/股'}`,
+    ],
     ['报价时间', snapshot.source_at ? time(snapshot.source_at) : '未记录'],
     ['延迟状态', delay],
     ['采集时间', snapshot.observed_at ? time(snapshot.observed_at) : '未记录'],
@@ -160,8 +165,10 @@ function HistoricalPrice({ snapshot }: { snapshot: PriceSnapshot }) {
     [`第 ${snapshot.revision} 版已确认规则`, snapshot.rule],
   ]
   return (
-    <section aria-label="本次价格条件快照">
-      <h4>本次价格条件快照 · {state}</h4>
+    <section aria-label={heading}>
+      <h4>
+        {heading} · {state}
+      </h4>
       <dl className={css.quote}>
         {rows.map(([label, value]) => (
           <div key={label}>

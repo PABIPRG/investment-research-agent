@@ -34,7 +34,7 @@
 .page button {
   padding: 9px 14px;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-pill, 999px);
   color: inherit;
   background: transparent;
   font: inherit;

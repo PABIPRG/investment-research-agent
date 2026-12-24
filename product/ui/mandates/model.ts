@@ -1,5 +1,5 @@
 import type { ResearchConclusion } from '../model.js'
-import type { ContactRule } from './ContactRuleEditor.js'
+import type { ContactRule } from './contact-rule.js'
 import type { Evidence, Execution, ResearchResult } from '../model.js'
 export type Scope = {
   entity_id: string
@@ -41,6 +41,7 @@ export type ActivityExecution = Pick<
   Execution,
   'execution_id' | 'status' | 'created_at' | 'updated_at' | 'mandate_revision' | 'result'
 > & {
+  subject_label?: string
   evidence_count?: number | null
   has_uncertain_judgements?: boolean
 }
@@ -75,7 +76,11 @@ export type MandateView = {
     basis: {
       contact_rule?: ContactRule
       contact_note?: string
-      entity_confirmation?: { label?: string }
+      entity_confirmation?: {
+        label?: string
+        entity_type_code?: string
+        identifiers?: { index_code?: string }
+      }
     }
     contact_policy?: { mode?: string; reminder_time?: string; channels?: string[] }
   }
@@ -95,9 +100,20 @@ export type MandateView = {
   }[]
   notifications?: any[]
   sources?: any[]
-  source_check?: { status: string; detail: string }
-  monitoring: { enabled?: boolean; detail: string }
+  source_check?: { status: string; detail: string; checked_at?: number } | null
+  monitoring: {
+    enabled?: boolean
+    detail: string
+    state?: 'open' | 'waiting_open' | 'calendar_unavailable' | 'awaiting_quote'
+  }
 }
+export function mandateCode(view: MandateView) {
+  const { basis, scope } = view.revision
+  return scope.entity_id.startsWith('INDEX:')
+    ? basis?.entity_confirmation?.identifiers?.index_code
+    : scope.entity_id.split(':').at(-1)
+}
+
 export const statuses: Record<string, string> = {
   tracking: '跟进中',
   paused: '已暂停',
@@ -125,6 +141,11 @@ const sourceReasons: Record<string, string> = {
 }
 export function sourceReason(reason: string): string {
   return sourceReasons[reason] || reason
+}
+
+export function sourceProblem(item: MandateView): string {
+  const check = item.source_check
+  return check && !['ok', 'collecting'].includes(check.status) ? sourceReason(check.detail) : ''
 }
 
 export type ContactDecision = {

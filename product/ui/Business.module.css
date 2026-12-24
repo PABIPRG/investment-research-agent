@@ -1,6 +1,10 @@
+@import './shared/RecordTable.module.css';
+
 .page {
+  composes: buttons from './shared/Controls.module.css';
   overflow: auto;
-  padding: 24px 28px;
+  scrollbar-gutter: stable;
+  padding: 20px 28px;
 }
 .page *,
 .dialog * {
@@ -8,7 +12,7 @@
 }
 .header {
   justify-content: space-between;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 .note,
 .page small {
@@ -40,27 +44,6 @@
   margin-left: 8px;
   font-variant-numeric: tabular-nums;
 }
-.page button {
-  font: inherit;
-  cursor: pointer;
-  border: 1px solid var(--hh-line);
-  background: var(--hh-surface);
-  color: var(--hh-ink);
-  border-radius: 999px;
-  padding: var(--hh-control-padding-y, 7px) var(--hh-control-padding-x, 14px);
-  min-height: var(--hh-control-height, 36px);
-  corner-shape: round;
-}
-.page button[aria-pressed='true'],
-.page button[role='tab'][aria-selected='true'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-}
-.page button:disabled,
-.dialog button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 .tableWrap {
   max-width: 100%;
   overflow: auto;
@@ -75,20 +58,21 @@
   font-variant-numeric: tabular-nums;
 }
 .table th {
+  padding: 8px 12px;
+  font-size: 0.8571rem;
+  line-height: 1.4;
   font-weight: 500;
   color: var(--hh-muted);
   background: var(--hh-paper);
+  border-bottom: 1px solid var(--hh-line);
+  vertical-align: middle;
   white-space: nowrap;
 }
-.table td,
-.table th {
-  padding: 14px 12px;
+.table td {
+  padding: 12px;
   border-bottom: 1px solid var(--hh-line);
   vertical-align: top;
-}
-.table td {
   min-width: 72px;
-  max-width: 280px;
   overflow-wrap: anywhere;
 }
 .table td:first-child {
@@ -98,44 +82,64 @@
   display: block;
   margin-top: 3px;
 }
-.table button {
+.table td button {
   border: 0;
   background: transparent;
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
   padding: 3px 8px;
+  min-height: 28px;
   white-space: nowrap;
 }
-.table tbody tr:hover {
-  background: var(--hh-paper);
+.table td button:first-child {
+  margin-left: -8px;
 }
-.table .empty {
+@media (hover: hover) {
+  .table td button:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+  .table tbody tr:hover {
+    background: var(--hh-paper);
+  }
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
   padding: 32px 16px;
-  max-width: none;
   color: var(--hh-muted);
 }
 .dialog {
   padding: 0;
-  width: min(880px, calc(100vw - 32px));
-  max-height: 85dvh;
-  border: 1px solid var(--hh-line);
-  border-radius: 24px;
+  inset: var(--hh-dialog-inset, 0);
+  width: min(880px, calc(var(--hh-dialog-width, 100vw) - 32px));
+  max-height: calc(var(--hh-dialog-height, 100dvh) * 0.85);
+  border: 0;
+  border-radius: var(--dsw-radius-panel);
   background: var(--hh-surface);
   color: var(--hh-ink);
-  box-shadow: 0 20px 80px #16234835;
+  box-shadow: var(--dsw-elevation-prominent);
   overflow: hidden;
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
 }
 .dialog[open] {
   display: flex;
   flex-direction: column;
 }
 .dialog[data-compact] {
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(var(--hh-dialog-width, 100vw) - 32px));
+}
+.dialog[data-stable-height] {
+  height: min(700px, calc(var(--hh-dialog-height, 100dvh) * 0.85));
+}
+.dialog[data-stable-height='tall'] {
+  height: min(820px, calc(var(--hh-dialog-height, 100dvh) * 0.85));
 }
 .dialog::backdrop {
-  background: #1b274855;
+  background: var(--dsw-alias-bg-mask-1);
+}
+.dialog:has(~ .dialog[open])::backdrop {
+  background: transparent;
 }
 .dialog > header {
   position: sticky;
@@ -146,26 +150,38 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 22px;
+  padding: 18px 24px;
   background: var(--hh-surface);
   border-bottom: 1px solid var(--hh-line);
 }
 .dialog > header > button {
   flex: none;
   white-space: nowrap;
+  min-height: 32px;
+  padding: 4px 14px;
+  font-size: 0.9286rem;
 }
 .dialog h2 {
   min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
-  font-size: 1.2857rem;
+  font-size: 1.2143rem;
   line-height: 1.4;
+  font-weight: 500;
 }
 .dialogBody {
-  padding: 20px 24px;
+  flex: 1 1 auto;
+  padding: 20px 24px 24px;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
+}
+.dialogBody > :first-child {
+  margin-top: 0;
+}
+.dialogBody > :last-child {
+  margin-bottom: 0;
 }
 .dialogBody > section {
   padding: 0;
@@ -177,41 +193,74 @@
 .dialogBody small {
   color: var(--hh-muted);
 }
+:global([data-huohuo-short-viewport]) .dialog > header {
+  padding-block: 4px;
+}
+:global([data-huohuo-short-viewport]) .dialogBody {
+  padding-bottom: 16px;
+}
+:global([data-huohuo-short-viewport]) .dialogFooter {
+  max-height: 48%;
+  overflow-y: auto;
+  padding-block: 6px;
+  overscroll-behavior: contain;
+}
+:global([data-huohuo-short-viewport]) .dialogBody textarea {
+  min-height: 44px;
+  max-height: clamp(44px, calc(0.92 * var(--hh-dialog-height, 100dvh) - 108px), 88px);
+}
+@media (max-width: 600px), (pointer: coarse) {
+  :where(.page, .dialogBody)
+    :where(details:not([data-inventory-menu]))
+    > summary:where(:not([class])) {
+    box-sizing: border-box;
+    min-height: 40px;
+    padding-block: 9px;
+  }
+  .table td button {
+    min-height: 40px;
+  }
+}
 @media (max-width: 600px) {
   .page {
+    composes: buttons from './shared/Controls.module.css';
     padding: 16px 12px;
   }
   .header {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
+    flex-wrap: wrap;
     margin-bottom: 16px;
   }
   .table {
     font-size: 0.8571rem;
-  }
-  .table td,
-  .table th {
-    padding: 12px 10px;
-  }
-  .table {
     min-width: 700px;
   }
-  .stickyActions :is(th, td:not([colspan])):last-child {
-    position: sticky;
-    right: 0;
-    background: var(--hh-surface);
-    box-shadow: -1px 0 0 var(--hh-line);
+  .table th {
+    padding: 8px 10px;
   }
-  .stickyActions th:last-child {
-    background: var(--hh-paper);
-  }
-  .stickyActions td:last-child button {
-    display: block;
+  .table td {
+    padding: 11px 10px;
   }
   .dialog,
   .dialog[data-compact] {
-    width: calc(100vw - 16px);
-    max-height: 92dvh;
+    width: calc(var(--hh-dialog-width, 100vw) - 16px);
+    max-width: calc(var(--hh-dialog-width, 100vw) - 16px);
+    max-height: calc(var(--hh-dialog-height, 100dvh) * 0.92);
+  }
+  .dialog[data-stable-height] {
+    width: var(--hh-dialog-width, 100vw);
+    max-width: none;
+    height: var(--hh-dialog-height, 100dvh);
+    /* Keep the title below retracting browser chrome when WebKit reports its small viewport. */
+    max-height: 100svh;
+    margin: auto 0 0;
+    border-radius: 0;
+  }
+  .dialog > header {
+    padding: 14px 16px;
+  }
+  .dialog > header > button {
+    min-height: 40px;
   }
   .dialogBody {
     padding: 16px;
@@ -219,23 +268,7 @@
   .metrics {
     gap: 10px 18px;
   }
-  .page button {
-    min-height: 40px;
-  }
 }
-.page button[data-variant='primary'],
-.dialog button[data-variant='primary'] {
-  background: var(--hh-accent);
-  border-color: var(--hh-accent);
-  color: var(--hh-on-accent);
-  font-weight: 600;
-}
-.page button[data-variant='danger'],
-.dialog button[data-variant='danger'] {
-  color: var(--hh-danger);
-  border-color: currentColor;
-}
-
 .dialogFooter {
   flex: none;
   padding: 16px 24px;
@@ -257,9 +290,9 @@
 .emptyAction strong {
   color: var(--hh-ink);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
-.table .emptyAction button {
+.emptyAction button {
   align-self: center;
   margin-top: 4px;
   padding-inline: 12px;

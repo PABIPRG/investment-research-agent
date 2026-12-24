@@ -7,6 +7,7 @@ import controls from '../shared/Controls.module.css'
 import { useEffect, useState } from 'react'
 import css from '../capabilities/Capabilities.module.css'
 import local from './DataSources.module.css'
+import { DataPlanePanel } from './DataPlanePanel.js'
 async function api(body?: unknown) {
   const r = await productFetch(
     body ? 'api/huohuo/data-source-command' : 'api/huohuo/data-sources',
@@ -154,7 +155,7 @@ export function DataSourcesSection() {
             onChange={(e) => setTerms(e.target.checked)}
             disabled={busy}
           />
-          我已核对第三方资料使用条件，确认本次用途获准
+          我已知晓并同意遵守该第三方资料的使用条款
         </label>
         <div className={local.actions}>
           <button
@@ -168,7 +169,7 @@ export function DataSourcesSection() {
           </button>
           {state?.available && (
             <button disabled={busy} onClick={() => prepare('delete')}>
-              删除本地种子
+              删除本地产业链数据包
             </button>
           )}
         </div>
@@ -219,10 +220,7 @@ export function DataSourcesSection() {
           </ul>
         </section>
       )}
-      <section className={local.source}>
-        <h3>行情、技术指标与新闻</h3>
-        <p>在对话中查询行情、技术指标与新闻。</p>
-      </section>
+      <DataPlanePanel />
     </section>
   )
 }

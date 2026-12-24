@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Mapping, Protocol, runtime_checkable
 
+from ..index_quotes import is_index
 from .conditions import ConditionOutcome, evaluate_condition
 from .contact_policy import (
     ContactPolicy,
@@ -520,7 +521,8 @@ class ContactDecisionService:
             recent = self.store.find_recent_contact_decision(
                 mandate.mandate_id, since=since, condition_key=key
             )
-            if recent is not None:
+            # 点位提醒的最短间隔到期即允许再入，其他委托保留原有窗口口径。
+            if recent is not None and (recent.created_at > since or not is_index(revision.scope)):
                 return _Outcome(
                     "suppress",
                     "cooldown_active",

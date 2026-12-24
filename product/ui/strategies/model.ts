@@ -9,7 +9,7 @@ export const ruleLabels: Record<string, string> = {
 }
 export const participation: Record<string, string> = {
   candidate: '待回测',
-  active: '参与验证',
+  active: '跟踪中',
   retired: '已停止',
   rejected: '未采用',
 }
@@ -25,10 +25,12 @@ export const actionLabels: Record<string, string> = {
   events: '读取策略相关新闻',
   create: '保存策略',
   backtest: '运行回测',
-  shadow: '更新影子验证',
-  evolve: '生成进化预案',
-  apply: '应用预案',
-  retire: '停止验证',
+  shadow: '更新模拟跟踪',
+  evolve: '评估策略',
+  apply: '确认调整',
+  retire: '停止跟踪',
+  delete: '删除策略',
+  signal_policy: '跟踪设置',
 }
 export const runLabels: Record<string, string> = {
   pending: '排队中',
@@ -36,8 +38,8 @@ export const runLabels: Record<string, string> = {
   completed: '已完成',
   skipped: '本次无需执行',
   failed: '未完成',
-  cancelled: '已停止',
-  interrupted: '重启中断',
+  cancelled: '本次操作已取消',
+  interrupted: '处理中断',
 }
 export const defaults: Record<string, Record<string, number>> = {
   ma_cross: { fast: 5, slow: 20 },
@@ -61,8 +63,21 @@ export type Strategy = {
   revision: number
   name: string
   kind: string
+  plugin_display_name?: string
+  plugin_ref?: { package_id: string; version?: string }
   params: Record<string, number>
-  securities: { code: string; name: string }[]
+  definition_version?: number
+  rule_semantics?: string
+  rule_semantics_version?: string
+  engine_version?: string
+  cost_model_version?: string
+  data_contract_version?: string
+  securities: {
+    code: string
+    name: string
+    instrument_key?: string
+    attributes?: Record<string, any>
+  }[]
   universe?: {
     query: string
     canonical_name: string
@@ -86,110 +101,104 @@ export type Strategy = {
   rationale?: string
   rule?: Record<string, unknown>
   rule_description?: string
+  asset_pool?: {
+    top_n: number
+    rebalance_days: number
+    ranking_days: number
+    weighting: 'equal'
+  }
   status: string
-  evolve?: { state?: string }
+  mutated_from?: string
+  gene?: { meta?: { parent_a?: string; parent_b?: string } }
+  generation?: number
+  legacy_source_id?: string
+  evolve?: { state?: string; tier?: number; note?: string }
   verification_status: string
   backtest: any
+  execution_policy?: {
+    paper_trade: boolean
+    signal_notifications: boolean
+    evolution_notifications: boolean
+    auto_apply_evolution: boolean
+  }
+  restore?: {
+    mode: 'complete' | 'candidate'
+    imported_at: string
+    shadow_days: number
+    evolutions: number
+    derived_strategies: number
+    positions: number
+    signals: number
+    legacy_source_id: string
+  }
   updated_at: string
 }
-
-export type ComposableDraft = {
-  timeframe: string
-  match: 'all' | 'any'
-  conditions: {
-    field: 'volume' | 'close' | 'open' | 'high' | 'low'
-    comparison: 'gt' | 'gte' | 'lt' | 'lte'
-    lookback: number
-    percent: number
-  }[]
-  targetEnabled: boolean
-  targetPercent: number
-  floorEnabled: boolean
-  floorPercent: number
-  timeEnabled: boolean
-  maxBars: number
-  commissionBps: number
-  sellTaxBps: number
-  slippageBps: number
+export type StrategyPosition = {
+  strategy_id: string
+  symbol: string
+  name: string
+  status: 'holding' | 'flat'
+  quantity: number
+  avg_cost: number | null
+  last_price: number | null
+  market_value: number
+  cash: number
+  equity: number
+  signal_intent: number
+  updated_day: string
 }
-
-const parameter = (defaultValue: number, min: number, max: number, step: number) => ({
-  default: defaultValue,
-  min,
-  max,
-  step,
-})
-
-export function buildComposableRule(draft: ComposableDraft) {
-  const parameters: Record<string, ReturnType<typeof parameter>> = {}
-  const params: Record<string, number> = {}
-  const args = draft.conditions.map((condition, index) => {
-    const name = `signal_${index + 1}`
-    params[name] = condition.percent / 100
-    parameters[name] = parameter(condition.percent / 100, -1, 10, 0.01)
-    return {
-      op: condition.comparison,
-      left: { op: 'change', field: condition.field, lookback: condition.lookback },
-      right: { op: 'param', name },
-    }
-  })
-  const exits: Record<string, unknown>[] = []
-  if (draft.targetEnabled) {
-    params.target_return = draft.targetPercent / 100
-    parameters.target_return = parameter(draft.targetPercent / 100, 0, 10, 0.01)
-    exits.push({
-      id: 'target',
-      when: {
-        op: 'gt',
-        left: { op: 'position', field: 'return' },
-        right: { op: 'param', name: 'target_return' },
-      },
-      fill: 'next_open',
-    })
-  }
-  if (draft.floorEnabled) {
-    params.exit_floor = draft.floorPercent / 100
-    parameters.exit_floor = parameter(draft.floorPercent / 100, -1, 10, 0.01)
-    exits.push({
-      id: 'floor',
-      when: {
-        op: 'lt',
-        left: { op: 'position', field: 'return' },
-        right: { op: 'param', name: 'exit_floor' },
-      },
-      fill: 'next_open',
-    })
-  }
-  if (draft.timeEnabled) {
-    params.max_bars = draft.maxBars
-    parameters.max_bars = parameter(draft.maxBars, 1, 500, 1)
-    exits.push({
-      id: 'time',
-      when: {
-        op: 'gte',
-        left: { op: 'position', field: 'bars' },
-        right: { op: 'param', name: 'max_bars' },
-      },
-      fill: 'close',
-    })
-  }
-  return {
-    params,
-    rule: {
-      version: 1,
-      timeframe: draft.timeframe,
-      parameters,
-      signal: { op: draft.match, args },
-      exits,
-      execution: {
-        entry_fill: 'next_open',
-        allow_fractional: true,
-        commission_bps: draft.commissionBps,
-        sell_tax_bps: draft.sellTaxBps,
-        slippage_bps: draft.slippageBps,
-      },
-    },
-  }
+export type StrategySignal = {
+  id: string
+  strategy_id: string
+  strategy_revision: number
+  symbol: string
+  name: string
+  side: 'buy' | 'sell'
+  signal_date: string
+  trade_date: string
+  price: number
+  quantity: number
+  before_quantity: number
+  after_quantity: number
+  realized_pnl: number | null
+  notification_state: string
+  notifications: { channel: string; status: string; detail: string }[]
+  created_at: number
+}
+export const heldPositionCount = (positions?: Pick<StrategyPosition, 'status'>[]) =>
+  positions?.filter((position) => position.status === 'holding').length ?? 0
+export type StrategyShadowState = {
+  date: string
+  nav: number | null
+  history?: { date: string; nav: number }[]
+  asset_pool?: {
+    top_n: number
+    rebalance_days: number
+    ranking_days: number
+    weighting: string
+    selected?: string[]
+    latest_rebalance?: {
+      date: string
+      signal_date: string
+      selected: string[]
+      ranking: { symbol: string; score_pct: number }[]
+    } | null
+  } | null
+}
+export type LegacyStrategyArchive = {
+  shadow_days: { date: string; nav: number | null }[]
+  evolutions: {
+    id: string
+    preview_status: string
+    applied_at?: string
+    actions: {
+      type: string
+      parent?: string
+      sid?: string
+      name?: string
+      reason?: string
+    }[]
+  }[]
 }
 export type Run = {
   subjects?: string[]
@@ -212,6 +221,10 @@ export type StrategyView = {
   state_version: string
   runs: Run[]
   model_note: string
+  strategy_positions?: StrategyPosition[]
+  strategy_signals?: StrategySignal[]
+  legacy_archive?: Record<string, LegacyStrategyArchive>
+  strategy_shadow?: Record<string, StrategyShadowState>
   shadow_series?: any[]
   automation?: StrategySchedule & {
     next_at?: number
@@ -250,36 +263,37 @@ export type Edit = {
   action: string
   strategy?: Strategy
   token?: string
+  adjustments?: import('./strategy-adjustment.js').Adjustment[]
   poolVersion?: string
   payload?: Record<string, unknown>
   schedule?: StrategySchedule
   strategies?: Strategy[]
 }
-export const pct = (value: number | null | undefined) =>
-  value == null ? '—' : `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}%`
-export const instant = (value: number | string) =>
-  new Date(typeof value === 'number' ? value * 1000 : value).toLocaleString('zh-CN')
-export function previewState(value: any) {
-  return (
-    (
-      {
-        none: '尚无预案',
-        pending: '待确认',
-        stale: '依据已变化，需重新生成',
-        expired: '已过期，需重新生成',
-        applied: '已应用',
-      } as Record<string, string>
-    )[value?.preview_status] ?? '状态待核对'
-  )
+export { pct } from './strategy-metrics.js'
+export const instant = (value: number | string | null | undefined) => {
+  if (value == null || value === '') return '—'
+  const d = new Date(typeof value === 'number' ? value * 1000 : value)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
 }
-
-export function resultNotice(result: any, action: string) {
-  if (result.run.status === 'skipped')
-    return result.run.result?.skipped || '本次按市场环境跳过，未写入模拟收益。'
-  if (result.run.status !== 'completed')
-    return `${actionLabels[action]}未完成：${result.run.error || '请查看运行记录。'} 已保存的策略与结果保持不变。`
-  if (result.evolution && !result.evolution.actions?.length)
-    return result.evolution.data_note || '本次检查已完成，当前没有需要确认的调整动作。'
-  if (result.backtest) return result.backtest.reason + '；可以查看样本内外结果与行情依据。'
-  return actionLabels[action] + '已完成，可查看记录与依据。'
+const previewStates: Record<string, string> = {
+  none: '没有调整建议',
+  pending: '等你决定',
+  stale: '评估数据有变化',
+  expired: '建议已过期',
+  applied: '已生效',
+}
+export const previewState = (status: string) => previewStates[status] ?? '状态待核对'
+type RuleLabelStrategy = {
+  kind?: string
+  plugin_display_name?: string
+  plugin_ref?: { package_id?: string }
+}
+export function ruleLabel(strategy?: RuleLabelStrategy | null): string {
+  return (
+    ruleLabels[strategy?.kind ?? ''] ??
+    strategy?.plugin_display_name ??
+    strategy?.plugin_ref?.package_id ??
+    strategy?.kind ??
+    ''
+  )
 }

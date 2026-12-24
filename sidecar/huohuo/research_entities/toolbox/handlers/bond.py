@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from ...errors import SourceUnavailable
 from ..context import records_from_frame
 from ..contracts import ToolCall
 from ..helpers import (

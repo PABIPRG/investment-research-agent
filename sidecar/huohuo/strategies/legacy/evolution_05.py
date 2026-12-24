@@ -4,7 +4,7 @@
 from __future__ import annotations
 from .evolution_shared import EvolutionPreviewConflict, EvolutionStrategyNotFound, JsonStore, _CLOSED_LOOP_RUNTIME_KEY, _CURRENT_PREVIEW_KEY, _EVOLUTION_LOCK, _MUTABLE_KINDS, _PREVIEW_COLLECTION, _PREVIEW_TTL_SECONDS, _STRATEGY_ID_PATTERN, _str2md5, datetime, hashlib, json, re, secrets, settings, threading, time
 
-def _apply_action(store: JsonStore, a: dict) -> None:
+def _apply_action(store: JsonStore, a: dict, *, plugin_registry=None) -> None:
     """把单个 action 落到 strategies 集合（写库）。"""
     from .evolution_01 import _now
     ts = _now()
@@ -15,7 +15,12 @@ def _apply_action(store: JsonStore, a: dict) -> None:
             rec = dict(current or {})
             ev = dict(rec.get('evolve') or {})
             if a['type'] == 'promote':
-                ev.update({'tier': 2, 'state': 'active', 'updated_at': ts, 'note': a['reason']})
+                if a.get('from') == 'watch' and a.get('to') == 'active':
+                    if rec.get('status') != 'active' or ev.get('state') != 'watch':
+                        raise EvolutionPreviewConflict('策略风险警示已变化，请重新评估')
+                else:
+                    ev['tier'] = 2
+                ev.update({'state': 'active', 'updated_at': ts, 'note': a['reason']})
             elif a['type'] == 'demote':
                 ev.update({'state': 'watch', 'updated_at': ts, 'note': a['reason']})
             else:
@@ -50,17 +55,48 @@ def _apply_action(store: JsonStore, a: dict) -> None:
             if a.get('parent') and a.get('parent_b'):
                 meta['parent_a'] = a['parent']
                 meta['parent_b'] = a['parent_b']
-            child_gene = genome.gene_for(a['kind'], a['params'], a['symbols'], a['direction'], meta=meta or None)
+            child_gene = genome.gene_for(a['kind'], a['params'], a['symbols'], a['direction'],
+                                         meta=meta or None, asset_pool=a.get('asset_pool'))
         except Exception:
             child_gene = None
-        rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
-        if a['kind'] == 'composable':
-            parent = store.get('strategies', a['parent']) or {}
-            rec['rule'] = parent.get('rule')
-            rec['rule_description'] = None
-            if rec['rule'] is not None:
+        rec = {'id': a['sid'], 'revision': 1, 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts, 'updated_at': ts}
+        parent=store.get('strategies',a['parent']) or {}
+        if parent.get('definition_version')==2:
+            from ..validation import definition
+            from copy import deepcopy
+            parents=[parent]
+            if a.get('parent_b'):parents.append(store.get('strategies',a['parent_b']) or {})
+            bindings=[]
+            for p in parents:
+                for item in p.get('securities',[]):
+                    if item not in bindings:bindings.append(item)
+            if not bindings:raise EvolutionPreviewConflict('亲本缺少可信证券身份，不能从代码重建子策略')
+            payload={'name':a['name'],'params':a['params'],'direction':a['direction'],
+                'rationale':a.get('reason') or '派生候选需重新验证',
+                'securities':[{'code':code,'name':'授权亲本证券'} for code in a['symbols']]}
+            if isinstance(parent.get('plugin_ref'), dict):
+                from .evolution_02 import _enabled_plugin_manifest
+                manifest = _enabled_plugin_manifest(store, plugin_registry, parent['plugin_ref'])
+                if manifest is None:
+                    raise EvolutionPreviewConflict('策略包已停用、卸载或内容指纹变更，不能创建派生候选')
+                child=definition(payload,bindings=bindings,plugin_manifest=manifest)
+            else:
+                child=definition(dict(payload,kind=a['kind']),bindings=bindings)
+            rec.update(child,id=a['sid'],source_refs=deepcopy(parent.get('source_refs',[])),
+                source_evidence_ids=deepcopy(parent.get('source_evidence_ids',[])),
+                lineage=[{'parent_id':p['id'],'parent_revision':p.get('revision'),
+                    'rule_semantics_version':p.get('rule_semantics_version','legacy'),
+                    'benchmark':deepcopy((p.get('backtest') or {}).get('benchmark')),
+                    'securities':deepcopy(p.get('securities',[]))} for p in parents])
+            rec['execution_policy']=deepcopy(parent.get('execution_policy') or {k:False for k in ('paper_trade','signal_notifications','evolution_notifications','auto_apply_evolution')})
+            rec['gene']['scope']=deepcopy((parent.get('gene') or {}).get('scope',rec['gene'].get('scope',{})))
+        else:
+            rec['asset_pool']=a.get('asset_pool') or parent.get('asset_pool')
+            if a.get('kind')=='composable' and parent.get('rule'):
+                rec['rule']=parent['rule']
+                if parent.get('universe') is not None:rec['universe']=parent['universe']
                 from ..composable import describe
-                rec['rule_description'] = describe(rec)
+                rec['rule_description']=describe(rec)
         store.set('strategies', a['sid'], rec)
 
 def _lifecycle_entry(record: dict) -> dict:
@@ -68,17 +104,18 @@ def _lifecycle_entry(record: dict) -> dict:
 
 def _lifecycle(store: JsonStore, strategy_id: str | None=None) -> dict[str, list[dict]]:
     from .evolution_02 import _strategy_record
-    groups = {key: [] for key in ('active', 'candidate', 'retired', 'watch', 'rejected')}
+    # watch is an evolution flag on an active strategy, counted in evolution_counts only.
+    groups = {key: [] for key in ('active', 'candidate', 'retired', 'rejected')}
     for record in (store.all('strategies') or {}).values():
         if not isinstance(record, dict):
             continue
         entry = _lifecycle_entry(record)
         status_value = str(record.get('status') or '')
         evolve_state = str((record.get('evolve') or {}).get('state') or '')
+        if status_value == 'active' and evolve_state == 'retired':
+            status_value = 'retired'
         if status_value in groups:
             groups[status_value].append(entry)
-        if status_value == 'active' and evolve_state in {'watch', 'retired'}:
-            groups[evolve_state].append(entry)
     if strategy_id is None:
         return groups
     _strategy_record(store, strategy_id)
@@ -133,7 +170,7 @@ def _evolution_counts(strategies: dict) -> dict[str, int]:
             counts['normal'] += 1
     return counts
 
-def status(store: JsonStore | None=None, strategy_id: str | None=None, include_history: bool=True) -> dict:
+def status(store: JsonStore | None=None, strategy_id: str | None=None, include_history: bool=True, *, plugin_registry=None) -> dict:
     """闭环状态：数据是否就绪 + 生命周期统计。"""
     from .evolution_01 import _last_applied_at, _now, _validate_strategy_id
     from .evolution_02 import _recent_applied, _scoped_shadow_series, _strategy_record, attribution
@@ -145,20 +182,31 @@ def status(store: JsonStore | None=None, strategy_id: str | None=None, include_h
     lifecycle = _lifecycle(store, strategy_id)
     counts = {key: len(entries) if strategy_id is None else sum((str(entry.get('strategy_id')) == strategy_id for entry in entries)) for key, entries in lifecycle.items()}
     ready = n >= settings.evolve_min_days
-    if ready:
-        per_strategy, _ = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id)
-    else:
-        per_strategy = []
+    attribution_data = attribution(store, strategy_id)
+    per_strategy, _ = _per_strategy_decisions(store, attribution_data, strategy_id, plugin_registry=plugin_registry)
+    attributed_days = {row.get('strategy_id'): int(row.get('days_of_data') or 0) for row in attribution_data.get('strategies') or []}
     covered = {p['strategy_id'] for p in per_strategy}
     for s in strats.values():
         if not isinstance(s, dict):
             continue
-        if s.get('status') != 'active':
-            continue
         if s.get('id') in covered:
             continue
         ev = s.get('evolve') or {}
-        per_strategy.append({'strategy_id': s.get('id'), 'name': s.get('name'), 'kind': s.get('kind'), 'tier': int(ev.get('tier') or 1), 'symbols': s.get('symbols'), 'nav': None, 'closed_win_rate_pct': None, 'closed_trades': 0, 'decision': 'none', 'reason': '影子数据不足，暂不参与判定' if s.get('status') == 'active' else f"策略当前状态为 {s.get('status') or 'unknown'}，仅展示历史证据", 'behavior': '待判定' if s.get('status') == 'active' else '不参与当前判定'})
+        valid_days = attributed_days.get(s.get('id'), 0)
+        remaining = max(0, settings.evolve_min_days - valid_days)
+        if s.get('status') != 'active':
+            reason = f"策略当前状态为 {s.get('status') or 'unknown'}，不参与生成衍生"
+            behavior = '不参与当前判定'
+        elif remaining:
+            reason = f'本策略仅 {valid_days} 个有效影子日期，还差 {remaining} 日才进入衍生判定'
+            behavior = '等待样本'
+        else:
+            reason = '当前没有满足条件的衍生候选；需核对影子净值、样本外阈值、变异冷却和策略相关性'
+            behavior = '无可衍生动作'
+        per_strategy.append({'strategy_id': s.get('id'), 'name': s.get('name'), 'kind': s.get('kind'), 'tier': int(ev.get('tier') or 1), 'symbols': s.get('symbols'), 'nav': None, 'valid_shadow_days': valid_days, 'minimum_shadow_days': settings.evolve_min_days, 'remaining_shadow_days': remaining, 'closed_win_rate_pct': None, 'closed_trades': 0, 'decision': 'none', 'reason': reason, 'behavior': behavior})
+    for entry in per_strategy:
+        record = strats.get(entry['strategy_id']) or {}
+        entry['risk_warning'] = record.get('status') == 'active' and (record.get('evolve') or {}).get('state') == 'watch'
     runtime = store.get(_PREVIEW_COLLECTION, _CLOSED_LOOP_RUNTIME_KEY) or {}
     from .scheduler import next_closed_loop_run_at
     last_applied = _last_applied_at(store, strategy_id)

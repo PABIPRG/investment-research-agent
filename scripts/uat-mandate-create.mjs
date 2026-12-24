@@ -1,0 +1,222 @@
+// 真实 DSH 问答与本地 SQLite。不同调用编号重试，只回放合成行情和站内记录。
+import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { controlBrowser } from './uat-dsh-browser.mjs'
+
+export async function verifyMandateCreate(out) {
+  const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
+  const config = JSON.parse(await readFile(join(runtime.instance, 'instance.json'), 'utf8'))
+  assert.equal(config.host, '127.0.0.1')
+  assert.equal(config.port, runtime.api)
+  assert.equal(config.provider, 'huohuo-test')
+  const { page, browser, enter, button, errors } = await controlBrowser(out, { width: 1350, height: 895 })
+  const card = page.locator('[data-question-key] > section')
+  const editor = page.locator('[contenteditable="true"]:visible').first()
+  const report = { synthetic: true, external: false, checks: [], screenshots: [], phases: {} }
+  const pass = (name) => {
+    report.checks.push(name)
+    console.log(name)
+  }
+  async function list() {
+    const response = await fetch('http://127.0.0.1:' + config.port + '/mandates', {
+      headers: { Authorization: 'Bearer ' + config.user_token },
+      redirect: 'error',
+    })
+    assert.equal(response.status, 200)
+    return (await response.json()).items
+  }
+  async function shot(file) {
+    await page.screenshot({ path: join(out, file) })
+    report.screenshots.push(file)
+  }
+  async function advance(phase, points, sent) {
+    const response = await fetch('http://127.0.0.1:' + config.port + '/fixture/index', {
+      method: 'POST', redirect: 'error',
+      headers: { authorization: 'Bearer ' + config.user_token, 'content-type': 'application/json' },
+      body: JSON.stringify({ phase }),
+    })
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    report.phases[phase] = result
+    assert.deepEqual(result.points, points)
+    assert.equal(result.sent, sent)
+    assert.equal(result.state, phase === 'stale' ? 'awaiting_quote' : 'open')
+    await button('刷新记录').click()
+  }
+  async function submit(mode) {
+    await editor.fill('实体回放 ' + mode)
+    await editor.press('Enter')
+  }
+  async function answer(name) {
+    const option = card.getByRole('radio', { name, exact: typeof name === 'string' })
+    await option.click()
+    await page.keyboard.press('Enter')
+    await option.waitFor({ state: 'hidden' })
+  }
+  async function completed(mode) {
+    await page
+      .getByText('回执验证通过（' + mode + '）', { exact: false })
+      .last()
+      .waitFor()
+    assert.equal(await card.count(), 0)
+    const records = (await readFile(join(runtime.instance, 'proof.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
+    const proof = JSON.parse(records.at(-1))
+    assert.equal(proof.mode, mode)
+    assert.equal(proof.outcome, true)
+    return proof
+  }
+  try {
+    page.setDefaultTimeout(18000)
+    await enter()
+    assert.equal((await list()).length, 0)
+    pass('从本次认证入口进入并刷新，独立实例初始委托为空')
+
+    await submit('保存取消')
+    await answer(/科士达.*002518/)
+    await answer('取消')
+    await completed('保存取消')
+    assert.equal((await list()).length, 0)
+    pass('模型换编号重试，取消后不再弹窗，未写入委托')
+
+    await submit('保存重试')
+    await card.getByRole('radio', { name: '确认执行', exact: true }).waitFor()
+    await shot('save.png')
+    await answer('确认执行')
+    const saved = await completed('保存重试')
+    const before = await list()
+    assert.equal(before.length, 1)
+    assert.equal(before[0].mandate.mandate_id, saved.b.data.mandate.mandate_id)
+    assert.match(before[0].mandate.source_message_ref, /^message:[0-9a-f]{64}$/)
+    pass('新指令复用已确认的对象，只问一次保存。两次不同调用取得同一份持久回执，列表一条')
+    await shot('reused.png')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await submit('保存未支持指数')
+    await answer(/中证500/)
+    await completed('保存未支持指数')
+    assert.equal((await list()).length, 1)
+    pass('未接入的指数在保存前被拒绝，两次尝试均没有保存弹窗，没有新增委托')
+    await shot('unsupported-phone.png')
+
+    await submit('保存指数')
+    await answer(/上证指数/)
+    await card.getByRole('radio', { name: '确认执行', exact: true }).waitFor()
+    const approval = await card.innerText()
+    assert.match(approval, /上证指数（000001.SH）点位不高于 3500 点/)
+    assert.match(approval, /首次检查已满足就提醒，持续满足不重复/)
+    assert.match(approval, /最短提醒间隔 60 分钟/)
+    assert.doesNotMatch(approval, /元\/股/)
+    assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await shot('index-approval-phone.png')
+    await answer('确认执行')
+    const index = await completed('保存指数')
+    assert.equal(index.a.data.revision.scope.entity_id, 'INDEX:SSE:000001')
+    assert.equal(index.a.data.revision.contact_policy.condition.unit, 'point')
+    assert.equal(index.a.data.execution_mode, 'program_price')
+    assert.equal((await list()).length, 2)
+    pass('窄屏原生授权列出指数、点位及首次提醒方式，第二次调用复用同一回执')
+
+    await page.reload()
+    const nav = page.locator('[data-huohuo-navigation]')
+    await page.setViewportSize({ width: 1350, height: 895 })
+    await nav.getByText('我的委托', { exact: true }).click()
+    const cards = page.getByRole('list', { name: '委托卡片' }).getByRole('listitem')
+    await cards.getByText('受控回放：跟进报价', { exact: true }).waitFor()
+    const target = cards.filter({ hasText: '上证指数' })
+    const dialog = page.getByRole('dialog', { name: /委托详情/ })
+    const show = () => target.getByRole('button', { name: '详情' }).click()
+    async function close() {
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+    }
+    assert.equal(await cards.count(), 2)
+    assert.equal(await target.count(), 1)
+    assert.match(await target.innerText(), /000001/)
+    assert.deepEqual(new Set((await list()).map((v) => v.mandate.mandate_id)),
+      new Set([before[0].mandate.mandate_id, index.a.data.mandate.mandate_id]))
+    pass('刷新后股票与指数各有一项委托，均能按原始编号找到')
+    await advance('stale', [], 0)
+    await target.getByText('行情待更新', { exact: true }).first().waitFor()
+    await shot('index-stale.png')
+    pass('首条行情已过期，页面显示行情待更新且没有提醒')
+    await advance('first', [3490], 1)
+    await advance('hold', [3490, 3485], 1)
+    await advance('leave', [3490, 3485, 3510], 1)
+    await advance('again', [3490, 3485, 3510, 3500], 2)
+    await show()
+    await dialog.getByRole('button', { name: /^提醒记录/ }).click()
+    const reviews = dialog.getByRole('region', { name: '复核与提醒记录' })
+    const delivered = reviews.getByText('应用内 · 已送达应用内', { exact: true })
+    await delivered.first().waitFor()
+    assert.equal(await delivered.count(), 2)
+    assert.equal(await reviews.getByRole('article').count(), 4)
+    assert.match(await reviews.innerText(), /3500 点/)
+    assert.doesNotMatch(await reviews.innerText(), /元\/股|股价/)
+    await delivered.first().scrollIntoViewIfNeeded()
+    await shot('index-reminders.png')
+    pass('3490 点首次达标提醒，3485 点不重复，回到 3510 后再到 3500 点第二次提醒')
+    await close()
+    await show()
+    await dialog.getByRole('button', { name: '修改约定', exact: true }).click()
+    const threshold = dialog.getByLabel('提醒点位（点）', { exact: true })
+    await threshold.fill('0')
+    const save = dialog.getByRole('button', { name: '确认保存', exact: true })
+    assert.equal(await save.isDisabled(), true)
+    await threshold.fill('3480')
+    assert.equal(await save.isEnabled(), true)
+    await shot('index-edit.png')
+    await save.click()
+    await dialog.getByText(/指数点位.*3480 点/).first().waitFor()
+    await close()
+    await advance('revision', [3490, 3485, 3510, 3500, 3480], 3)
+    assert.equal(report.phases.revision.revision, 2)
+    await page.reload()
+    await nav.getByText('我的委托', { exact: true }).click()
+    await target.getByText(/指数点位不高于 3480 点/).first().waitFor()
+    assert.doesNotMatch(await target.innerText(), /3500/)
+    await shot('index-card.png')
+    await show()
+    await dialog.getByText(/指数点位.*3480 点/).first().waitFor()
+    await shot('index-saved.png')
+    pass('无效点位不能保存，改为 3480 点后新约定生效并可刷新回查')
+    await dialog.getByRole('button', { name: /^研究记录/ }).click()
+    const records = dialog.locator('[id^="execution-"]')
+    await records.first().waitFor()
+    assert.equal(await records.count(), 5)
+    const old = records.last()
+    await old.locator('summary').first().click()
+    const snapshot = old.getByRole('region', { name: '本次指数点位快照' })
+    assert.match(await snapshot.innerText(), /3490 点/)
+    assert.match(await snapshot.innerText(), /3500 点/)
+    assert.doesNotMatch(await old.innerText(), /元\/股|股价/)
+    await snapshot.scrollIntoViewIfNeeded()
+    await shot('index-history.png')
+    pass('改约后旧执行仍显示原 3500 点条件和当时的 3490 点')
+    const [evidence] = await Promise.all([
+      page.waitForEvent('popup'), old.getByRole('link', { name: '查看本次留存依据 1' }).click(),
+    ])
+    try {
+      await evidence.waitForLoadState('domcontentloaded')
+      assert.match(await evidence.locator('body').innerText(), /3490\s*点/)
+      await evidence.screenshot({path:join(out,'index-evidence.png')})
+      report.screenshots.push('index-evidence.png')
+    } finally {
+      await evidence.close()
+    }
+    pass('从原执行打开独立依据页，原始报价以点位单位呈现')
+    await dialog.getByRole('button', { name: /^参考资料/ }).click()
+    await dialog.getByText(/当前第 2 版/).first().waitFor()
+    assert.equal(await dialog.getByText('研究时参考的持仓与自选').count(), 0)
+    pass('指数委托不提供持仓或自选绑定，旧历史仍可查看')
+    assert.deepEqual(errors, [])
+    await writeFile(join(out, 'receipt-uat.json'), JSON.stringify(report, null, 2))
+  } catch (error) {
+    await page.screenshot({ path: join(out, 'failure.png') }).catch(() => {})
+    throw error
+  } finally {
+    await browser.close()
+  }
+}

@@ -1,5 +1,6 @@
+import page from '../shared/Page.module.css'
 import { useId, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { ApiError, errorText, request } from '../shared/api.js'
 import form from '../Form.module.css'
@@ -67,7 +68,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
         if (r.receipt?.saved) finish()
         else {
           setUnknown(false)
-          setError('尚无保存回执；请核对原预览后确认或取消。')
+          setError('尚未确认保存结果，请核对上方内容后重新确认或取消。')
         }
       }
     } catch (e) {
@@ -79,7 +80,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
         setError('偏好已更新，原输入已保留；请再次预览，核对最新生效档位。')
       } else if (action === 'commit') {
         setUnknown(true)
-        setError('保存结果待核对，请先查询原回执。')
+        setError('刚才的保存状态暂不确定，请先核对保存结果。')
       }
     } finally {
       setBusy(false)
@@ -95,7 +96,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
     >
       <div className={form.form}>
         {error && (
-          <p role="alert" className={form.error}>
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
             {error}
           </p>
         )}
@@ -156,7 +157,7 @@ function AdjustmentEditor({ facts, close }: { facts: Facts; close: () => void })
                   />
                   <span>年</span>
                 </div>
-                <div className={css.presets} role="group" aria-label="常用投资期限">
+                <div className={page.chips} role="group" aria-label="常用投资期限">
                   {[1, 3, 5, 10].map((value) => (
                     <button
                       key={value}

@@ -3,6 +3,12 @@ import type { Strategy, StrategySchedule } from './model.js'
 import form from '../Form.module.css'
 import css from '../Business.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
+import { TimePicker } from '../shared/TimePicker.js'
+import { draftNumber, type DraftNumber } from '../shared/draft-number.js'
+type ScheduleDraft = Omit<StrategySchedule, 'retest_days' | 'lookback_days'> & {
+  retest_days: DraftNumber
+  lookback_days: DraftNumber
+}
 export function ScheduleForm({
   initial,
   strategies,
@@ -14,18 +20,25 @@ export function ScheduleForm({
   busy: boolean
   submit: (value: StrategySchedule) => void
 }) {
-  const [value, setValue] = useState(initial)
+  const [value, setValue] = useState<ScheduleDraft>(initial)
   const eligible = strategies.filter(
     (s) => !['retired', 'rejected'].includes(s.status) && s.evolve?.state !== 'retired',
   )
-  const change = (key: keyof StrategySchedule, next: unknown) =>
+  const change = <K extends keyof ScheduleDraft>(key: K, next: ScheduleDraft[K]) =>
     setValue((v) => ({ ...v, [key]: next }))
   return (
     <form
       className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
-        submit(value)
+        // 用户清空天数后关闭后台验证，隐藏的输入框不会参与原生校验。
+        const { retest_days, lookback_days } = value
+        if (value.enabled && (retest_days === '' || lookback_days === '')) return
+        submit({
+          ...value,
+          retest_days: retest_days === '' ? initial.retest_days : retest_days,
+          lookback_days: lookback_days === '' ? initial.lookback_days : lookback_days,
+        })
       }}
     >
       <label className={form.choice}>
@@ -37,7 +50,7 @@ export function ScheduleForm({
         />
         启用后台验证
       </label>
-      <p className={css.note}>关闭后取消待执行任务，并停止接收在途结果。</p>
+      <p className={css.note}>关闭后会取消未开始的任务，正在进行的任务结果也不会再写入。</p>
       {value.enabled && (
         <>
           <FieldGroup title="验证范围">
@@ -68,7 +81,7 @@ export function ScheduleForm({
                 [
                   ['backtest', '定期回测'],
                   ['shadow', '更新影子验证'],
-                  ['evolve', '生成演进预案'],
+                  ['evolve', '生成并执行演进结果'],
                 ] as const
               ).map(([key, name]) => (
                 <label className={form.choice} key={key}>
@@ -93,14 +106,13 @@ export function ScheduleForm({
             <div className={form.grid}>
               <label>
                 工作日执行时间（北京时间）
-                <input
-                  type="time"
+                <TimePicker
                   required
                   min="16:00"
                   max="23:59"
                   value={value.daily_time}
                   disabled={busy}
-                  onChange={(e) => change('daily_time', e.target.value)}
+                  onChange={(next) => change('daily_time', next)}
                 />
               </label>
               <label>
@@ -112,7 +124,7 @@ export function ScheduleForm({
                   max={365}
                   value={value.retest_days}
                   disabled={busy}
-                  onChange={(e) => change('retest_days', Number(e.target.value))}
+                  onChange={(e) => change('retest_days', draftNumber(e.currentTarget))}
                 />
               </label>
             </div>
@@ -125,7 +137,7 @@ export function ScheduleForm({
                 max={1095}
                 value={value.lookback_days}
                 disabled={busy}
-                onChange={(e) => change('lookback_days', Number(e.target.value))}
+                onChange={(e) => change('lookback_days', draftNumber(e.currentTarget))}
               />
             </label>
           </FieldGroup>

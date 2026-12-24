@@ -4,8 +4,9 @@ import re
 
 from .models import EntityInstance
 from .resolution import DirectoryRepository
+from .security_identity import fund_attributes
 
-SOURCES = {'fund_lookup': {'akshare.fund_name_em'},
+SOURCES = {'fund_lookup': {'akshare.fund_name_em', 'eastmoney.fund_directory'},
            'convertible_bond_lookup': {'akshare.bond_zh_cov_info', 'akshare.bond_zh_cov'}}
 
 
@@ -19,7 +20,7 @@ def _entity(tool, source, row, known):
     if tool == 'fund_lookup':
         code, name = row.get('基金代码'), row.get('基金简称')
         kind, key, prefix = 'ENTITY_01_02', 'fund_code', 'FUND'
-        attributes = {'fund_type': _text(row.get('基金类型'))}
+        attributes = fund_attributes(_text(row.get('基金类型')))
     elif source == 'akshare.bond_zh_cov_info':
         code, name = row.get('SECURITY_CODE'), row.get('SECURITY_NAME_ABBR')
         if not re.fullmatch(r'\d{6}', str(row.get('CONVERT_STOCK_CODE', ''))):
@@ -80,8 +81,12 @@ def compose(repo, principal, session, query, catalog, *, ttl=3600):
             if by_alias:
                 entity.aliases = list(dict.fromkeys([*entity.aliases, searched]))
             entities[entity.entity_id] = entity
+            expires = min(call['created_at'] + ttl, data.get('source_expires_at') or call['created_at'] + ttl)
+            if expires <= repo.clock():
+                entities.pop(entity.entity_id, None)
+                continue
             evidence[entity.entity_id] = {'evidence_id': call['id'], 'source': source,
-                'created_at': call['created_at'], 'expires_at': call['created_at'] + ttl}
+                'created_at': call['created_at'], 'expires_at': expires}
     if not entities:
         return catalog
     # 来源目录失败时只保留已成功读取的发现记录，不能挟带过期股票候选。

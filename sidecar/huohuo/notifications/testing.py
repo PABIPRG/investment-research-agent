@@ -8,6 +8,13 @@ from .delivery import DeliveryError, DeliverySuppressed
 
 TITLE='火火 · 测试提醒'
 CONTENT='这是一条测试提醒，用于核对通知渠道。'
+SAFE_ERROR_DETAILS={
+    'smtp_auth_failed':'SMTP 认证失败，请核对用户名与邮箱授权码或密码',
+    'smtp_tls_failed':'SMTP 加密握手失败，请核对端口与加密方式（465 通常用 SSL，587 用 STARTTLS）',
+    'smtp_connect_timeout':'连接 SMTP 服务器超时或被断开，请核对主机、端口与加密方式',
+    'smtp_connect_failed':'无法连接 SMTP 服务器，请核对主机地址与端口',
+    'smtp_rejected':'邮件服务器拒收，请核对发件邮箱与收件邮箱（多数邮箱要求发件邮箱与用户名一致）',
+}
 
 class NotificationTests:
     def __init__(self,notifications):
@@ -52,7 +59,8 @@ class NotificationTests:
             return name[:1]+'***@'+domain
         return '已保存的'+CHANNELS[channel]+('机器人' if channel=='wecom' else '接收渠道')
     def prepare(self,principal,session,body):
-        if not isinstance(body,dict) or set(body)!={'channel','request_key','expected_revision'}:raise Invalid('测试参数无效')
+        if not isinstance(body,dict) or set(body)-{'subscription_id'}!={'channel','request_key','expected_revision'}:raise Invalid('测试参数无效')
+        if (body['channel']=='webpush') != ('subscription_id' in body):raise Invalid('浏览器测试必须绑定具体设备')
         text(session,'会话',200);text(body['request_key'],'请求标识',200)
         channel=body['channel']
         if not isinstance(channel,str) or channel not in CHANNELS or type(body['expected_revision']) is not int or body['expected_revision']<0:raise Invalid('渠道或配置版本无效')
@@ -67,6 +75,9 @@ class NotificationTests:
             config=self.eligible(principal,channel,body['expected_revision'])
             now=self.clock();test_id='NTT_'+uuid.uuid4().hex
             db.execute('INSERT INTO notification_tests VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(test_id,principal,session,body['request_key'],fp,channel,body['expected_revision'],self.owner.channel_revision(principal,channel),self.target(channel,config),'prepared','等待你确认后发送一条测试提醒；本次忽略静默时间',now,now,now+300))
+            if channel=='webpush':
+                label=self.owner.webpush.prepare_test(principal,test_id,body['subscription_id'])
+                db.execute('UPDATE notification_tests SET target_summary=? WHERE test_id=?',('浏览器设备：'+label,test_id))
             return self.view(self.row(principal,session,test_id))
     def send(self,principal,session,body):
         if not isinstance(body,dict) or set(body)!={'test_id','request_key'}:raise Invalid('测试发送参数无效')
@@ -78,10 +89,15 @@ class NotificationTests:
             if self.clock()>=row['expires_at']:raise Conflict('测试确认已过期，请重新核对')
             config=self.eligible(principal,row['channel'],row['config_revision'])
             if self.owner.channel_revision(principal,row['channel'])!=row['channel_revision']:raise Conflict('接收目标已变化，请重新核对')
+            if row['channel']=='webpush':self.owner.webpush.test_device(principal,row['test_id'])
             self.store._connect().execute("UPDATE notification_tests SET status='in_flight',detail='正在发送测试提醒，请勿重复提交',updated_at=? WHERE test_id=?",(self.clock(),row['test_id']))
         # 事务提交是发送起点。静默时间仅在此显式测试路径忽略；正式通知门禁不变。
         status,detail='delivered','测试提醒已保存到应用内，阅读状态未知'
-        if row['channel']!='app':
+        if row['channel']=='webpush':
+            try:status,detail=self.owner.webpush.send_test(principal,row)
+            except (Invalid,Conflict,Missing):status,detail='failed','设备订阅已变化，未完成测试发送'
+            except Exception:status,detail='unknown','测试发送结果未知，禁止自动重发'
+        elif row['channel']!='app':
             try:
                 adapter=self.owner.adapters.get(row['channel']) or build_adapter(row['channel'],config)
                 receipt=adapter.send({'title':TITLE,'content':CONTENT,'destination':config.get('destination','configured')})
@@ -91,7 +107,7 @@ class NotificationTests:
             except DeliverySuppressed:status,detail='failed','渠道未配置或未获授权，未完成测试发送'
             except DeliveryError as error:
                 status='unknown' if error.outcome_uncertain else 'failed'
-                detail='测试发送结果未知，禁止自动重发' if status=='unknown' else '测试发送失败，请核对渠道配置'
+                detail='测试发送结果未知，禁止自动重发' if status=='unknown' else SAFE_ERROR_DETAILS.get(error.code,'测试发送失败，请核对渠道配置')
             except Exception:status,detail='unknown','测试发送结果未知，禁止自动重发'
         with self.store.transaction():
             self.store._connect().execute("UPDATE notification_tests SET status=?,detail=?,updated_at=? WHERE test_id=? AND status IN ('in_flight','unknown')",(status,detail,self.clock(),row['test_id']))

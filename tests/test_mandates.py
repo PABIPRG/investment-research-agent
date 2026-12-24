@@ -12,6 +12,7 @@ class MandateIntegrationTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = Repository(Path(self.tmp.name)/'business.sqlite')
         self.core = Mandates(self.repo, 'test-instance')
+        self.core.sources.quote_window = lambda now: 'open'  # 在开市条件下验证委托交接。
         self.core.entities.directory=lambda:{'status':'ok','rows':[{'code':'600519','name':'贵州茅台'}],'source':{'provider':'fixture'}}
         r=self.core.entities.resolve('alice','test-chat','600519股票')
         receipt=self.core.entities.confirm('alice','test-chat',r['snapshot_id'],r['version'],{r['mentions'][0]['mention_id']:SCOPE['entity_id']},'fixture-answer')

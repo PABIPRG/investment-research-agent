@@ -72,7 +72,9 @@ export function createNotificationBridge(address: string, token: string) {
           typeof value !== 'object' ||
           Object.keys(value).join(',') !== 'id' ||
           typeof value.id !== 'string' ||
-          !/^decision:DEC_[a-f0-9]{32}$/.test(value.id)
+          !/^(?:decision:DEC_[a-f0-9]{32}|signal:SIG_[a-f0-9]{32}|evolution:[a-f0-9]{32})$/.test(
+            value.id,
+          )
         )
           return reply(400, { detail: '提醒标识无效' })
         path = '/notifications/in-app/respond'

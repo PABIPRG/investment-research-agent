@@ -2,23 +2,35 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ReadCycle } from './read-cycle.js'
 import { readFailure, type ReadFailure } from './read-failure.js'
 
+/** Session-local memory cache (SWR) to prevent route/tab switch layout jitter; cleared on access loss. */
+const memoryCache = new Map<string, { data: unknown; at: number }>()
+function writeCache(key: string, data: unknown, at: number) {
+  memoryCache.delete(key)
+  memoryCache.set(key, { data, at })
+  if (memoryCache.size > 64) {
+    const oldest = memoryCache.keys().next().value
+    if (oldest !== undefined) memoryCache.delete(oldest)
+  }
+}
+
 /** Background reads preserve controls, drafts and the last successful snapshot. */
 export function useSnapshot<T>(
   key: string,
   load: (signal: AbortSignal) => Promise<T>,
   options: { pollMs?: (data: T) => number | undefined; paused?: boolean } = {},
 ) {
-  const [data, setData] = useState<T>(),
-    [loading, setLoading] = useState(true),
+  const cached = memoryCache.get(key) as { data: T; at: number } | undefined
+  const [data, setData] = useState<T | undefined>(() => cached?.data),
+    [loading, setLoading] = useState(() => cached === undefined),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(''),
     [failure, setFailure] = useState<ReadFailure>(),
-    [at, setAt] = useState(0)
+    [at, setAt] = useState(() => cached?.at ?? 0)
   const cycle = useRef(new ReadCycle()),
-    current = useRef({ data, load, options }),
+    current = useRef({ key, data, load, options }),
     timer = useRef<ReturnType<typeof setTimeout>>(),
     mounted = useRef(false)
-  current.current = { data, load, options }
+  current.current = { key, data, load, options }
   const read = useCallback(async (manual = false) => {
     if (!mounted.current || current.current.options.paused) return
     if (cycle.current.pending) {
@@ -27,14 +39,17 @@ export function useSnapshot<T>(
     }
     clearTimeout(timer.current)
     const ticket = cycle.current.begin()
+    const requestKey = current.current.key
     setLoading(current.current.data === undefined)
     setRefreshing(manual)
     try {
       const next = await current.current.load(ticket.signal)
       if (ticket.current()) {
+        const now = Date.now() / 1000
+        writeCache(requestKey, next, now)
         current.current.data = next
         setData(next)
-        setAt(Date.now() / 1000)
+        setAt(now)
         setError('')
         setFailure(undefined)
       }
@@ -44,6 +59,7 @@ export function useSnapshot<T>(
         setFailure(issue)
         setError(issue.title)
         if (issue.kind === 'access') {
+          memoryCache.clear()
           current.current.data = undefined
           setData(undefined)
           setAt(0)
@@ -76,9 +92,12 @@ export function useSnapshot<T>(
         typeof update === 'function'
           ? (update as (old?: T) => T | undefined)(current.current.data)
           : update
+      const now = Date.now() / 1000
+      if (next === undefined) memoryCache.delete(current.current.key)
+      else writeCache(current.current.key, next, now)
       current.current.data = next
       setData(next)
-      setAt(Date.now() / 1000)
+      setAt(now)
     },
     [invalidate],
   )

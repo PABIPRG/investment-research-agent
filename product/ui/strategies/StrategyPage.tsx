@@ -2,22 +2,26 @@ import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useState } from 'react'
+import { useStrategyReturn } from './useStrategyReturn.js'
 import { request, errorText } from '../shared/api.js'
 import {
   actionLabels,
-  resultNotice,
-  participation,
-  verification,
-  ruleLabels,
+  instant,
+  previewState,
   runLabels,
-  pct,
   type StrategyView,
   type Edit,
 } from './model.js'
+import { resultNotice } from './strategy-notice.js'
+import { adjustmentExplanation } from './strategy-adjustment.js'
 import { BackgroundPanel } from './BackgroundPanel.js'
+import { PageActions } from './PageActions.js'
 import { RunHistory } from './RunHistory.js'
 import { CommandDialog } from './CommandDialog.js'
 import { StrategyDetails } from './StrategyDetails.js'
+import { StrategyInventory } from './StrategyInventory.js'
+import { StrategyPluginsDialog } from './StrategyPluginsDialog.js'
+import { StrategySummary } from './StrategySummary.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
@@ -26,8 +30,9 @@ export function StrategyPage() {
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
-    [selected, setSelected] = useState<string>(),
-    [edit, setEdit] = useState<Edit>()
+    [edit, setEdit] = useState<Edit>(),
+    [pluginsOpen, setPluginsOpen] = useState(false),
+    [detailFeedback, setDetailFeedback] = useState<{ id?: string; text: string }>()
   const snapshot = useSnapshot<StrategyView>(
     `strategies:${revision}`,
     (signal) => request('strategies', undefined, signal),
@@ -43,37 +48,45 @@ export function StrategyPage() {
   )
   const view = snapshot.data,
     loading = snapshot.loading
-  const strategy = view?.strategies.find((s) => s.id === selected)
+  const navigation = useStrategyReturn(view?.strategies)
   const hasStrategies = !!view?.strategies.length
   const active = view?.strategies.filter((s) => s.status === 'active').length ?? 0
+  const running = view?.runs.filter((run) => run.status === 'running') ?? []
+  const backgroundJobs = view?.background_jobs?.length ?? 0
+  const pool = view?.preview
+  const outdatedPool = pool?.preview_status === 'stale' || pool?.preview_status === 'expired'
+  const pendingPool =
+    pool?.preview_status === 'pending' &&
+    pool.valid === true &&
+    typeof pool.preview_token === 'string' &&
+    !!pool.preview_token
+  const evaluatePool = () => {
+    if (view && active) setEdit({ action: 'evolve', poolVersion: view.state_version })
+  }
+  const openStrategy = (id: string, tab?: 'overview' | 'evolution') => {
+    navigation.open(id, tab)
+    setDetailFeedback(undefined)
+  }
   const openEdit = (e: Edit) => {
-    setSelected(undefined)
+    navigation.clearReturn()
     setEdit(e)
   }
   return (
-    <main className={`${page.surface} ${css.page}`}>
+    <main className={`${page.surface} ${css.page} ${local.strategyPage}`}>
       <header className={`${page.header} ${css.header} ${local.routeHeader}`}>
         <div>
           <h1>验证与演进</h1>
         </div>
-        <div className={css.tools}>
-          {hasStrategies && (
-            <button data-variant="primary" onClick={() => setEdit({ action: 'create' })}>
-              新增策略
-            </button>
-          )}
-          {active > 0 && (
-            <button
-              disabled={!active || loading}
-              onClick={() => setEdit({ action: 'evolve', poolVersion: view!.state_version })}
-            >
-              生成全池预案
-            </button>
-          )}
-          <button disabled={loading || snapshot.refreshing} onClick={snapshot.refresh}>
-            刷新记录
-          </button>
-        </div>
+        <PageActions
+          hasStrategies={hasStrategies}
+          active={active}
+          loading={loading}
+          refreshing={snapshot.refreshing}
+          onCreate={() => setEdit({ action: 'create' })}
+          onEvolvePool={evaluatePool}
+          onPlugins={() => setPluginsOpen(true)}
+          onRefresh={snapshot.refresh}
+        />
       </header>
       <ReadFeedback
         error={snapshot.error}
@@ -89,51 +102,46 @@ export function StrategyPage() {
       <ReadStatus loading={loading} hasData={view !== undefined} label="正在加载策略与验证记录…" />
       {view && (
         <>
-          {hasStrategies && (
-            <div className={local.summary}>
-              <span>
-                策略 <b>{view.strategies.length}</b>
-              </span>
-              <span>
-                参与验证 <b>{active}</b>
-              </span>
-              <span>
-                有效影子日期 <b>{view.attribution.days_of_data}</b>
-              </span>
-              <span>
-                影子组合收益 <b>{pct(view.attribution.overall?.return_pct)}</b>
-              </span>
-            </div>
-          )}
-          {hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
-          {view.preview.actions?.length > 0 && (
+          {!view.preview.strategy_id && view.preview.actions?.length > 0 && (
             <section className={`${panel.panel} ${local.proposal}`}>
-              <h2>全池进化预案</h2>
+              <h2>全部策略的调整建议</h2>
               <p>
-                {view.preview.valid ? '待你确认，尚未应用' : '依据已变化或预案已过期，请重新生成'}
+                {pendingPool
+                  ? '以下调整会一起生效，是否采纳由你决定。'
+                  : outdatedPool
+                    ? previewState(pool.preview_status)
+                    : '暂时无法确认这份建议是否有效'}
               </p>
               {view.preview.actions.map((a: any, i: number) => (
                 <p key={i}>
                   <strong>
                     {view.strategies.find((s) => s.id === (a.sid || a.parent))?.name ||
                       a.name ||
-                      '新候选'}
+                      '新策略'}
                   </strong>{' '}
-                  · {a.reason || a.name}
+                  · 建议{adjustmentExplanation(a).label}。{adjustmentExplanation(a).why}
                 </p>
               ))}
-              <button
-                disabled={!view.preview.valid}
-                onClick={() =>
-                  setEdit({
-                    action: 'apply',
-                    poolVersion: view.state_version,
-                    token: view.preview.preview_token,
-                  })
-                }
-              >
-                查看并确认应用
-              </button>
+              {outdatedPool && active > 0 && (
+                <button disabled={loading} onClick={evaluatePool}>
+                  重新生成全池预案
+                </button>
+              )}
+              {pendingPool && (
+                <button
+                  onClick={() =>
+                    setEdit({
+                      action: 'apply',
+                      poolVersion: view.state_version,
+                      token: view.preview.preview_token,
+                      adjustments: view.preview.actions,
+                      strategies: view.strategies,
+                    })
+                  }
+                >
+                  查看调整详情
+                </button>
+              )}
             </section>
           )}
           {!view.strategies.length ? (
@@ -145,103 +153,70 @@ export function StrategyPage() {
               </button>
             </section>
           ) : (
-            <div className={css.tableWrap}>
-              <table className={css.table}>
-                <thead>
-                  <tr>
-                    {[
-                      '策略 / 证券',
-                      '规则',
-                      '参与状态',
-                      '样本外验证',
-                      '影子收益 / 回撤',
-                      '下一步',
-                    ].map((x) => (
-                      <th key={x}>{x}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.strategies.map((s) => {
-                    const attr = view.attribution.strategies?.find(
-                      (r: any) => r.strategy_id === s.id,
-                    )
-                    return (
-                      <tr key={s.id}>
-                        <td>
-                          <strong>{s.name}</strong>
-                          <small>
-                            {s.universe
-                              ? `${s.universe.canonical_name} · ${s.universe.member_count} 只 · ${s.universe.as_of}`
-                              : s.securities.map((x) => x.name).join('、')}
-                          </small>
-                        </td>
-                        <td>
-                          {ruleLabels[s.kind]}
-                          <small>版本 {s.revision}</small>
-                        </td>
-                        <td>
-                          {s.universe && !s.universe.historical_backtest
-                            ? '待正向影子'
-                            : participation[s.status]}
-                        </td>
-                        <td>
-                          {verification[s.verification_status]}
-                          <small>{s.backtest?.reason}</small>
-                        </td>
-                        <td>
-                          {pct(attr?.return_pct)} / {pct(attr?.max_drawdown_pct)}
-                        </td>
-                        <td>
-                          <button onClick={() => setSelected(s.id)}>查看记录</button>
-                          {s.status === 'candidate' &&
-                            !(s.universe && !s.universe.historical_backtest) && (
-                              <button onClick={() => openEdit({ action: 'backtest', strategy: s })}>
-                                运行回测
-                              </button>
-                            )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <StrategyInventory view={view} open={openStrategy} edit={openEdit} />
           )}
-          {!hasStrategies && <BackgroundPanel view={view} edit={openEdit} />}
-          {view.runs.some((r) => r.status === 'running') && (
+          {running.length > 0 && (
             <section className={`${panel.panel} ${local.running}`}>
               <h2>正在运行</h2>
-              {view.runs
-                .filter((r) => r.status === 'running')
-                .map((r) => (
-                  <p key={r.id}>
-                    {view.strategies.find((s) => s.id === r.strategy_id)?.name} ·{' '}
-                    {actionLabels[r.action]} · {runLabels[r.status]}{' '}
-                    <button
-                      onClick={() =>
-                        void request('strategy-command', { operation: 'cancel', run_id: r.id })
-                          .then(() => refresh((v) => v + 1))
-                          .catch((e) => setError(errorText(e)))
-                      }
-                    >
-                      停止计算
-                    </button>
-                  </p>
-                ))}
+              {running.map((r) => (
+                <p key={r.id}>
+                  {view.strategies.find((s) => s.id === r.strategy_id)?.name} ·{' '}
+                  {actionLabels[r.action]} · {runLabels[r.status]}{' '}
+                  <button
+                    onClick={() =>
+                      void request('strategy-command', { operation: 'cancel', run_id: r.id })
+                        .then(() => refresh((v) => v + 1))
+                        .catch((e) => setError(errorText(e)))
+                    }
+                  >
+                    停止计算
+                  </button>
+                </p>
+              ))}
             </section>
           )}
-
-          <RunHistory view={view} open={setSelected} />
-          {strategy && (
+          <details className={`${panel.panel} ${local.operations}`}>
+            <summary>
+              <span>
+                <strong>系统运行与记录</strong>
+                <small>
+                  {view.automation?.enabled
+                    ? `后台验证已开启${
+                        view.automation.next_at ? ` · 下次 ${instant(view.automation.next_at)}` : ''
+                      }`
+                    : '后台验证已关闭'}
+                </small>
+              </span>
+              <b>{backgroundJobs} 项后台记录</b>
+            </summary>
+            <StrategySummary view={view} />
+            <BackgroundPanel view={view} edit={openEdit} embedded />
+            <RunHistory view={view} open={openStrategy} embedded />
+          </details>
+          {navigation.details.map((strategy, index) => (
             <StrategyDetails
+              key={strategy.id}
               strategy={strategy}
               view={view}
-              close={() => setSelected(undefined)}
-              edit={openEdit}
+              close={navigation.close}
+              returnTo={index > 0 ? '策略家族树' : undefined}
+              edit={setEdit}
+              open={navigation.open}
+              feedback={detailFeedback?.id === strategy.id ? detailFeedback.text : undefined}
+              initialTab={navigation.initialTab}
+              returnTarget={navigation.target}
+              clearReturn={navigation.clearReturn}
             />
-          )}
+          ))}
         </>
+      )}
+      {pluginsOpen && (
+        <StrategyPluginsDialog
+          close={() => {
+            setPluginsOpen(false)
+            refresh((v) => v + 1)
+          }}
+        />
       )}
       {edit && (
         <CommandDialog
@@ -251,8 +226,11 @@ export function StrategyPage() {
             refresh((v) => v + 1)
           }}
           done={(r: any) => {
-            setEdit(undefined)
-            setNotice(resultNotice(r, edit.action))
+            // A previous command may finish after the user has opened another one.
+            setEdit((current) => (current === edit ? undefined : current))
+            const text = resultNotice(r, edit.action)
+            setNotice(text)
+            setDetailFeedback({ id: edit.strategy?.id, text })
             refresh((v) => v + 1)
           }}
         />

@@ -1,140 +1,269 @@
+import { useText } from '../i18n/useText.js'
 import { GlobalCompanion } from '../reminders/GlobalCompanion.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ChatRuntime } from '../dsh-face.js'
-import { historyRows } from '../history.js'
-import css from './Root.module.css'
+import { BrandMark } from './Brand.js'
+import rootCss from './Root.module.css'
+import sidebarCss from './Sidebar.module.css'
 import type { Actions } from './types.js'
 import { HeaderMark } from './HeaderMark.js'
 import { Navigation } from './Navigation.js'
 import { MobileNavigation } from './MobileNavigation.js'
-import { useHeaderFit, useNavigationMenu } from './useNavigationMenu.js'
+import { useNavigationMenu, useNarrowViewport, useSidebarCollapse } from './useNavigationMenu.js'
 import { useQuiet } from './useQuiet.js'
 
 import { EnvironmentNotice } from './EnvironmentNotice.js'
+import { useNavigationPosition } from './useNavigationPosition.js'
+import { useVisibleViewport } from './useVisibleViewport.js'
+import { navigationMode } from './navigation-preference.js'
+import {
+  IconPanelLeftOutlineRegular,
+  IconNewChatOutlineRegular,
+  IconClockOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { History, SidebarHistory, useChatHistory } from './History.js'
+import { beginWelcomeTransition } from './welcome-transition.js'
+import { PresenceIcon } from './NavIcons.js'
 import { parseProductLink } from '../navigation.js'
 export function ProductRoot(props: ChatRuntime & Actions) {
+  const t = useText()
   const { quiet, toggle } = useQuiet()
-  const header = useRef<HTMLElement>(null),
-    brand = useRef<HTMLAnchorElement>(null),
-    measure = useRef<HTMLDivElement>(null)
-  const menu = useNavigationMenu(useHeaderFit(header, brand, measure))
+  const narrow = useNarrowViewport()
+  const [collapsed, setCollapsed] = useSidebarCollapse()
+  const { position } = useNavigationPosition()
+  const mode = navigationMode(position, narrow, collapsed)
+  const menu = useNavigationMenu(narrow)
+  useVisibleViewport(menu.open)
   const panel = props.usePanelInfo((s) => s.activePanelId),
     list = props.useSessions((s) => s),
     workspaces = props.useWorkspaces((s) => s)
-  const selected = list.ids.find((id) => (list.byId[id]?.retainedBy?.mainView ?? 0) > 0),
-    started = useRef(false)
+  const [startFailed, setStartFailed] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [recentOpen, setRecentOpen] = useState(true)
+  useEffect(() => {
+    if (mode !== 'top') setShowHistory(false)
+  }, [mode])
+  useEffect(() => setStartFailed(false), [panel, workspaces.items.length])
+  const history = useChatHistory(list, workspaces, props)
   const [requestedSession, requestSession] = useState(
     () => parseProductLink(window.location.hash)?.session,
   )
   useEffect(() => {
-    const navigate = (event: Event) => requestSession((event as CustomEvent<string>).detail)
+    document.documentElement.dataset.huohuoPanel = panel ?? 'chat'
+    if (panel !== null) props.homeEntry.cancel()
+    return () => {
+      delete document.documentElement.dataset.huohuoPanel
+    }
+  }, [panel])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.huohuoSidebar = mode
+    return () => {
+      delete document.documentElement.dataset.huohuoSidebar
+    }
+  }, [mode])
+  useEffect(() => {
+    const navigate = (event: Event) => {
+      props.homeEntry.cancel()
+      requestSession((event as CustomEvent<string>).detail)
+    }
     window.addEventListener('huohuo-session-view', navigate)
     return () => window.removeEventListener('huohuo-session-view', navigate)
   }, [])
   useEffect(() => {
     if (!requestedSession || list.phase !== 'ready' || workspaces.phase !== 'ready') return
     // DSH 的会话控制器在投影就绪后才能 retain 已有会话，冷启动入口也走同一边界。
-    started.current = true
     props.openHistory(requestedSession)
     requestSession(undefined)
   }, [requestedSession, list.phase, workspaces.phase])
-  useEffect(() => {
-    if (list.phase !== 'ready' || workspaces.phase !== 'ready' || started.current) return
-    if (parseProductLink(window.location.hash)) {
-      started.current = true
-      return
-    }
-    if (selected && list.byId[selected]?.blank) {
-      started.current = true
-      return
-    }
-    if (selected || historyRows(list, workspaces.archivedSessionIds).length) {
-      started.current = true
-      props.start()
-    }
-    // 空安装由 DSH 初始化默认会话，避免抢占正在进行的导航。
-  }, [list.phase, workspaces.phase, selected])
+  const start = () => {
+    const dock = document.querySelector<HTMLElement>(
+      '[data-huohuo-conversation][data-view="chat"][data-arrival="false"] [data-huohuo-companion]',
+    )
+    if (dock && getComputedStyle(dock).visibility !== 'hidden')
+      beginWelcomeTransition(dock.getBoundingClientRect())
+    setStartFailed(false)
+    void props.start().catch(() => {
+      setStartFailed(true)
+      props.select(null)
+      document.querySelector<HTMLInputElement>('[data-huohuo-chat-body] form input')?.focus()
+    })
+  }
+  const newChat = (
+    <button
+      className={sidebarCss.newChat}
+      aria-label={t('chat.new')}
+      title={t('chat.new')}
+      onClick={start}
+    >
+      <IconNewChatOutlineRegular size={16} />
+      {mode === 'wide' && t('chat.new')}
+    </button>
+  )
+  const allHistory = (
+    <button
+      className={sidebarCss.history}
+      aria-label={t('chat.history')}
+      title={t('chat.history')}
+      aria-haspopup="dialog"
+      onClick={() => setShowHistory(true)}
+    >
+      <IconClockOutlineRegular size={16} />
+    </button>
+  )
+  const renderBrand = () => (
+    <a
+      className={rootCss.brand}
+      href="#"
+      aria-label={t('brand.home')}
+      onClick={(e) => {
+        e.preventDefault()
+        start()
+      }}
+    >
+      <HeaderMark />
+      <span className={rootCss.wordmark}>
+        <strong>{t('brand.name')}</strong>
+      </span>
+    </a>
+  )
   return (
-    <div className={css.root} data-huohuo-navigation="1.4-r1">
-      <GlobalCompanion panel={panel} select={props.select} />
-      <header ref={header} className={css.top} data-fit={menu.fit}>
-        <div ref={measure} className={css.measure} aria-hidden="true">
-          <Navigation panel={panel} select={props.select} variant="measure" />
-          {panel === null && (
-            <span className={css.presence} data-measure-presence>
-              {quiet ? '显示对话火火' : '隐藏对话火火'}
-            </span>
+    <div className={rootCss.root} data-huohuo-navigation="1.4-r1">
+      <GlobalCompanion
+        panel={panel}
+        select={props.select}
+        mobileHeader={
+          narrow
+            ? (reminders) => (
+                <header className={rootCss.top}>
+                  {renderBrand()}
+                  {reminders}
+                  <div className={sidebarCss.topActions}>
+                    {newChat}
+                    {allHistory}
+                  </div>
+                  <MobileNavigation
+                    {...menu}
+                    panel={panel}
+                    select={props.select}
+                    quiet={quiet}
+                    toggle={toggle}
+                    settings={props.renderSlot('sidebar.settings', { wide: true })}
+                  />
+                </header>
+              )
+            : undefined
+        }
+      />
+      {mode === 'top' ? (
+        <>
+          {!narrow && (
+            <header className={rootCss.top}>
+              {renderBrand()}
+              <div className={sidebarCss.topActions}>
+                {newChat}
+                {allHistory}
+              </div>
+              <Navigation variant="top" panel={panel} select={props.select} />
+              {panel === null && (
+                <button className={rootCss.presence} onClick={toggle}>
+                  <PresenceIcon quiet={quiet} />
+                  <span>{quiet ? t('nav.show') : t('nav.hide')}</span>
+                </button>
+              )}
+              <div className={rootCss.settings}>
+                {props.renderSlot('sidebar.settings', { wide: false })}
+              </div>
+            </header>
           )}
-          <span className={css.measureSettings} />
-        </div>
-        <a
-          ref={brand}
-          className={css.brand}
-          href="#"
-          aria-label="火火，回到对话"
-          onClick={(e) => {
-            e.preventDefault()
-            props.select(null)
-          }}
-        >
-          <HeaderMark />
-          <span className={css.wordmark}>
-            <strong>火火</strong>
-            <small>投研智能体</small>
-          </span>
-        </a>
-        {menu.compact ? (
-          <MobileNavigation
-            {...menu}
-            panel={panel}
-            select={props.select}
-            quiet={quiet}
-            toggle={toggle}
-            settings={props.renderSlot('sidebar.settings', { wide: true })}
-          />
-        ) : (
-          <>
-            <Navigation panel={panel} select={props.select} />
+          <EnvironmentNotice />
+        </>
+      ) : (
+        <aside className={sidebarCss.sidebar} data-collapsed={collapsed ? '' : undefined}>
+          <div className={sidebarCss.head}>
+            {collapsed ? (
+              <button
+                className={sidebarCss.railToggle}
+                onClick={() => setCollapsed(false)}
+                aria-label={t('nav.expand')}
+                aria-expanded={false}
+                title={t('nav.expand')}
+              >
+                <BrandMark size={32} />
+                <span className={sidebarCss.railHint}>
+                  <IconPanelLeftOutlineRegular size={16} />
+                </span>
+              </button>
+            ) : (
+              <>
+                {renderBrand()}
+                <button
+                  className={sidebarCss.collapse}
+                  onClick={() => setCollapsed(!collapsed)}
+                  aria-label={t('nav.collapse')}
+                  aria-expanded={!collapsed}
+                  title={t('nav.collapse')}
+                >
+                  <IconPanelLeftOutlineRegular size={16} />
+                </button>
+              </>
+            )}
+          </div>
+          {newChat}
+          <div className={sidebarCss.scroll}>
+            <Navigation
+              className={sidebarCss.nav}
+              panel={panel}
+              select={props.select}
+              variant="rail"
+              collapsed={collapsed}
+              sessionSelected={
+                !collapsed &&
+                recentOpen &&
+                history.recent.some((row) => row.id === history.selected)
+              }
+            />
+            <SidebarHistory
+              history={history}
+              collapsed={collapsed}
+              active={panel === null}
+              expanded={!collapsed && recentOpen}
+              toggle={() => {
+                if (collapsed) setCollapsed(false)
+                setRecentOpen(collapsed || !recentOpen)
+              }}
+            />
+          </div>
+          <div className={sidebarCss.foot}>
+            {!collapsed && <EnvironmentNotice className={sidebarCss.notice} compact />}
             {panel === null && (
               <button
-                className={css.presence}
+                className={sidebarCss.presence}
                 onClick={toggle}
-                aria-label={quiet ? '显示对话火火' : '隐藏对话火火'}
-                title={menu.fit === 'tight' ? (quiet ? '显示对话火火' : '隐藏对话火火') : undefined}
+                aria-label={collapsed ? (quiet ? t('nav.show') : t('nav.hide')) : undefined}
+                title={collapsed ? (quiet ? t('nav.show') : t('nav.hide')) : undefined}
               >
-                {menu.fit === 'tight' ? (
-                  <PresenceIcon quiet={quiet} />
-                ) : quiet ? (
-                  '显示对话火火'
-                ) : (
-                  '隐藏对话火火'
-                )}
+                <PresenceIcon quiet={quiet} />
+                {!collapsed && <span>{quiet ? t('nav.show') : t('nav.hide')}</span>}
               </button>
             )}
-            <div className={css.settings}>
-              {props.renderSlot('sidebar.settings', { wide: false })}
+            <div className={sidebarCss.settings}>
+              {props.renderSlot('sidebar.settings', { wide: !collapsed })}
             </div>
-          </>
-        )}
-      </header>
-      <EnvironmentNotice />
-    </div>
-  )
-}
-
-function PresenceIcon({ quiet }: { quiet: boolean }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
-      <path
-        d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
-      {quiet && (
-        <path d="M4 4l16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </div>
+        </aside>
       )}
-    </svg>
+      {startFailed && panel === null && (
+        <div role="alert" className={rootCss.startFailure}>
+          {t('chat.folderError')}
+          <button type="button" onClick={() => setStartFailed(false)}>
+            {t('common.close')}
+          </button>
+        </div>
+      )}
+      {mode === 'top' && showHistory && (
+        <History history={history} close={() => setShowHistory(false)} />
+      )}
+      {history.renameDialog}
+    </div>
   )
 }

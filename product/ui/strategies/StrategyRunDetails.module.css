@@ -1,0 +1,61 @@
+.ruleText,
+.idea p {
+  margin: 0;
+  line-height: 1.65;
+}
+.idea {
+  font-size: 13px;
+}
+.idea summary {
+  color: var(--dsw-alias-link);
+  cursor: pointer;
+}
+.idea p {
+  margin-top: 6px;
+}
+.entry {
+  padding-block: 12px;
+  display: grid;
+  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+}
+.entry + .entry {
+  border-top: 1px solid var(--hh-line);
+}
+.entry:last-child {
+  padding-bottom: 0;
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 12px;
+}
+.line strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.line time,
+.facts {
+  color: var(--hh-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.entry summary {
+  cursor: pointer;
+  color: var(--dsw-alias-link);
+  width: fit-content;
+  max-width: 100%;
+}
+.facts {
+  display: grid;
+  gap: 6px;
+  padding-block: 6px;
+}
+@media (pointer: coarse) {
+  .entry summary {
+    padding-block: 8px;
+  }
+}

@@ -17,13 +17,13 @@
   min-height: 36px;
   padding: 7px 14px;
   border: 1px solid var(--hh-line);
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-md);
   background: var(--hh-surface);
   color: var(--hh-ink);
 }
 .textButton {
   border: 0;
-  color: var(--hh-accent);
+  color: var(--hh-ink);
   background: none;
 }
 .button:disabled {
@@ -35,28 +35,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.status {
-  display: inline-block;
-  font-size: 0.8571rem;
-  line-height: 1.5;
-  padding: 3px 8px;
-  background: var(--hh-paper);
-  color: var(--hh-ink);
-  white-space: nowrap;
-}
-.status[data-state='queued'],
-.status[data-state='running'] {
-  background: var(--hh-soft);
-  color: var(--hh-accent);
-}
-.status[data-state='failed'],
-.status[data-state='interrupted'] {
-  background: var(--hh-warning-bg);
-  color: var(--hh-danger);
-}
-.status[data-state='cancelled'] {
-  color: var(--hh-muted);
 }
 .detail {
   padding: 0;
@@ -94,6 +72,7 @@
 .error {
   padding: 12px;
   border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
   margin: 12px 0;
   overflow-wrap: anywhere;
@@ -129,7 +108,7 @@
   overflow-wrap: anywhere;
 }
 .evidence a {
-  color: var(--hh-accent);
+  color: var(--dsw-alias-link);
 }
 .quote {
   display: flex;
@@ -187,7 +166,7 @@
 }
 .editForm legend {
   margin-bottom: 8px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .brandMark {
   object-fit: contain;
@@ -223,12 +202,13 @@
 }
 .readMore > summary {
   cursor: pointer;
-  color: var(--hh-accent);
+  color: var(--hh-muted);
   padding: 6px 0;
 }
 .readBody {
   padding: 16px;
   margin-top: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
 }
 .readBody h4 {

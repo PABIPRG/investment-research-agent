@@ -10,6 +10,7 @@ export interface MandateOption {
   description?: string
   reference: string
   section?: string
+  source?: string
 }
 export interface MandateAction {
   kind: 'action'
@@ -22,7 +23,7 @@ export interface ComposerInput {
   draft: string
   phase?: string
   draftRev?: number
-  occurrences?: readonly { ref: string }[]
+  occurrences?: readonly { ref: string; offset?: number; length?: number }[]
 }
 export interface ComposerMenuProps {
   sessionId: string

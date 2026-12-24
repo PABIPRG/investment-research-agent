@@ -1,6 +1,7 @@
+import { strategyDownloads } from './strategy-downloads.mjs'
 import { assertPluginBoundary } from './plugin-package-boundary.mjs'
 import { build } from 'esbuild'
-import { readFile, writeFile, mkdir, mkdtemp, cp, copyFile, rm, readdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, mkdtemp, cp, copyFile, rm, readdir, chmod } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
@@ -27,13 +28,30 @@ try {
   if (explicitTag) manifest.publishConfig = { access: 'public', tag: explicitTag }
   if (manifest.publishConfig?.tag === 'latest' && manifest.version.includes('-'))
     throw new Error('latest 标签仅允许正式稳定版本号')
+  // npm exec must use the user's DSH, not install a temporary host ahead of it on PATH.
+  // DSH still checks the declared host peer versions when activating this bundle.
+  manifest.peerDependenciesMeta = Object.fromEntries(
+    Object.keys(manifest.peerDependencies).map(name => [name, { optional: true }]),
+  )
+  await build({
+    absWorkingDir: root,
+    entryPoints: ['distribution/profile-cli.ts'],
+    outfile: join(stage, 'setup.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+  })
+  await chmod(join(stage, 'setup.js'), 0o755)
   const external = []
   const hostPeers = { name: 'host-peers', setup(builder) {
     builder.onResolve({ filter: /^@deepseek-ai\// }, args => args.path === '@deepseek-ai/dsh-sdk-client' ? undefined : { path: args.path, external: true })
   } }
   for (const [entry, file] of [
     ['index.ts', 'host.js'],
+    ['launch.ts', 'launch.js'],
     ['agent.ts', 'agent.js'],
+    ['../chat/workspace-files.ts', 'files.js'],
     ['model-relay.ts', 'model-relay.js'],
     ['../tools/index.ts', 'lib/product/tools/index.js'],
     ['../strategy-worker.ts', 'lib/product/strategy-worker.js'],
@@ -66,6 +84,7 @@ try {
   await copyFile(join(root, 'product/profile/huohuo-strategy-worker.yml'), join(stage, 'strategy.patch.yml'))
   const ui = await build({
     absWorkingDir: root,
+    define: await strategyDownloads(),
     entryPoints: ['product/dsh-plugin/client.tsx'],
     outfile: join(stage, 'client.js'),
     bundle: true,
@@ -73,7 +92,7 @@ try {
     format: 'cjs',
     target: 'es2022',
     jsx: 'automatic',
-    external: ['react', 'react/jsx-runtime'],
+    external: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'],
     loader: { '.module.css': 'local-css' },
     write: false,
   })
@@ -89,7 +108,7 @@ try {
   await cp(join(root, 'product/skills/chat'), join(stage, 'skills'), { recursive: true })
   await cp(join(root, 'product/ui/assets'), join(stage, 'assets'), { recursive: true })
   await mkdir(join(stage, 'notification-entry'))
-  for (const file of ['notification-entry.js', 'notification-entry.css'])
+  for (const file of ['notification-entry.js', 'notification-entry.css', 'webpush-sw.js'])
     await copyFile(join(root, 'ui', file), join(stage, 'notification-entry', file))
   await copyLicenseFiles(stage)
   const files = {}, migrations = {}
@@ -125,7 +144,7 @@ try {
   )
   const [packed] = JSON.parse(stdout)
   const paths = packed.files.map((x) => x.path)
-  for (const file of [...licenseFiles, 'host.js', 'agent.js', 'client.js', 'cordis.patch.yml'])
+  for (const file of [...licenseFiles, 'host.js', 'agent.js', 'files.js', 'client.js', 'cordis.patch.yml'])
     if (!paths.includes(file)) throw new Error(`插件包缺少 ${file}`)
   if (
     paths.some((path) =>

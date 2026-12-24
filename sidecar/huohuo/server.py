@@ -39,6 +39,9 @@ def fields(body, required):
 
 class Service(ThreadingHTTPServer):
     daemon_threads = True
+    # Windows SO_REUSEADDR permits a second listener on the same port. An
+    # instance API must fail closed instead of appearing to start twice.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, config, researcher=snapshot):
         if config.get("host") != "127.0.0.1":
@@ -156,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
                     from urllib.parse import quote
                     self.send_response(200)
                     self.send_header('Content-Type', meta['media_type'])
+                    if meta['media_type'].startswith(('text/html', 'image/svg+xml')):
+                        self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; base-uri 'none'; form-action 'none'")
                     self.send_header('Content-Length', str(len(raw)))
                     self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + quote(meta['filename'], safe=''))
                     self.send_header('Cache-Control', 'no-store')
@@ -221,6 +226,18 @@ class Handler(BaseHTTPRequestHandler):
             elif parts[0] == "notifications":
                 self.authorized("user")
                 service=self.server.mandates.notifications
+                if parts==['notifications','webpush'] and self.command=='GET':
+                    return self.reply(200,service.webpush.view(config['principal']))
+                if len(parts)==3 and parts[:2]==['notifications','webpush'] and self.command=='POST':
+                    action=parts[2];body=self.body()
+                    if action=='initialize':
+                        fields(body,())
+                        return self.reply(200,service.webpush.initialize())
+                    if action=='subscribe':return self.reply(200,service.webpush.subscribe(config['principal'],body))
+                    if action=='remove':
+                        fields(body,('id','expected_revision'))
+                        if type(body['expected_revision']) is not int:raise Invalid('设备版本无效')
+                        return self.reply(200,service.webpush.remove(config['principal'],body['id'],body['expected_revision']))
                 if parts==["notifications","config"]:
                     if self.command=="GET":return self.reply(200,service.config(config["principal"]))
                     if self.command=="POST":return self.reply(200,service.save(config["principal"],self.body()))
@@ -284,6 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                     if len(parts) == 2: return self.reply(200, core.get(principal, parts[1]))
                 if self.command == "POST":
                     body=self.body()
+                    if parts == ["mandates", "preflight"]: return self.reply(200, core.preflight_create(principal, body))
                     if parts == ["mandates"]: return self.reply(201, core.create(principal, body))
                     if len(parts)==3: return self.reply(200, core.command(principal,parts[1],parts[2],body))
             elif parts[0] == "executions" or parts == ["health"]:
@@ -292,10 +310,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "GET":
                     if parts == ["executions"]:
                         try:
-                            pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                            pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
                         except ValueError:
                             raise Invalid('invalid research query') from None
-                        if any(k not in ('status','before') for k,v in pairs) or len(dict(pairs)) != len(pairs):
+                        if any(k not in ('status','before','category') for k,v in pairs) or len(dict(pairs)) != len(pairs):
                             raise Invalid('invalid research query')
                         return self.reply(200, repo.recent(principal, **dict(pairs)))
                     if parts == ["health"]:
@@ -401,7 +419,12 @@ class Handler(BaseHTTPRequestHandler):
                 document = self.server.mandates.bound_source(job["execution_id"])
                 if document is None:
                     scope = job["scope"]
-                    if scope["operation"] in MARKET_OPERATIONS:
+                    from .research_partner import intraday
+                    if (scope["operation"] in intraday.INTERVALS and intraday.closed_for_execution(
+                            self.server.mandates, self.server.mandates.store._connect(), job['execution_id'], repo.clock())):
+                        # 已向模型提交的任务不重放，也不允许在休市后新发起报价请求。
+                        document = {'scope': scope, 'status': 'unavailable', 'reason': 'intraday_waiting_open'}
+                    elif scope["operation"] in MARKET_OPERATIONS:
                         document = collect_market(scope, self.server.market, self.server.calendar, execution_at=job["created_at"])
                     elif scope["operation"] == "quote_snapshot":
                         document = self.server.researcher(scope)
@@ -477,7 +500,7 @@ def main():
     parser.add_argument("--parent-pipe", action="store_true")
     args = parser.parse_args()
     bind_shutdown = guard_parent_lifetime() if args.parent_pipe else None
-    config = json.loads(Path(args.config).read_text())
+    config = json.loads(Path(args.config).read_text(encoding='utf-8'))
     with Service(config) as service:
         if bind_shutdown:
             bind_shutdown(service.shutdown)

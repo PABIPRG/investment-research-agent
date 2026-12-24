@@ -69,6 +69,18 @@ export async function loadMoreActivity(
 export function hasMoreActivity(data?: ActivitySnapshot) {
   return !!data && Object.values(data.pages).some((page) => page.next_cursor !== null)
 }
+/** 判断最近 48 小时范围内是否仍可能有未读出的研究记录（留 1 小时余量避免边界漏判）。 */
+export function hasMoreRecentActivity(data: ActivitySnapshot | undefined, now: number) {
+  if (!data) return false
+  const cutoff = now - 49 * 3600
+  return Object.values(data.pages).some((p) => {
+    if (p.next_cursor === null) return false
+    const last = p.executions.at(-1)
+    if (!last) return true
+    const stamp = Math.max(last.created_at ?? 0, last.updated_at ?? 0)
+    return !Number.isFinite(stamp) || stamp <= 0 || stamp >= cutoff
+  })
+}
 export function activityItems(data?: ActivitySnapshot): MandateView[] {
   return (
     data?.items.map((item) => ({

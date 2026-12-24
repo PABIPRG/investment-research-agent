@@ -1,0 +1,45 @@
+.hostPortGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(96px, 1fr);
+  gap: 12px;
+}
+
+.securityRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.securityOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.securityOptions label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+}
+
+.inlineLink {
+  border: 0;
+  background: transparent;
+  color: var(--hh-ink);
+  min-height: auto;
+  padding: 0 4px;
+  font-size: 0.7857rem;
+  font-weight: 500;
+}
+
+.inlineLink:hover {
+  text-decoration: underline;
+  background: transparent;
+}
+
+@media (max-width: 600px) {
+  .hostPortGrid {
+    grid-template-columns: 1fr;
+  }
+}

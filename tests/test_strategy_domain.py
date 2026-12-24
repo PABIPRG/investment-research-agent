@@ -31,10 +31,19 @@ class StrategyDomainTests(unittest.TestCase):
         self.calls = []
         def history(code, start, end):
             self.calls.append((code,start,end))
-            return {'records':[x for x in bars(count=800) if start<=x['date']<=end],
+            result={'records':[x for x in bars(count=800) if start<=x['date']<=end],
                     'source':'synthetic:strategy-domain-tests', 'adjustment':'qfq'}
+            if isinstance(code,dict):
+                from test_security_strategy import response
+                result=response(code,result['records'],adjustment='qfq')
+            return result
         self.service = Strategies(self.core.store, history=history, clock=lambda:self.time)
         self.seq = 0
+        from huohuo.research_entities.security_search import search,reset_cache
+        reset_cache()
+        for code in ('600519','000001'):
+            search(code,loader=lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
+
     def tearDown(self):
         self.core.store.close(); self.tmp.cleanup()
     def prepare(self, action, payload, owner='alice', session='chat'):
@@ -46,7 +55,8 @@ class StrategyDomainTests(unittest.TestCase):
     def create(self):
         return self.command('create',{'name':'合成动量验证', 'kind':'momentum','params':{'n':5},
             'securities':[{'code':'600519','name':'贵州茅台'}],
-            'rationale':'用于受控测试的合成假设，不代表投资建议', 'direction':'利好'})['strategy']
+            'rationale':'用于受控测试的合成假设，不代表投资建议', 'direction':'利好',
+            'auto_apply_evolution':False})['strategy']
     def test_new_instance_unknown_returns_and_no_network(self):
         with patch('requests.Session.get',side_effect=AssertionError('no HTTP')):
             view=self.service.read('alice')
@@ -84,6 +94,9 @@ class StrategyDomainTests(unittest.TestCase):
         view=self.service.read('alice',sid)
         self.assertEqual(view['attribution']['days_of_data'],6)
         self.assertIsNotNone(view['attribution']['overall'])
+        progress=next(p for p in view['pool']['per_strategy'] if p['strategy_id']==sid)
+        self.assertEqual(progress['valid_shadow_days'],6)
+        self.assertEqual(progress['remaining_shadow_days'],0)
         generated=self.command('evolve',{'strategy_id':sid,'revision':s['revision']})
         self.assertIn('actions',generated['evolution'])
         self.assertFalse(generated['evolution']['applied'])
@@ -106,6 +119,8 @@ class StrategyDomainTests(unittest.TestCase):
                     base|{'kind':'momentum','params':{'n':float('nan')}},
                     base|{'securities':[{'code':'../data','name':'bad'}]}]:
             with self.assertRaises(Invalid):self.prepare('create',bad)
+        with self.assertRaisesRegex(Invalid,'breakout 不支持参数 vol_mult；可用参数：n'):
+            self.prepare('create',{**base,'kind':'breakout','params':{'n':20,'vol_mult':2}})
         s=self.create()
         for start,end in [('2025-02-30','2025-09-30'),('2024-01-01','2028-01-01')]:
             with self.assertRaises(Invalid):self.prepare('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':start,'end_date':end})
@@ -121,5 +136,32 @@ class StrategyDomainTests(unittest.TestCase):
         self.time+=1900
         with self.assertRaises(Conflict):self.service.commit('alice','chat',{'preview_id':p['preview_id'],'request_key':p['request_key']})
         self.assertEqual(self.service.read('alice')['strategies'][0]['status'],'candidate')
+    def test_delete_removes_current_strategy_runtime_and_schedule_but_keeps_audit_snapshot(self):
+        from huohuo.strategies.storage import Documents
+        s=self.create();sid=s['id'];db=self.core.store._connect()
+        self.assertIn(sid,self.service.read('alice')['automation']['strategy_ids'])
+        db.execute(
+            'INSERT INTO strategy_positions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            ('alice',sid,'600519','贵州茅台','holding',100,10,'2025-09-30',11,1100,0,1100,1,
+             '2025-09-30','2025-09-30',self.time),
+        )
+        db.execute(
+            'INSERT INTO strategy_signals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            ('SIG_delete_test','alice',sid,s['revision'],'RUN_delete','600519','贵州茅台','buy',
+             '2025-09-29','2025-09-30',10,100,0,100,None,'disabled','[]',self.time),
+        )
+        result=self.command('delete',{'strategy_id':sid,'revision':s['revision']})
+        self.assertEqual(result['run']['status'],'completed')
+        self.assertEqual(result['deleted']['positions_removed'],1)
+        self.assertEqual(result['deleted']['signals_removed'],1)
+        view=self.service.read('alice')
+        self.assertEqual(view['strategies'],[])
+        self.assertNotIn(sid,view['automation']['strategy_ids'])
+        self.assertEqual(view['strategy_positions'],[])
+        self.assertEqual(view['strategy_signals'],[])
+        archive=Documents(self.core.store,'alice').get('deleted_strategies',sid)
+        self.assertEqual(archive['strategy']['name'],'合成动量验证')
+        self.assertEqual(archive['positions'][0]['symbol'],'600519')
+        with self.assertRaises(Missing):self.service.read('alice',sid)
 
 if __name__=='__main__':unittest.main()

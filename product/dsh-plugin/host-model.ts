@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { LlmError, type LlmRuntime, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
+import { type LlmRuntime, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
-import { failureChunk, safeFailure } from './model-wire.js'
+import { failureChunk, relayError, safeFailure } from './model-wire.js'
 import { modelWait, modelChunks } from './model-wait.js'
 
 type Grant = { selection: ModelSelection; tools: ReadonlySet<string>; controller: AbortController; busy: boolean; calls: number; expires: number; attemptId: string; release: () => void; failed: (error: unknown) => void }
@@ -48,13 +48,13 @@ export class HostModelBridge {
       if (!res.write(JSON.stringify({ type: 'chunk', chunk }) + '\n')) await once(res, 'drain', { signal })
     }
     try {
-      if (!grant.selection.provider?.trim() || !grant.selection.model?.trim()) throw new LlmError('Host model bridge rejected request', 'NO_MODEL')
+      if (!grant.selection.provider?.trim() || !grant.selection.model?.trim()) throw relayError('NO_MODEL')
       let bytes = 0
       const body: Buffer[] = []
       const stopBody = () => { req.destroy() }
       signal.addEventListener('abort', stopBody, { once: true })
       try {
-        for await (const chunk of modelChunks(req, signal)) { bytes += chunk.length; if (bytes > 2_000_000) throw new LlmError('Host model bridge rejected request', 'RELAY_FORBIDDEN'); body.push(chunk) }
+        for await (const chunk of modelChunks(req, signal)) { bytes += chunk.length; if (bytes > 2_000_000) throw relayError('RELAY_FORBIDDEN'); body.push(chunk) }
       } finally { signal.removeEventListener('abort', stopBody) }
       // TCP chunks can split a UTF-8 character; decode only after bounded assembly.
       const input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(body)))
@@ -67,7 +67,7 @@ export class HostModelBridge {
           ...(info.reasoning && grant.selection.reasoningEffort ? { reasoning: { ...info.reasoning, defaultEffort: grant.selection.reasoningEffort } } : {}) }))
         return
       }
-      if (!input || !Array.isArray(input.messages) || input.tools?.some((tool: any) => !grant.tools.has(tool.name))) throw new LlmError('Host model bridge rejected request', 'RELAY_FORBIDDEN')
+      if (!input || !Array.isArray(input.messages) || input.tools?.some((tool: any) => !grant.tools.has(tool.name))) throw relayError('RELAY_FORBIDDEN')
       // Project only protocol fields. No caller-supplied provider, URL, credential or reasoning override.
       const { messages, system, tools, toolHistory, temperature, maxTokens, stop, sessionId, purpose } = input
       const projectedMessages = messages.map((message: any) => message.source?.kind === 'model' && message.source.provider === 'huohuo-host'
@@ -77,13 +77,13 @@ export class HostModelBridge {
       let finish: StreamChunk | undefined
       for await (let chunk of modelChunks(call.stream({ messages: projectedMessages, system, tools, toolHistory, sessionId, purpose, ...call.config, signal } as GenerateOptions), signal)) {
         signal.throwIfAborted()
-        if (finish) throw new LlmError('Host model bridge rejected request', 'RELAY_PROTOCOL')
+        if (finish) throw relayError('RELAY_PROTOCOL')
         if (chunk.type === 'finish') {
           if (chunk.reason.kind === 'error' || chunk.reason.kind === 'aborted') chunk = failureChunk(chunk.reason.failure)
           finish = chunk
         } else await send(chunk)
       }
-      if (!finish) throw new LlmError('Host model bridge rejected request', 'RELAY_PROTOCOL')
+      if (!finish) throw relayError('RELAY_PROTOCOL')
       await send(finish)
       res.end(JSON.stringify({ type: 'done' }) + '\n')
       emit({ kind: 'model.finished', reason: finish.type === 'finish' ? finish.reason : undefined })

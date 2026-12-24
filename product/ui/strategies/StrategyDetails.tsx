@@ -1,205 +1,238 @@
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DetailPanel } from '../DetailPanel.js'
-import {
-  pct,
-  verification,
-  participation,
-  instant,
-  ruleLabels,
-  previewState,
-  type Strategy,
-  type StrategyView,
-  type Edit,
-  actionLabels,
-  runLabels,
-} from './model.js'
-import css from '../Business.module.css'
+import { ViewSwitch } from '../shared/ViewSwitch.js'
+import { serializeEntityContext } from '../selection/context-extract.js'
+import { StrategyDetailHeader } from './StrategyDetailHeader.js'
+import { StrategyOverview } from './StrategyOverview.js'
+import { StrategyTrades } from './StrategyTrades.js'
+import { StrategyDetailRecords } from './StrategyDetailRecords.js'
+import { StrategyProposal } from './StrategyProposal.js'
+import { EvolutionProgress } from './EvolutionProgress.js'
+import { useEvolutionRecords } from './useEvolutionRecords.js'
+import { StrategyEvolutionHistory } from './StrategyEvolutionHistory.js'
+import { strategyFamily } from './strategy-family.js'
+import { StrategyFamilyTree } from './StrategyFamilyTree.js'
+import { strategyReturnTab, type StrategyReturnTarget } from './strategy-return.js'
+import { ownPreview, strategyInventory } from './strategy-progress.js'
+import type { Edit, Strategy, StrategyView } from './model.js'
+import page from './Strategy.module.css'
+import local from './StrategyDetails.module.css'
+
+type Tab = 'overview' | 'trades' | 'evolution' | 'rules'
 export function StrategyDetails({
   strategy: s,
   view,
   close,
+  returnTo,
   edit,
+  open,
+  initialTab = 'overview',
+  clearReturn,
+  feedback,
+  returnTarget,
 }: {
   strategy: Strategy
   view: StrategyView
   close: () => void
+  returnTo?: string
   edit: (e: Edit) => void
+  returnTarget?: StrategyReturnTarget
+  feedback?: string
+  initialTab?: Tab
+  clearReturn: () => void
+  open: (id: string) => void
 }) {
-  const attr = view.attribution.strategies?.find(
-      (r: any) => r.strategy_id === s.id || r.subjects?.includes(s.id),
-    ),
-    preview = view.previews?.[s.id] ?? view.preview
+  const returnedSignal = returnTarget?.strategy === s.id ? returnTarget.signal : undefined
+  const [tab, updateTab] = useState<Tab>(strategyReturnTab(returnTarget, s.id) ?? initialTab)
+  const [fromOverview, setFromOverview] = useState(false)
+  const [familySelection, setFamilySelection] = useState<string[]>()
+  const family = strategyFamily(view.strategies, s)
+  useEffect(() => {
+    if (!family.available) setFamilySelection(undefined)
+  }, [family.available])
+  const evolution = useEvolutionRecords(s, view, tab === 'evolution')
+  const setTab = (value: Tab) => {
+    setFromOverview(false)
+    updateTab(value)
+    clearReturn()
+  }
+  const [moreOpen, setMoreOpen] = useState(false)
+  const records = useRef<HTMLDivElement>(null)
+  const proposal = useRef<HTMLDivElement>(null)
+  const items = strategyInventory(view)
+  const workflow = items.find((i) => i.strategy.id === s.id)!
+  const preview = ownPreview(view, s.id)
   const runs = view.runs.filter((r) => r.strategy_id === s.id || r.subjects?.includes(s.id))
-  const ownPreview = preview.strategy_id === s.id
+  const signals = (view.strategy_signals ?? []).filter((p) => p.strategy_id === s.id)
+  useEffect(() => {
+    const targetTab = strategyReturnTab(returnTarget, s.id)
+    if (!targetTab) return
+    setFamilySelection(undefined)
+    setFromOverview(false)
+    updateTab(targetTab)
+  }, [returnTarget, s.id])
+  useEffect(() => {
+    if (tab === 'trades' && returnedSignal)
+      requestAnimationFrame(() => {
+        const el = records.current?.querySelector<HTMLElement>('[data-returned-signal="true"]')
+        el?.focus()
+        el?.scrollIntoView({ block: 'center' })
+      })
+  }, [tab, returnedSignal])
+  const showRecord = (selector: string) => {
+    setTab('rules')
+    requestAnimationFrame(() => {
+      const el = records.current?.querySelector<HTMLDetailsElement>(selector)
+      if (el) {
+        el.open = true
+        el.querySelector('summary')?.focus()
+        el.scrollIntoView({ block: 'start' })
+      }
+    })
+  }
+  const showHistory = () => {
+    evolution.setFilter({ page: 1, changesOnly: false })
+    setTab('evolution')
+    setFromOverview(true)
+    requestAnimationFrame(() => proposal.current?.focus())
+  }
+  const back = () => {
+    setTab('overview')
+    requestAnimationFrame(() =>
+      records.current
+        ?.querySelector<HTMLButtonElement>('[data-open-history]')
+        ?.focus({ preventScroll: true }),
+    )
+  }
+  const leave = fromOverview ? back : close
+  const primary = () => {
+    if (workflow.nextAction === 'proposal') {
+      setTab('evolution')
+      requestAnimationFrame(() => proposal.current?.focus())
+    } else if (workflow.nextAction === 'records') {
+      showRecord('[data-run-history]')
+    } else edit({ action: workflow.nextAction, strategy: s })
+  }
   return (
-    <DetailPanel title={`${s.name} · 验证记录`} close={close}>
-      <p>
-        {s.universe
-          ? `${s.universe.canonical_name}（纳入 ${s.universe.member_count} 只${
-              s.universe.excluded_members?.length
-                ? `，来源 ${s.universe.source_member_count} 只中排除 ${s.universe.excluded_members.length} 只当前策略不支持的证券`
-                : ''
-            }，${s.universe.as_of}）`
-          : s.securities.map((x) => x.name).join('、')}{' '}
-        · {ruleLabels[s.kind]} ·{' '}
-        {s.universe && !s.universe.historical_backtest ? '待正向影子' : participation[s.status]} ·{' '}
-        {verification[s.verification_status]}
-      </p>
-      {s.universe && (
-        <p className={css.note}>
-          {s.universe.source} · {s.universe.notice}
-          {s.universe.historical_backtest &&
-            ` 固定名单仅对 ${s.universe.valid_from} 至 ${s.universe.valid_to} 有效。`}
-        </p>
-      )}
-      {s.rationale && <p>{s.rationale}</p>}
-      <dl className={css.metrics}>
-        <div>
-          影子收益 <b>{pct(attr?.return_pct)}</b>
-        </div>
-        <div>
-          最大回撤 <b>{pct(attr?.max_drawdown_pct)}</b>
-        </div>
-        <div>
-          已平仓模拟 <b>{attr?.closed_trades ?? '—'} 笔</b>
-        </div>
-      </dl>
-      <div className={css.tools}>
-        {['backtest', 'shadow', 'evolve'].map((action) => (
-          <button
-            key={action}
-            disabled={
-              (action === 'backtest' && !!s.universe && !s.universe.historical_backtest) ||
-              (action === 'shadow' && !!s.universe && !s.universe.future_shadow) ||
-              (action === 'shadow' &&
-                s.status !== 'active' &&
-                !(s.universe && !s.universe.historical_backtest && s.universe.future_shadow)) ||
-              (action === 'evolve' && s.status !== 'active')
-            }
-            onClick={() => edit({ action, strategy: s })}
-          >
-            {actionLabels[action]}
-          </button>
-        ))}
-      </div>
-      {s.status === 'candidate' && (
-        <p className={css.note}>
-          {s.universe && !s.universe.historical_backtest
-            ? '当前快照不能回填历史回测；须等待快照日之后完成的 K 线，再开始正向影子跟踪。'
-            : '先完成回测，再开始影子验证。'}
-        </p>
-      )}
-      <h3>样本内与样本外</h3>
-      {!s.backtest?.out_of_sample ? (
-        <p>尚未完成回测。</p>
-      ) : (
-        <>
-          <p>{s.backtest.reason}</p>
-          <div className={css.tableWrap}>
-            <table className={css.table}>
-              <thead>
-                <tr>
-                  <th>范围</th>
-                  <th>成交数</th>
-                  <th>胜率</th>
-                  <th>平均成交收益</th>
-                  <th>组合收益</th>
-                  <th>组合最大回撤</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ['样本内', 'in_sample'],
-                  ['样本外', 'out_of_sample'],
-                ].map(([name, key]) => {
-                  const r = s.backtest[key]
-                  return (
-                    <tr key={key}>
-                      <td>{name}</td>
-                      <td>{r?.n_evaluated ?? '—'}</td>
-                      <td>{pct(r?.win_rate_pct)}</td>
-                      <td>{pct(r?.avg_simulated_return_pct)}</td>
-                      <td>{pct(r?.portfolio?.portfolio_return_pct)}</td>
-                      <td>{pct(r?.portfolio?.portfolio_max_drawdown_pct)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+    <>
+      <DetailPanel
+        deferReminders
+        stableHeight="tall"
+        title={s.name}
+        titleContent={<span className={page.detailTitle}>{s.name}</span>}
+        close={leave}
+        returnTo={fromOverview ? '概览' : returnTo}
+        footer={
+          <Button variant="outline" className={page.mobileReturn} onClick={leave}>
+            返回{fromOverview ? '概览' : (returnTo ?? '策略列表')}
+          </Button>
+        }
+        selectionContext={serializeEntityContext({
+          kind: 'strategy',
+          id: s.id,
+          name: s.name,
+          revision: s.revision,
+          status: s.status,
+          securities: s.securities.map((x) => `${x.code} ${x.name}`),
+        })}
+      >
+        <div className={local.stack}>
+          <StrategyDetailHeader
+            strategy={s}
+            workflow={workflow}
+            openFamily={family.available ? () => setFamilySelection([]) : undefined}
+            moreOpen={moreOpen}
+            setMoreOpen={setMoreOpen}
+            edit={edit}
+          />
+          <ViewSwitch<Tab>
+            className={local.tabs}
+            label="策略详情分区"
+            value={tab}
+            options={{
+              overview: '概览',
+              trades: '交易记录',
+              evolution: (
+                <>
+                  进化记录
+                  {workflow.actionCount > 0 && (
+                    <span className={local.pendingDot} aria-hidden="true" />
+                  )}
+                </>
+              ),
+              rules: '策略规则',
+            }}
+            onChange={setTab}
+          />
+          <div ref={records} className={local.stack} data-detail-content>
+            {feedback && (
+              <p className={local.feedback} role="status">
+                {feedback}
+              </p>
+            )}
+            {tab === 'overview' && (
+              <StrategyOverview
+                strategy={s}
+                view={view}
+                item={workflow}
+                primary={primary}
+                evolution={evolution}
+                showHistory={showHistory}
+                showRules={() => showRecord('[data-backtest-report]')}
+              />
+            )}
+            {tab === 'trades' && (
+              <StrategyTrades
+                signals={signals}
+                returnedSignal={returnedSignal}
+                limited={(view.strategy_signals?.length ?? 0) >= 100}
+              />
+            )}
+            {tab === 'evolution' && (
+              <div ref={proposal} tabIndex={-1} className={local.stack}>
+                {returnTarget?.strategy === s.id &&
+                  returnTarget.preview &&
+                  returnTarget.preview !== preview?.preview_token && (
+                    <p className={local.feedback}>
+                      这条提醒里的建议已经变了。请查看最新建议和进化记录。
+                    </p>
+                  )}
+                <StrategyProposal preview={preview} item={workflow} primary={primary} edit={edit} />
+                <StrategyEvolutionHistory
+                  hasProposal={!!preview?.actions?.length && preview.preview_status !== 'applied'}
+                  evolution={evolution}
+                  family={family}
+                  openFamily={setFamilySelection}
+                />
+                <details className={local.disclosure}>
+                  <summary>
+                    {s.asset_pool
+                      ? '如何评估和换股'
+                      : view.legacy_archive?.[s.id] || s.restore
+                        ? '评估条件和导入记录'
+                        : '这条策略怎么评估'}
+                  </summary>
+                  <div className={local.disclosureBody}>
+                    <EvolutionProgress view={view} strategy={s} item={workflow} />
+                  </div>
+                </details>
+              </div>
+            )}
+            {tab === 'rules' && <StrategyDetailRecords strategy={s} view={view} runs={runs} />}
           </div>
-        </>
+        </div>
+      </DetailPanel>
+      {familySelection && family.available && (
+        <StrategyFamilyTree
+          current={s}
+          generated={familySelection}
+          family={family}
+          items={items}
+          open={open}
+          close={() => setFamilySelection(undefined)}
+        />
       )}
-      <h3>进化预案</h3>
-      <p>{ownPreview ? previewState(preview) : '尚未生成这项策略的预案。'}</p>
-      {ownPreview &&
-        preview.actions?.map((a: any, i: number) => (
-          <p key={i}>
-            <strong>
-              {(
-                { promote: '升级', demote: '观察', retire: '停止', mutate: '生成新候选' } as Record<
-                  string,
-                  string
-                >
-              )[a.type] ?? '候选动作'}
-            </strong>{' '}
-            · {a.reason || a.name}
-          </p>
-        ))}
-      {ownPreview && preview.valid && preview.actions?.length > 0 && (
-        <button
-          onClick={() => edit({ action: 'apply', strategy: s, token: preview.preview_token })}
-        >
-          查看并确认应用
-        </button>
-      )}
-      <h3>运行与行情依据</h3>
-      {!runs.length && <p>尚无运行记录。</p>}
-      {runs.map((r) => (
-        <details key={r.id}>
-          <summary>
-            {actionLabels[r.action]} · {runLabels[r.status]} · {instant(r.created_at)}
-          </summary>
-          {r.result?.backtest?.reason && <p>{r.result.backtest.reason}</p>}
-          {r.result?.evolution && (
-            <p>
-              {r.result.evolution.data_note ||
-                (r.result.evolution.actions?.length
-                  ? `${r.result.evolution.actions.length} 项候选动作；${r.result.evolution.applied ? '已应用' : '尚未应用'}`
-                  : '当前没有调整动作')}
-            </p>
-          )}
-          {r.result?.skipped && <p>{r.result.skipped}</p>}
-          {r.error && <p role="alert">{r.error}</p>}
-          {r.evidence.map((ev: any, i: number) => (
-            <p key={i}>
-              {s.securities.find((x) => x.code === ev.code)?.name || '市场基准'} · {ev.source}
-              <br />
-              {ev.actual_window.join(' — ')} · {ev.bars} 根 {ev.timeframe || '日线'} K 线 ·{' '}
-              {ev.adjustment === 'qfq' ? '前复权' : '原始口径'}
-              <br />
-              采集于 {instant(ev.fetched_at)}
-            </p>
-          ))}
-          <small>记录标识：{r.id}</small>
-        </details>
-      ))}
-      <details>
-        <summary>规则参数与模拟口径</summary>
-        {s.rule_description && <p>{s.rule_description}</p>}
-        <p>
-          {Object.entries(s.params)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(' · ')}
-        </p>
-        <p>{s.backtest?.model_note || view.model_note}</p>
-        <p>
-          策略版本 {s.revision} · 更新于 {instant(s.updated_at)}
-        </p>
-      </details>
-      {s.status !== 'retired' && (
-        <p>
-          <button onClick={() => edit({ action: 'retire', strategy: s })}>停止这项策略验证</button>
-        </p>
-      )}
-    </DetailPanel>
+    </>
   )
 }

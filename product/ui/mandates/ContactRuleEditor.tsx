@@ -1,25 +1,17 @@
 import { Select } from '../shared/Select.js'
+import { TimePicker } from '../shared/TimePicker.js'
 import css from '../Query.module.css'
-export type RuleCondition =
-  | { type: 'semantic'; claim: 'notable_change' }
-  | {
-      type: 'numeric'
-      metric: string
-      operator: string
-      threshold: number
-    }
-  | { type: 'all' | 'any'; conditions: RuleCondition[] }
-export type ContactRule = {
-  mode: 'condition' | 'scheduled_delivery' | 'periodic_check' | 'due_reminder'
-  condition?: RuleCondition
-  time?: string
-  trading_days_only?: boolean
-  notify_on?: string
-  cooldown_minutes?: number
-}
-export const semanticCondition: RuleCondition = { type: 'semantic', claim: 'notable_change' }
+import { draftNumber, type DraftNumber } from '../shared/draft-number.js'
+import {
+  operationMetrics,
+  semanticCondition,
+  type RuleCondition,
+  type ContactRule,
+} from './contact-rule.js'
 const metricNames: Record<string, string> = {
   price: '价格（元/股）',
+  change: '涨跌额（元）',
+  change_percent: '涨跌幅（%）',
   pct_change: '涨跌幅（%）',
   volume_ratio: '量比',
   turnover: '换手率（%）',
@@ -33,11 +25,12 @@ function ConditionEditor({
   metrics,
   depth = 0,
 }: {
-  value: RuleCondition
-  change: (v: RuleCondition) => void
+  value: RuleCondition<DraftNumber>
+  change: (v: RuleCondition<DraftNumber>) => void
   metrics: string[]
   depth?: number
 }) {
+  const incompatible = value.type === 'numeric' && !metrics.includes(value.metric)
   return (
     <fieldset>
       <legend>{depth ? '子条件' : '满足什么条件'}</legend>
@@ -50,13 +43,17 @@ function ConditionEditor({
             type === 'semantic'
               ? semanticCondition
               : type === 'numeric'
-                ? { type, metric: metrics[0], operator: '>=', threshold: 0 }
+                ? { type, metric: metrics[0], operator: '>=', threshold: '' }
                 : { type: type as 'all' | 'any', conditions: [semanticCondition] },
           )
         }}
       >
         <option value="semantic">有证据的重要变化</option>
-        {!!metrics.length && <option value="numeric">指标达到阈值</option>}
+        {(metrics.length > 0 || value.type === 'numeric') && (
+          <option value="numeric" disabled={!metrics.length}>
+            指标达到阈值
+          </option>
+        )}
         {depth < 4 && (
           <>
             <option value="all">以下条件全部满足</option>
@@ -64,14 +61,28 @@ function ConditionEditor({
           </>
         )}
       </Select>
-      {value.type === 'numeric' && (
+      {incompatible && value.type === 'numeric' && (
+        <p role="alert" className={css.note}>
+          当前资料不支持「{metricNames[value.metric] || value.metric}」。
+          {metrics.length ? '请重新选择指标并填写阈值。' : '请更换条件类型或研究资料。'}
+        </p>
+      )}
+      {value.type === 'numeric' && metrics.length > 0 && (
         <div className={css.actions}>
           <label>
             指标
             <Select
-              value={value.metric}
-              onChange={(e) => change({ ...value, metric: e.target.value })}
+              value={incompatible ? '' : value.metric}
+              onChange={(e) => {
+                if (e.target.value !== value.metric)
+                  change({ ...value, metric: e.target.value, threshold: '' })
+              }}
             >
+              {incompatible && (
+                <option value="" disabled>
+                  请选择指标
+                </option>
+              )}
               {metrics.map((m) => (
                 <option key={m} value={m}>
                   {metricNames[m]}
@@ -96,8 +107,10 @@ function ConditionEditor({
               type="number"
               step="any"
               required
-              value={value.threshold}
-              onChange={(e) => change({ ...value, threshold: e.target.valueAsNumber })}
+              disabled={incompatible}
+              placeholder={incompatible ? '先选择指标' : '请输入阈值'}
+              value={incompatible ? '' : value.threshold}
+              onChange={(e) => change({ ...value, threshold: draftNumber(e.currentTarget) })}
             />
           </label>
         </div>
@@ -149,16 +162,11 @@ export function ContactRuleEditor({
   change,
   operation,
 }: {
-  value: ContactRule
-  change: (v: ContactRule) => void
+  value: ContactRule<DraftNumber>
+  change: (v: ContactRule<DraftNumber>) => void
   operation: string
 }) {
-  const metrics =
-    operation === 'market_quote'
-      ? ['price', 'pct_change', 'volume_ratio', 'turnover', 'amount_yi']
-      : operation === 'market_technical'
-        ? ['rsi_14', 'macd_hist']
-        : []
+  const metrics = operationMetrics(operation)
   const conditional = ['condition', 'periodic_check'].includes(value.mode)
   return (
     <>
@@ -180,7 +188,7 @@ export function ContactRuleEditor({
                     trading_days_only: value.trading_days_only ?? true,
                   }),
               notify_on: value.notify_on || 'transition',
-              cooldown_minutes: value.cooldown_minutes ?? 60,
+              cooldown_minutes: value.cooldown_minutes === '' ? 60 : (value.cooldown_minutes ?? 60),
             })
           }}
         >
@@ -201,11 +209,10 @@ export function ContactRuleEditor({
         <div className={css.actions}>
           <label>
             每日时间（北京时间）
-            <input
+            <TimePicker
               required
-              type="time"
               value={value.time || '15:30'}
-              onChange={(e) => change({ ...value, time: e.target.value })}
+              onChange={(time) => change({ ...value, time })}
             />
           </label>
           <label className={css.checkLabel}>
@@ -214,7 +221,7 @@ export function ContactRuleEditor({
               checked={value.trading_days_only || false}
               onChange={(e) => change({ ...value, trading_days_only: e.target.checked })}
             />
-            仅交易日（日历未知时等待）
+            仅交易日提醒（节假日不确定时暂缓）
           </label>
         </div>
       )}
@@ -226,10 +233,10 @@ export function ContactRuleEditor({
               value={value.notify_on || 'transition'}
               onChange={(e) => change({ ...value, notify_on: e.target.value })}
             >
-              <option value="transition">从不满足变为满足时</option>
+              <option value="transition">刚达到条件时提醒</option>
               <option value="first_entry">仅首次满足</option>
               <option value="reentry">再次满足时</option>
-              <option value="level">满足期间按间隔提醒</option>
+              <option value="level">持续满足时按间隔提醒</option>
             </Select>
           </label>
           <label>
@@ -238,8 +245,9 @@ export function ContactRuleEditor({
               type="number"
               min="0"
               max="43200"
+              required
               value={value.cooldown_minutes ?? 60}
-              onChange={(e) => change({ ...value, cooldown_minutes: e.target.valueAsNumber })}
+              onChange={(e) => change({ ...value, cooldown_minutes: draftNumber(e.currentTarget) })}
             />
           </label>
         </div>

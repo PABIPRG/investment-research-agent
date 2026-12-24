@@ -1,25 +1,21 @@
+.rise {
+  color: var(--hh-rise);
+}
+.fall {
+  color: var(--hh-fall);
+}
+.empty h2,
+.running h2,
+.operations > summary strong {
+  font-weight: 500;
+}
 .routeHeader {
   margin-bottom: 20px;
 }
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-  padding: 0 0 20px;
-  color: var(--hh-muted);
-  font-size: 0.9286rem;
-  line-height: 1.6;
-}
-.summary b {
-  margin-left: 8px;
-  color: var(--hh-ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 .empty h2 {
   margin: 0 0 8px;
-  font-size: 1.2857rem;
-  line-height: 1.5;
+  font-size: 1.1429rem;
+  line-height: 1.45;
 }
 .empty p {
   margin: 0 0 16px;
@@ -39,9 +35,9 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 6px;
-  font-size: 1rem;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: 1.1429rem;
+  line-height: 1.45;
+  font-weight: 500;
 }
 .backgroundHead p {
   margin: 0;
@@ -49,16 +45,10 @@
 .backgroundHead > button {
   flex-shrink: 0;
 }
-.status {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--hh-paper);
-  color: var(--hh-muted);
-  font-size: 0.8571rem;
-  line-height: 1.5;
-  font-weight: 400;
-}
 .background > :not(:first-child) {
+  margin-top: 20px;
+}
+.backgroundEmbedded > :not(:first-child) {
   margin-top: 20px;
 }
 .background details > summary,
@@ -68,12 +58,16 @@
   line-height: 1.5;
 }
 .history > summary {
-  font-weight: 600;
+  font-weight: 500;
 }
 .history[open] > summary {
   margin-bottom: 12px;
 }
 .background small {
+  display: block;
+  margin-top: 4px;
+}
+.backgroundEmbedded small {
   display: block;
   margin-top: 4px;
 }
@@ -93,10 +87,57 @@
   line-height: 1.5;
   margin: 0 0 12px;
 }
+.operations {
+  margin-top: 16px;
+}
+.operations > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.operations > summary > span {
+  display: inline-flex;
+  flex-direction: column;
+}
+.operations > summary small {
+  margin-top: 2px;
+}
+.operations > summary > b {
+  flex: none;
+  color: var(--hh-muted);
+  font-size: 0.8571rem;
+  font-weight: 400;
+}
+.operations[open] > summary {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hh-line);
+}
+.operations > :not(summary) {
+  margin-top: 16px;
+}
+.operations > :not(summary):first-of-type {
+  margin-top: 0;
+}
+.backgroundEmbedded {
+  min-width: 0;
+}
+.historyEmbedded {
+  padding-top: 12px;
+  border-top: 1px solid var(--hh-line);
+}
+.historyEmbedded > summary {
+  cursor: pointer;
+  font-size: 0.9286rem;
+  font-weight: 500;
+}
+.historyEmbedded[open] > summary {
+  margin-bottom: 12px;
+}
 @media (max-width: 600px) {
-  .summary {
-    gap: 12px 20px;
-  }
   header.routeHeader {
     align-items: flex-start;
     gap: 12px;
@@ -106,6 +147,9 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 12px;
+  }
+  .operations > summary {
+    align-items: flex-start;
   }
 }
 
@@ -120,4 +164,99 @@
 .proposal h2 {
   font-size: 1.1429rem;
   line-height: 1.5;
+}
+.choiceBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-sm, 8px);
+  background: var(--hh-paper);
+}
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+.choiceList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choiceBox :is(.choiceGrid, .choiceList) label {
+  min-height: 0;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.choiceBox p {
+  padding-top: 10px;
+  border-top: 1px solid var(--hh-line);
+}
+@media (max-width: 600px) {
+  .choiceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  main.strategyPage {
+    padding: 18px 16px;
+  }
+  .pageActions {
+    gap: 8px;
+  }
+}
+.mobileMenu {
+  display: none;
+}
+/* A collapsed in-app browser toolbar can cover the title even when the
+   whole dialog fits. Keep a second exit outside the scrolling tab content. */
+footer:has(> .mobileReturn) {
+  display: none;
+}
+@media (max-width: 600px), (pointer: coarse) and (max-width: 1100px) {
+  .detailTitle {
+    display: block;
+    max-height: 2.8em;
+    overflow-y: auto;
+  }
+  footer:has(> .mobileReturn) {
+    display: block;
+    padding: 8px 16px 12px;
+  }
+  footer > button.mobileReturn {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+@media (max-width: 600px) {
+  main.strategyPage {
+    padding: 16px 10px;
+  }
+  .pageActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .pageActions > button.desktopOnly {
+    display: none;
+  }
+  .pageActions > button.primaryAction {
+    min-height: 40px;
+    flex: 1;
+  }
+  .mobileMenu {
+    display: block;
+    flex: none;
+    margin-left: 0;
+  }
+  .mobileMenu summary {
+    width: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    border: 1px solid var(--hh-line);
+    border-radius: var(--hh-radius-md);
+    background: var(--hh-surface);
+  }
 }

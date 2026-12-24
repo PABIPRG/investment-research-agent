@@ -12,11 +12,13 @@ def _verification_outcome(out_summary: dict, min_oos: int) -> tuple[str, bool, s
     oos_n = int(out_summary.get('n_evaluated') or 0)
     oos_wr = out_summary.get('win_rate_pct')
     oos_avg = out_summary.get('avg_simulated_return_pct')
+    oos_portfolio = (out_summary.get('portfolio') or {}).get('portfolio_return_pct')
     if oos_n < min_oos:
         return ('insufficient', False, f'样本外成交不足({oos_n}<{min_oos})')
-    if oos_wr is not None and oos_avg is not None and (oos_wr >= 50.0) and (oos_avg > 0):
+    if (oos_wr is not None and oos_avg is not None and (oos_wr >= 50.0) and (oos_avg > 0)
+            and (oos_portfolio is None or oos_portfolio > 0)):
         return ('passed', True, '样本外胜率/均收益达标')
-    return ('not_passed', False, f'样本外未达标(wr={oos_wr}, avg={oos_avg})')
+    return ('not_passed', False, f'样本外未达标(wr={oos_wr}, avg={oos_avg}, portfolio={oos_portfolio})')
 
 def _ma(close, n: int):
     """n 日均线；min_periods=n 保证前 n 根为 NaN（warmup 期不误触发）。"""
@@ -92,8 +94,10 @@ def signal_series(df, kind: str, params: dict):
         raw[breakout] = 1.0
         raw[df['close'] < dn] = 0.0
         return raw.ffill().fillna(0.0).astype(int)
-    n = int(params.get('n', 10))
-    return (df['close'] > df['close'].shift(n)).fillna(0).astype(int)
+    if kind == 'momentum':
+        n = int(params.get('n', 10))
+        return (df['close'] > df['close'].shift(n)).fillna(0).astype(int)
+    raise ValueError(f'不支持的策略规则类型：{kind}')
 
 def _px(df, i: int) -> float:
     """第 i 根 bar 成交价：开盘优先，开盘 NaN（停牌）用收盘兜底。"""
@@ -113,6 +117,7 @@ def pd_notna(v) -> bool:
 
 def simulate_trades(df, sig, lot_size: int=100) -> list[dict]:
     """单标的逐 bar 状态机 → 已平仓成交列表。序列末尾仍持仓→最后收盘强平。
+    v1 保持分数股语义以冻结历史回测口径；``lot_size`` 仅保留签名兼容，整手约束由后续微结构引擎承担。
     返回每条 {ticker, entry_date, entry_price, exit_date, exit_price, bars_held,
     direction, ret_pct, exit_reason}。"""
     n = len(df)

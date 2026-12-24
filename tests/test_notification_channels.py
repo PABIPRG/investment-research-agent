@@ -10,7 +10,7 @@ class ChannelTests(unittest.TestCase):
     def setUp(self):
         fixtures.FollowupTests.setUp(self)
         # 渠道测试需要确定判断；使用报价夹具，不绕过未知财务口径准入。
-        self.scope=fixtures.QUOTE_SCOPE
+        fixtures.open_quotes(self)
     tearDown=fixtures.FollowupTests.tearDown
     create=fixtures.FollowupTests.create
     document=fixtures.FollowupTests.document

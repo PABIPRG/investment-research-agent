@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 from ..market.contracts import number, source_time
+from .instruments import instrument
 
 CN=ZoneInfo('Asia/Shanghai')
 
@@ -19,10 +20,20 @@ def dated(value):
     stamp=source_time(value)
     return datetime.fromisoformat(stamp).astimezone(CN) if stamp else None
 
+def _holding_quote(position, row, price):
+    """仅投影账户已准入的场内价。涨跌幅按同一行的有效昨收计算，单位为百分数。"""
+    previous = decimal(row.get('previous_close'))
+    change = None
+    if previous is not None and previous > 0 and row['units'].get('previous_close') == 'CNY/share':
+        change = number((price - previous) * 100 / previous)
+    return {'entity_id': position.get('entity_id'), 'identity_version': position.get('identity_version'),
+            'price': float(price), 'pct_change': change}
+
 def account_view(facts,market,*,now=None):
     now=now or datetime.now(timezone.utc)
     today=now.astimezone(CN).date()
     positions={p['ticker']:p for p in facts['holdings']}
+    descriptions={p['ticker']:p for p in facts.get('trades',[])+facts['holdings']}
     current={c:decimal(p['quantity']) for c,p in positions.items()}
     active=[t for t in facts['trades'] if not t.get('voided')]
     trades=[t for t in active if dated(t.get('traded_at')) and dated(t['traded_at']).date()==today]
@@ -45,26 +56,56 @@ def account_view(facts,market,*,now=None):
         before=(c.get('before') or {}).get('quantity',0);after=(c.get('after') or {}).get('quantity',0)
         if before!=after and (not stamp or stamp.date()>=today):daily_reason='当日手工校正过持仓数量，昨收基准待核对'
     needed=sorted(c for c in opening.keys()|current.keys() if current.get(c,0)>0 or opening.get(c,0)>0)
-    quotes={};warnings=[];sources=[]
+    quotes={};warnings=[];sources=[];quote_status='not_requested'
     if len(needed)>20:
+        quote_status='limit'
         warnings.append('本次账户行情最多覆盖20只证券，当前持仓超出边界，未展示部分合计')
     elif needed:
         try:
             request={'operation':'quotes','codes':needed,'asset_scope':'investment'}
             result=market.query(request)
             warnings.extend(result.get('warnings',[]))
-            rows=result.get('data',{}).get('items',[]) if result.get('status')=='ok' else []
+            quote_status=result['status'] if result.get('status') in ('ok','empty') else 'error'
+            rows=result.get('data',{}).get('items',[]) if quote_status=='ok' else []
             counts=Counter(r.get('code') for r in rows)
             for row in rows:
                 code=row.get('code');stamp=dated(row.get('as_of'));price=decimal(row.get('price'))
                 if code not in needed or counts[code]!=1 or not stamp or not price or price<=0 or row.get('units',{}).get('price')!='CNY/share':continue
+                description=descriptions.get(code,{})
+                legacy=instrument(code)
+                strict=bool(description.get('instrument_key') or legacy['asset_type']=='fund')
+                if row.get('price_type') not in (('exchange_last','exchange_close') if strict else (None,'exchange_last','exchange_close')):continue
+                if row.get('currency') not in (('CNY',) if strict else (None,'CNY')):continue
+                if row.get('adjustment') not in (('none','unadjusted') if strict else (None,'none','unadjusted')):continue
+                expected=description.get('instrument_key') or legacy['exchange']+':'+code
+                if (strict and row.get('instrument_key')!=expected) or (row.get('instrument_key') and row['instrument_key']!=expected):continue
+                if description.get('currency') not in (None,'unknown','CNY'):continue
                 if (stamp-now.astimezone(CN)).total_seconds()>30:continue
                 row=dict(row,stale=bool(result.get('stale') or row.get('stale') or (now.astimezone(CN)-stamp).total_seconds()>180))
                 quotes[code]=row
-                sources.append({'code':code,'source':row.get('source') or result.get('source'),'as_of':row.get('as_of'),'stale':row['stale']})
+                source = {
+                    'code': code, 'instrument_key': row.get('instrument_key'),
+                    'source': row.get('source') or result.get('source'),
+                    'as_of': row.get('as_of'), 'quote_as_of': row.get('as_of'),
+                    'fetched_at': row.get('fetched_at') or row.get('observed_at') or result.get('observed_at'),
+                    'price_type': row.get('price_type') or 'legacy_exchange_quote',
+                    'currency': row.get('currency') or 'CNY', 'unit': row.get('unit') or legacy['quantity_unit'],
+                    'adjustment': row.get('adjustment'), 'stale': row['stale'],
+                }
+                if code in positions:
+                    source.update(_holding_quote(positions[code], row, price))
+                sources.append(source)
         except Exception:
+            quote_status='error'
             warnings.append('行情读取失败，请重试；不表示市值为零')
     missing=[c for c in needed if c not in quotes]
+    covered=sum((q*decimal(quotes[c]['price']) for c,q in current.items() if c in quotes),Decimal(0))
+    covered_count=sum(1 for c in current if c in quotes)
+    fresh_count=sum(1 for c in current if c in quotes and not quotes[c]['stale'])
+    coverage={'status':'complete' if fresh_count==len(current) else 'partial' if covered_count else 'unknown',
+              'requested_count':len(current),'covered_count':covered_count,'fresh_count':fresh_count,
+              'missing_codes':[c for c in current if c not in quotes],
+              'stale_codes':[c for c in current if c in quotes and quotes[c]['stale']]}
     market_value=Decimal(0)
     for code,q in current.items():
         if code not in quotes:market_value=None;break
@@ -89,5 +130,7 @@ def account_view(facts,market,*,now=None):
     daily=metric(reason=daily_reason) if daily_reason else metric(pnl,'stale' if any(r['stale'] for r in quotes.values()) else 'ok','按昨收数量、当前报价、当日已记录成交与费用计算；不含未录入分红税费')
     return {'fact_version':facts['version'],'observed_at':now.isoformat(),'holdings_status':facts['holdings_status'],
             'holdings_count':len(positions),'watchlist_count':len(facts['watchlist']),
-            'market_value':mv,'holding_cost':cost,'daily_pnl':daily,'sources':sources,'missing_codes':missing,
+            'market_value':mv,'covered_market_value':metric(covered,'stale' if coverage['stale_codes'] else 'ok','仅已覆盖证券，不是账户总值') if covered_count or not current else metric(reason='无可用场内报价'),
+            'coverage':coverage,'daily_coverage':{'status':'unknown' if daily['value'] is None else 'partial' if daily['status']=='stale' else 'complete','reason':daily['reason']},
+            'holding_cost':cost,'daily_pnl':daily,'quote_status':quote_status,'sources':sources,'missing_codes':missing,
             'warnings':warnings,'scope_note':'按已录入的持仓统计。'}

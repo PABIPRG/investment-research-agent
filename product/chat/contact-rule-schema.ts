@@ -1,3 +1,5 @@
+import { pointDirections } from '../index-alert.js'
+
 const numeric = {
   type: 'object',
   additionalProperties: false,
@@ -56,7 +58,7 @@ export const contactRuleSchema = {
   type: 'object',
   additionalProperties: false,
   description:
-    '程序可执行的联系规则。必须向用户用自然语言展示并确认，不从联系备注暗自推断阈值；数值仅支持 market_quote / market_technical 提供的对应指标。',
+    '程序可执行的联系规则。用自然语言向用户展示并确认，不从备注推断阈值。数值条件使用当前行情或技术范围提供的指标。已确认且支持 market_quote 的指数使用 condition、单个 numeric、price 和正数点位，比较符只用 >=、>、<=、<，notify_on 使用 transition。单位由程序根据标的确定。',
   properties: {
     mode: {
       type: 'string',
@@ -88,7 +90,17 @@ const metrics: Record<string, string> = {
   rsi_14: 'RSI(14)',
   macd_hist: 'MACD 柱',
 }
-export function describeContactRule(rule: any): string {
+export function describeContactRule(rule: any, indexLabel?: string): string {
+  if (indexLabel) {
+    const c = rule.condition
+    const gap = rule.cooldown_minutes ?? 60
+    return [
+      `${indexLabel}点位${pointDirections[c.operator]} ${c.threshold} 点时提醒。`,
+      '盘中每分钟检查。首次检查已满足就提醒，持续满足不重复。',
+      gap ? `离开后再次满足，最短提醒间隔 ${gap} 分钟。` : '离开后再次满足时提醒。',
+      '行情过期时等待更新。',
+    ].join('\n')
+  }
   if (!rule) return '有证据的重要变化时联系'
   const describe = (c: any): string =>
     c?.type === 'numeric'

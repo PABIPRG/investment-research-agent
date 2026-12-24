@@ -1,34 +1,50 @@
-/* Shared field treatment for product forms and settings sections. */
-.controls button {
+/* Product button defaults stay below component styles. Native switches and tabs
+   have their own sizing, focus, selection and hover behavior. */
+:where(.buttons) button:where(:not([role='switch'], [role='tab'])) {
+  box-sizing: border-box;
   font: inherit;
+  line-height: 1.4;
   cursor: pointer;
-  border: 1px solid var(--hh-line);
-  border-radius: 999px;
-  corner-shape: round;
-  padding: 7px 14px;
-  min-height: 36px;
-  background: var(--hh-surface);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--hh-radius-md);
+  padding: 6px 14px;
+  background: transparent;
   color: var(--hh-ink);
 }
-.controls button:disabled {
+:where(.buttons) button:where(:not([class], [role])) {
+  min-height: var(--hh-control-height, 36px);
+}
+:where(.buttons) button:where(:not([role='switch'], [role='tab'])):disabled {
   opacity: 0.5;
   cursor: default;
 }
-.controls
-  button:not(:disabled):not([data-variant='primary']):not([aria-pressed='true']):not(
-    [aria-selected='true']
-  ):hover {
-  background: var(--hh-paper);
+:where(.buttons) button[data-variant='primary'] {
+  background: var(--hh-action);
+  border-color: transparent;
+  color: var(--hh-on-action);
+  font-weight: 500;
 }
-.controls button[data-variant='primary'] {
-  background: var(--hh-accent);
-  border-color: var(--hh-accent);
-  color: var(--hh-on-accent);
-  font-weight: 600;
+@media (hover: hover) {
+  :where(.buttons) button:where(:enabled:hover:not([role], [data-variant], [aria-pressed='true'])) {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+  :where(.buttons) button[data-variant='primary']:enabled:hover {
+    background: var(--dsw-alias-button-primary-hover);
+  }
 }
-.controls button[data-variant='danger'] {
+:where(.buttons) button[data-variant='danger'] {
   color: var(--hh-danger);
   border-color: currentColor;
+}
+
+/* Opt in only for pressable choices. Navigation and native components own their state. */
+button.toggle[aria-pressed='true'] {
+  background: var(--dsw-alias-button-ghost-active-fill);
+  border-color: var(--dsw-alias-button-ghost-active-border);
+  color: var(--hh-ink);
+}
+.controls {
+  composes: buttons;
 }
 .controls
   :where(input:not([type='checkbox']):not([type='radio']):not([type='file']), textarea, select) {
@@ -38,12 +54,10 @@
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--hh-line);
-  border-radius: 0;
+  border-radius: var(--hh-radius-md);
   background: var(--hh-surface);
   color: var(--hh-ink);
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
+  font: 1rem/1.5 var(--dsw-font-family);
   box-shadow: none;
 }
 .controls :is(input, textarea)::placeholder {
@@ -57,31 +71,91 @@
   opacity: 0.65;
 }
 .controls input:is([type='checkbox'], [type='radio']) {
-  accent-color: var(--hh-accent);
   flex: none;
   width: 16px;
   height: 16px;
   margin: 2px 0;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+.controls input:is([type='checkbox'], [type='radio']):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .controls input:not([type='checkbox']):not([type='radio']):not([type='file']) {
   -webkit-appearance: none;
   appearance: none;
 }
+.controls input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.controls input[type='number']::-webkit-inner-spin-button,
+.controls input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 .controls textarea {
   min-height: 88px;
   resize: vertical;
-}
-.controls select {
-  -webkit-appearance: none;
-  appearance: none;
-  padding-right: 36px;
 }
 .select {
   position: relative;
   display: block;
   min-width: 0;
 }
-.select > svg {
+.selectNative {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.select .selectTrigger {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 36px 8px 12px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-md);
+  corner-shape: auto;
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  font: 1rem/1.5 var(--dsw-font-family);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.select .selectTrigger:hover:enabled {
+  border-color: var(--dsw-alias-border-l4);
+}
+.select .selectTrigger:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+.select .selectTrigger:disabled {
+  color: var(--hh-muted);
+  background: var(--hh-paper);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.select .selectTrigger[data-placeholder='true'] {
+  color: var(--hh-muted);
+}
+.selectLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selectArrow {
   position: absolute;
   right: 12px;
   top: 50%;
@@ -90,9 +164,94 @@
   transform: translateY(-50%);
   pointer-events: none;
   color: var(--hh-muted);
+  transition: transform 0.15s ease;
+}
+.selectTrigger[aria-expanded='true'] .selectArrow {
+  transform: translateY(-50%) rotate(180deg);
+}
+.selectMenu {
+  position: fixed;
+  inset: auto;
+  z-index: 9999;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  border-radius: var(--hh-radius-md, 12px);
+  border: 0;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-panel);
+}
+.select .selectOption {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--hh-radius-md);
+  corner-shape: auto;
+  background: transparent;
+  color: var(--hh-ink);
+  font: 0.9286rem/1.4 var(--dsw-font-family);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.select .selectOption:disabled {
+  color: var(--hh-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.select .selectOption[data-active='true']:enabled {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.selectCheck {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  height: 15px;
+  color: var(--hh-muted);
+  pointer-events: none;
+}
+.searchField > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px 8px 34px;
+  border: 1px solid var(--hh-line);
+  border-radius: var(--hh-radius-md);
+  background: var(--hh-surface);
+  color: var(--hh-ink);
+  font: 1rem/1.5 var(--dsw-font-family);
+  -webkit-appearance: none;
+  appearance: none;
+  box-shadow: none;
+}
+.searchField[data-compact] > input {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  font-size: 0.9286rem;
 }
 @media (max-width: 600px) {
-  .controls button {
+  :where(.buttons) button:where(:not([class], [role])) {
     min-height: 40px;
   }
   .controls :where(input:not([type='checkbox']):not([type='radio']), textarea, select) {

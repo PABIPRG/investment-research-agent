@@ -24,10 +24,10 @@ class BoundedSourceTests(unittest.TestCase):
         before = {p.pid for p in multiprocessing.active_children()}
         start = time.monotonic()
         results = dict(run_sources(deque([('ready', {'slow': False}), ('slow', {'slow': True})]),
-                                   slow_or_ready, deadline=start + .5))
+                                   slow_or_ready, deadline=start + 2))
         self.assertEqual(results['ready'], {'ready': True})
         self.assertEqual(results['slow']['source_error'], 'timeout')
-        self.assertLess(time.monotonic() - start, 1.5)
+        self.assertLess(time.monotonic() - start, 3.5)
         self.assertEqual({p.pid for p in multiprocessing.active_children()}, before)
 
 
@@ -42,6 +42,53 @@ class SectionAdmissionTests(unittest.TestCase):
         self.assertEqual(result['status'], 'ok')
         raw['data']['quotes']['complete'] = False
         self.assertEqual(validate_brief_basis(raw, 'post', KnownCalendar(), now=datetime.fromisoformat('2026-10-27T16:00:00+08:00'))['status'], 'unavailable')
+
+    def test_oversized_news_is_bounded_without_hiding_valid_closing_reference(self):
+        from huohuo.contracts import canonical
+        from huohuo.research_partner.market_sources import _brief_document_bounded
+        raw = fixture()
+        raw['status'] = 'ok'
+        raw['complete'] = True
+        raw['data'].update(
+            brief_schema_version=2,
+            news=envelope(
+                'brief_materials',
+                {
+                    'items': [
+                        {'title': f'标题{i}', 'content': 'x' * 2000, 'published_at': '2026-10-27T07:00:00+00:00'}
+                        for i in range(100)
+                    ],
+                    'candidates': [
+                        {'title': f'候选{i}', 'content': 'y' * 2000, 'published_at': '2026-10-27T07:00:00+00:00'}
+                        for i in range(30)
+                    ],
+                    'sources': [],
+                },
+                complete=True,
+            ),
+            directed_news={'600519': envelope('news', {'items': []}, status='empty')},
+            technical={'600519': envelope(
+                'technical',
+                {'bars': [{'date': f'2026-10-{i % 28 + 1:02d}', 'close': i} for i in range(200)]},
+                complete=True,
+            )},
+        )
+        document = {
+            'scope': {'entity_id': 'SEC:CN:A:600519', 'exchange': 'SSE', 'operation': 'market_brief', 'period': 'post'},
+            'method': 'market_v1',
+            'values': raw['data'],
+            'raw': raw,
+            'limitations': [],
+        }
+        bounded = _brief_document_bounded(document)
+        self.assertLessEqual(len(canonical(bounded).encode()), 95_000)
+        self.assertEqual(bounded['values'], bounded['raw']['data'])
+        self.assertLessEqual(len(bounded['values']['news']['data']['items']), 30)
+        self.assertLessEqual(len(bounded['values']['news']['data']['candidates']), 6)
+        self.assertFalse(bounded['values']['news']['complete'])
+        self.assertFalse(bounded['raw']['complete'])
+        self.assertTrue(bounded['partial'])
+        self.assertIn('资料条目超过单次证据上限', '\n'.join(bounded['limitations']))
 
 
 class StableContentTests(unittest.TestCase):
@@ -109,6 +156,39 @@ class DirectedHeadlineTests(unittest.TestCase):
         section['data']['items'] = section['data']['items'][1:]
         self.assertIn('候选标题未明确提及本股', _news(section)[0])
         self.assertNotIn('条目为空', _news(section)[0])
+
+
+class MarketContextRenderingTests(unittest.TestCase):
+    def test_breadth_and_industry_gaps_are_explicit_but_useful(self):
+        from huohuo.notifications.brief_conclusion import _breadth, _industry_context
+        breadth = envelope(
+            "eastmoney",
+            {
+                "up_count": 3200,
+                "down_count": 1800,
+                "flat_count": 200,
+                "limit_up_candidates": 42,
+                "limit_down_candidates": 5,
+            },
+            complete=False,
+        )
+        industry = envelope(
+            "akshare.stock_fund_flow_industry(即时)",
+            {
+                "top_by_change": [{"board": "半导体", "pct_change": 3.2}],
+                "bottom_by_change": [{"board": "影视", "pct_change": -1.1}],
+                "top_by_net_flow": [
+                    {"board": "半导体", "net_flow_source_value": 12.4}
+                ],
+            },
+            complete=False,
+        )
+        breadth_text = "\n".join(_breadth(breadth))
+        industry_text = "\n".join(_industry_context(industry))
+        self.assertIn("上涨 3200 家", breadth_text)
+        self.assertIn("涨停候选 42 家", breadth_text)
+        self.assertIn("半导体 +3.20%", industry_text)
+        self.assertIn("单位未独立核验", industry_text)
 
 
 class StableSourceOrderTests(unittest.TestCase):

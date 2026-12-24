@@ -17,8 +17,11 @@ def changes(before,plan):
             output.append({'category':'holdings','kind':'补记历史成交','name':item['name'],'code':item['ticker'],'before':None,
                 'after':{key:item[key] for key in ('side','quantity','price','fees','traded_at','affects_holdings')}})
     for item in plan['strategies']:
-        output.append({'category':'strategies','kind':'待重新验证候选','name':item['name'],'before':None,
-            'after':{key:item[key] for key in ('kind','params','symbols','rationale','status')}})
+        runtime=(item.get('restore') or {}).get('mode')=='complete'
+        output.append({'category':'strategies','kind':'恢复完整运行态' if runtime else '待重新验证候选','name':item['name'],'before':None,
+            'after':{**{key:item[key] for key in ('kind','params','symbols','rationale','status')},
+                     **({'inherits':item.get('mutated_from')} if item.get('mutated_from') else {}),
+                     **({'restore':item['restore']} if runtime else {})}})
     for item in plan['mandates']:
         revision=next(x for x in item['revisions'] if x['revision']==item['mandate']['current_revision'])
         output.append({'category':'mandates','kind':'暂停迁入','name':revision['goal'],'before':None,

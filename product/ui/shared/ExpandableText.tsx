@@ -1,3 +1,4 @@
+import { useText } from '../i18n/useText.js'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { DetailPanel } from '../DetailPanel.js'
 import css from './ExpandableText.module.css'
@@ -7,12 +8,15 @@ export function ExpandableText({
   label,
   lines = 2,
   tone = 'body',
+  title,
 }: {
   text: string
   label: string
-  lines?: 1 | 2
+  lines?: 1 | 2 | 3
   tone?: 'body' | 'muted' | 'strong'
+  title?: string
 }) {
+  const t = useText()
   const preview = useRef<HTMLSpanElement>(null)
   const [clipped, setClipped] = useState(false),
     [open, setOpen] = useState(false)
@@ -37,7 +41,7 @@ export function ExpandableText({
           ref={preview}
           className={css.preview}
           data-lines={lines}
-          title={clipped ? text : undefined}
+          title={title || (clipped ? text : undefined)}
         >
           {text}
         </span>
@@ -45,16 +49,16 @@ export function ExpandableText({
           <button
             type="button"
             className={css.reveal}
-            aria-label={`查看完整${label}`}
+            aria-label={t('text.viewLabel', { label })}
             aria-haspopup="dialog"
             onClick={() => setOpen(true)}
           >
-            查看全文
+            {t('text.view')}
           </button>
         )}
       </span>
       {open && (
-        <DetailPanel compact title={`完整${label}`} close={() => setOpen(false)}>
+        <DetailPanel compact title={t('text.full', { label })} close={() => setOpen(false)}>
           <p className={css.fullText}>{text}</p>
         </DetailPanel>
       )}

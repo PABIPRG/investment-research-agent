@@ -7,9 +7,11 @@ from .baseline_policy import requires_comparison_baseline
 from .market_sources import MARKET_OPERATIONS, collect_market
 from .market_freshness import fresh_for_contact
 from .sources import trigger
+from .intraday import defer_before_start
 
 POLICY = 'hook-model-gate-v1'
 _DETAILS = {
+    'intraday_deferred': '尚未开始的行情任务已归还队列，开市后继续',
     'missing_trusted_trigger': '缺少可信的明确研究请求或委托触发事件',
     'missing_active_hook': '任务没有绑定有效的 Hook 事件',
     'hook_dependency_not_matched': '事件没有命中当前委托的对象或依赖',
@@ -79,7 +81,7 @@ def _origin(server, db, row):
     if rev is None:
         return deny('hook_revision_missing')
     scope = json.loads(row['scope'])
-    if not source_event_is_current(db, event.event_id):
+    if not source_event_is_current(db, job.checkpoint.get('initial_quote_event', event.event_id)):
         return deny('source_superseded')
     if scope.get('kind') == 'strategy':
         return _strategy_origin(server, row, job, event, base)
@@ -181,6 +183,11 @@ def admit(server, attempt, token, phase):
         if row['principal'] != server.config['principal']:
             raise PermissionError('wrong owner')
         decision = _origin(server, db, row)
+        # 已核实来源归属、但认领后恰好休市的报价复核，先归还队列等新行情。
+        if ((decision['mode'] != 'blocked' or decision['reason'] == 'hook_source_stale_or_unknown')
+                and decision.get('mandate_id')
+                and defer_before_start(server.mandates, db, a, row)):
+            decision.update(mode='blocked', reason='intraday_deferred', detail=_DETAILS['intraday_deferred'])
         decision.update(execution_id=row['id'], attempt_id=attempt, phase=phase, lease_until=a['lease_until'])
         if decision['mode'] == 'model':
             # 同一业务执行不因新 attempt、超时或丢失准入响应再次取得提交资格。
@@ -204,6 +211,8 @@ def run_program(server, attempt, token, loader=None):
         if a['result_hash']:
             return repo.finish(attempt, token, json.loads(row['result']))
     decision = admit(server, attempt, token, 'prepare')
+    if decision['reason'] == 'intraday_deferred':
+        return {'status': 'queued', 'execution_id': decision['execution_id']}
     if decision['mode'] != 'program':
         raise Invalid('任务未获程序执行资格')
     if decision['reason'] == 'position_rule':

@@ -1,5 +1,7 @@
 import { arrivalStatus, canRetryBaseline } from '../shell/arrival-model.js'
 import type { FailureHandling, MandateView } from './model.js'
+import { intradayProgress } from './triggers.js'
+import { isIndexScope } from '../../index-alert.js'
 export type RecoveryCommand = {
   action: NonNullable<FailureHandling['recovery_action']>
   mandate_id: string
@@ -43,6 +45,7 @@ export function sameRecovery(item: MandateView, confirmed: RecoveryCommand): boo
 
 export function detailScope(item: MandateView) {
   const { operation, period } = item.revision.scope
+  if (isIndexScope(item.revision.scope)) return '盘中指数点位'
   if (operation === 'market_brief')
     return period === 'pre' ? '盘前资料' : period === 'post' ? '盘后资料' : '盘前 / 盘后资料'
   return (
@@ -87,18 +90,28 @@ export function detailProgress(item: MandateView) {
     : []
   const priceDecision =
     matches.length === 1 ? item.decisions?.find((d) => d.job_id === matches[0].job_id) : undefined
-  const priceLabels: Record<string, [string, string]> = {
-    met: ['上次核对已达到提醒价', '程序已按该次来源报价核对条件，是否送达请查看提醒记录。'],
-    unmet: ['上次核对尚未到价', '该次有效报价未满足条件，后续仍按约检查。'],
-    unknown: ['上次价格条件尚不能判断', '该次资料不足或无法核验，不当作已经满足或尚未到价。'],
-  }
+  const priceLabels: Record<string, [string, string]> = isIndexScope(item.revision.scope)
+    ? {
+        met: ['上次核对已达到提醒点位', '是否送达请查看提醒记录。持续满足时不重复提醒。'],
+        unmet: ['上次核对尚未达到提醒点位', '该次指数点位未满足条件，后续仍按约检查。'],
+        unknown: ['上次点位暂不能核实', '等待下一份有效的指数行情。'],
+      }
+    : {
+        met: ['上次核对已达到提醒价', '程序已按该次来源报价核对条件，是否送达请查看提醒记录。'],
+        unmet: ['上次核对尚未到价', '该次有效报价未满足条件，后续仍按约检查。'],
+        unknown: ['上次价格条件尚不能判断', '该次资料不足或无法核验，不当作已经满足或尚未到价。'],
+      }
   const price =
     latest?.status === 'succeeded' && item.execution_mode === 'program_price' && priceDecision
       ? priceLabels[priceDecision.condition_result]
       : undefined
-  const [title, detail] = price || [baseTitle, baseDetail]
+  const monitoring = intradayProgress(item)
+  const [title, detail] = monitoring
+    ? [monitoring.title, monitoring.detail]
+    : price || [baseTitle, baseDetail]
   return {
-    risk: item.position_risk ? arrivalStatus(item) : undefined,
+    risk: item.position_risk && !monitoring ? arrivalStatus(item) : undefined,
+    monitoring,
     latest,
     previous,
     title,

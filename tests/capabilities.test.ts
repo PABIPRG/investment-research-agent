@@ -3,6 +3,56 @@ import assert from 'node:assert/strict'
 import { readCapabilityCatalog } from '../product/ui/capabilities/catalog.js'
 import { allowedChatToolNames } from '../product/chat/tools.js'
 import { chatSkillNames } from '../product/chat/policy.js'
+import { installChatGuard } from '../product/chat/guard.js'
+
+test('保留 DSH 的提问和 Skill 入口，研究文件通过成果工具交付', async () => {
+  const { items } = await readCapabilityCatalog('http://127.0.0.1:18840', 'fixture')
+  let check!: (call: { name: string; arguments: object }) => string | undefined
+  let created!: (event: any) => void
+  let agentTools: string[] = []
+  installChatGuard({
+    tools: {
+      guard: (fn: typeof check) => {
+        check = fn
+      },
+    },
+    on: (name: string, fn: typeof created) => {
+      if (name === 'agent/created') created = fn
+    },
+  } as any)
+  created({
+    agent: {
+      ctx: {
+        tools: {
+          restrict: ({ allow }: { allow: string[] }) => {
+            agentTools = allow
+          },
+        },
+      },
+    },
+  })
+  for (const name of ['ask_user_question', 'skill', 'create_research_file', 'read_research_file',
+    'read', 'read_image', 'write', 'edit', 'present']) {
+    assert.ok(
+      items.some((item) => item.id === name && item.status === 'registered'),
+      name,
+    )
+    assert.ok(agentTools.includes(name), name)
+    assert.equal(
+      check({ name, arguments: name === 'skill' ? { name: 'huohuo-deliverables' } : {} }),
+      undefined,
+    )
+  }
+  for (const name of ['bash', 'pwsh', 'run_code', 'subagent']) {
+    assert.ok(!agentTools.includes(name))
+    assert.equal(check({ name, arguments: {} }), 'HUOHUO_CHAT_TOOL_NOT_ALLOWED')
+  }
+  for (const item of ['huohuo-deliverables', 'create_research_file']) {
+    const purpose = items.find((entry) => entry.id === item)!.description
+    for (const type of ['HTML', 'SVG', 'CSV', 'JSON', 'Excel'])
+      assert.ok(purpose.includes(type), type)
+  }
+})
 
 test('能力目录使用当前装配和允许名单，不包含未整合工具或凭据', async () => {
   const data = await readCapabilityCatalog('http://127.0.0.1:18840', 'test-private-token')

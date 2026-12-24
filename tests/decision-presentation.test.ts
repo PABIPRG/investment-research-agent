@@ -18,6 +18,14 @@ const decision = (detail: string, state = 'unmet') =>
     decision: 'suppress',
     reason_code: 'no_material_change',
   }) as ContactDecision
+test('指数改约后，旧提醒仍从当时的快照读取点位单位', () => {
+  const history = { ...current, results: [{ job_id: 'index', stale: false,
+    structured_result: { price_snapshot: { revision: 1, unit: 'point' } } }] } as unknown as MandateView
+  const p = decisionPresentation(history, { ...decision('price=3490 <= 3500 -> 满足', 'met'), job_id: 'index' })
+  assert.match(p.title, /点位/)
+  assert.match(p.conditions[0], /3490 点.*3500 点/)
+  assert.doesNotMatch(p.conditions[0], /股价|元/)
+})
 test('价格判断优先翻译该次持久记录，不套用当前约定或研究执行摘要', () => {
   const p = decisionPresentation(
     current,
@@ -43,6 +51,10 @@ test('命中的条件保留实际方向、负数和数值，不把缺失和错�
   const p = decisionPresentation(current, decision('pct_change=-3.5 <= -3 -> 满足', 'met'))
   assert.deepEqual(p.conditions, ['涨跌幅 -3.5%，达到不高于 -3%的条件'])
   assert.match(decisionPresentation(current, decision('provider_failed', 'unknown')).next, /资料/)
+  assert.doesNotMatch(
+    decisionPresentation(current, decision('provider_failed', 'unknown')).next,
+    /资料缺口/,
+  )
   assert.doesNotMatch(
     decisionPresentation(current, decision('provider_failed', 'error')).next,
     /无需/,

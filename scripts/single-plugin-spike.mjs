@@ -10,7 +10,9 @@ const home = join(root, 'home'), dshHome = join(root, 'dsh')
 await mkdir(root, { recursive: true, mode: 0o700 })
 await mkdir(home, { recursive: true, mode: 0o700 })
 const host = join(root, 'host/node_modules/@deepseek-ai/dsh/lib/bin.js')
-const profile = join(dshHome, 'profiles/web')
+const profileName = process.env.HUOHUO_SPIKE_PROFILE ?? 'web'
+assert.ok(['web', 'huohuo'].includes(profileName))
+const profile = join(dshHome, 'profiles', profileName)
 const installed = join(profile, 'node_modules/@pab-iprg/huohuo-dsh')
 const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
 assert.equal(manifest.name, '@pab-iprg/huohuo-dsh')
@@ -47,7 +49,7 @@ ${modelPhase ? '' : `- id: agent-default-model
     - id: single-plugin-fixture
       name: ${JSON.stringify(join(source, phase7 ? 'lib/tests/phase4-model.js' : phase5 ? 'lib/tests/phase5-model.js' : phase4 ? 'lib/tests/phase4-model.js' : modelPhase ? 'lib/tests/phase3-model.js' : 'lib/tests/single-plugin-model.js'))}
 `, { mode: 0o600 })
-const child = spawn(process.execPath, [host, '--profile', 'web', '--patch', overlay, '--host', '127.0.0.1', '--port', process.env.HUOHUO_SPIKE_WEB_PORT ?? '19257', '--no-open'], {
+const child = spawn(process.execPath, [host, profileName, '--patch', overlay, '--host', '127.0.0.1', '--port', process.env.HUOHUO_SPIKE_WEB_PORT ?? '19257', '--no-open'], {
   cwd: root, stdio: ['pipe', 'pipe', 'pipe'], env: {
     PATH: process.env.PATH, HOME: home, TMPDIR: root, LANG: 'en_US.UTF-8',
     DSH_HOME: dshHome, DSH_TELEMETRY_DISABLED: '1', HUOHUO_SKILLS_PROOF: join(root, 'chat-proof.jsonl'),

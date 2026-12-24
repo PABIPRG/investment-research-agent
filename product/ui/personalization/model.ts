@@ -24,6 +24,7 @@ export type Learning = {
 }
 export type Personalized = {
   version: number
+  guidance?: { text?: string; updated_at?: string }
   learning: Learning
   profile_is_explicit: boolean
   notice: string
@@ -49,7 +50,13 @@ export type Personalized = {
 }
 export type PersonalPreview = {
   preview_id: string
-  payload: { action: string; enabled?: boolean; card_id?: string; sentiment?: string }
+  payload: {
+    action: string
+    enabled?: boolean
+    guidance?: string
+    card_id?: string
+    sentiment?: string
+  }
   before: Personalized
   after: Personalized
 }

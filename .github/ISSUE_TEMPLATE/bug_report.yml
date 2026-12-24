@@ -23,7 +23,7 @@ body:
     attributes:
       label: 系统与环境版本
       description: 操作系统与架构、Node.js 版本、DSH 版本、包版本号
-      placeholder: "例如：macOS 15 arm64 / Node v24.15.0 / DSH 0.2.1-rc.2 / huohuo-dsh 0.1.0-preview.13"
+      placeholder: "例如：macOS 15 arm64 / Node v24.15.0 / DSH 0.2.1-rc.2 / huohuo-dsh 0.1.0-preview.23"
     validations:
       required: true
   - type: textarea

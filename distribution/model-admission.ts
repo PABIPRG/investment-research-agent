@@ -25,6 +25,8 @@ export async function modelAdmission(config: Instance, job: Attempt, phase: Phas
 }
 
 export async function rejectModel(config: Instance, job: Attempt, decision: Admission, strategy = false): Promise<void> {
+  // 侧车已经撤销本次租约并保留原执行。不能再用旧租约把等待开市写成失败。
+  if (!strategy && decision.mode === 'blocked' && decision.reason === 'intraday_deferred') return
   const path = `/worker/attempts/${encodeURIComponent(job.attempt_id)}`
   const error = `后台模型未获准入：${decision.detail || decision.reason}。未调用模型；请核对委托触发约定或资料状态。`
   await request(config, path + (strategy ? '/strategy-result' : '/finish'), { status: 'failed', error, ...(!strategy ? { failure_code: 'model_admission_blocked' } : {}) }, 'worker', job.lease_token)

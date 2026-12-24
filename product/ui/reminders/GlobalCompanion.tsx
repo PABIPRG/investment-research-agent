@@ -1,19 +1,21 @@
 import { useReminderLayer } from './useReminderLayer.js'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Mascot } from '../shell/Mascot.js'
 import { useCompanionPresentation } from '../shell/companion-presentation.js'
 import { useReminders, respondReminder, reminderPresented, markReminderPresented } from './store.js'
 import { ReminderCard } from './ReminderCard.js'
 import { useActorPosition } from './useActorPosition.js'
-import { useComposerClearance, useQuestionOpen } from './useReminderPlacement.js'
+import { useComposerClearance, useCompactReminder } from './useReminderPlacement.js'
 import css from './Reminder.module.css'
 import { respondAttention, attentionTarget } from './attention.js'
 export function GlobalCompanion({
   panel,
   select,
+  mobileHeader,
 }: {
   panel: string | null
   select: (id: string | null) => void
+  mobileHeader?: (reminders: ReactNode) => ReactNode
 }) {
   const chat = useCompanionPresentation(),
     reminders = useReminders()
@@ -77,12 +79,13 @@ export function GlobalCompanion({
     if (expanded === 'closed' && item && !dismissed.current.has(item.id)) setExpanded('auto')
   }, [item?.id])
   useEffect(() => setExpanded((value) => (value === 'open' ? 'auto' : value)), [panel])
-  const question = useQuestionOpen()
+  const compact = useCompactReminder()
   const collapsed =
     expanded === 'closed' ||
-    (expanded === 'auto' && (panel === 'huohuo-activity' || (panel === null && question)))
+    (expanded === 'auto' &&
+      (panel === 'huohuo-activity' || (panel === null ? compact : !!mobileHeader)))
   // A folded stack is only a badge; the companion goes back to its usual place.
-  const card = !!item && !collapsed
+  const card = !!item && !collapsed && !(mobileHeader && blocked)
   useComposerClearance(layer, !!item && panel === null)
   useActorPosition(actor, {
     reminder: card,
@@ -112,59 +115,66 @@ export function GlobalCompanion({
       const target = new URLSearchParams({ 'huohuo-view': 'mandates', mandate: item.mandate_id })
       if (item.decision_id) target.set('decision', item.decision_id)
       location.hash = target.toString()
-    } else select('huohuo-notifications')
+    } else if (item.kind === 'strategy' || item.kind === 'evolution') select('huohuo-evolution')
+    else select('huohuo-notifications')
     fold()
   }
-  return (
-    <div
-      ref={layer}
-      className={css.layer}
-      data-reminder-phase={item ? shownPhase : returningNow ? 'returning' : undefined}
+  const badge = item && collapsed && !(mobileHeader && blocked) && (
+    <button
+      type="button"
+      className={mobileHeader ? css.headerBadge : css.badge}
+      data-huohuo-reminder="collapsed"
+      onClick={() => setExpanded('open')}
+      aria-label={`展开火火提醒，共 ${reminders.pending.length} 条`}
     >
-      <div
-        ref={actor}
-        className={css.actor}
-        data-huohuo-global-companion
-        data-moving={returningNow || (card && shownPhase === 'moving')}
-        style={{ visibility: card || chatVisible ? undefined : 'hidden' }}
-      >
-        <Mascot
-          motion={
-            card ? (shownPhase === 'knocking' ? 'gentle_knock' : 'awaiting_reply') : chat.motion
-          }
-          arrival={!item && chat.arrival}
-          visible={card || chatVisible}
-          onState={setReady}
-        />
-      </div>
-      {item && collapsed && (
-        <button
-          type="button"
-          className={css.badge}
-          data-huohuo-reminder="collapsed"
-          onClick={() => setExpanded('open')}
-          aria-label={`展开火火提醒，共 ${reminders.pending.length} 条`}
+      {mobileHeader && reminders.pending.length > 99 ? '99+' : reminders.pending.length} 条提醒
+    </button>
+  )
+  return (
+    <>
+      {mobileHeader?.(badge)}
+      <div className={css.stage}>
+        <div
+          ref={actor}
+          className={css.actor}
+          data-huohuo-global-companion
+          data-moving={returningNow || (card && shownPhase === 'moving')}
+          style={{ visibility: card || chatVisible ? undefined : 'hidden' }}
         >
-          {reminders.pending.length} 条提醒
-        </button>
-      )}
-      {item && !collapsed && (
-        <ReminderCard
-          item={item}
-          count={reminders.pending.length}
-          blocked={blocked}
-          respond={fold}
-          visit={visit}
-          snooze={
-            item.attention_id
-              ? async () => {
-                  await respondAttention(item.attention_id!, 'snooze')
-                  fold()
-                }
-              : undefined
-          }
-        />
-      )}
-    </div>
+          <Mascot
+            motion={
+              card ? (shownPhase === 'knocking' ? 'gentle_knock' : 'awaiting_reply') : chat.motion
+            }
+            arrival={!item && chat.arrival}
+            visible={card || chatVisible}
+            onState={setReady}
+          />
+        </div>
+      </div>
+      <div
+        ref={layer}
+        className={css.layer}
+        data-reminder-phase={item ? shownPhase : returningNow ? 'returning' : undefined}
+      >
+        {!mobileHeader && badge}
+        {item && card && (
+          <ReminderCard
+            item={item}
+            count={reminders.pending.length}
+            blocked={blocked}
+            respond={fold}
+            visit={visit}
+            snooze={
+              item.attention_id
+                ? async () => {
+                    await respondAttention(item.attention_id!, 'snooze')
+                    fold()
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
+    </>
   )
 }

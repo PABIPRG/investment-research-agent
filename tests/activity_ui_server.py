@@ -43,6 +43,7 @@ api.Handler.do_GET = controlled_get
 
 def seed(service):
     core, p = service.mandates, config['principal']
+    core.sources.quote_window = lambda now: 'open'  # 合成待处理记录采用固定开市条件。
     core.entities.directory = lambda: {'status': 'ok', 'rows': [{'code': '600519', 'name': '贵州茅台'}], 'source': {'provider': '明确合成目录'}}
     scope = {'entity_id': 'SEC:CN:A:600519', 'exchange': 'SSE', 'operation': 'financial_summary', 'period': '20260630', 'metric': '营业总收入', 'basis': 'source_abstract'}
     core.service.create(core.context(p), MandateCreateRequest(

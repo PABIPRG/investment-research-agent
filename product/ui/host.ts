@@ -1,14 +1,23 @@
 import { createEvidenceView } from './evidence-host.js'
+import {
+  evidenceSelectionScriptPath,
+  evidenceSelectionScriptResponse,
+} from './selection/evidence-script.js'
 import { answerEvidencePath, evidencePath } from '../source-evidence.js'
 import { createAnswerEvidence } from './answer-evidence-host.js'
 import { createBrowserLoginBridge, browserLoginPath } from './notification-entry/login-host.js'
+import { webEntryUrl } from './dsh/web-host.js'
 import { installNotificationEntry } from './notification-entry/host.js'
+import { installWebPushAssets } from './webpush/host.js'
+import { createWebPushBridge, webPushPaths } from './webpush/bridge.js'
 import { createTransferBridge, transferPath } from './transfer-bridge.js'
 import { createPersonalizationBridge, personalizationPath } from './personalization/bridge.js'
 import { createDataSourceBridge, dataSourcePaths } from './data-sources/bridge.js'
 import { createStrategyBridge, strategyPaths } from './strategies/bridge.js'
 import { installCapabilityCatalog } from './capabilities/host.js'
 import { createDeliverableDownload, deliverableDownloadPath } from './deliverables/bridge.js'
+import { downloadWorkspaceFile } from './deliverables/workspace-download.js'
+import { isResearchPath } from '../chat/workspace-files.js'
 import '@deepseek-ai/dsh-session-query'
 import { SESSION_QUERY_READ_WINDOW_MAX } from '@deepseek-ai/dsh-session-query'
 import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
@@ -27,7 +36,7 @@ import { installAttentionHost } from './attention-host.js'
 
 import { createSecurityBridge, securityPath } from './security-bridge.js'
 
-export const inject = ['connection', 'sessionQuery', 'webServer']
+export const inject = ['connection', 'sessionQuery', 'webServer', 'huohuoFiles']
 /** Business routes stay owner-authenticated; the notification entry contains no business data. */
 export function apply(ctx: Context): void {
   installProductHost(ctx, async () => ({
@@ -45,6 +54,14 @@ export function installProductHost(
     factory: (api: string, token: string) => (request: Request) => Promise<Response>,
   ) => createProductRequest(resolve, (value) => factory(value.api, value.token))
   installNotificationEntry(ctx, options.notificationAssets)
+  installWebPushAssets(ctx, options.notificationAssets, options.assets)
+  for (const path of webPushPaths)
+    ctx.connection.fetch.register({
+      path,
+      methods: [path.endsWith('-command') ? 'POST' : 'GET'],
+      requestBody: 'buffered',
+      fetch: connected((api, token) => createWebPushBridge(api, token)),
+    })
   ctx.connection.fetch.register({
     path: evidencePath,
     methods: ['GET'],
@@ -56,6 +73,12 @@ export function installProductHost(
         value.scope ? { huohuoInstance: value.scope } : {},
       ),
     ),
+  })
+  ctx.connection.fetch.register({
+    path: evidenceSelectionScriptPath,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: async () => evidenceSelectionScriptResponse(),
   })
   ctx.connection.fetch.register({
     path: answerEvidencePath,
@@ -83,7 +106,7 @@ export function installProductHost(
     path: browserLoginPath,
     methods: ['POST'],
     requestBody: 'buffered',
-    fetch: createBrowserLoginBridge((base) => ctx.connection.authenticatedUrl(base)),
+    fetch: createBrowserLoginBridge((base) => webEntryUrl(ctx, base)),
   })
   installAttentionHost(ctx, resolve, options.sharedInstance)
   ctx.connection.fetch.register({
@@ -95,14 +118,17 @@ export function installProductHost(
         value.api,
         value.token,
         async (sessionId, seq, index, signal) => {
-          const { target } = await ctx.sessionQuery.readEvent(
+          const { target, session } = await ctx.sessionQuery.readEvent(
             { sessionId: SessionId(sessionId), seq: SessionSeq(seq), before: 0, after: 0 },
             signal,
           )
           if (target.type !== 'deliverables/presented') return undefined
           const data = target.data as { files?: { path?: unknown }[] }
           const path = data.files?.[index]?.path
-          return typeof path === 'string' ? path : undefined
+          if (typeof path !== 'string' || !path) return undefined
+          if (isResearchPath(path)) return path
+          if (!session.cwd) return undefined
+          return downloadWorkspaceFile(ctx.huohuoFiles, session.cwd, path, signal)
         },
         value.scope,
       ),
@@ -134,7 +160,8 @@ export function installProductHost(
   for (const path of strategyPaths)
     ctx.connection.fetch.register({
       path,
-      methods: [path.endsWith('command') ? 'POST' : 'GET'],
+      methods:
+        path === strategyPaths[0] ? ['GET', 'POST'] : [path.endsWith('command') ? 'POST' : 'GET'],
       requestBody: 'buffered',
       fetch: strategy,
     })
@@ -194,6 +221,7 @@ export function installProductHost(
     ['brand.png', 'image/png'],
     ['favicon.ico', 'image/x-icon'],
     ['companion/fallback.png', 'image/png'],
+    ['companion/idle-poster.png', 'image/png'],
     ['companion/header-peek.png', 'image/png'],
     ['companion/huohuo-animated.glb', 'model/gltf-binary'],
     ...[

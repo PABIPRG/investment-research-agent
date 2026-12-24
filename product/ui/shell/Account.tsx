@@ -1,59 +1,79 @@
+import { useText } from '../i18n/useText.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
-import { useState } from 'react'
-import { accountAmount, accountNote } from '../investment/account-model.js'
+import { ValueSkeleton } from '../shared/ValueSkeleton.js'
+import { accountAmount, accountNote, shortQuoteTime } from '../investment/account-model.js'
+import { EyeToggle } from '../investment/EyeToggle.js'
 import { useAccount } from '../investment/useAccount.js'
+import { MASK, useHideAmount } from '../investment/useHideAmount.js'
 import css from './Account.module.css'
 import type { Actions } from './types.js'
 export function Account({ select }: Pick<Actions, 'select'>) {
+  const t = useText()
   const { account, error, failure, loading, refreshing, refresh } = useAccount()
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return localStorage.getItem('huohuo.hide-account') === 'true'
-    } catch {
-      return false
-    }
-  })
+  const [hidden] = useHideAmount()
   const amount = (key: 'market_value' | 'daily_pnl' | 'holding_cost') =>
-    error || !account ? '—' : accountAmount(account[key], hidden, error)
+    hidden ? (
+      MASK
+    ) : loading && !account ? (
+      <ValueSkeleton width="64px" label={t('account.loadingAmount')} />
+    ) : error || !account ? (
+      '—'
+    ) : (
+      accountAmount(account[key], false, error)
+    )
+  const noteText = !account
+    ? accountNote(account, error)
+    : account.holdings_status === 'not_recorded' ||
+        (account.market_value.status === 'ok' &&
+          account.market_value.value != null &&
+          account.holding_cost.value != null &&
+          account.daily_pnl.status === 'ok' &&
+          account.daily_pnl.value != null)
+      ? ''
+      : accountNote(account, error)
+  const hasSources = !!account?.sources.length
   return (
-    <section className={css.account} aria-label="我的账户">
+    <section
+      data-huohuo-account
+      data-empty={!error && account?.holdings_status === 'not_recorded'}
+      className={css.account}
+      aria-label={t('account.title')}
+    >
       <div className={css.accountTitle}>
-        <strong>我的账户</strong>
+        <span className={css.titleGroup}>
+          <strong>{t('account.title')}</strong>
+          <EyeToggle className={css.eyeBtn} />
+        </span>
         <button
-          aria-pressed={hidden}
-          onClick={() => {
-            setHidden(!hidden)
-            try {
-              localStorage.setItem('huohuo.hide-account', String(!hidden))
-            } catch {}
-          }}
+          className={css.refreshBtn}
+          onClick={refresh}
+          disabled={loading || refreshing}
+          aria-label={t('account.refreshLabel')}
         >
-          {hidden ? '显示金额' : '隐藏金额'}
+          {t('account.refresh')}
         </button>
-        <button onClick={refresh} disabled={loading || refreshing} aria-label="刷新账户行情">
-          刷新
-        </button>
-        <small>{!error && account?.holdings_status === 'not_recorded' ? '尚未添加持仓' : ''}</small>
+        <small>
+          {!error && account?.holdings_status === 'not_recorded' ? t('account.empty') : ''}
+        </small>
       </div>
       <div className={css.accountMetric}>
-        <small title={account?.market_value.reason}>持仓市值 / 元</small>
+        <small title={account?.market_value.reason}>{t('account.market')}</small>
         <b>{amount('market_value')}</b>
       </div>
       <div className={css.accountMetric}>
-        <small title={account?.daily_pnl.reason}>今日盈亏 / 元</small>
+        <small title={account?.daily_pnl.reason}>{t('account.pnl')}</small>
         <b>{amount('daily_pnl')}</b>
       </div>
       <div className={css.accountMetric}>
-        <small title={account?.holding_cost.reason}>持仓成本 / 元</small>
+        <small title={account?.holding_cost.reason}>{t('account.cost')}</small>
         <b>{amount('holding_cost')}</b>
       </div>
-      {!error && (
+      {!error && (noteText || hasSources) && (
         <small className={css.note} title={account?.scope_note}>
-          {accountNote(account, error)}
-          {!!account?.sources.length && (
+          {noteText}
+          {hasSources && (
             <span>
-              {' '}
-              ·{' '}
+              {noteText ? ' · ' : ''}
               {Array.from(
                 new Set(
                   account.sources.map(
@@ -62,9 +82,8 @@ export function Account({ select }: Pick<Actions, 'select'>) {
                       s.source,
                   ),
                 ),
-              ).join(' / ')}{' '}
-              报价时间{' '}
-              {new Date(account.sources.map((s) => s.as_of).sort()[0]).toLocaleString('zh-CN')}
+              ).join('/')}{' '}
+              {shortQuoteTime(account.sources.map((s) => s.as_of).sort()[0])}
             </span>
           )}
         </small>
@@ -74,7 +93,7 @@ export function Account({ select }: Pick<Actions, 'select'>) {
           <ReadFeedback
             error={error}
             failure={failure}
-            subject="账户摘要"
+            subject={t('account.summary')}
             retry={refresh}
             retrying={loading || refreshing}
           />
@@ -82,8 +101,12 @@ export function Account({ select }: Pick<Actions, 'select'>) {
       )}
       <div className={css.accountLink}>
         <button onClick={() => select('huohuo-investment')}>
-          {error || !account ? '—' : account.holdings_count} 只持仓 ·{' '}
-          {error || !account ? '—' : account.watchlist_count} 只自选 →
+          {loading && !account
+            ? t('account.loadingHoldings')
+            : t('account.counts', {
+                holdings: error || !account ? '—' : account.holdings_count,
+                watchlist: error || !account ? '—' : account.watchlist_count,
+              })}
         </button>
       </div>
     </section>

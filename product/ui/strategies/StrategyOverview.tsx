@@ -1,0 +1,136 @@
+import { ReturnValue } from './ReturnValue.js'
+import { Button, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { recentEvolution } from './strategy-evolution.js'
+import type { EvolutionRecords } from './useEvolutionRecords.js'
+import { StrategyLifecycle } from './StrategyLifecycle.js'
+import { StrategyPositions } from './StrategyPositions.js'
+import { StrategyRoute } from './StrategyRoute.js'
+import { StrategyTrend } from './StrategyTrend.js'
+import { strategyRoute } from './strategy-route.js'
+import { backtestConclusion } from './strategy-records.js'
+import { pct, type Strategy, type StrategyView } from './model.js'
+import type { StrategyInventoryItem } from './strategy-progress.js'
+import detailsCss from './StrategyDetails.module.css'
+import local from './StrategyOverview.module.css'
+
+export function StrategyOverview({
+  strategy: s,
+  view,
+  item,
+  primary,
+  evolution,
+  showHistory,
+  showRules,
+}: {
+  strategy: Strategy
+  view: StrategyView
+  item: StrategyInventoryItem
+  primary: () => void
+  showRules: () => void
+  evolution: EvolutionRecords
+  showHistory: () => void
+}) {
+  const positions = (view.strategy_positions ?? []).filter((p) => p.strategy_id === s.id)
+  const attr = view.attribution?.strategies?.find((p: any) => p.strategy_id === s.id)
+  const shadow = view.strategy_shadow?.[s.id]
+  const sinceDate = shadow?.history?.[0]?.date
+  const current = strategyRoute(item)
+  const { records, error, retry } = evolution
+  const scheduled = !!(
+    view.automation?.enabled &&
+    view.automation.strategy_ids.includes(s.id) &&
+    view.automation.actions.includes('shadow')
+  )
+  const latest = records?.events[0]
+  const inlineProposal = item.nextAction === 'proposal' && !error && !!records && !records.total
+  const recent = recentEvolution(item, latest, scheduled)
+  const label =
+    item.band === 'stopped' && s.evolve?.state !== 'retired'
+      ? '停止原因'
+      : latest || item.band === 'stopped'
+        ? '最近进化'
+        : item.riskWarning || item.upgraded
+          ? '当前情况'
+          : '下一步'
+  return (
+    <>
+      <div className={local.routePanel}>
+        <details
+          className={`${detailsCss.disclosure} ${local.routeSection}`}
+          open
+          data-route-disclosure
+        >
+          <summary>
+            <span className={local.routeTitle}>策略状态</span>
+            <span className={local.current}>
+              {current ? `当前${item.stateLabel}` : item.stateLabel}
+            </span>
+          </summary>
+          <StrategyRoute
+            current={current}
+            evolved={!!latest || item.riskWarning || item.upgraded}
+          />
+        </details>
+        <div className={local.latest} data-latest-evolution aria-live="polite">
+          <span>{inlineProposal ? '调整建议' : label}</span>
+          <span>{inlineProposal ? item.statusText : recent}</span>
+          {error ? (
+            <button className={local.history} onClick={retry}>
+              重新读取进化记录
+            </button>
+          ) : records?.total ? (
+            <button className={local.history} data-open-history onClick={showHistory}>
+              查看进化记录（{records.total}）<IconChevronRightOutlineRegular size={14} />
+            </button>
+          ) : inlineProposal ? (
+            <Button variant="primary" onClick={primary}>
+              查看调整
+            </Button>
+          ) : (
+            <span>{records ? '暂无进化记录' : '正在读取进化记录…'}</span>
+          )}
+        </div>
+      </div>
+      {!inlineProposal && (
+        <StrategyLifecycle
+          item={item}
+          primary={primary}
+          hasRecords={!!latest}
+          nextRun={scheduled ? view.automation?.next_at : undefined}
+        />
+      )}
+      {item.band === 'tracking' &&
+        ['insufficient', 'not_passed'].includes(s.verification_status) && (
+          <p className={local.warningNotice}>
+            <span>回测结果 · {backtestConclusion(s.verification_status)}</span>
+            <button className={local.inlineLink} onClick={showRules}>
+              查看回测
+            </button>
+          </p>
+        )}
+      {item.returnPct != null && (
+        <div className={local.kpiBlock}>
+          <dl className={local.kpiCard}>
+            <div className={local.kpi}>
+              <dt>模拟收益</dt>
+              <dd>
+                <ReturnValue value={item.returnPct} />
+              </dd>
+            </div>
+            <div className={local.kpi}>
+              <dt>最大回撤</dt>
+              <dd>{pct(item.maxDrawdownPct)}</dd>
+            </div>
+            <div className={local.kpi}>
+              <dt>已平仓</dt>
+              <dd>{attr?.closed_trades != null ? `${attr.closed_trades} 笔` : '—'}</dd>
+            </div>
+          </dl>
+          {sinceDate && <p className={local.kpiNote}>下方曲线从 {sinceDate} 开始显示</p>}
+        </div>
+      )}
+      <StrategyTrend shadow={shadow} />
+      {positions.length > 0 && <StrategyPositions strategy={s} positions={positions} />}
+    </>
+  )
+}

@@ -1,5 +1,6 @@
 export const channelLabels: Record<string, string> = {
   app: '应用内',
+  webpush: '浏览器推送',
   wecom: '企业微信',
   serverchan: 'Server 酱',
   email: '邮件',
@@ -10,6 +11,7 @@ export const fields: Record<string, Record<string, string>> = {
   email: {
     host: 'SMTP 主机',
     port: 'SMTP 端口',
+    security: '加密方式',
     username: 'SMTP 用户名',
     password: 'SMTP 密码',
     sender: '发件邮箱',
@@ -30,15 +32,15 @@ export type Config = {
   >
 }
 export const deliveryLabels: Record<string, string> = {
-  queued: '等待投递',
-  deferred: '静默延期',
-  retry: '等待安全重试',
-  in_flight: '请求在途',
-  accepted: '渠道已受理，送达未确认',
-  delivered: '已到达应用内',
-  unknown: '结果未知，等待对账',
-  failed: '投递失败',
-  cancelled: '已阻止发送',
+  queued: '等待发送',
+  deferred: '静默暂缓',
+  retry: '等待重试',
+  in_flight: '发送中',
+  accepted: '已提交渠道，送达待确认',
+  delivered: '已送达应用内',
+  unknown: '发送结果未知，请先核对',
+  failed: '发送失败',
+  cancelled: '已取消发送',
 }
 export function decisionText(detail: string, reason: string) {
   if (/^judgement_unknown:/.test(detail || '')) return '当前证据不足，尚不能判断是否发生重要变化'

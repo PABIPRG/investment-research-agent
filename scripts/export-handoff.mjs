@@ -5,18 +5,22 @@ import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {assertPristineExport,privateSourcePattern} from './export-handoff-guard.mjs'
+import {assertPristineExport,assertExportModuleDependencies,privateSourcePattern} from './export-handoff-guard.mjs'
 import {resolvePython} from '../runtime/python.mjs'
 const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url))
 const out=join(root,'artifacts/handoff'),dest=join(out,'investment-research-agent')
 const roots=['distribution','product','runtime','sidecar','tests','third-party','design/huohuo','.github']
-const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs',
+const publicDocs=['README.en.md','docs/老用户切换指南.md','docs/老用户切换指南.en.md','docs/对外介绍与投稿清单.md','docs/运行验证状态.md','docs/依赖安全修复验证.md','docs/单插件升级准备优化.md','docs/releases/current.md']
+const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs','scripts/verify-npm-release.mjs','scripts/create-github-release.mjs',
   'scripts/serve-dsh-plugin-uat.mjs','packages/dsh-plugin/package.json','packages/dsh-plugin/cordis.patch.yml','packages/dsh-plugin/README.md','docs/DSH插件首版设计与验收.md','scripts/check-runtime-compatibility.mjs','.gitignore','.prettierrc.json','scripts/check-capabilities.mjs','scripts/check-ui-source.mjs','AGENTS.md','README.md','package.json','npm-shrinkwrap.json','tsconfig.json',
  'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
  'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
+ 'scripts/uat-notification-recovery.mjs','scripts/uat-ux-recovery.mjs','scripts/uat-runtime-settings.mjs','scripts/uat-strategy-layout.mjs','scripts/uat-strategy-kit.mjs','scripts/uat-dialog-return.mjs','scripts/uat-phone-layout.mjs','scripts/uat-phone-entries.mjs',
+ 'scripts/uat-intraday.mjs',
  'scripts/prepare-windows-preview.mjs','scripts/pack-npm-preview.mjs','docs/Windows安装与验收.md',
- 'scripts/build-chat-ui.mjs','scripts/generate-research-tools.mjs','scripts/start.mjs','scripts/update-instance.mjs','scripts/smoke.mjs','scripts/smoke-provenance.mjs','scripts/smoke-skills.mjs','scripts/migration-strategy-profile.mjs','scripts/smoke-strategy-runtime.mjs','scripts/uat-skills.mjs','scripts/package-release.mjs','scripts/export-handoff.mjs','scripts/export-handoff-guard.mjs','scripts/render-architecture.py','scripts/verify-release.mjs',
- 'scripts/export-brand-assets.py','docs/火火外观接入.md','scripts/uat-deliverables.mjs','scripts/uat-deliverables-restart.mjs','scripts/uat-reminders.mjs','scripts/uat-reminder-clarity.mjs','scripts/uat-integrated-failures.mjs','scripts/uat-mandate-detail.mjs','scripts/uat-mandate-chat.mjs','scripts/uat-mandate-history-pages.mjs','scripts/seed-mandate-history-uat.py','scripts/check-dsh-composer.mjs','scripts/uat-activity-density.mjs','scripts/uat-activity-history.mjs','scripts/uat-activity-summary.mjs','scripts/uat-evidence.mjs','scripts/uat-question-overflow.mjs','scripts/uat-notification-entry.mjs',
+ 'scripts/uat-mandate-create.mjs',
+ 'scripts/server/update-huohuo','docs/服务器批量更新与下载恢复.md','scripts/build-chat-ui.mjs','scripts/generate-research-tools.mjs','scripts/start.mjs','scripts/update-instance.mjs','scripts/smoke.mjs','scripts/smoke-provenance.mjs','scripts/smoke-skills.mjs','scripts/migration-strategy-profile.mjs','scripts/smoke-strategy-runtime.mjs','scripts/uat-skills.mjs','scripts/package-release.mjs','scripts/export-handoff.mjs','scripts/export-handoff-guard.mjs','scripts/render-architecture.py','scripts/verify-release.mjs',
+ 'scripts/export-brand-assets.py','docs/火火外观接入.md','scripts/uat-deliverables.mjs','scripts/uat-deliverables-restart.mjs','scripts/uat-native-files.mjs','scripts/uat-session-rename.mjs','scripts/uat-reminders.mjs','scripts/uat-reminder-clarity.mjs','scripts/uat-integrated-failures.mjs','scripts/uat-mandate-detail.mjs','scripts/uat-mandate-chat.mjs','scripts/uat-mandate-history-pages.mjs','scripts/seed-mandate-history-uat.py','scripts/check-dsh-composer.mjs','scripts/uat-activity-density.mjs','scripts/uat-activity-history.mjs','scripts/uat-activity-summary.mjs','scripts/uat-evidence.mjs','scripts/uat-home-arrival.mjs','scripts/uat-question-overflow.mjs','scripts/uat-dsh-browser.mjs','scripts/uat-dsh-controls.mjs','scripts/uat-notification-entry.mjs',
  'docs/低吸与做T提醒.md','docs/动态页委托读取修复.md','docs/动态页层级设计与验收.md','docs/提醒可读性与回车验收.md','docs/研究与数据覆盖缺口.md','docs/通知回访认证.md','docs/提醒闭环优化.md','docs/委托详情布局优化.md','docs/委托引用与对话跟进.md','docs/失败处理分支设计与验收.md','docs/待提交工作区集成与验收.md','docs/DSH输入适配边界.md','docs/研究成果交付设计与实施.md',
  'docs/单插件架构与阶段验收.md','docs/单插件阶段一二验证.md','docs/单插件阶段三验证.md','docs/单插件阶段四验证.md','docs/单插件完整检查.md','docs/单插件阶段五验证.md','docs/单插件阶段六验证.md','docs/单插件阶段七验证.md','docs/单插件阶段八验证.md','docs/单次研究历史分页验证.md','docs/单插件模型等待边界验证.md','docs/单插件磁盘保留规则与验证.md','docs/单插件代码交付与生态发布准备.md','docs/单插件本地组合验证.md','docs/单插件PR审查记录.md','docs/单插件双入口亲自验收.md','docs/单插件首次准备进展验证.md','docs/单插件preview13发布准备.md','scripts/local-plugin-entry.mjs','scripts/build-local-install-kit.mjs','scripts/verify-plugin-model-boundary.mjs','scripts/verify-plugin-preparation-control.mjs','scripts/verify-plugin-history.mjs','scripts/verify-plugin-business.mjs','scripts/verify-plugin-business-commands.mjs','scripts/verify-plugin-revision.mjs','scripts/verify-plugin-background.mjs','scripts/verify-plugin-model.mjs','docs/单插件最小验证.md','scripts/lock-plugin-python.mjs','scripts/single-plugin-spike.mjs','scripts/plugin-consumer-control.mjs','scripts/verify-plugin-lifecycle.mjs','scripts/verify-single-plugin.mjs','scripts/verify-single-plugin-strategy.mjs',
  'docs/Skill与Tool能力目录.md','docs/聊天业务操作实施计划.md','docs/聊天业务操作验收.md','docs/策略能力使用指南.md','docs/阅读入口.md','docs/火火常驻与服务器配对.md','docs/插件完整界面接入.md','docs/消推机制与代码审核.md','docs/消推算法.md','docs/本机使用流程与交付工作.md','docs/当前架构与装配.md','docs/架构对齐与验证.md','docs/启动指引.md','docs/开发指引.md','docs/交付与验收.md']
@@ -30,6 +34,8 @@ async function walk(rel){for(const item of await readdir(join(root,rel),{withFil
  if(item.isDirectory())await walk(path);else files.push(path)
 }}
 for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
+files.push(...publicDocs)
+files.push('scripts/generate-entity-presentation.mjs', 'scripts/strategy-downloads.mjs', 'scripts/build-strategy-kit.py')
 const manifest=[]
 const fixedReplayTimePattern=/Date\.parse\(['"]20[0-9]{2}-/i
 for(const path of [...new Set(files)].sort()){
@@ -38,6 +44,7 @@ for(const path of [...new Set(files)].sort()){
  if(/\.(?:md|ts|tsx|mjs|py|json|yml|mmd|svg)$/.test(path)&&(privateSourcePattern.test(data.toString())||fixedReplayTimePattern.test(data.toString())))throw Error('开发者路径或内部敏感记录泄漏 '+path)
  manifest.push({path,sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length})
 }
+await assertExportModuleDependencies(root,manifest.map(item=>item.path))
 await mkdir(out,{recursive:true})
 let exists=true;try{await lstat(dest)}catch(e){if(e.code!=='ENOENT')throw e;exists=false}
 if(exists){await assertPristineExport(dest);await rm(dest,{recursive:true})}

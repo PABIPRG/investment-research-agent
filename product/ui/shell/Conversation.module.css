@@ -1,5 +1,4 @@
 .conversation {
-  --hh-arrival-height: 320px;
   max-width: none;
   margin: 0;
   display: flex;
@@ -10,64 +9,64 @@
 .conversation * {
   box-sizing: border-box;
 }
-.conversation button {
-  border-radius: 999px;
-  corner-shape: round;
-  cursor: pointer;
-  font: inherit;
-}
-.conversation button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
+
 .chatHead {
-  --hh-heading-margin: 0;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--hh-line);
-  flex-shrink: 0;
+  padding: 6px 24px;
+  min-height: 52px;
+  flex: none;
 }
 .heading {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 20px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 .chatHead h1 {
+  font-size: 15px;
   white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
-.chatActions {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
+.chatHead .viewTabs {
+  flex: none;
+  margin: 0 0 0 auto;
+  border: 0;
 }
-.chatHead button,
-.viewTabs button {
-  background: var(--hh-surface);
-  color: var(--hh-ink);
-  border: 1px solid var(--hh-line);
-  padding: var(--hh-control-padding-y) var(--hh-control-padding-x);
-  min-height: var(--hh-control-height);
+.viewTabs > button {
+  font: inherit;
+  cursor: pointer;
 }
 .muted {
   color: var(--hh-muted);
-  font-size: 0.8571rem;
+  font-size: 13px;
 }
-.viewTabs {
-  position: relative;
-  display: flex;
-  gap: 6px;
-  padding: 0;
-  flex-shrink: 0;
+.workspace {
+  display: grid;
+  width: min(480px, calc(100% - 40px));
+  margin: auto;
+  padding-block: 24px;
+  gap: 16px;
 }
-.viewTabs button {
-  position: relative;
-  z-index: 1;
-  background: transparent;
-  border: 0;
-  padding: 7px 14px;
+.workspace h1 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 500;
+  margin: 0;
 }
-.viewTabs button[aria-pressed='true'] {
-  color: var(--hh-accent);
+.workspace p {
+  margin: 0;
+  color: var(--hh-muted);
+}
+.workspace label {
+  display: grid;
+  gap: 8px;
+}
+.workspace button {
+  justify-self: start;
+}
+.workspace [role='alert'] {
+  color: var(--hh-danger);
 }
 .chatBody {
   flex: 1;
@@ -75,6 +74,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  container-type: size;
 }
 .historyLoading {
   position: absolute;
@@ -89,12 +89,17 @@
 .conversation[data-history-loading='true'] .native :global(.EvIC1a_hint) {
   visibility: hidden;
 }
+.conversation[data-arrival='true'] {
+  padding-bottom: var(--hh-reminder-space, 0px);
+}
+.chatBody:has(.workspace),
 .conversation[data-arrival='true'] .chatBody {
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
 }
 .native {
   --hh-chat-gutter: 0px;
-  --hh-chat-width: 920px;
+  --hh-chat-width: 848px;
   flex: 1;
   min-height: 0;
   width: 100%;
@@ -104,7 +109,7 @@
 }
 .conversation[data-arrival='true'] .native {
   flex: none;
-  width: min(calc(100% - 64px), 1040px);
+  width: min(calc(100% - 48px), 744px);
   align-self: center;
   position: relative;
 }
@@ -116,7 +121,7 @@
   overflow: visible;
 }
 .conversation:not([data-quiet='true']) .native {
-  --hh-chat-gutter: 108px;
+  --hh-chat-gutter: 64px;
 }
 .native :global(.EvIC1a_column[data-chat-flow]) {
   width: min(calc(100% - 32px), calc(var(--hh-chat-width) + var(--hh-chat-gutter)));
@@ -131,12 +136,6 @@
 .native :global([data-conversation-content]) {
   height: 100%;
 }
-.native :global(.uV2eYG_card) {
-  max-width: min(calc(100% - 32px), 952px);
-  box-shadow: none;
-  background: var(--hh-surface);
-  border: 1px solid var(--hh-line);
-}
 .native :global([data-content-phase='active'] [data-composer-seat]) {
   background: var(--hh-surface);
   width: min(calc(100% - 32px), calc(var(--hh-chat-width) + var(--hh-chat-gutter)));
@@ -150,14 +149,63 @@
 .native :global([data-composer-seat]) {
   padding-bottom: 12px;
 }
+/* DSH's sticky composer grows with a multiline draft. Cap its own scroll
+   area against the space left after both headers, not the whole screen. */
+.native :global([data-input-scroll]) {
+  max-height: clamp(36px, calc(100cqh - 148px), 336px);
+}
+/* A landscape keyboard can leave less room than one input and its toolbar.
+   Let the title scroll out of the way and stay reachable on scroll back. */
+:global([data-huohuo-short-viewport]) .conversation[data-view='chat'][data-arrival='false'] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:global([data-huohuo-short-viewport]) .chatBody:has([data-content-phase='active']) {
+  min-height: 144px;
+}
+/* With the keyboard up, keep an expanded question at the bottom. The session
+   title remains reachable by scrolling up when both no longer fit. */
+:global([data-huohuo-short-viewport])
+  .conversation[data-view='chat'][data-question='true']:has([data-question-key]) {
+  container: session / size;
+  flex-direction: column-reverse;
+}
+:global([data-huohuo-short-viewport])
+  .conversation[data-view='chat'][data-question='true']:has([data-question-key])
+  .chatHead {
+  order: 1;
+}
+@container session (max-height: 210px) {
+  .conversation[data-question='true'] .chatBody:has([data-question-key]) {
+    min-height: 100%;
+  }
+}
+@container (max-height: 400px) {
+  .conversation[data-question='true'] [data-huohuo-companion] {
+    visibility: hidden;
+  }
+  .conversation[data-question='true'] .native :global([data-composer-seat]) {
+    padding-left: 0;
+    padding-bottom: 4px;
+  }
+}
+@container (max-height: 180px) {
+  .native :global([data-composer-card]) {
+    gap: 4px;
+    padding-top: 4px;
+  }
+  .native :global([data-composer-seat]) {
+    padding-bottom: 4px;
+  }
+}
 .conversation[data-arrival='true'] .native:has(:global([data-trigger-menu])),
 .native :global([data-composer-seat]:has([data-trigger-menu])) {
   z-index: 41;
 }
 .native :global([data-content-phase='hero']) {
-  min-height: 140px;
+  min-height: 0;
   justify-content: flex-start;
-  padding: 8px 0 0;
+  padding: 0;
 }
 .conversation[data-arrival='true'] .native :global([data-composer-seat]) {
   padding: 0;
@@ -168,19 +216,10 @@
 .conversation[data-arrival='true'] .native :global(.uV2eYG_card) {
   max-width: 100%;
 }
-@media (min-width: 601px) and (max-width: 900px) {
-  .conversation {
-    --hh-arrival-height: 280px;
-  }
-}
 @media (max-width: 600px) {
-  .conversation {
-    --hh-arrival-height: 190px;
-  }
   .chatHead {
-    padding: 8px 12px;
+    padding: 4px 12px;
     gap: 6px;
-    flex-wrap: wrap;
   }
   .heading {
     gap: 8px;
@@ -188,24 +227,15 @@
   .chatHead .muted {
     display: none;
   }
-  .chatHead button {
-    padding: 5px 9px;
-  }
-  .viewTabs {
-    padding: 0;
+  .conversation[data-arrival='true'] .chatBody::after {
+    content: '';
+    margin-top: auto;
   }
   .conversation[data-arrival='true'] .native {
     width: calc(100% - 24px);
   }
-  .chatHead .viewTabs {
-    margin-right: auto;
-  }
-  .chatActions {
-    margin-left: auto;
-    gap: 4px;
-  }
   .conversation:not([data-quiet='true']) .native {
-    --hh-chat-gutter: 76px;
+    --hh-chat-gutter: 40px;
   }
   .conversation[data-question='true']
     .native

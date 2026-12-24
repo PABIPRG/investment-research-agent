@@ -31,7 +31,7 @@ class IntegratedPartnerTests(unittest.TestCase):
         return self.core.investment_binding.bind('alice',{'mandate_id':mid,'collection':'holdings','mode':'dynamic','expected_revision':v['mandate']['current_revision'],'expected_generation':v['generation'],'expected_fact_version':self.core.investment.read('alice')['version'],'request_key':'bind-integrated'})
 
     def test_investment_change_reaches_review_and_delivery_without_duplicate(self):
-        self.scope=fixtures.QUOTE_SCOPE
+        fixtures.open_quotes(self)
         self.enable();self.holding(100);m=self.create();mid=m['mandate']['mandate_id'];self.core.tick();self.result('unmet');self.bind(mid);self.core.tick()
         self.holding(200);self.core.tick()
         db=self.core.store._connect()
@@ -73,7 +73,7 @@ class IntegratedPartnerTests(unittest.TestCase):
                     before={x[0] for x in old._connect().execute('SELECT version FROM schema_migrations')};old.close()
                 upgraded=module.SqliteBusinessStore(dbpath)
                 after={x[0] for x in upgraded._connect().execute('SELECT version FROM schema_migrations')}
-                self.assertEqual(after-before,set(excluded)|{'009_notification_channels','010_strategies','011_strategy_run_subjects','012_strategy_schedule','014_industry_chain','015_source_heads','016_legacy_transfer','017_unified_strategy_work','018_personalization','019_position_risk','020_notification_tests','021_notification_priority','022_research_job_priority','023_adaptive_notifications','023_notification_attention','024_t_trade_watch'})
+                self.assertEqual(after-before,set(excluded)|{'009_notification_channels','010_strategies','011_strategy_run_subjects','012_strategy_schedule','014_industry_chain','015_source_heads','016_legacy_transfer','017_unified_strategy_work','018_personalization','019_position_risk','020_notification_tests','021_notification_priority','022_research_job_priority','023_adaptive_notifications','023_notification_attention','024_t_trade_watch','025_strategy_signal_loop','026_unified_notification_queue'})
                 self.assertEqual(upgraded._connect().execute('SELECT value FROM preserve_test').fetchone()[0],'keep-existing-instance')
                 self.assertTrue(list(Path(tmp).glob('*.before-*')))
                 upgraded.close()

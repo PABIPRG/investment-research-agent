@@ -1,13 +1,15 @@
 import { useLayoutEffect, type RefObject } from 'react'
+import { decorateEntityQuestions, clearEntityQuestionType } from '../dsh/entity-questions.js'
 
 /** Route the active card shortcut through its native action; DSH owns validation and answers. */
-export function useQuestionShortcut(root: RefObject<HTMLDivElement>) {
+export function useQuestionShortcut(root: RefObject<HTMLDivElement>, pending?: unknown) {
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
     const selector = '[data-question-key] .Mbwy4a_footerActions > button:last-child'
     const headings = '[data-question-key] .Mbwy4a_headingBlock'
     const update = () => {
+      decorateEntityQuestions(el, pending)
       for (const heading of el.querySelectorAll<HTMLElement>(headings)) {
         heading.tabIndex = 0
         heading.setAttribute('role', 'region')
@@ -78,6 +80,9 @@ export function useQuestionShortcut(root: RefObject<HTMLDivElement>) {
     return () => {
       document.removeEventListener('keydown', keydown, true)
       observer.disconnect()
+      for (const option of el.querySelectorAll<HTMLElement>('[data-huohuo-entity-type]')) {
+        clearEntityQuestionType(option)
+      }
       for (const heading of el.querySelectorAll<HTMLElement>(headings)) {
         heading.removeAttribute('tabindex')
         heading.removeAttribute('role')
@@ -90,5 +95,5 @@ export function useQuestionShortcut(root: RefObject<HTMLDivElement>) {
         button.removeAttribute('aria-keyshortcuts')
       }
     }
-  }, [root])
+  }, [root, pending])
 }

@@ -228,7 +228,7 @@ _TOOLS: list[ToolDefinition] = [
     # ── 基金 / 指数 ─────────────────────────────────────────────────
     _tool(
         "fund_lookup", "基金查询", "基金", "configured",
-        "toolbox.handlers.fund_index.fund_lookup + akshare.fund_name_em",
+        "toolbox.handlers.fund_index.fund_lookup + 共享东方财富基金名录",
         "全市场基金名录检索（代码/简称）。",
         supported_entity_types=["ENTITY_01_02"],
     ),

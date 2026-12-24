@@ -5,6 +5,37 @@ import {createNotificationBridge} from '../product/ui/notification-bridge.js'
 const exec={agent:{session:{id:'trusted-chat'}},callId:'test-call',signal:new AbortController().signal} as any
 const prepared={test_id:'NTT_'+'a'.repeat(32),request_key:'server-request',channel:'wecom',target_summary:'已保存的企业微信机器人',status:'prepared',ignores_quiet_hours:true}
 const answer={answers:[{id:'business-confirm',selected:['确认执行']}]}
+test('浏览器设备查询脱敏且删除绑定版本与原生确认',async()=>{
+ const old=globalThis.fetch;let body:any;let asks=0
+ const device={id:'WPS_'+'a'.repeat(32),label:'我的浏览器',origin:'https://example.test',revision:2,status:'active',endpoint:'secret-endpoint',keys:{auth:'secret-auth'}}
+ try{
+  globalThis.fetch=async(u,init)=>{if(String(u).endsWith('/remove')){body=JSON.parse(String(init?.body));return Response.json({...device,status:'removed'})}return Response.json({enabled:true,devices:[device],public_key:'not-for-chat'})}
+  const tools=createNotificationTools('http://127.0.0.1:18000','fixture',async()=>{asks++;return answer})
+  const read=await tools.find(t=>t.name==='list_browser_push_devices')!.execute({},exec)
+  assert.ok(!JSON.stringify(read).includes('secret-'));assert.ok(!JSON.stringify(read).includes('public_key'))
+  const remove=tools.find(t=>t.name==='remove_browser_push_device')!
+  const stale=await remove.execute({id:device.id,expected_revision:1},exec) as any
+  assert.equal(stale.ok,false);assert.match(stale.detail,/已变化/)
+  assert.equal(asks,0);assert.equal(body,undefined)
+  const result=await remove.execute({id:device.id,expected_revision:2},exec)
+  assert.equal(asks,1);assert.deepEqual(body,{id:device.id,expected_revision:2})
+  assert.ok(!JSON.stringify(result).includes('secret-'))
+ }finally{globalThis.fetch=old}
+})
+test('最后设备移除后聊天仍可确认关闭总开关，重新启用仍拒绝',async()=>{
+ const old=globalThis.fetch;let body:any;let asks=0
+ const config={revision:2,enabled:true,channels:['app','webpush'],timezone:'Asia/Shanghai',quiet_hours:null,external:{webpush:{configured:false}}}
+ try{
+  globalThis.fetch=async(_u,init)=>{if(init?.method==='POST')body=JSON.parse(String(init.body));return Response.json(body??config)}
+  const update=createNotificationTools('http://127.0.0.1:18000','fixture',async()=>{asks++;return answer}).find(t=>t.name==='update_notification_preferences')!
+  const args={expected_revision:2,enabled:false,channels:config.channels,timezone:config.timezone,quiet_hours:null}
+  assert.equal((await update.execute(args,exec) as any).ok,true)
+  assert.equal(asks,1);assert.deepEqual(body,args)
+  body=undefined
+  assert.equal((await update.execute({...args,enabled:true},exec) as any).ok,false)
+  assert.equal(asks,1);assert.equal(body,undefined)
+ }finally{globalThis.fetch=old}
+})
 test('测试提醒的最终确认读取服务端目标；取消/跳过不发送，秘密及目标参数拒绝',async()=>{
  const old=globalThis.fetch;let sends=0;let question=''
  try{

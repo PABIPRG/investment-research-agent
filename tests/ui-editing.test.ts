@@ -1,16 +1,46 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  extractWecomKey,
+  hasNotificationChanges,
   notificationDraft,
   notificationPatch,
   notificationIssue,
 } from '../product/ui/notifications/editor-model.js'
+import { channelPresentations } from '../product/ui/notifications/channel-presentation.js'
+import {
+  effectiveEmailSecurity,
+  matchEmailPresetByAddress,
+  matchEmailPresetByHost,
+} from '../product/ui/notifications/email-presets.js'
 import { initialDraft, previewCommand } from '../product/ui/investment/editor-model.js'
-import { selectableSecurities, searchMessage } from '../product/ui/investment/search-model.js'
+import {
+  canRetrySearch,
+  selectableSecurities,
+  searchMessage,
+} from '../product/ui/investment/search-model.js'
 import { arrivalItem, arrivalStatus } from '../product/ui/shell/arrival-model.js'
 import type { Config } from '../product/ui/notifications/model.js'
 import type { MandateView } from '../product/ui/mandates/model.js'
-import { quantityUnit } from '../product/ui/investment/types.js'
+import { identityLabel, quantityUnit } from '../product/ui/investment/types.js'
+import {
+  filterQuickItems,
+  isNonStockItem,
+  resolveQuickCandidate,
+  toQuickItems,
+} from '../product/ui/strategies/portfolio-quick-pick.js'
+test('已核实证券展示类型与市场，未核实不展示身份待核实', () => {
+  assert.equal(
+    identityLabel({ identity_status: 'verified', asset_type: 'fund', exchange: 'SSE' }),
+    '基金 · 沪市',
+  )
+  assert.equal(
+    identityLabel({ identity_status: 'verified', asset_type: 'stock', exchange: 'SZSE' }),
+    '股票 · 深市',
+  )
+  assert.equal(identityLabel({ identity_status: 'unverified' }), '')
+  assert.equal(identityLabel({}), '')
+})
 test('股票和场内基金单位贯穿新建表单及服务端投影', () => {
   assert.equal(quantityUnit({ code: '513130' }), '份')
   assert.equal(quantityUnit({ code: '159740' }), '份')
@@ -60,11 +90,29 @@ test('证券搜索过期及失败均不可供选择，失败不伪装未找到',
     const result = { status, usable_for_confirmation: false, candidates }
     assert.deepEqual(selectableSecurities(result), [])
     assert.ok(searchMessage(result))
+    assert.equal(canRetrySearch(result), status !== 'empty')
   }
   assert.deepEqual(
     selectableSecurities({ status: 'ok', usable_for_confirmation: true, candidates }),
     candidates,
   )
+  assert.equal(
+    canRetrySearch({ status: 'ok', usable_for_confirmation: true, candidates }),
+    false,
+  )
+})
+test('部分来源失败逐候选核验，有可用候选时不打扰用户，无可用候选时提示重试', () => {
+  const stock = { code: '000001', name: '银行', entity_id: 'SEC:CN:A:000001', kind: 'stock' as const, usable_for_confirmation: true, expires_at: Date.now() / 1000 + 60 }
+  const index = { ...stock, name: '上证指数', entity_id: 'INDEX:SSE:000001', kind: 'index' as const }
+  const stale = { ...stock, code: '600519', expires_at: Date.now() / 1000 - 1 }
+  const result = { status: 'ok' as const, coverage: 'partial' as const, usable_for_confirmation: true, candidates: [stock, index, stale, { ...stock, usable_for_confirmation: false }] }
+  assert.deepEqual(selectableSecurities(result), [stock, index])
+  assert.equal(searchMessage(result), '')
+  assert.equal(canRetrySearch(result), false)
+  const partialEmpty = { status: 'ok' as const, coverage: 'partial' as const, usable_for_confirmation: true, candidates: [stale] }
+  assert.deepEqual(selectableSecurities(partialEmpty), [])
+  assert.match(searchMessage(partialEmpty), /部分来源/)
+  assert.equal(canRetrySearch(partialEmpty), true)
 })
 test('证券未选择不能预览；修改词导致清除选择后旧证券不能提交', () => {
   const target = { kind: 'holding' as const }
@@ -111,6 +159,101 @@ test('最后一个渠道不能关闭，未接入持续发现不承诺自动跟�
   assert.match(arrivalStatus(view).detail, /不会自动发现/)
 })
 
+test('通知渠道卡片投影与配置前端校验符合后端契约', () => {
+  const rich: Config = {
+    ...config,
+    enabled: false,
+    channels: ['app', 'email'],
+    external: {
+      wecom: { configured: true, secret_saved: { key: true } },
+      serverchan: { configured: false, secret_saved: { sendkey: false } },
+      email: {
+        configured: true,
+        secret_saved: { password: true },
+        host: 'smtp.example.test',
+        port: 587,
+        sender: 'bot@example.test',
+        destination: 'me@example.test',
+      },
+    },
+  }
+  const cards = channelPresentations(rich)
+  const wecom = cards.find((c) => c.key === 'wecom')!
+  const email = cards.find((c) => c.key === 'email')!
+  assert.equal(wecom.statusLabel, '已配置 · 未启用')
+  assert.equal(email.statusLabel, '已启用')
+  assert.match(email.summary, /me@example\.test/)
+  assert.match(email.detail || '', /smtp\.example\.test:587/)
+  assert.equal(email.testable, false)
+  assert.match(email.testDisabledReason || '', /总开关/)
+
+  assert.equal(
+    extractWecomKey('https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc_123-XYZ'),
+    'abc_123-XYZ',
+  )
+  assert.equal(extractWecomKey('abc_123-XYZ'), null)
+
+  const wecomDraft = notificationDraft(rich, 'wecom')
+  assert.equal(hasNotificationChanges(rich, 'wecom', wecomDraft), false)
+  wecomDraft.external.key = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc'
+  assert.match(notificationIssue(rich, 'wecom', wecomDraft), /不要填写完整网址/)
+  wecomDraft.external.key = 'abc'
+  assert.equal(notificationIssue(rich, 'wecom', wecomDraft), '')
+  assert.equal(hasNotificationChanges(rich, 'wecom', wecomDraft), true)
+
+  const emptyEmail: Config = {
+    ...config,
+    channels: ['app'],
+    external: { email: { configured: false, secret_saved: { password: false } } },
+  }
+  const emailDraft = notificationDraft(emptyEmail, 'email')
+  emailDraft.channelEnabled = true
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /SMTP 主机/)
+  emailDraft.external.host = 'smtp.example.test'
+  emailDraft.external.port = ''
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /1～65535/)
+  emailDraft.external.port = '587'
+  emailDraft.external.sender = 'bad-email'
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /发件邮箱格式无效/)
+  emailDraft.external.sender = 'bot@example.test'
+  emailDraft.external.destination = 'me@example.test'
+  emailDraft.external.username = 'bot'
+  assert.match(notificationIssue(emptyEmail, 'email', emailDraft), /密码/)
+  emailDraft.external.password = 'secret'
+  assert.equal(notificationIssue(emptyEmail, 'email', emailDraft), '')
+  assert.equal(notificationPatch(emptyEmail, 'email', emailDraft).external.email?.port, 587)
+  assert.equal(notificationPatch(emptyEmail, 'email', emailDraft).external.email?.security, 'auto')
+})
+
+test('主流邮箱预设按域名和主机匹配，自动推导 465 SSL 与 587 STARTTLS', () => {
+  const n163 = matchEmailPresetByAddress('User@163.com')
+  assert.equal(n163?.host, 'smtp.163.com')
+  assert.equal(n163?.port, 465)
+  assert.equal(n163?.security, 'ssl')
+
+  const qq = matchEmailPresetByAddress('a@foxmail.com')
+  assert.equal(qq?.host, 'smtp.qq.com')
+  assert.equal(qq?.port, 465)
+
+  const gmail = matchEmailPresetByAddress('a@gmail.com')
+  assert.equal(gmail?.host, 'smtp.gmail.com')
+  assert.equal(gmail?.port, 587)
+  assert.equal(gmail?.security, 'starttls')
+
+  assert.equal(matchEmailPresetByAddress('a@custom-domain.example'), undefined)
+  assert.equal(matchEmailPresetByHost('smtp.163.com')?.id, '163')
+
+  assert.equal(effectiveEmailSecurity(465, 'auto'), 'ssl')
+  assert.equal(effectiveEmailSecurity(587, 'auto'), 'starttls')
+  assert.equal(effectiveEmailSecurity(465, 'starttls'), 'starttls')
+  assert.equal(effectiveEmailSecurity(2525, 'ssl'), 'ssl')
+
+  const draft = notificationDraft(config, 'email')
+  assert.equal(hasNotificationChanges(config, 'email', draft), false)
+  draft.external.security = 'ssl'
+  assert.equal(hasNotificationChanges(config, 'email', draft), true)
+})
+
 test('行内成交入口不把持仓数量和成本冒充成交值', () => {
   const position = {
     ticker: '000001',
@@ -144,5 +287,64 @@ test('成交使用已选名称，已有只读展示名称可进入编辑器', ()
       position: { ticker: '000001', quantity: 200, cost_price: 11.205, display_name: '目录银行' },
     }).security?.name,
     '目录银行',
+  )
+})
+
+test('完整证券引用贯穿新建与行内编辑，不提交来源类型作为可信字段', () => {
+  const security = { code: '513180', name: '合成ETF', entity_id: 'FUND:513180', instrument_key: 'SSE:513180', identity_version: 'v1' }
+  const target = { kind: 'holding' as const }
+  const draft = { ...initialDraft(target), security, quantity: '100', price: '1' }
+  const ref = { entity_id: security.entity_id, instrument_key: security.instrument_key, identity_version: 'v1' }
+  assert.deepEqual((previewCommand(target, draft, 'test').payload as any).security, ref)
+  const row = { ...security, ticker: security.code, quantity: 100, cost_price: 1 }
+  const editing = initialDraft({ kind: 'trade', position: row })
+  assert.equal(editing.security?.instrument_key, security.instrument_key)
+  editing.quantity = '10'; editing.price = '2'
+  assert.deepEqual((previewCommand({ kind: 'trade' }, editing, 'test').payload as any).security, ref)
+})
+
+test('证券篮子快捷选择：从持仓/自选去重投影并按策略范围核验候选身份', () => {
+  const items = toQuickItems([
+    { ticker: '513180', name: '恒生科技ETF华夏', asset_type: 'fund', instrument_key: 'SSE:513180' },
+    { ticker: '513180', name: '重复条目' },
+    { ticker: '600519', display_name: '贵州茅台', asset_type: 'stock', instrument_key: 'SSE:600519' },
+    { ticker: '000001' },
+  ])
+  assert.deepEqual(
+    items.map((x) => [x.ticker, x.label]),
+    [
+      ['513180', '恒生科技ETF华夏'],
+      ['600519', '贵州茅台'],
+      ['000001', '000001'],
+    ],
+  )
+  assert.equal(isNonStockItem(items[0]), true)
+  assert.equal(isNonStockItem(items[1]), false)
+  assert.equal(isNonStockItem({ ticker: '159740' }), true)
+  assert.equal(isNonStockItem({ ticker: '600519' }), false)
+
+  const etf = {
+    code: '513180',
+    name: '恒生科技ETF华夏',
+    kind: 'fund' as const,
+    entity_id: 'FUND:513180',
+    instrument_key: 'SSE:513180',
+    identity_version: 'v1',
+    usable_for_confirmation: true,
+  }
+  const okResult = { status: 'ok' as const, usable_for_confirmation: true, candidates: [etf] }
+  assert.deepEqual(resolveQuickCandidate(items[0], okResult, false).security, etf)
+  assert.match(resolveQuickCandidate(items[0], okResult, true).error || '', /动态资产池/)
+
+  const staleResult = { status: 'stale' as const, usable_for_confirmation: false, candidates: [etf] }
+  assert.equal(resolveQuickCandidate(items[0], staleResult, false).security, undefined)
+  assert.ok(resolveQuickCandidate(items[0], staleResult, false).error)
+  assert.deepEqual(
+    filterQuickItems(items, '茅台').map((x) => x.ticker),
+    ['600519'],
+  )
+  assert.deepEqual(
+    filterQuickItems(items, '5131').map((x) => x.ticker),
+    ['513180'],
   )
 })

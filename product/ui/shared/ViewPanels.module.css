@@ -1,6 +1,7 @@
 .viewport {
   position: relative;
-  overflow: clip;
+  overflow-x: clip;
+  overflow-y: visible;
   isolation: isolate;
 }
 .panel {

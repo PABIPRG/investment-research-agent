@@ -1,14 +1,143 @@
 """行情能力到研究证据的唯一适配；数值条件仅消费来源值。"""
+import copy
 import math
 from datetime import datetime, timezone
-from ..contracts import Invalid, scope as validate_scope
+from ..contracts import Invalid, canonical, scope as validate_scope
 from ..execution import digest
+from ..index_quotes import index_for, is_index
 from .contact_rules import METRICS
 from ..market.contracts import UNITS
 
 MARKET_OPERATIONS = {'market_quote', 'market_technical', 'news', 'market_brief'}
 HOOKS = {'market_quote': 'market.quote_changed', 'market_technical': 'market.technical_changed',
          'news': 'market.news_changed', 'market_brief': 'market.brief_changed'}
+EVIDENCE_BUDGET = 95_000
+
+
+def _brief_document_bounded(document):
+    """Keep a useful brief below the core evidence bound without hiding gaps."""
+    doc = copy.deepcopy(document)
+    raw = doc.get('raw') if isinstance(doc.get('raw'), dict) else {}
+    data = raw.get('data') if isinstance(raw.get('data'), dict) else {}
+    warnings = list(doc.get('limitations') or [])
+    limited = False
+
+    def note(message):
+        nonlocal limited
+        limited = True
+        if message not in warnings:
+            warnings.append(message)
+
+    def size():
+        return len(canonical(doc).encode('utf-8'))
+
+    def trim_news(section, maximum):
+        payload = section.get('data') if isinstance(section, dict) else None
+        if not isinstance(payload, dict):
+            return
+        omitted = 0
+        for field, field_maximum in (('items', maximum), ('candidates', max(2, maximum // 5))):
+            rows = payload.get(field)
+            if isinstance(rows, list) and len(rows) > field_maximum:
+                omitted += len(rows) - field_maximum
+                payload[field] = rows[:field_maximum]
+        if omitted:
+            payload['output_truncated'] = True
+            payload['omitted_count'] = int(payload.get('omitted_count') or 0) + omitted
+            section['complete'] = False
+            note(f'资料条目超过单次证据上限，已保留前 {maximum} 条并标记覆盖不完整。')
+
+    def trim_technical_bars(maximum):
+        changed = False
+        for section in (data.get('technical') or {}).values():
+            payload = section.get('data') if isinstance(section, dict) else None
+            bars = payload.get('bars') if isinstance(payload, dict) else None
+            if not isinstance(bars, list) or len(bars) <= maximum:
+                continue
+            changed = True
+            omitted = len(bars) - maximum
+            payload['bars'] = bars[-maximum:] if maximum else []
+            payload['bars_omitted'] = int(payload.get('bars_omitted') or 0) + omitted
+            payload['bars_truncated'] = True
+            section['complete'] = False
+        return changed
+
+    def omit_technical_bars():
+        changed = False
+        for section in (data.get('technical') or {}).values():
+            payload = section.get('data') if isinstance(section, dict) else None
+            bars = payload.get('bars') if isinstance(payload, dict) else None
+            if not isinstance(bars, list) or not bars:
+                continue
+            changed = True
+            payload['bars_omitted'] = int(payload.get('bars_omitted') or 0) + len(bars)
+            payload.pop('bars', None)
+            payload['bars_truncated'] = True
+            section['complete'] = False
+        return changed
+
+    if size() > EVIDENCE_BUDGET:
+        trim_news(data.get('news'), 30)
+        for section in (data.get('directed_news') or {}).values():
+            trim_news(section, 5)
+    if size() > EVIDENCE_BUDGET:
+        trim_news(data.get('news'), 10)
+        industry = data.get('industry_context')
+        payload = industry.get('data') if isinstance(industry, dict) else None
+        if isinstance(payload, dict) and isinstance(payload.get('items'), list):
+            chosen, seen = [], set()
+            for key in ('top_by_change', 'bottom_by_change', 'top_by_net_flow'):
+                for row in payload.get(key) or []:
+                    board = row.get('board') if isinstance(row, dict) else None
+                    if board and board not in seen:
+                        seen.add(board)
+                        chosen.append(row)
+            payload['items'] = chosen[:15]
+            payload['items_truncated'] = True
+            note('行业明细为控制证据大小仅保留强弱与资金流排行榜涉及板块。')
+    if size() > EVIDENCE_BUDGET:
+        news = data.get('news')
+        items = ((news or {}).get('data') or {}).get('items') if isinstance(news, dict) else None
+        if isinstance(items, list):
+            shortened = False
+            for item in items:
+                content = item.get('content') if isinstance(item, dict) else None
+                if isinstance(content, str) and len(content) > 120:
+                    shortened = True
+                    item['content'] = str(item.get('content') or '')[:120]
+                    item['content_truncated'] = True
+            if shortened:
+                note('新闻正文为控制证据大小已分别截短，标题、时间和链接保留。')
+    if size() > EVIDENCE_BUDGET:
+        if trim_technical_bars(60):
+            note('技术日线明细为控制证据大小仅保留最近 60 根，指标结论保留。')
+    if size() > EVIDENCE_BUDGET:
+        trim_news(data.get('news'), 5)
+        for section in (data.get('directed_news') or {}).values():
+            trim_news(section, 3)
+    if size() > EVIDENCE_BUDGET:
+        industry = data.get('industry_context')
+        payload = industry.get('data') if isinstance(industry, dict) else None
+        if isinstance(payload, dict):
+            payload.pop('items', None)
+            payload['items_omitted'] = True
+            note('行业全量明细未写入本条证据，仅保留强弱与资金流排行榜。')
+    for maximum in (20, 5):
+        if size() <= EVIDENCE_BUDGET:
+            break
+        if trim_technical_bars(maximum):
+            note(f'技术日线明细为控制证据大小仅保留最近 {maximum} 根，指标结论保留。')
+    if size() > EVIDENCE_BUDGET and omit_technical_bars():
+        note('技术日线明细未写入本条证据，指标结论保留。')
+    if limited:
+        raw['complete'] = False
+        doc['partial'] = True
+    doc['values'] = data
+    raw['data'] = data
+    doc['raw'] = raw
+    doc['source_hash'] = digest(raw)
+    doc['limitations'] = warnings
+    return doc
 
 
 def quote_price_usable(raw, scope):
@@ -26,10 +155,23 @@ def quote_price_usable(raw, scope):
         when = datetime.fromisoformat(row.get('as_of'))
     except (ValueError, TypeError):
         return False
-    return (row.get('code') == scope['entity_id'].split(':')[-1] and row.get('time_known') is True
+    index = index_for(scope)
+    if is_index(scope):
+        if not index or row.get('index_id') != index.entity_id or raw.get('delayed') is True:
+            return False
+        source = row.get('source')
+        if (source not in ('eastmoney', 'sina') or raw.get('source') != source
+                or row.get('source_symbol') != (index.secid if source == 'eastmoney' else index.symbol)
+                or raw.get('as_of') != row.get('as_of')):
+            return False
+    elif (row.get('index_id') or ('instrument_key' in row and
+            row['instrument_key'] != scope['exchange'] + ':' + scope['entity_id'].split(':')[-1])):
+        return False
+    code = index.code if index else scope['entity_id'].split(':')[-1]
+    return (row.get('code') == code and row.get('time_known') is True
             and when.tzinfo is not None and row.get('stale') is not True and row.get('delayed') is not True
             and type(value) in (int, float) and math.isfinite(value) and value > 0
-            and isinstance(row.get('units'), dict) and row['units'].get('price') == 'CNY/share')
+            and isinstance(row.get('units'), dict) and row['units'].get('price') == ('point' if index else 'CNY/share'))
 
 
 def collect_market(scope, market, calendar=None, *, execution_at=None):
@@ -44,6 +186,9 @@ def collect_market(scope, market, calendar=None, *, execution_at=None):
     if operation not in requests:
         raise Invalid('不支持的市场资料范围')
     query = requests[operation]
+    index = index_for(sc)
+    if index:
+        query.update(asset_scope='index', codes=[index.code])
     if operation == 'market_brief' and execution_at is not None:
         response = market.query(query, execution_at=execution_at)
     else:
@@ -52,7 +197,8 @@ def collect_market(scope, market, calendar=None, *, execution_at=None):
     base = {'schema_version': 1, 'scope': sc, 'observed_at': now, 'method': 'market_v1',
             'source': 'market:' + operation, 'data_as_of': response.get('as_of'),
             'limitations': response.get('warnings', []), 'values': response.get('data', {}),
-            'raw': response, 'source_hash': digest(response)}
+            'raw': response, 'source_hash': digest(response),
+            'partial': response.get('status') == 'ok' and response.get('complete') is not True}
     if operation == 'market_brief':
         from ..market.brief_basis import validate_brief_basis
         if calendar is None:
@@ -70,6 +216,8 @@ def collect_market(scope, market, calendar=None, *, execution_at=None):
         if not quote_price_usable(response, sc):
             return dict(base, status='unavailable', reason='market_quote_price_time_or_subject_unavailable')
     document = dict(base, status='ok')
+    if operation == 'market_brief':
+        document = _brief_document_bounded(document)
     validate_market_document(document, sc)
     return document
 
@@ -92,6 +240,9 @@ def validate_market_document(document, scope):
         basis = document.get('basis', {})
         if basis.get('status') != 'ok' or basis.get('basis') != 'closing_reference' or basis.get('period') != scope['period'] or not basis.get('reference_date') or basis.get('as_of') != document.get('data_as_of'):
             raise Invalid('简报缺少程序核验的收盘口径')
+    if is_index(scope) and (document.get('source') != 'market:market_quote'
+                            or document.get('data_as_of') != raw.get('as_of')):
+        raise Invalid('指数行情来源或时间不一致')
     if document.get('values') != raw.get('data'):
         raise Invalid('行情来源值不一致')
     data = raw.get('data', {})
@@ -141,7 +292,8 @@ def bound_metrics(db, attempt_id, result, scope):
             values = values['items'][0]
             stamp = values.get('as_of')
             # 每个指标单独核验单位；缺字段或错误单位不阻断其他合格指标。
-            values = {k: v for k, v in values.items() if k in UNITS and values.get('units', {}).get(k) == UNITS[k]}
+            units = {'price': 'point'} if is_index(scope) else UNITS
+            values = {k: v for k, v in values.items() if k in units and values.get('units', {}).get(k) == units[k]}
         elif scope['operation'] == 'market_technical':
             stamp = values.get('through')
             indicators = values.get('indicators', {})
@@ -159,6 +311,8 @@ def bound_metrics(db, attempt_id, result, scope):
     selected = [(ref, values) for stamp,ref,values in candidates if stamp==latest]
     # 引用顺序不能改变条件值；同时间不同来源值冲突时保留未知。
     for metric, (_, unit) in METRICS.items():
+        if metric == 'price' and is_index(scope):
+            unit = 'point'
         numbers = [values.get(metric) for _,values in selected]
         if all(type(v) in (int,float) and math.isfinite(v) for v in numbers) and len(set(numbers))==1:
             output[metric] = {'value':numbers[0], 'unit':unit, 'method_version':'quote_snapshot_v1' if scope['operation']=='quote_snapshot' else 'market_v1',

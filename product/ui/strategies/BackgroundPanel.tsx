@@ -1,7 +1,8 @@
+import { StatusTag } from '../shared/StatusTag.js'
 import {
   actionLabels,
   instant,
-  ruleLabels,
+  ruleLabel,
   runLabels,
   type Edit,
   type StrategyView,
@@ -13,9 +14,11 @@ import local from './Strategy.module.css'
 export function BackgroundPanel({
   view,
   edit,
+  embedded = false,
 }: {
   view: StrategyView
   edit: (value: Edit) => void
+  embedded?: boolean
 }) {
   const plan = view.automation
   if (!plan) return null
@@ -32,18 +35,23 @@ export function BackgroundPanel({
   }
   const pending = view.suggestions?.filter((s) => s.status === 'pending') ?? []
   return (
-    <section className={`${panel.panel} ${local.background}`} aria-label="策略后台与候选建议">
+    <section
+      className={embedded ? local.backgroundEmbedded : `${panel.panel} ${local.background}`}
+      aria-label="策略后台与候选建议"
+    >
       <div className={local.backgroundHead}>
         <div>
           <h2>
             后台验证{' '}
-            <span className={local.status}>
+            <StatusTag
+              tone={!plan.enabled ? 'muted' : plan.strategy_ids.length ? 'active' : 'warn'}
+            >
               {plan.enabled
                 ? plan.strategy_ids.length
                   ? '已开启'
                   : '已开启 · 等待策略'
                 : '已关闭'}
-            </span>
+            </StatusTag>
           </h2>
           <p className={css.note}>
             工作日 {plan.daily_time}（北京时间） · 回测间隔 {plan.retest_days} 天 · 样本{' '}
@@ -55,6 +63,9 @@ export function BackgroundPanel({
               ? ' · 保存的策略自动加入'
               : ` · ${plan.strategy_ids.length} 项策略`}
             {plan.enabled && plan.next_at ? ` · 下次 ${instant(plan.next_at)}` : ''}
+          </p>
+          <p className={css.note}>
+            这是自动运行计划，无需逐项点击；保持火火后台进程运行即可按日更新。策略详情中的按钮用于立即补跑或指定范围手动验证。
           </p>
         </div>
         <button
@@ -72,8 +83,8 @@ export function BackgroundPanel({
             <article key={s.id}>
               <strong>{s.document.candidate.name}</strong>
               <p>
-                {s.source_kind === 'archive' ? '归档召回建议' : '事件研究建议'} ·{' '}
-                {ruleLabels[s.document.candidate.kind]} ·{' '}
+                {s.source_kind === 'archive' ? '归档策略重启用建议' : '事件研究建议'} ·{' '}
+                {ruleLabel(s.document.candidate)} ·{' '}
                 {s.document.candidate.securities.map((x) => x.name).join('、')}
               </p>
               <p>{s.document.candidate.rationale}</p>

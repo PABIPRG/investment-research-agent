@@ -4,13 +4,13 @@
 from __future__ import annotations
 from .evolution_shared import EvolutionPreviewConflict, EvolutionStrategyNotFound, JsonStore, _CLOSED_LOOP_RUNTIME_KEY, _CURRENT_PREVIEW_KEY, _EVOLUTION_LOCK, _MUTABLE_KINDS, _PREVIEW_COLLECTION, _PREVIEW_TTL_SECONDS, _STRATEGY_ID_PATTERN, _str2md5, datetime, hashlib, json, re, secrets, settings, threading, time
 
-def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | None=None) -> tuple[list[dict], list[dict]]:
+def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | None=None, *, plugin_registry=None) -> tuple[list[dict], list[dict]]:
     """为每个 active 策略生成当前判定条目 + 判定触发的动作列表。
 
     纯代码搬移自原 _build_preview 的分策略循环，输出逐字节不变，
     供 _build_preview（preview 预案）与 status（闭环看板）复用。
     """
-    from .evolution_02 import _mutate_params, _parse_ts, _strategy_record
+    from .evolution_02 import _enabled_plugin_manifest, _mutate_plugin_params, _mutate_params, _parse_ts, _strategy_record
     from .evolution_03 import _child_id, _clone_crowded, _family_migrate, _maybe_crossover, _mutate_symbols, _pool_migrated_symbols, _series_by_sid_map
     actions: list[dict] = []
     strats = {strategy_id: _strategy_record(store, strategy_id)} if strategy_id is not None else store.all('strategies') or {}
@@ -18,27 +18,27 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
     cooldown = settings.evolve_mutate_cooldown_days * 86400
     _nav_series = _series_by_sid_map(store)
     valid_days = {sid:len(points) for sid,points in _nav_series.items()}
-    _cur_regime = None
-    if bool(getattr(settings, 'evolve_hibernate_enabled', False)):
-        from . import regime as _rg
-        _rr = _rg.latest_regime(store)
-        _cur_regime = (_rr or {}).get('regime') if isinstance(_rr, dict) else None
     per_strategy: list[dict] = []
     for s in attr['strategies']:
         sid = s['strategy_id']
         rec = strats.get(sid) or {}
         if not isinstance(rec, dict):
             continue
+        from .. import market
+        _market=market.latest(store,rec,time.strftime('%Y-%m-%d'))
+        _cur_regime=_market.get('regime') if _market.get('date')==time.strftime('%Y-%m-%d') else None
+        if _cur_regime=='unknown':_cur_regime=None
         ev = rec.get('evolve') or {}
         nav = s['nav']
         winr = s['closed_win_rate_pct']
         closed = s['closed_trades'] or 0
         tier = int(ev.get('tier') or 1)
-        entry: dict = {'strategy_id': sid, 'name': rec.get('name'), 'kind': rec.get('kind'), 'tier': tier, 'symbols': rec.get('symbols'), 'nav': nav, 'closed_win_rate_pct': winr, 'closed_trades': closed, 'decision': 'none', 'reason': '', 'behavior': '正常运行'}
+        entry: dict = {'strategy_id': sid, 'name': rec.get('name'), 'kind': rec.get('kind'), 'tier': tier, 'symbols': rec.get('symbols'), 'nav': nav, 'valid_shadow_days': valid_days.get(sid, 0), 'minimum_shadow_days': settings.evolve_min_days, 'remaining_shadow_days': max(0, settings.evolve_min_days - valid_days.get(sid, 0)), 'closed_win_rate_pct': winr, 'closed_trades': closed, 'decision': 'none', 'reason': '', 'behavior': '正常运行'}
         if rec.get('status') != 'active':
             continue
         if valid_days.get(sid,0) < settings.evolve_min_days:
-            entry.update(decision='none',behavior='等待样本',reason=f"本策略仅 {valid_days.get(sid,0)} 个有效影子日期，需至少 {settings.evolve_min_days} 日，不生成进化动作")
+            remaining = settings.evolve_min_days - valid_days.get(sid, 0)
+            entry.update(decision='none',behavior='等待样本',reason=f"已模拟跟踪 {valid_days.get(sid,0)} 个交易日，再跟踪 {remaining} 个交易日就能评估。")
             per_strategy.append(entry)
             continue
         if _cur_regime and bool(getattr(settings, 'evolve_hibernate_enabled', False)):
@@ -82,15 +82,27 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     per_strategy.append(entry)
                     continue
         if nav is not None and nav <= _demote_line and (ev.get('state', 'active') == 'active'):
-            reason = f'影子净值 {nav:.4f} ≤ 观察线 {settings.evolve_demote_nav}，降级为观察（停止推荐、继续跑影子）'
-            entry.update(decision='demote', behavior='降级观察', reason=reason)
+            reason = f'模拟净值 {nav:.4f} ≤ 警示线 {settings.evolve_demote_nav}，继续模拟跟踪'
+            entry.update(decision='demote', behavior='添加风险警示', reason=reason)
             actions.append({'type': 'demote', 'sid': sid, 'from': 'active', 'to': 'watch', 'reason': reason, 'fitness': entry['fitness']})
             per_strategy.append(entry)
             continue
-        if nav is not None and nav >= _promote_line and (not overfit.get('flag')) and (tier < 2):
+        warned = ev.get('state') == 'watch'
+        can_promote = nav is not None and nav >= _promote_line and not overfit.get('flag')
+        if warned and tier >= 2 and can_promote:
+            reason = f'模拟净值 {nav:.4f} 达到恢复条件，解除风险警示，继续模拟跟踪'
+            entry.update(decision='promote', behavior='解除风险警示', reason=reason)
+            actions.append({'type': 'promote', 'sid': sid, 'from': 'watch', 'to': 'active',
+                            'reason': reason, 'fitness': entry['fitness']})
+            per_strategy.append(entry)
+            continue
+        if can_promote and tier < 2:
             reason = f'影子净值 {nav:.4f} ≥ 升级线 {settings.evolve_promote_nav}'
             entry.update(decision='promote', behavior='升级', reason=reason)
             actions.append({'type': 'promote', 'sid': sid, 'from': f'tier{tier}', 'to': 'tier2', 'reason': reason, 'fitness': entry['fitness']})
+            if warned:
+                actions[-1]['clears_warning'] = True
+                entry['behavior'] = '升级并解除风险警示'
             oos_ok = rec.get('verification_status') == 'passed' and (rec.get('backtest') or {}).get('thresholds_pass') is True
             last_m = ev.get('mutated_at')
             cooled = not last_m or now - (_parse_ts(last_m) or now) > cooldown
@@ -99,25 +111,35 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                 kind = rec.get('kind')
                 migration_on = bool(getattr(settings, 'evolve_migration_enabled', False))
                 from_branch = int(getattr(settings, 'evolve_migrate_from_branch', 1))
+                ref = rec.get('plugin_ref')
+                manifest = _enabled_plugin_manifest(store, plugin_registry, ref) if ref else None
                 for b in range(settings.evolve_mutate_branches):
-                    if kind not in _MUTABLE_KINDS:
+                    if ref and manifest is None:
+                        break
+                    if not ref and kind not in _MUTABLE_KINDS:
                         break
                     child_kind, child_params, a_note = (kind, None, '')
                     migrated_family = False
-                    if migration_on and b >= from_branch:
+                    if not ref and migration_on and b >= from_branch:
                         alt_kind, alt_params, fam_note = _family_migrate(kind, b)
                         if alt_kind:
                             child_kind, child_params, a_note = (alt_kind, alt_params, fam_note)
                             migrated_family = True
-                    constraints = ((rec.get('rule') or {}).get('parameters') or {}) if child_kind == 'composable' else None
-                    params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b, constraints)
-                    symbols = list(rec.get('symbols') or []) if kind == 'composable' else _mutate_symbols(rec.get('symbols'), b)
-                    if kind != 'composable' and migration_on and b >= from_branch:
-                        pool_syms = _pool_migrated_symbols(store, rec, rec.get('symbols'), b)
+                    if ref:
+                        params = _mutate_plugin_params(manifest.get('params_schema') or {}, rec.get('params'), b)
+                        if params is None:
+                            continue
+                    else:
+                        constraints=((rec.get('rule') or {}).get('parameters') or {}) if child_kind=='composable' else None
+                        params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b, constraints)
+                    max_symbols = 300 if kind=='composable' else 20 if isinstance(rec.get('asset_pool'), dict) else 3
+                    symbols = list(rec.get('symbols') or []) if child_kind=='composable' else _mutate_symbols(rec.get('symbols'), b, max_symbols)
+                    if kind!='composable' and migration_on and b >= from_branch and rec.get('definition_version',1)<2:
+                        pool_syms = _pool_migrated_symbols(store, rec, rec.get('symbols'), b, max_symbols)
                         if pool_syms:
                             symbols = pool_syms
                             a_note = (a_note + '；' if a_note else '') + f'跨同类事件池换标的（历史候选 {len(symbols)} 票）'
-                    if kind != 'composable' and bool(getattr(settings, 'evolve_guided_prune_enabled', False)) and isinstance(extended, dict) and isinstance(extended.get('per_symbol'), dict) and extended['per_symbol']:
+                    if kind!='composable' and bool(getattr(settings, 'evolve_guided_prune_enabled', False)) and isinstance(extended, dict) and isinstance(extended.get('per_symbol'), dict) and extended['per_symbol']:
                         from . import recombine as _rc
                         _scores = _rc.evidence_scores(extended.get('per_symbol') or {})
                         if _scores:
@@ -128,21 +150,26 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     nsid = _child_id(sid, child_kind, params, b)
                     if nsid in strats:
                         continue
-                    child_description = None
-                    if child_kind == 'composable' and rec.get('rule'):
+                    asset_pool = dict(rec['asset_pool']) if isinstance(rec.get('asset_pool'), dict) else None
+                    if asset_pool:
+                        asset_pool['top_n'] = min(int(asset_pool['top_n']), len(symbols))
+                    description=None
+                    if child_kind=='composable' and rec.get('rule'):
                         from ..composable import describe
-                        child_description = describe({**rec, 'params': params})
-                    actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'rule_description': child_description, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
+                        description=describe({**rec,'params':params})
+                    actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'asset_pool': asset_pool, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'rule_description': description, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
+                    if ref:
+                        actions[-1]['plugin_ref'] = dict(ref)
             if any((a.get('type') == 'mutate' and a.get('parent') == sid for a in actions)):
-                entry.update(behavior='升级+变异')
+                entry['behavior'] += '+变异'
             per_strategy.append(entry)
             continue
         if nav is None:
             entry.update(behavior='待判定', reason='影子净值缺失，暂不参与判定')
+        elif warned:
+            entry.update(behavior='风险警示', reason=f'模拟净值 {nav:.4f}，尚未满足解除警示的条件，继续模拟跟踪')
         elif tier >= 2:
-            entry.update(behavior='已升级', reason=f'影子净值 {nav:.4f}，已升级至 tier2，不重复升级')
-        elif ev.get('state') == 'watch':
-            entry.update(behavior='降级观察中', reason=f'影子净值 {nav:.4f} ≤ 观察线 {settings.evolve_demote_nav}，已在 watch 观察')
+            entry.update(behavior='已升级', reason=f'影子净值 {nav:.4f}，已升级，继续跟踪')
         else:
             _f = entry.get('fitness') or {}
             _abs_v = (_f.get('absolute') or {}).get('verdict')
@@ -156,31 +183,31 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                 else:
                     entry.update(behavior='正常运行', reason='绝对线达标，暂无进一步动作')
             elif _abs_v in ('retire', 'demote') and _fin == 'hold' and (_pct is not None):
-                entry.update(behavior='抗跌豁免', reason=f'净值跌破 v1 观察/淘汰线但同批分位 {_pct}%（高位抗跌），判为行情拖累而非能力问题，暂不降级/淘汰')
+                entry.update(behavior='抗跌豁免', reason=f'净值跌破警示线或淘汰线，但同批分位 {_pct}%（高位抗跌），暂不添加警示或淘汰')
             else:
-                entry.update(behavior='正常运行', reason=f'影子净值 {nav:.4f} 处于 {settings.evolve_demote_nav}~{settings.evolve_promote_nav} 带内，无升降级动作')
+                entry.update(behavior='正常运行', reason=f'模拟净值 {nav:.4f}，本次评估没有调整策略。')
         per_strategy.append(entry)
     if bool(getattr(settings, 'evolve_recombine_enabled', False)):
         _maybe_crossover(store, actions, strats)
     return (per_strategy, actions)
 
-def _build_preview(store: JsonStore, strategy_id: str | None=None) -> dict:
+def _build_preview(store: JsonStore, strategy_id: str | None=None, *, plugin_registry=None) -> dict:
     from .evolution_01 import _last_applied_at, _now
     from .evolution_02 import _scoped_shadow_series, attribution
     days, n = _scoped_shadow_series(store, strategy_id)
     resp = {'as_of': _now(), 'days_of_data': n, 'min_days': settings.evolve_min_days, 'applied': False, 'count': 0, 'actions': [], 'per_strategy': [], 'last_applied_at': _last_applied_at(store, strategy_id)}
     if n < settings.evolve_min_days:
         resp['status'] = 'waiting_data'
-        resp['data_note'] = f'影子净值仅 {n} 日，需累积至 {settings.evolve_min_days} 日才执行升降级/变异；当前可先看 /evolution/attribution 归因报告'
+        resp['data_note'] = f'已模拟跟踪 {n} 个交易日，满 {settings.evolve_min_days} 个交易日后再评估。'
         return resp
     resp['status'] = 'ready'
-    per_strategy, actions = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id)
+    per_strategy, actions = _per_strategy_decisions(store, attribution(store, strategy_id), strategy_id, plugin_registry=plugin_registry)
     resp['count'] = len(actions)
     resp['actions'] = actions
     resp['per_strategy'] = per_strategy
     return resp
 
-def _apply_preview(store: JsonStore, preview_token: str | None, strategy_id: str | None) -> dict:
+def _apply_preview(store: JsonStore, preview_token: str | None, strategy_id: str | None, *, plugin_registry=None) -> dict:
     from .evolution_01 import _current_preview_key, _now, _preview_scope, _public_preview, _record_scope, _record_source_version
     from .evolution_02 import _strategy_record
     from .evolution_05 import _apply_action
@@ -214,7 +241,7 @@ def _apply_preview(store: JsonStore, preview_token: str | None, strategy_id: str
         store.update(_PREVIEW_COLLECTION, preview_token, preview_status='applying')
         try:
             for action in actions:
-                _apply_action(store, action)
+                _apply_action(store, action, plugin_registry=plugin_registry)
         except Exception:
             store.update(_PREVIEW_COLLECTION, preview_token, preview_status='failed')
             raise

@@ -46,12 +46,14 @@ def restore_names(document, previous, command, payload, name, result):
             row['name'] = names[row['ticker']]
 
 
-def display_rows(rows, names):
+def display_rows(rows, names, bindings=None):
     result = []
     for row in rows:
         stored = usable_name(row.get('name'), row['ticker']) or names.get(row['ticker'])
-        public = cached_name(row['ticker']) if not stored else None
-        result.append({**annotate(row),
+        binding = (bindings or {}).get(row['ticker'])
+        projected = annotate(row, binding)
+        public = cached_name(row['ticker'], entity_id=projected['entity_id']) if not stored else None
+        result.append({**projected,
                        'display_name': stored or (public['name'] if public else None),
                        'name_source': 'recorded' if stored else 'security_directory' if public else 'unavailable'})
     return result

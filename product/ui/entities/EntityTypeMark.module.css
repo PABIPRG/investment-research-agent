@@ -1,0 +1,37 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.icon {
+  display: inline-block;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  background: var(--hh-entity-color, var(--hh-muted));
+  mask: var(--hh-entity-icon) center / contain no-repeat;
+}
+.mark > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:global([data-huohuo-entity-family='ENTITY_01']) {
+  --hh-entity-color: light-dark(#245bc5, #9bbdff);
+}
+:global([data-huohuo-entity-family='ENTITY_02']) {
+  --hh-entity-color: light-dark(#7951b0, #d1b4ff);
+}
+:global([data-huohuo-entity-family='ENTITY_03']) {
+  --hh-entity-color: light-dark(#087b7d, #8bd7d7);
+}
+:global([data-huohuo-entity-family='ENTITY_04']) {
+  --hh-entity-color: light-dark(#915b13, #efbf75);
+}
+:global([data-huohuo-entity-family='ENTITY_05']) {
+  --hh-entity-color: light-dark(#9b486d, #eda8c7);
+}
+:global([data-huohuo-entity-family='ENTITY_06']) {
+  --hh-entity-color: light-dark(#78603b, #dfc396);
+}

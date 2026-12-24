@@ -1,11 +1,14 @@
+import controls from '../shared/Controls.module.css'
+import { StatusTag } from '../shared/StatusTag.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
-import business from '../Business.module.css'
+import { InfoTip } from '../shared/InfoTip.js'
 import { useState } from 'react'
 import { request, errorText } from '../shared/api.js'
 import { InvestmentSection as FieldGroup } from './InvestmentSection.js'
 import ui from './Sections.module.css'
+import cards from './RiskCards.module.css'
 import { PersonalizationConfirm } from '../personalization/PersonalizationConfirm.js'
 import type { PersonalPreview } from '../personalization/model.js'
 import { date, fmt } from './types.js'
@@ -95,7 +98,6 @@ export function PortfolioRiskPanel({
     <>
       <FieldGroup
         title="组合风险与画像预算"
-        hint="按本地记录评估组合集中度与影子验证表现，不代表实时账户风险。"
         actions={
           <button disabled={snapshot.loading || snapshot.refreshing} onClick={refresh}>
             刷新风险记录
@@ -115,48 +117,68 @@ export function PortfolioRiskPanel({
         />
         {data && (
           <>
-            {data.portfolio.holdings_status === 'not_recorded' ? (
-              <p>持仓尚未录入，不能据此判断空仓或风险达标。</p>
-            ) : (
-              <dl className={ui.metrics}>
-                <div>
-                  <dt>本地持仓数量</dt>
-                  <dd>{fmt(data.portfolio.summary.n_positions)}</dd>
-                </div>
-                <div>
-                  <dt>等权单仓占比</dt>
-                  <dd>{percent(data.portfolio.summary.equal_weight)}</dd>
-                </div>
-                <div>
-                  <dt>等权集中度 HHI</dt>
-                  <dd>{fmt(data.portfolio.summary.hhi)}</dd>
-                </div>
-                <div>
-                  <dt>影子回撤 / 年化波动</dt>
-                  <dd>
-                    {percent(data.portfolio.summary.shadow_max_drawdown)} /{' '}
-                    {percent(data.portfolio.summary.shadow_annualized_vol)}
-                  </dd>
-                </div>
-              </dl>
-            )}
             {!data.profile_is_explicit && (
               <div className={ui.notice}>
                 <p>
-                  你还没有确认风险偏好。下方预算按默认示例档估算，超预算提示只供参考，不代表你的实际承受范围。
+                  你还没填写风险偏好。下方先按默认稳健标准试算，仅供参考，不代表你的实际承受能力。
                 </p>
-                {openRisk && <button onClick={openRisk}>去填写风险偏好</button>}
+                {openRisk && (
+                  <button type="button" onClick={openRisk}>
+                    去填写风险偏好
+                  </button>
+                )}
               </div>
             )}
-            <p>
-              {data.profile_is_explicit ? '当前确认画像' : '默认示例画像'}：
-              {data.portfolio.profile_label} · 单仓预算{' '}
-              {percent(data.portfolio.risk_budget.single_stock_weight_max)} · HHI{' '}
-              {data.portfolio.risk_budget.hhi_max} · 波动预算{' '}
-              {percent(data.portfolio.risk_budget.portfolio_vol_max)}
-            </p>
-            {data.portfolio.summary.data_note && (
-              <p className={ui.muted}>{data.portfolio.summary.data_note}</p>
+            <dl className={ui.metrics}>
+              <div>
+                <dt>{data.profile_is_explicit ? '当前风险画像' : '默认参考画像'}</dt>
+                <dd>{data.portfolio.profile_label}</dd>
+              </div>
+              <div>
+                <dt>单仓预算</dt>
+                <dd>{percent(data.portfolio.risk_budget.single_stock_weight_max)}</dd>
+              </div>
+              <div>
+                <dt>HHI 上限</dt>
+                <dd>{data.portfolio.risk_budget.hhi_max}</dd>
+              </div>
+              <div>
+                <dt>波动预算</dt>
+                <dd>{percent(data.portfolio.risk_budget.portfolio_vol_max)}</dd>
+              </div>
+            </dl>
+            {data.portfolio.holdings_status === 'not_recorded' ? (
+              <p className={ui.muted}>
+                尚未记录持仓，无法据此判断是否空仓或风险达标。
+                {data.portfolio.summary.data_note ? ` ${data.portfolio.summary.data_note}` : ''}
+              </p>
+            ) : (
+              <>
+                <dl className={ui.metrics}>
+                  <div>
+                    <dt>本地持仓数量</dt>
+                    <dd>{fmt(data.portfolio.summary.n_positions)}</dd>
+                  </div>
+                  <div>
+                    <dt>等权单仓占比</dt>
+                    <dd>{percent(data.portfolio.summary.equal_weight)}</dd>
+                  </div>
+                  <div>
+                    <dt>等权集中度 HHI</dt>
+                    <dd>{fmt(data.portfolio.summary.hhi)}</dd>
+                  </div>
+                  <div>
+                    <dt>影子回撤 / 年化波动</dt>
+                    <dd>
+                      {percent(data.portfolio.summary.shadow_max_drawdown)} /{' '}
+                      {percent(data.portfolio.summary.shadow_annualized_vol)}
+                    </dd>
+                  </div>
+                </dl>
+                {data.portfolio.summary.data_note && (
+                  <p className={ui.muted}>{data.portfolio.summary.data_note}</p>
+                )}
+              </>
             )}
             <details className={ui.disclosure}>
               <summary>计算口径与数据范围</summary>
@@ -168,59 +190,95 @@ export function PortfolioRiskPanel({
         )}
       </FieldGroup>
       {data && (
-        <FieldGroup title="聚合风险预警" hint={data.notice}>
-          {data.alerts.degraded && <p>事件来源为已保存快照，未保证实时或全市场完整覆盖。</p>}
-          {!data.learning_enabled && <p>{learningOff}</p>}
-          {!data.alerts.items.length && <p className={ui.empty}>暂无风险预警。</p>}
-          {data.alerts.items.map((item) => {
-            const sample = !data.profile_is_explicit && budgetSources.has(item.source)
-            return (
-              <article key={item.id} className={ui.record}>
-                <small>
-                  {sources[item.source] || item.source} ·{' '}
-                  <span className={ui.severity} data-severity={sample ? 'sample' : item.severity}>
-                    {sample ? '示例估算' : `${item.severity}风险`}
-                  </span>{' '}
-                  · {Number.isNaN(new Date(item.ts).getTime()) ? '时间待核对' : date(item.ts)}
-                </small>
-                <h3>{item.title}</h3>
-                {item.source === 'position_plan' ? (
-                  <details>
-                    <summary>查看触发依据</summary>
-                    <p>{item.detail}</p>
-                  </details>
-                ) : (
-                  <p>{item.detail}</p>
-                )}
-                <div className={business.tools}>
-                  <button
-                    disabled={busy || !data.learning_enabled}
-                    title={data.learning_enabled ? undefined : learningOff}
-                    aria-pressed={item.feedback?.current === 'useful'}
-                    onClick={() => void feedback(item.id, 'useful')}
-                  >
-                    值得关注
-                  </button>
-                  <button
-                    disabled={busy || !data.learning_enabled}
-                    title={data.learning_enabled ? undefined : learningOff}
-                    aria-pressed={item.feedback?.current === 'useless'}
-                    onClick={() => void feedback(item.id, 'useless')}
-                  >
-                    减少此类
-                  </button>
-                  {item.feedback?.current && (
-                    <button disabled={busy} onClick={() => void feedback(item.id, 'neutral')}>
-                      撤销反馈
-                    </button>
-                  )}
-                  {item.mandate_id && visit && (
-                    <button onClick={() => visit(item.mandate_id!)}>查看联系与证据</button>
-                  )}
-                </div>
-              </article>
-            )
-          })}
+        <FieldGroup
+          title="风险提醒"
+          titleTip={
+            data.alerts.degraded ? '基于已保存的历史记录整理，不保证实时或覆盖全市场。' : undefined
+          }
+          titleExtra={
+            data.alerts.items.length > 0 ? (
+              <span className={ui.countTag}>{data.alerts.items.length} 条</span>
+            ) : undefined
+          }
+          actions={
+            !data.learning_enabled ? (
+              <span className={cards.learningPill}>
+                <span>本机学习暂停中</span>
+                <InfoTip text={learningOff} label="本机学习状态说明" align="end" />
+              </span>
+            ) : undefined
+          }
+        >
+          {!data.alerts.items.length ? (
+            <p className={ui.empty}>暂无风险提醒。</p>
+          ) : (
+            <div className={cards.alertGrid}>
+              {data.alerts.items.map((item) => {
+                const sample = !data.profile_is_explicit && budgetSources.has(item.source)
+                const tone = sample
+                  ? 'muted'
+                  : item.severity === '高'
+                    ? 'danger'
+                    : item.severity === '中'
+                      ? 'warn'
+                      : 'muted'
+                return (
+                  <article key={item.id} className={cards.alertCard}>
+                    <div className={cards.alertMeta}>
+                      <div className={cards.alertBadges}>
+                        <StatusTag tone={tone}>
+                          {sample ? '参考试算' : `${item.severity}风险`}
+                        </StatusTag>
+                        <span className={cards.alertSource}>
+                          {sources[item.source] || item.source}
+                        </span>
+                      </div>
+                      <time className={cards.alertTime}>
+                        {Number.isNaN(new Date(item.ts).getTime()) ? '时间未知' : date(item.ts)}
+                      </time>
+                    </div>
+                    <h4 className={cards.alertTitle}>{item.title}</h4>
+                    {item.source === 'position_plan' ? (
+                      <details className={cards.alertDetails}>
+                        <summary>查看触发依据</summary>
+                        <p>{item.detail}</p>
+                      </details>
+                    ) : (
+                      <p className={cards.alertDetail}>{item.detail}</p>
+                    )}
+                    <div className={cards.alertActions}>
+                      <button
+                        className={controls.toggle}
+                        disabled={busy || !data.learning_enabled}
+                        title={data.learning_enabled ? undefined : learningOff}
+                        aria-pressed={item.feedback?.current === 'useful'}
+                        onClick={() => void feedback(item.id, 'useful')}
+                      >
+                        值得关注
+                      </button>
+                      <button
+                        className={controls.toggle}
+                        disabled={busy || !data.learning_enabled}
+                        title={data.learning_enabled ? undefined : learningOff}
+                        aria-pressed={item.feedback?.current === 'useless'}
+                        onClick={() => void feedback(item.id, 'useless')}
+                      >
+                        减少此类
+                      </button>
+                      {item.feedback?.current && (
+                        <button disabled={busy} onClick={() => void feedback(item.id, 'neutral')}>
+                          撤销反馈
+                        </button>
+                      )}
+                      {item.mandate_id && visit && (
+                        <button onClick={() => visit(item.mandate_id!)}>查看联系与证据</button>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
         </FieldGroup>
       )}
       {preview && (

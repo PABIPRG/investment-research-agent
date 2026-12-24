@@ -9,7 +9,7 @@ import {
 import { loadMandateCandidates } from '../references/candidates.js'
 import { openPicker } from '../references/picker-events.js'
 import type { DshUiContext } from '../dsh-face.js'
-export function installMandateSource(ctx: DshUiContext) {
+export function installMandateSource(ctx: DshUiContext, agentPreset = 'huohuo') {
   ctx.effect(
     () =>
       ctx.inputTriggers.registerSource({
@@ -108,7 +108,7 @@ export function installMandateSource(ctx: DshUiContext) {
         return
       ctx.layout.selectPanel(null)
       ctx.uiWorkspace.startSession(undefined, {
-        agentPreset: 'huohuo',
+        agentPreset,
         prompt: mention + '\n' + question,
         clearPreviousDraft: false,
       })

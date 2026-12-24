@@ -1,3 +1,4 @@
+import { useText } from '../i18n/useText.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { time } from '../model.js'
 import { readFailure, readReport, type ReadFailure } from './read-failure.js'
@@ -6,7 +7,7 @@ export function ReadFeedback({
   error,
   notice,
   failure,
-  subject = '页面内容',
+  subject,
   hasData = false,
   at,
   retry,
@@ -21,6 +22,8 @@ export function ReadFeedback({
   retry?: () => void
   retrying?: boolean
 }) {
+  const t = useText()
+  subject ??= t('read.page')
   const [copy, setCopy] = useState<'copied' | 'manual' | ''>('')
   const [retriedAt, setRetriedAt] = useState<number>()
   const wasRetrying = useRef(retrying)
@@ -42,35 +45,35 @@ export function ReadFeedback({
     ) : null
   const issue = failure || readFailure(error)
   const title = ['response', 'unknown', 'service'].includes(issue.kind)
-    ? `${subject}暂时没能${hasData ? '更新' : '加载出来'}`
-    : issue.title
+    ? t(hasData ? 'read.refreshFailed' : 'read.failed', { subject })
+    : t(`read.${issue.kind}.title`)
   const description =
     issue.kind === 'access'
-      ? '请重新登录后再试。'
+      ? t('read.login')
       : hasData
-        ? '你可以先看上次的内容，也可以再试一次。'
+        ? t('read.cached')
         : issue.kind === 'missing' || issue.kind === 'oversized'
-          ? '你可以先看看其他记录。'
-          : '稍后再试一次，或先看看其他页面。'
+          ? t('read.otherRecords')
+          : t('read.later')
   return (
-    <section className={css.failure} aria-label={`${subject}读取提示`}>
+    <section className={css.failure} aria-label={t('read.label', { subject })}>
       <div className={css.summary}>
         <div role="alert">
           <strong>{title}</strong>
           <p>
-            {retriedAt ? `最近一次尝试（${time(retriedAt)}）仍未成功。` : ''}
+            {retriedAt ? t('read.lastTry', { time: time(retriedAt) }) : ''}
             {description}
           </p>
         </div>
         {retry && (
           <button type="button" onClick={retry} disabled={retrying} aria-busy={retrying}>
-            {retrying ? '正在重试…' : '再试一次'}
+            {retrying ? t('read.retrying') : t('common.retry')}
           </button>
         )}
       </div>
       <details>
-        <summary>需要帮助？</summary>
-        <p>{issue.steps}</p>
+        <summary>{t('read.help')}</summary>
+        <p>{t(`read.${issue.kind}.steps`)}</p>
         <button
           type="button"
           onClick={async () => {
@@ -82,16 +85,16 @@ export function ReadFeedback({
             }
           }}
         >
-          复制问题信息
+          {t('read.copy')}
         </button>
         {copy && (
           <p className={css.copy} role="status">
-            {copy === 'copied'
-              ? '已复制，反馈问题时粘贴即可。'
-              : '请长按或选中下面的文字，手动复制。'}
+            {copy === 'copied' ? t('read.copied') : t('read.manual')}
           </p>
         )}
-        {copy === 'manual' && <textarea aria-label="问题信息" readOnly value={report} rows={5} />}
+        {copy === 'manual' && (
+          <textarea aria-label={t('read.report')} readOnly value={report} rows={5} />
+        )}
       </details>
     </section>
   )

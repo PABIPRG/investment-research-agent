@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadActivityMandates, loadMoreActivity, activityItems, hasMoreActivity } from '../product/ui/activity/read-mandates.js'
+import {
+  loadActivityMandates,
+  loadMoreActivity,
+  activityItems,
+  hasMoreActivity,
+  hasMoreRecentActivity,
+} from '../product/ui/activity/read-mandates.js'
 import type { MandateView } from '../product/ui/mandates/model.js'
 
 test('动态组合有界摘要和轻量研究页，保留进度与更早记录，不回退到完整列表', async () => {
@@ -52,4 +58,77 @@ test('动态分批查询限制并发；失败保持拒绝而不改查完整历�
     globalThis.fetch = async () => Response.json({ detail: 'unavailable' }, { status: 503 })
     await assert.rejects(loadActivityMandates(new AbortController().signal), /暂时/)
   } finally { globalThis.fetch = original }
+})
+
+test('hasMoreRecentActivity 仅在最新 48 小时窗口内仍有游标时返回真', () => {
+  const now = 1_700_000_000
+  const base = { items: [], expanded: false }
+  assert.equal(hasMoreRecentActivity(undefined, now), false)
+  assert.equal(
+    hasMoreRecentActivity(
+      {
+        ...base,
+        pages: {
+          m1: {
+            next_cursor: 'e5',
+            executions: [
+              { execution_id: 'e5', status: 'succeeded', created_at: now - 3600, updated_at: now - 3600, result: null },
+            ],
+          },
+        },
+      },
+      now,
+    ),
+    true,
+  )
+  assert.equal(
+    hasMoreRecentActivity(
+      {
+        ...base,
+        pages: {
+          m1: {
+            next_cursor: 'e5',
+            executions: [
+              {
+                execution_id: 'e5',
+                status: 'succeeded',
+                created_at: now - 50 * 3600,
+                updated_at: now - 50 * 3600,
+                result: null,
+              },
+            ],
+          },
+        },
+      },
+      now,
+    ),
+    false,
+  )
+  assert.equal(
+    hasMoreRecentActivity(
+      {
+        ...base,
+        pages: {
+          m1: {
+            next_cursor: null,
+            executions: [
+              { execution_id: 'e1', status: 'succeeded', created_at: now - 60, updated_at: now - 60, result: null },
+            ],
+          },
+        },
+      },
+      now,
+    ),
+    false,
+  )
+  assert.equal(
+    hasMoreRecentActivity(
+      {
+        ...base,
+        pages: { m1: { next_cursor: 'e0', executions: [] } },
+      },
+      now,
+    ),
+    true,
+  )
 })

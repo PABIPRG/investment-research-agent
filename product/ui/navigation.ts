@@ -15,6 +15,9 @@ export function parseProductLink(hash: string): {
   execution?: string
   session?: string
   attention?: string
+  strategy?: string
+  signal?: string
+  preview?: string
 } | null {
   const params = new URLSearchParams(hash.replace(/^#/, '')),
     view = params.get('huohuo-view'),
@@ -24,7 +27,17 @@ export function parseProductLink(hash: string): {
     !Object.hasOwn(views, view) ||
     [...params.keys()].some(
       (k) =>
-        !['huohuo-view', 'mandate', 'decision', 'execution', 'session', 'attention'].includes(k),
+        ![
+          'huohuo-view',
+          'mandate',
+          'decision',
+          'execution',
+          'session',
+          'attention',
+          'strategy',
+          'signal',
+          'preview',
+        ].includes(k),
     ) ||
     [...params.keys()].some((k) => params.getAll(k).length !== 1) ||
     params.getAll('huohuo-view').length !== 1 ||
@@ -38,7 +51,26 @@ export function parseProductLink(hash: string): {
     !((view === 'mandates' && mandate) || (view === 'chat' && params.has('session')))
   )
     return null
+  const strategy = params.get('strategy')
+  if (strategy && (view !== 'evolution' || !/^(?:STR_[a-f0-9]{24}|pool)$/.test(strategy)))
+    return null
+  if (
+    params.has('signal') &&
+    (view !== 'evolution' ||
+      !strategy ||
+      strategy === 'pool' ||
+      !/^SIG_[a-f0-9]{32}$/.test(params.get('signal')!))
+  )
+    return null
+  if (
+    params.has('preview') &&
+    (view !== 'evolution' || !strategy || !/^[a-f0-9]{32}$/.test(params.get('preview')!))
+  )
+    return null
+  if (params.has('signal') && params.has('preview')) return null
   const extra: Record<string, string> = {}
+  for (const key of ['strategy', 'signal', 'preview'])
+    if (params.get(key)) extra[key] = params.get(key)!
   for (const key of ['decision', 'execution', 'session', 'attention']) {
     const value = params.get(key)
     if (!value) continue
@@ -115,6 +147,10 @@ export function installProductNavigation(ctx: DshUiContext) {
         window.dispatchEvent(new CustomEvent('huohuo-mandate-view', { detail: target.mandate }))
       }
       ctx.layout.selectPanel(views[target.view])
+      if (target.strategy) {
+        sessionStorage.setItem('huohuo-strategy-return', JSON.stringify(target))
+        window.dispatchEvent(new CustomEvent('huohuo-strategy-view', { detail: target }))
+      }
       if (target.session)
         window.dispatchEvent(new CustomEvent('huohuo-session-view', { detail: target.session }))
       if (target.attention)

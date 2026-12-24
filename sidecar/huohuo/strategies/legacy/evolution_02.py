@@ -45,7 +45,8 @@ def _shadow_series(store: JsonStore) -> tuple[list[dict], int]:
         except (TypeError, ValueError):
             continue
         if ov > 0:
-            days.append({'date': d, 'overall_nav': ov, 'strategies': rec.get('strategies') or {}})
+            strategies={sid:s for sid,s in (rec.get('strategies') or {}).items() if _current_snapshot(store,sid,s)}
+            if strategies:days.append({'date':d,'overall_nav':sum(s['nav'] for s in strategies.values())/len(strategies),'strategies':strategies})
     return (days, len(days))
 
 def _strategy_record(store: JsonStore, strategy_id: str) -> dict:
@@ -69,6 +70,7 @@ def _scoped_shadow_series(store: JsonStore, strategy_id: str | None) -> tuple[li
         strategy = (day.get('strategies') or {}).get(strategy_id)
         if not isinstance(strategy, dict):
             continue
+        if not _current_snapshot(store,strategy_id,strategy):continue
         try:
             nav = float(strategy.get('nav') or 0)
         except (TypeError, ValueError):
@@ -129,7 +131,7 @@ def attribution(store: JsonStore | None=None, strategy_id: str | None=None) -> d
         closed = len(trades)
         wins = sum((1 for t in trades if float(t.get('ret_pct') or 0) > 0))
         cum_ret = sum((float(t.get('ret_pct') or 0) for t in trades))
-        per.append({'strategy_id': sid, 'name': s.get('name'), 'kind': s.get('kind'), 'status': s.get('status'), 'symbols': s.get('symbols'), 'nav': navs[-1], 'return_pct': round(s_ret * 100, 2) if s_ret is not None else None, 'max_drawdown_pct': round(_max_drawdown(navs) * 100, 2) if len(navs) >= 2 else None, 'closed_trades': closed, 'closed_win_rate_pct': round(wins / closed * 100, 1) if closed else None, 'closed_cum_return_pct': round(cum_ret, 2) if closed else None})
+        per.append({'strategy_id': sid, 'name': s.get('name'), 'kind': s.get('kind'), 'status': s.get('status'), 'symbols': s.get('symbols'), 'nav': navs[-1], 'days_of_data': len(pts), 'min_days': settings.evolve_min_days, 'remaining_days': max(0, settings.evolve_min_days - len(pts)), 'return_pct': round(s_ret * 100, 2) if s_ret is not None else None, 'max_drawdown_pct': round(_max_drawdown(navs) * 100, 2) if len(navs) >= 2 else None, 'closed_trades': closed, 'closed_win_rate_pct': round(wins / closed * 100, 1) if closed else None, 'closed_cum_return_pct': round(cum_ret, 2) if closed else None})
     per.sort(key=lambda x: -(x['return_pct'] if x['return_pct'] is not None else -999))
     return {**base, 'overall': overall, 'strategies': per}
 
@@ -186,4 +188,67 @@ def _mutate_params(kind: str, base: dict | None, branch: int, constraints: dict 
         n = _pick_variant([10, 20, 30], int(base.get('n', 20)), branch)
         vm = _pick_variant([1.2, 1.5, 2.0, 2.5], float(base.get('vol_mult', 1.5)), branch)
         return {'n': n, 'vol_mult': vm}
-    return {'n': _pick_variant([5, 10, 20], int(base.get('n', 10)), branch)}
+    if kind == 'momentum':
+        return {'n': _pick_variant([5, 10, 20], int(base.get('n', 10)), branch)}
+    raise ValueError(f'不支持变异的策略规则类型：{kind}')
+
+
+def _current_snapshot(store,sid,snapshot):
+    strategy=store.get('strategies',sid) or {}
+    if strategy.get('definition_version')!=2:return True
+    meta=store.get('shadows','meta:'+sid) or {}
+    return bool(meta.get('trajectory_id') and snapshot.get('trajectory_id')==meta['trajectory_id'] and
+        snapshot.get('engine_version')==strategy.get('engine_version'))
+
+
+def _enabled_plugin_manifest(store, plugin_registry, ref):
+    """解析仍启用且指纹一致的冻结插件。"""
+    if plugin_registry is None or not isinstance(ref, dict):
+        return None
+    principal = getattr(store, 'principal', None)
+    manifest = plugin_registry.get_manifest(principal, ref.get('package_id'), ref.get('version'), include_uninstalled=False)
+    plugin = plugin_registry.get_plugin(principal, ref.get('package_id'), ref.get('version'))
+    if not plugin or plugin.get('status') != 'installed':
+        return None
+    if manifest is None or manifest.get('checksum_sha256') != ref.get('checksum_sha256'):
+        return None
+    return manifest
+
+
+def _mutate_plugin_params(params_schema: dict, base: dict | None, branch: int) -> dict | None:
+    """整组微扰冲突时逐字段回退，始终严格校验。"""
+    from ..plugins.manifest import validate_params
+    from ..plugins.contracts import ParamsInvalidError
+    import math
+    try:
+        normalized = validate_params(params_schema, base)
+    except ParamsInvalidError:
+        return None
+    changes = {}
+    direction, scale = (1 if branch % 2 == 0 else -1), branch // 2 + 1
+    for name, prop in params_schema.get('properties', {}).items():
+        kind = prop.get('type')
+        if kind not in ('integer', 'number'):
+            continue
+        cur = normalized[name]
+        step = (max(1, round(abs(cur) * 0.2)) if kind == 'integer' else max(0.1, round(abs(cur) * 0.2, 4))) * scale
+        low, high = prop.get('minimum', -math.inf), prop.get('maximum', math.inf)
+        if kind == 'integer':
+            low = math.ceil(low) if math.isfinite(low) else low
+            high = math.floor(high) if math.isfinite(high) else high
+        value = cur + direction * step
+        if not low <= value <= high:
+            value = cur - direction * step
+        value = min(high, max(low, value))
+        value = int(value) if kind == 'integer' else float(round(value, 4))
+        if value != cur:
+            changes[name] = value
+    candidates = [dict(normalized, **changes)] + [dict(normalized, **{k: v}) for k, v in changes.items()]
+    for candidate in candidates:
+        try:
+            candidate = validate_params(params_schema, candidate)
+        except ParamsInvalidError:
+            continue
+        if candidate != normalized:
+            return candidate
+    return None

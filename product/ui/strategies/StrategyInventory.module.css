@@ -1,0 +1,298 @@
+.inventory {
+  --inset: 20px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.inventoryHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+.inventoryHead h2 {
+  margin: 0 auto 0 0;
+  font-size: 1.1429rem;
+  font-weight: 500;
+}
+.inventoryHead .pendingBtn {
+  background: var(--hh-warning-bg);
+  border-color: var(--hh-warning-line);
+  color: var(--hh-warning);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 34px;
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+.search {
+  width: min(360px, 100%);
+}
+.filterArea {
+  margin: 12px 0 16px;
+}
+.otherFilters {
+  composes: chips from '../shared/Page.module.css';
+  margin-top: 10px;
+}
+.table th,
+.table td {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding-inline: 8px;
+}
+.table th:nth-child(2) {
+  width: max(90px, 10cqi);
+}
+.table th:nth-child(3) {
+  width: 18%;
+}
+.table th:nth-child(4) {
+  width: 19%;
+}
+.table th:last-child {
+  width: max(164px, 14cqi);
+  text-align: right;
+}
+.table th:is(:nth-last-child(2), :nth-last-child(3)) {
+  width: max(80px, 9cqi);
+  text-align: right;
+}
+.table td[data-tone] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.table td[data-tone='value'] {
+  color: var(--hh-ink);
+  font-weight: 500;
+}
+.table td[data-tone='empty'] {
+  color: var(--hh-muted);
+  font-weight: 400;
+}
+.inventory .table td button.name {
+  margin-left: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hh-ink);
+  font-weight: 500;
+  white-space: normal;
+  max-width: 100%;
+  text-align: left;
+}
+.name strong {
+  font-weight: inherit;
+  text-wrap: balance;
+}
+.inventory .table td button.name:hover {
+  color: var(--dsw-alias-link);
+  text-decoration: underline;
+  background: none;
+}
+.stateLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.stateNote {
+  display: block;
+}
+.stateNote[data-outdated] {
+  color: var(--hh-warning);
+}
+.rowActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.noResults {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 0;
+}
+.state {
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.state[data-state='stopped'] {
+  color: var(--hh-muted);
+}
+@container (width > 800px) {
+  /* Keep the panel's edge alignment without clipping the last row's menu. */
+  .inventory .table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: calc(100% + 2 * var(--inset));
+    margin: 0 calc(-1 * var(--inset)) -16px;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  .table th {
+    border-top: 1px solid var(--hh-line);
+  }
+  .table :is(th, td):first-child {
+    padding-left: var(--inset);
+  }
+  .table :is(th, td):last-child {
+    padding-right: var(--inset);
+  }
+  .table td {
+    padding-block: 10px;
+    vertical-align: middle;
+  }
+  .table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  @media (hover: hover) {
+    .table tbody tr:last-child:hover {
+      background: transparent;
+    }
+    .table tbody tr:last-child:hover td {
+      background: var(--hh-paper);
+    }
+  }
+  .table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: var(--hh-radius-lg);
+  }
+  .table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: var(--hh-radius-lg);
+  }
+  .inventory .table td button.name {
+    display: block;
+    min-height: 0;
+    font: inherit;
+    font-weight: 500;
+  }
+  .table .stateNote {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .stateLine {
+    min-height: 21px;
+  }
+  .rowActions {
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .inventory .table .rowActions > button:first-child {
+    margin-left: 0;
+  }
+  .inventory .rowActions details {
+    margin-left: 0;
+  }
+  .table tr[data-pending-row='true'] td:first-child {
+    box-shadow: inset 3px 0 0 var(--hh-warning);
+  }
+}
+@media (max-width: 900px) {
+  .inventory {
+    --inset: 16px;
+    padding: 16px;
+  }
+}
+@media (max-width: 640px) {
+  .inventory {
+    padding: 14px;
+  }
+  .search {
+    flex: 1 0 100%;
+    width: 100%;
+  }
+  .inventory .table td button.name,
+  .inventory .rowActions > button,
+  .inventory .pendingBtn {
+    min-height: 40px;
+  }
+  .inventory .table td button.name {
+    font-size: 14px;
+  }
+}
+@container (max-width: 800px) {
+  .table,
+  .table tbody {
+    display: block;
+    min-width: 0;
+  }
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    padding: 12px 0;
+    border-top: 1px solid var(--hh-line);
+    gap: 8px 12px;
+  }
+  .table tr[data-pending-row='true'] {
+    margin-left: -10px;
+    padding-left: 10px;
+    box-shadow: inset 3px 0 0 var(--hh-warning);
+  }
+  .table tr[data-menu-only][data-empty-metrics] td[data-label='当前状态'] {
+    grid-column: 1 / 3;
+  }
+  .table tr[data-menu-only] td:last-child {
+    grid-column: 3;
+    align-self: center;
+  }
+  .table tr[data-empty-metrics] td[data-tone] {
+    display: none;
+  }
+  .table td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .table td:first-child {
+    grid-column: 1 / 3;
+    align-self: center;
+  }
+  .table td[data-label='策略类型'] {
+    align-self: center;
+    text-align: right;
+    color: var(--hh-muted);
+  }
+  .table td[data-label='证券'],
+  .table td[data-label='当前状态'] {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  .table td[data-label='证券'] > [data-expandable-text] {
+    flex: 1;
+    font-size: 1rem;
+  }
+  .table td[data-label='当前状态'] {
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .table td:last-child {
+    grid-column: 1 / -1;
+  }
+  .table td[data-tone] {
+    text-align: left;
+  }
+  .table td[data-label='证券']::before,
+  .table td[data-tone]::before {
+    content: attr(data-label);
+    display: block;
+    flex: none;
+    color: var(--hh-muted);
+    font-size: 0.8571rem;
+    font-weight: 400;
+  }
+}

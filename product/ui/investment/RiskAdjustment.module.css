@@ -24,13 +24,12 @@
   row-gap: 4px;
   padding: 12px 14px;
   border: 1px solid var(--hh-line);
-  border-radius: 8px;
+  border-radius: var(--hh-radius-sm, 8px);
   cursor: pointer;
 }
-.choice[data-selected='true'],
-.choice:has(input:focus-visible) {
-  border-color: var(--hh-accent);
-  background: var(--hh-soft);
+.choice[data-selected='true'] {
+  border-color: var(--dsw-alias-button-ghost-active-border);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .choice span {
   grid-column: 2;
@@ -52,16 +51,6 @@
 }
 .yearField input {
   flex: 1;
-}
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.presets button[aria-pressed='true'] {
-  border-color: var(--hh-accent);
-  color: var(--hh-accent);
-  background: var(--hh-soft);
 }
 .outcome {
   display: flex;
@@ -95,6 +84,7 @@
 }
 .notice {
   padding: 12px 14px;
+  border-radius: var(--hh-radius-sm, 8px);
   background: var(--hh-paper);
   font-size: 0.8571rem;
   line-height: 1.5;

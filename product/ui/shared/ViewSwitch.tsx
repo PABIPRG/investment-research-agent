@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { SlidingPill } from './SlidingPill.js'
 import page from './Page.module.css'
 
@@ -9,19 +9,27 @@ export function ViewSwitch<T extends string>({
   options,
   onChange,
   className = '',
+  disabled = false,
 }: {
   label: string
   value: T
-  options: Record<T, string>
-  onChange: (value: T) => void
+  options: Record<T, ReactNode>
+  disabled?: boolean
+  onChange: (value: T, button: HTMLButtonElement) => void
   className?: string
 }) {
   const nav = useRef<HTMLElement>(null)
   return (
     <nav ref={nav} className={`${page.views} ${className}`} aria-label={label}>
-      <SlidingPill container={nav} selected={value} variant="underline" />
-      {(Object.entries(options) as [T, string][]).map(([key, text]) => (
-        <button key={key} aria-pressed={key === value} onClick={() => onChange(key)}>
+      <SlidingPill container={nav} selected={value} />
+      {(Object.entries(options) as [T, ReactNode][]).map(([key, text]) => (
+        <button
+          type="button"
+          key={key}
+          aria-pressed={key === value}
+          disabled={disabled}
+          onClick={(e) => onChange(key, e.currentTarget)}
+        >
           {text}
         </button>
       ))}

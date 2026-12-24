@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react'
-import { DetailPanel } from '../DetailPanel.js'
-import { request, errorText } from '../shared/api.js'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
+import { DatePicker } from '../shared/DatePicker.js'
+import { StrategyConfirmation, confirmationLabel } from './StrategyConfirmation.js'
+import { request, errorText, ApiError } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
 import { StrategyForm } from './StrategyForm.js'
+import { SignalPolicyForm } from './SignalPolicyForm.js'
 import { actionLabels, type Edit } from './model.js'
 import css from '../Business.module.css'
 import form from '../Form.module.css'
+import local from './StrategyConfirmation.module.css'
 export function CommandDialog({
   edit,
   close,
@@ -18,34 +22,42 @@ export function CommandDialog({
   const [preview, setPreview] = useState<any>(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const hasForm =
+    !edit.payload && ['create', 'backtest', 'schedule', 'signal_policy'].includes(edit.action)
+  const summary = useRef<HTMLDivElement>(null)
+  const lastField = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (preview) summary.current?.focus()
+    else lastField.current?.focus()
+  }, [preview])
   const prepare = async (payload: any) => {
     setBusy(true)
     setError('')
     try {
-      setPreview(
-        await request('strategy-command', {
-          operation: 'prepare',
-          request_key: crypto.randomUUID(),
-          action: edit.action,
-          payload,
-        }),
-      )
+      const response = await request<{ summary: string }>('strategy-command', {
+        operation: 'prepare',
+        request_key: crypto.randomUUID(),
+        action: edit.action,
+        payload,
+      })
+      setPreview({ ...response, proposed: payload })
     } catch (e) {
       setError(errorText(e))
     } finally {
       setBusy(false)
     }
   }
-  useEffect(() => {
+  const prepareCommand = () => {
     if (edit.payload) void prepare(edit.payload)
-    else if (!['create', 'backtest', 'schedule'].includes(edit.action))
+    else if (!hasForm)
       void prepare({
         ...(edit.strategy
           ? { strategy_id: edit.strategy.id, revision: edit.strategy.revision }
           : { scope: 'pool', state_version: edit.poolVersion }),
         ...(edit.token ? { preview_token: edit.token } : {}),
       })
-  }, [])
+  }
+  useEffect(prepareCommand, [])
   const commit = async () => {
     setBusy(true)
     setError('')
@@ -57,97 +69,199 @@ export function CommandDialog({
       })
       done(r)
     } catch (e) {
-      setError(errorText(e))
+      setError(
+        e instanceof ApiError && e.status < 500
+          ? errorText(e)
+          : '暂时无法确认操作结果。请先关闭窗口、刷新记录，核对结果后再决定是否重试。',
+      )
     } finally {
       setBusy(false)
     }
   }
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  const backtestStart =
+    edit.strategy?.universe?.valid_from ??
+    new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)
+  const backtestEnd = edit.strategy?.universe?.valid_to ?? yesterday
   return (
-    <DetailPanel compact title={actionLabels[edit.action]} close={close}>
+    <DetailPanel
+      compact
+      deferReminders
+      title={
+        edit.action === 'retire' && edit.strategy?.status === 'candidate'
+          ? '停止验证'
+          : actionLabels[edit.action]
+      }
+      close={close}
+    >
       {error && (
-        <p className={form.error} role="alert">
+        <p ref={revealDialogAlert} className={form.error} role="alert">
           {error}
         </p>
       )}
-      {!preview && edit.action === 'schedule' && edit.schedule && (
-        <ScheduleForm
-          initial={edit.schedule}
-          strategies={edit.strategies || []}
-          busy={busy}
-          submit={(p) => void prepare(p)}
-        />
+      {error && !preview && !hasForm && (
+        <button disabled={busy} onClick={prepareCommand}>
+          重新预览
+        </button>
       )}
-      {!preview && edit.action === 'create' && (
-        <StrategyForm submit={(p) => void prepare(p)} busy={busy} />
-      )}
-      {!preview && edit.action === 'backtest' && (
-        <form
-          className={form.form}
-          onSubmit={(e) => {
-            e.preventDefault()
-            const data = new FormData(e.currentTarget)
-            void prepare({
-              strategy_id: edit.strategy!.id,
-              revision: edit.strategy!.revision,
-              start_date: data.get('start'),
-              end_date: data.get('end'),
-            })
+      {/* 预览只隐藏表单，保留组件状态、未受控字段和用户刚编辑的位置。 */}
+      {hasForm && (
+        <div
+          hidden={!!preview}
+          onFocusCapture={(e) => {
+            if (e.target.matches('input, textarea, [aria-haspopup], [role="combobox"]'))
+              lastField.current = e.target
+          }}
+          onSubmitCapture={(e) => {
+            if (!lastField.current?.isConnected || lastField.current.matches(':disabled'))
+              lastField.current = e.currentTarget.querySelector(
+                'input:enabled:not([aria-hidden]), textarea:enabled, button[aria-haspopup]:enabled',
+              )
           }}
         >
-          <p>
-            <strong>{edit.strategy?.name}</strong> · 样本内/外 70 / 30
-          </p>
-          <label>
-            开始日期
-            <input
-              type="date"
-              name="start"
-              required
-              defaultValue={new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)}
-              disabled={busy}
+          {edit.action === 'schedule' && edit.schedule && (
+            <ScheduleForm
+              initial={edit.schedule}
+              strategies={edit.strategies || []}
+              busy={busy}
+              submit={(p) => void prepare(p)}
             />
-          </label>
-          <label>
-            结束日期
-            <input
-              type="date"
-              name="end"
-              max={yesterday}
-              required
-              defaultValue={yesterday}
-              disabled={busy}
+          )}
+          {edit.action === 'create' && <StrategyForm submit={(p) => void prepare(p)} busy={busy} />}
+          {edit.action === 'backtest' && (
+            <form
+              className={form.form}
+              onSubmit={(e) => {
+                e.preventDefault()
+                const data = new FormData(e.currentTarget)
+                void prepare({
+                  strategy_id: edit.strategy!.id,
+                  revision: edit.strategy!.revision,
+                  start_date: data.get('start'),
+                  end_date: data.get('end'),
+                  ...(edit.strategy?.definition_version === 2
+                    ? {
+                        costs: {
+                          commission_bps: Number(data.get('commission')),
+                          slippage_bps: Number(data.get('slippage')),
+                          sell_tax_bps: Number(data.get('tax')),
+                        },
+                      }
+                    : {}),
+                })
+              }}
+            >
+              <p>
+                <strong>{edit.strategy?.name}</strong> · 用最后约 30% 的行情单独检验策略
+              </p>
+              <label>
+                开始日期
+                <DatePicker name="start" required defaultValue={backtestStart} disabled={busy} />
+              </label>
+              <label>
+                结束日期
+                <DatePicker
+                  name="end"
+                  max={yesterday}
+                  required
+                  defaultValue={backtestEnd}
+                  disabled={busy}
+                />
+              </label>
+              {edit.strategy?.definition_version === 2 && (
+                <div className={form.grid}>
+                  {[
+                    [
+                      'commission',
+                      '每次买卖的佣金（万分之几）',
+                      edit.strategy?.backtest?.costs?.commission_bps ?? 5,
+                    ],
+                    [
+                      'slippage',
+                      '每次成交的滑点（万分之几）',
+                      edit.strategy?.backtest?.costs?.slippage_bps ?? 0,
+                    ],
+                    [
+                      'tax',
+                      '卖出时的税费（万分之几）',
+                      edit.strategy?.backtest?.costs?.sell_tax_bps ?? 0,
+                    ],
+                  ].map(([id, label, value]) => (
+                    <label key={id}>
+                      {label}
+                      <input
+                        name={String(id)}
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="any"
+                        required
+                        defaultValue={value}
+                        disabled={busy}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className={css.note}>
+                可选择 40 至 1095 个自然日。
+                {edit.strategy?.kind === 'composable'
+                  ? edit.strategy.universe
+                    ? ` 当前固定成分只对 ${edit.strategy.universe.valid_from} 至 ${edit.strategy.universe.valid_to} 有效；费用按策略规则中声明的佣金、卖出税和滑点计算。`
+                    : ' 按组合规则声明的 K 线周期、成交时点和费用参数计算。'
+                  : edit.strategy?.definition_version === 2
+                    ? '滑点是预期价格与成交价格的差额。这里填 5，表示每成交 1 万元估算 5 元。对比一直持有的收益时也使用相同费率。'
+                    : '这条策略回测时不扣除交易费用。'}
+                回测无法完全模拟实际成交、T+1 和涨跌停限制。
+              </p>
+              <div className={form.actions}>
+                <button data-variant="primary" type="submit" disabled={busy}>
+                  预览回测范围
+                </button>
+              </div>
+            </form>
+          )}
+          {edit.action === 'signal_policy' && edit.strategy && (
+            <SignalPolicyForm
+              strategy={edit.strategy}
+              busy={busy}
+              submit={(payload) => void prepare(payload)}
             />
-          </label>
-          <p className={css.note}>
-            {edit.strategy?.kind === 'composable'
-              ? '最多 1095 个自然日。按规则声明的 K 线周期、下一根开盘或当根收盘及费用参数计算；未建模涨跌停和开盘成交量。'
-              : '40–1095 个自然日。模拟不含费用、滑点和涨跌停成交约束。'}
-          </p>
-          <div className={form.actions}>
-            <button data-variant="primary" type="submit" disabled={busy}>
-              预览回测范围
-            </button>
-          </div>
-        </form>
+          )}
+        </div>
       )}
       {preview && (
-        <>
-          <p>{preview.summary}</p>
-
-          <div className={css.tools}>
+        <div className={local.previewConfirm}>
+          <div ref={summary} tabIndex={-1} className={local.previewSummary}>
+            <StrategyConfirmation edit={edit} preview={preview} />
+          </div>
+          <div className={local.previewActions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
-              确认执行
+              {confirmationLabel(edit)}
             </button>
+            {hasForm && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setPreview(undefined)
+                  setError('')
+                }}
+              >
+                返回修改
+              </button>
+            )}
             <button disabled={busy} onClick={close}>
-              暂不执行
+              {edit.action === 'apply' ? '先不调整' : '暂不执行'}
             </button>
           </div>
-        </>
+        </div>
       )}
       {busy && (
-        <p role="status">
-          {preview ? '正在执行。可以关闭后从运行记录查看进度。' : '正在准备预览…'}
+        <p className={local.busyStatus} role="status">
+          {preview
+            ? '正在处理。关闭窗口不会取消操作，可以在近期操作记录里查看结果。'
+            : '正在准备操作说明…'}
         </p>
       )}
     </DetailPanel>

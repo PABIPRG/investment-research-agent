@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { request } from '../shared/api.js'
 import { useSnapshot } from '../shared/useSnapshot.js'
+import business from '../Business.module.css'
 import type { MandateView } from './model.js'
 
 type Props = {
@@ -48,7 +49,7 @@ function Pager({ current, section, target, locate, children }: Props) {
       {!page && !snapshot.error && <p role="status">正在读取记录…</p>}
       {page && children({ ...current, ...page })}
       {(cursors.length > 0 || page?.next_cursor || (target && useTarget)) && (
-        <nav aria-label="记录翻页">
+        <nav className={business.tools} style={{ marginTop: 12 }} aria-label="记录翻页">
           {target && useTarget && (
             <button
               onClick={() => {

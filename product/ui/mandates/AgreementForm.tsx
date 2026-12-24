@@ -2,6 +2,8 @@ import { Select } from '../shared/Select.js'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import form from '../Form.module.css'
 import { ContactRuleEditor } from './ContactRuleEditor.js'
+import { IndexPointEditor } from './IndexPointEditor.js'
+import { isIndexScope } from '../../index-alert.js'
 import css from '../Query.module.css'
 import type { MandateController } from './useMandates.js'
 export function AgreementForm({
@@ -24,6 +26,7 @@ export function AgreementForm({
     setReminderTime,
     setEditing,
   } = model
+  const index = isIndexScope(model.current?.revision.scope)
   return (
     <form
       id="huohuo-mandate-agreement"
@@ -55,18 +58,24 @@ export function AgreementForm({
         </label>
       </FieldGroup>
       <FieldGroup title="资料与联系规则">
-        <label>
-          研究资料
-          <Select value={model.operation} onChange={(e) => model.setOperation(e.target.value)}>
-            {!['market_quote', 'market_technical', 'news', 'market_brief'].includes(
-              model.current?.revision.scope.operation || '',
-            ) && <option value={model.current?.revision.scope.operation}>保留当前研究范围</option>}
-            <option value="market_quote">行情与量价指标</option>
-            <option value="market_technical">日线技术指标</option>
-            <option value="news">相关新闻</option>
-            <option value="market_brief">盘前 / 盘后简报</option>
-          </Select>
-        </label>
+        {index ? (
+          <p>盘中指数点位 · 交易时段每分钟检查</p>
+        ) : (
+          <label>
+            研究资料
+            <Select value={model.operation} onChange={(e) => model.setOperation(e.target.value)}>
+              {!['market_quote', 'market_technical', 'news', 'market_brief'].includes(
+                model.current?.revision.scope.operation || '',
+              ) && (
+                <option value={model.current?.revision.scope.operation}>保留当前研究范围</option>
+              )}
+              <option value="market_quote">行情与量价指标</option>
+              <option value="market_technical">日线技术指标</option>
+              <option value="news">相关新闻</option>
+              <option value="market_brief">盘前 / 盘后简报</option>
+            </Select>
+          </label>
+        )}
         {model.operation === 'market_brief' && (
           <label>
             简报时段
@@ -81,6 +90,8 @@ export function AgreementForm({
         )}
         {model.current?.rule_read_only ? (
           <p>{model.current.contact_rule_description}（只读）</p>
+        ) : index ? (
+          <IndexPointEditor value={model.contactRule} change={model.setContactRule} />
         ) : (
           <ContactRuleEditor
             value={model.contactRule}
@@ -89,10 +100,14 @@ export function AgreementForm({
           />
         )}
       </FieldGroup>
-      <p className={css.note}>保存后取消旧约定下的任务，按新约定研究。</p>
+      <p className={css.note}>
+        {index
+          ? '保存后按新点位条件检查，原来的提醒和依据保留在历史记录中。'
+          : '保存后取消旧约定下的任务，按新约定研究。'}
+      </p>
       {!externalActions && (
         <div className={form.actions}>
-          <button className={css.button} data-variant="primary" disabled={busy}>
+          <button className={css.button} data-variant="primary" disabled={busy || !model.ruleReady}>
             确认保存
           </button>
           <button type="button" className={css.textButton} onClick={() => setEditing(false)}>

@@ -1,0 +1,11 @@
+.summary {
+  margin: 12px 0;
+  color: var(--hh-muted);
+}
+.summary summary {
+  cursor: pointer;
+  color: var(--hh-ink);
+}
+.summary p {
+  margin: 8px 0 0;
+}

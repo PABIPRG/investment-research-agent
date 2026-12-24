@@ -1,5 +1,5 @@
 // 组合 UAT 复用正式隔离 Profile，模型仅接受明确合成来源。
-import { mkdir, writeFile, readdir, symlink, copyFile, realpath } from 'node:fs/promises'
+import { mkdir, writeFile, readdir, symlink, copyFile, realpath, lstat, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export async function prepareMigrationStrategyProfile(root, config) {
@@ -7,9 +7,23 @@ export async function prepareMigrationStrategyProfile(root, config) {
   const modules = join(profile, 'node_modules')
   await mkdir(join(modules, '@huohuo'), { recursive: true })
   async function link(source, target) {
-    try { await symlink(source, target, 'dir') }
+    const directory = (await stat(source)).isDirectory()
+    if (process.platform === 'win32' && !directory) {
+      if ((await lstat(target).catch(() => null))?.isSymbolicLink()) {
+        await rm(target, { force: true })
+      }
+      await copyFile(source, target)
+      return
+    }
+    const type = process.platform === 'win32' ? (directory ? 'junction' : 'file') : 'dir'
+    try { await symlink(source, target, type) }
     catch (error) {
-      if (error.code !== 'EEXIST' || await realpath(source) !== await realpath(target)) throw error
+      if (error.code !== 'EEXIST') throw error
+      try { if (await realpath(source) === await realpath(target)) return } catch {}
+      const existing = await lstat(target).catch(() => null)
+      if (!existing?.isSymbolicLink()) throw error
+      await rm(target, { force: true })
+      await symlink(source, target, type)
     }
   }
   for (const entry of await readdir(join(root, 'node_modules'))) {
