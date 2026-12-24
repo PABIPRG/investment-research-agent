@@ -20,6 +20,8 @@ const overlay = join(root, 'controlled.patch.yml')
 const matrix = process.env.HUOHUO_SPIKE_MATRIX === '1'
 const phase7 = process.env.HUOHUO_PHASE7 === '1'
 const phase5 = phase7 || process.env.HUOHUO_PHASE5 === '1'
+const stockListFixture = phase5 && !phase7 && process.env.HUOHUO_HISTORY_UAT !== '1'
+  && process.env.HUOHUO_STORAGE_UAT !== '1'
 const phase4 = phase5 || process.env.HUOHUO_PHASE4 === '1'
 const modelPhase = phase4 || process.env.HUOHUO_PHASE3 === '1'
 if (phase5) {
@@ -72,6 +74,7 @@ for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
   if (url && !announced) {
     announced = true
     writing = writing.then(() => writeFile(join(root, 'runtime.json'), JSON.stringify({ launchUrl: url, pid: child.pid,
+      ...(stockListFixture ? { fixture: 'plugin-phase5', model: 'controlled', provider: 'synthetic', web: Number(new URL(url).port) } : {}),
       root, profile, installed, instance: join(profile, 'huohuo-data'), environment: 'controlled local single-plugin spike', startedAt: new Date().toISOString() }), { mode: 0o600 }))
     console.log('DSH authenticated entry ready; private runtime.json saved. Business preparation runs inside plugin.')
   }

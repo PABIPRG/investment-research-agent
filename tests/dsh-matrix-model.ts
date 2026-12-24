@@ -4,10 +4,10 @@ import { LlmAdapter, type GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { createDeliverablesAdapter } from './deliverables-model.js'
 import { controlledResearchAdapter } from './single-plugin-model.js'
 
-export const inject = ['llm']
+export const inject = ['llm', 'workspaceRegistry']
 
 export function apply(ctx: Context) {
-  const files = createDeliverablesAdapter()
+  const files = createDeliverablesAdapter(ctx.workspaceRegistry)
   const research = controlledResearchAdapter()
   class MatrixModel extends LlmAdapter {
     async listModels(provider: string) {

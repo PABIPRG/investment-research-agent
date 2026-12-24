@@ -1,4 +1,49 @@
 /** Isolated DSH browser fixture. No external URLs, account data or credentials. */
+import assert from 'node:assert/strict'
+import { readFile, realpath } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+
+export type FixtureWorkspaces = {
+  list(): readonly {
+    sessionIds: readonly string[]
+    path?: string
+    defaultEnvironmentId?: string
+  }[]
+  environments?: { mainDirectory(id: string): string | undefined }
+}
+
+// macOS can resolve the real Documents folder even when the smoke host has a
+// different HOME. Check the host's actual session before proposing any file call.
+export async function checkFixtureWorkspace(
+  instance: string,
+  sessionId: string | undefined,
+  workspaces?: FixtureWorkspaces,
+) {
+  // Plugin runs use a fresh DSH home and the live registry, including hosts
+  // that resolve the directory through the workspace's default environment.
+  if (workspaces) {
+    assert.equal(basename(instance), 'dsh')
+    assert.match(basename(dirname(instance)), /^huohuo-[\w-]+$/)
+    const owners = workspaces.list().filter((item) => sessionId && item.sessionIds.includes(sessionId))
+    assert.equal(owners.length, 1, '回放会话须属于唯一的工作区')
+    const current = owners[0]
+    const id = current.defaultEnvironmentId
+    const path = id === undefined ? current.path : workspaces.environments?.mainDirectory(id)
+    assert.ok(path, '无法确认回放目录')
+    const base = await realpath(dirname(instance))
+    const expected = join(base, 'dsh', 'profiles', 'huohuo', 'huohuo-data', 'conversation-workspace')
+    assert.equal(await realpath(path), expected, 'DSH 工作区超出本次临时插件，已停止文件回放')
+    return
+  }
+  assert.match(basename(instance), /^skills-[\w-]+$/)
+  const root = await realpath(instance)
+  const workspace = join(root, 'deepseek-harness', 'default-workspace')
+  const state = JSON.parse(await readFile(join(root, 'dsh/storages/workspace.json'), 'utf8'))
+  const current = state.tables.workspaces[state.global.defaultWorkspaceId]
+  assert.ok(sessionId && current?.sessionIds?.includes(sessionId), '回放会话不属于本次工作区')
+  assert.equal(await realpath(current.path), workspace, 'DSH 工作区超出本次临时实例，已停止文件回放')
+}
+
 const html = `<!doctype html><html lang="zh"><meta charset="utf-8">
 <style>body{font:16px/1.65 sans-serif;background:#faf9f5;color:#1e3440;margin:32px}h1{font:600 25px serif;border-top:3px solid #287c71;padding-top:18px}p{max-width:35em}small{color:#627575}</style>
 <title>调研手记</title><small>研究手记　/　合成材料</small><h1>新渠道的回款周期</h1>

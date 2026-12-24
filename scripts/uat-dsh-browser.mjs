@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-// Only drive the isolated smoke-skills fixture, including its first-run workspace.
+// Only drive controlled local fixtures, including their first-run workspace.
 export async function controlBrowser(
   out,
   viewport,
-  { reducedMotion = 'reduce', mobile = false, useWebKit = false } = {},
+  { reducedMotion = 'reduce', mobile = false, useWebKit = false, installedPhase5 = false } = {},
 ) {
   const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
+  assert.equal(runtime.fixture === 'plugin-phase5', installedPhase5)
   assert.equal(runtime.model, 'controlled')
   assert.equal(runtime.provider, 'synthetic')
   const url = new URL(runtime.launchUrl)
@@ -58,9 +59,13 @@ export async function controlBrowser(
     if (await button('使用这个文件夹').isVisible()) {
       const folder = page.getByLabel('对话工作区目录', { exact: true })
       // Wait for the first-run notice to release pointer and keyboard input.
-      await folder.click()
-      await folder.fill(join(runtime.instance, 'workspace'))
-      await button('使用这个文件夹').click()
+      // A workspace may finish restoring while the first-run form is visible.
+      try {
+        await folder.fill(runtime.workspace ?? join(runtime.instance, 'workspace'), { timeout: 3000 })
+        await button('使用这个文件夹').click({ timeout: 3000 })
+      } catch (err) {
+        if (!(await page.locator('[contenteditable="true"]:visible').first().isVisible())) throw err
+      }
     }
     await page.locator('[contenteditable="true"]').first().waitFor()
     assert.equal(new URL(page.url()).searchParams.has('token'), false)
@@ -76,6 +81,26 @@ export async function controlBrowser(
     await ready()
   }
   return { browser, page, button, errors, enter, origin: url.origin }
+}
+
+// Source and installed-plugin runs must exercise the same native question controls.
+export function stockListControls(page, button) {
+  const option = (code) => page.getByText(new RegExp('^股票 · .* · ' + code + ' · ')).first()
+  async function send(text) {
+    const editor = page.locator('[contenteditable="true"]:visible').first()
+    await editor.fill(text)
+    await editor.press('Enter')
+  }
+  async function newChat() {
+    await page.getByText('正在处理', { exact: true }).first().waitFor({ state: 'hidden' })
+    await button('新对话').first().click()
+    await page.locator('[data-huohuo-entry="ready"][data-arrival="true"]').waitFor()
+  }
+  async function choose(code, last = false) {
+    await option(code).click()
+    if (last) await page.getByRole('button', { name: /^提交/ }).last().click()
+  }
+  return { send, newChat, choose, option }
 }
 
 // Chromium exposes the new scale before the resize event reaches the dialog.

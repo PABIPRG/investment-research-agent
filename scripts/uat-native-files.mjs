@@ -1,21 +1,34 @@
 // Exercise the shipped DSH file tools and the real authenticated chat UI in
 // an isolated synthetic smoke profile. Never point this at a user workspace.
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile, symlink, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { mkdir, readFile, realpath, writeFile, symlink, stat } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
 import { controlBrowser } from './uat-dsh-browser.mjs'
 
 const out = resolve(process.env.HUOHUO_SMOKE_OUT)
 const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
 assert.equal(runtime.model, 'controlled')
 assert.equal(runtime.provider, 'synthetic')
-const root = join(
-  runtime.instance,
-  runtime.environment === 'controlled local single-plugin spike'
-    ? 'conversation-workspace'
-    : 'workspace',
-)
-const outside = join(runtime.instance, '外部合成资料.txt')
+// Both runners must prove the target belongs to their own temporary profile.
+const plugin = runtime.environment === 'controlled local single-plugin spike'
+if (plugin) {
+  const spike = resolve(process.env.HUOHUO_SPIKE_ROOT)
+  assert.equal(process.env.HUOHUO_SPIKE_MATRIX, '1')
+  assert.match(basename(spike), /^huohuo-[\w-]+$/)
+  assert.equal(out, join(spike, 'native'))
+  assert.equal(runtime.root, spike)
+  assert.equal(runtime.instance, join(spike, 'dsh', 'profiles', 'huohuo', 'huohuo-data'))
+} else {
+  assert.match(basename(runtime.instance), /^skills-[\w-]+$/)
+  const base = resolve(process.env.HUOHUO_SMOKE_TMP ?? join(out, 'instances'))
+  assert.equal(runtime.instance, join(base, basename(runtime.instance)))
+}
+const parent = plugin
+  ? join(await realpath(runtime.root), 'dsh', 'profiles', 'huohuo', 'huohuo-data')
+  : join(await realpath(runtime.instance), 'deepseek-harness')
+const root = join(parent, plugin ? 'conversation-workspace' : 'default-workspace')
+assert.equal(await realpath(plugin ? root : runtime.workspace), root, '只能写入当前临时工作区')
+const outside = join(parent, '外部合成资料.txt')
 const again = process.env.HUOHUO_SMOKE_REUSE === '1'
 const report = { status: 'not-tested', data: 'synthetic', model: 'controlled', checks: [] }
 const pass = (name) => report.checks.push(name)
@@ -75,7 +88,7 @@ try {
     await writeFile(join(root, '数据.hhdata'), new Uint8Array([1, 0, 255, 254, 48, 15, 0]), {
       flag: 'wx',
     })
-    if (process.platform !== 'win32') await symlink(runtime.instance, join(root, '链接目录'), 'dir')
+    if (process.platform !== 'win32') await symlink(parent, join(root, '链接目录'), 'dir')
     await denied(outside)
     pass('直接请求工作区外的图片路径被拒绝')
     await page.locator('[data-huohuo-entry="ready"]').first().waitFor()
@@ -222,10 +235,10 @@ try {
     }
     await send('外部写入回放')
     await button('允许一次').waitFor()
-    await assert.rejects(stat(join(runtime.instance, '外部输出.txt')), { code: 'ENOENT' })
+    await assert.rejects(stat(join(parent, '外部输出.txt')), { code: 'ENOENT' })
     await button('允许一次').click()
     await visible('外部写入回放已结束')
-    assert.equal(await readFile(join(runtime.instance, '外部输出.txt'), 'utf8'), '仅限受控验收')
+    assert.equal(await readFile(join(parent, '外部输出.txt'), 'utf8'), '仅限受控验收')
     pass('外部写入仅在单次批准后发生')
     await send('外部编辑回放')
     await button('允许一次').waitFor()
