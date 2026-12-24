@@ -139,6 +139,7 @@ class AdmissionTests(unittest.TestCase):
 
     def test_actual_due_hook_allows_delivery_but_numeric_periodic_is_program(self):
         from datetime import datetime, timezone
+        self.core.sources.quote_window = lambda now: 'waiting_open'
         now = datetime(2026, 10, 28, 7, 0, tzinfo=timezone.utc).timestamp()
         self.repo.clock = lambda: now
         for mode in ('scheduled_delivery', 'periodic_check', 'due_reminder'):

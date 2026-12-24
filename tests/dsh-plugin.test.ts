@@ -321,7 +321,8 @@ async function checkUnknownSubmission(t: TestContext, api: string) {
   let current = { api: 'http://127.0.0.1:18690', token: userToken }
   await installChatCapabilities(ctx as any, async () => ({ ...current }))
   const tool = registered.get('create_mandate')!
-  t.mock.method(globalThis, 'fetch', async () => {
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname === '/mandates/preflight') return Response.json({ status: 'ready' })
     written++
     throw Error('controlled lost response')
   })

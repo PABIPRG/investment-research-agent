@@ -1,0 +1,56 @@
+.filename {
+  padding: 0 20px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--hh-muted);
+  flex: none;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--hh-line);
+}
+.tools button:first-child,
+.tools button:nth-child(3) {
+  font-size: 20px;
+}
+.tools button:nth-child(2) {
+  min-width: 60px;
+  font-variant-numeric: tabular-nums;
+}
+.tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tools button:last-child {
+  margin-inline-start: auto;
+  padding-inline: 8px;
+}
+.tools button[aria-pressed='true'] {
+  color: var(--dsw-alias-link);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.viewer {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-top: 1px solid var(--hh-line);
+}
+.viewer img {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin-inline: auto;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .tools button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

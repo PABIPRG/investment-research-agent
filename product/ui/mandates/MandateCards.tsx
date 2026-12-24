@@ -2,7 +2,8 @@ import { matchesTrigger, nextTrigger } from './triggers.js'
 import { mandateName } from '../business-model.js'
 import { EntityTypeMark } from '../entities/EntityTypeMark.js'
 import { channelLabels } from '../notifications/model.js'
-import { sourceReason } from './model.js'
+import { mandateCode, sourceProblem } from './model.js'
+import { isIndexScope } from '../../index-alert.js'
 import { MandateStatus } from './MandateStatus.js'
 import { detailProgress } from './detail-model.js'
 import type { MandateController } from './useMandates.js'
@@ -22,23 +23,25 @@ export function MandateCards({ model }: { model: MandateController }) {
     <div className={css.grid} role="list" aria-label="委托卡片">
       {ordered.map(({ x, attention }) => {
         const progress = detailProgress(x)
+        const index = isIndexScope(x.revision.scope)
+        const gap = x.effective_rule?.cooldown_minutes ?? 60
         const channels = (x.revision.contact_policy?.channels || ['app'])
           .map((c) => channelLabels[c] || c)
           .join('、')
         const basis =
           x.execution_mode === 'program_price'
-            ? '价格跟进'
+            ? index
+              ? '指数点位跟进'
+              : '价格跟进'
             : x.requires_comparison_baseline === false
               ? '无需首次研究'
               : x.baseline
                 ? '已完成首次研究'
                 : '待完成首次研究'
-        const source =
-          x.source_check?.status && x.source_check.status !== 'ok'
-            ? sourceReason(x.source_check.detail)
-            : x.decisions?.[0]?.condition_result === 'unknown'
-              ? '资料待补充'
-              : ''
+        const source = progress.monitoring
+          ? ''
+          : sourceProblem(x) ||
+            (x.decisions?.[0]?.condition_result === 'unknown' ? '资料待补充' : '')
         return (
           <article
             className={css.card}
@@ -51,7 +54,7 @@ export function MandateCards({ model }: { model: MandateController }) {
               name: mandateName(x),
               revision: x.mandate.current_revision,
               status: x.mandate.status,
-              code: x.revision.scope.entity_id.split(':').at(-1),
+              code: mandateCode(x),
             })}
           >
             <header className={css.heading}>
@@ -65,11 +68,13 @@ export function MandateCards({ model }: { model: MandateController }) {
                     mandateName(x)
                   )}
                 </h2>
-                <span className={css.code}>{x.revision.scope.entity_id.split(':').at(-1)}</span>
+                <span className={css.code}>{mandateCode(x)}</span>
               </div>
               <MandateStatus state={x.mandate.status} />
             </header>
-            <p className={css.goal}>{x.revision.goal}</p>
+            <p className={css.goal}>
+              {index ? x.contact_rule_description || '点位条件待核对' : x.revision.goal}
+            </p>
             <dl className={css.facts}>
               <dt>进展</dt>
               <dd className={css.progress} data-tone={attention === 'none' ? undefined : 'warning'}>
@@ -78,7 +83,13 @@ export function MandateCards({ model }: { model: MandateController }) {
               <dt>接下来</dt>
               <dd>{nextTrigger(x)}</dd>
               <dt>提醒</dt>
-              <dd>{x.contact_rule_description || '待核对'}</dd>
+              <dd>
+                {index
+                  ? gap
+                    ? `首次满足即提醒，间隔至少 ${gap} 分钟`
+                    : '首次满足与再次进入时提醒'
+                  : x.contact_rule_description || '待核对'}
+              </dd>
             </dl>
             <footer className={css.footer}>
               <div>
@@ -101,9 +112,10 @@ const rank: Record<Attention, number> = { input: 0, failed: 1, source: 2, none: 
 function attentionOf(x: MandateController['items'][number]): Attention {
   if (x.mandate.status === 'pending_requirements') return 'input'
   if (x.mandate.status !== 'tracking') return 'none'
-  const latest = detailProgress(x).latest
+  const { latest, monitoring } = detailProgress(x)
+  if (monitoring) return monitoring.attention ? 'source' : 'none'
   if (latest?.status === 'failed' || latest?.status === 'interrupted') return 'failed'
-  if (x.source_check?.status && x.source_check.status !== 'ok') return 'source'
+  if (sourceProblem(x)) return 'source'
   if (x.decisions?.[0]?.condition_result === 'unknown') return 'source'
   return 'none'
 }

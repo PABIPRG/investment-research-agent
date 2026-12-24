@@ -2,6 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createInvestmentBridge} from '../product/ui/investment-bridge.js'
 import {createInvestmentTools} from '../product/chat/investment-tools.js'
+test('对话中尝试绑定指数提醒时不读取持仓、不弹出确认且不修改委托', async (t) => {
+  const mandate_id = 'MND_' + 'd'.repeat(32)
+  const requests: string[] = []
+  let prompts = 0
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    requests.push(url.pathname)
+    return Response.json({ revision: { scope: { entity_id: 'INDEX:CSI300' } } })
+  })
+  const tool = createInvestmentTools('http://127.0.0.1:18620', 'test-token', async () => {
+    prompts++
+  }).find((row) => row.name === 'bind_mandate_investment_collection')!
+  const result = await tool.execute({
+    mandate_id, collection: 'holdings', mode: 'dynamic',
+    expected_revision: 1, expected_generation: 0, expected_fact_version: 1,
+  }, { agent: { session: { id: 'local' } }, callId: 'bind', signal: new AbortController().signal } as any) as any
+  assert.equal(result.ok, false)
+  assert.match(result.detail, /指数/)
+  assert.deepEqual(requests, ['/mandates/' + mandate_id])
+  assert.equal(prompts, 0)
+})
 test('投资桥只允许固定路由与操作',async()=>{
  const bridge=createInvestmentBridge('http://127.0.0.1:18620','test-token')
  for(const req of [new Request('http://localhost/api/huohuo/investment?principal=other'),new Request('http://localhost/api/huohuo/investment-command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'../worker/claim'})}),new Request('http://localhost/api/huohuo/investment',{method:'DELETE'})])assert.ok((await bridge(req)).status>=400)

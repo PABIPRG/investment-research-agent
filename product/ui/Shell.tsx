@@ -1,5 +1,6 @@
 import { HomeEntry } from './shell/home-entry.js'
 import type { DshUiContext } from './dsh-face.js'
+import { renameHistorySession } from './history.js'
 import { installEvidencePane } from './dsh/EvidencePane.js'
 import { Conversation } from './shell/Conversation.js'
 import './shell/Dsh.module.css'
@@ -10,7 +11,6 @@ import { NavigationPositionSetting } from './shell/NavigationPositionSetting.js'
 import { ProductRoot } from './shell/ProductRoot.js'
 import { mountDshComposer } from './dsh/native-composer.js'
 export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
-  ctx.layout.closeRightbar()
   const preview = installEvidencePane(ctx)
   const homeEntry = new HomeEntry(!window.location.hash)
   if (homeEntry.getSnapshot() === 'waiting') ctx.layout.selectPanel(null)
@@ -61,6 +61,7 @@ export function installShell(ctx: DshUiContext, agentPreset = 'huohuo') {
       homeEntry.cancel()
       ctx.uiWorkspace.openSession(id)
     },
+    renameHistory: (id: string, draft: string) => renameHistorySession(ctx.sessions, id, draft),
     select: (id: string | null) => {
       homeEntry.cancel()
       ctx.layout.selectPanel(id)

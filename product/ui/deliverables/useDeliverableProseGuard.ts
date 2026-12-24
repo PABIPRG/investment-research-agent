@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { labelFileMention } from './FileMentions.js'
 import {
   deliverableTitleVariants,
   isDeliverableImageMisrender,
@@ -31,6 +32,11 @@ export function sanitizeDeliverableProse(container: ParentNode) {
   const scopes = container.querySelectorAll<HTMLElement>('[data-chat-turn]')
   const roots = scopes.length ? Array.from(scopes) : [container as HTMLElement]
   for (const scope of roots) {
+    for (const button of scope.querySelectorAll<HTMLButtonElement>(
+      'code > button[title*=".huohuo-deliverables"],code > button[aria-label*=".huohuo-deliverables"]',
+    )) {
+      labelFileMention(button)
+    }
     const variants = Array.from(
       scope.querySelectorAll<HTMLElement>('[data-presented-file]'),
     ).flatMap((card) => deliverableTitleVariants(card.innerText || card.textContent || ''))
@@ -72,6 +78,8 @@ export function useDeliverableProseGuard(
       childList: true,
       subtree: true,
       characterData: true,
+      attributes: true,
+      attributeFilter: ['title', 'aria-label'],
     })
     run()
     return () => observer.disconnect()

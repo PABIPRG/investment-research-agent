@@ -1,7 +1,9 @@
 const PLACEHOLDER_RE = /^\s*<\/?file_cards(?:\s[^>]*)?>(?:\s*<\/?file_cards(?:\s[^>]*)?>)*\s*$/i
 const IMAGE_FAILED_RE = /^(?:图片无法预览|Image preview unavailable)\s*·\s*(.+)$/i
-const DELIVERABLE_EXT_RE = /\.(?:csv|json|xlsx|xls)(?:$|[?#])/i
-const HASHED_NAME_RE = /^(.+)-[0-9a-f]{8}\.(?:csv|json|xlsx|xls)$/i
+const DELIVERABLE_EXT_RE = /\.(?:csv|json|xlsx|xls|html|svg)(?:$|[?#])/i
+const HASHED_NAME_RE = /^(.+)-[0-9a-f]{8}\.(?:csv|json|xlsx|xls|html|svg)$/i
+// 普通网页也可能承载图片，不要仅凭 .html 隐藏聊天中的其他链接。
+const NON_IMAGE_FILE_RE = /(?:\.(?:csv|json|xlsx|xls)|-[0-9a-f]{8}\.html)(?:$|[?#])/i
 
 function normalizeLabel(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -24,9 +26,9 @@ export function isDeliverableNonImageTarget(target: string): boolean {
   try {
     const parsed = new URL(trimmed, 'http://127.0.0.1')
     const pathParam = parsed.searchParams.get('path') ?? ''
-    return DELIVERABLE_EXT_RE.test(parsed.pathname) || DELIVERABLE_EXT_RE.test(pathParam)
+    return NON_IMAGE_FILE_RE.test(parsed.pathname) || NON_IMAGE_FILE_RE.test(pathParam)
   } catch {
-    return DELIVERABLE_EXT_RE.test(trimmed)
+    return NON_IMAGE_FILE_RE.test(trimmed)
   }
 }
 
@@ -36,7 +38,7 @@ export function deliverableTitleVariants(cardText: string): string[] {
     const line = rawLine.trim()
     if (!line || !DELIVERABLE_EXT_RE.test(line)) continue
     out.add(normalizeLabel(line))
-    const withoutExt = line.replace(/\.(?:csv|json|xlsx|xls)$/i, '')
+    const withoutExt = line.replace(DELIVERABLE_EXT_RE, '')
     if (withoutExt) out.add(normalizeLabel(withoutExt))
     const hashed = HASHED_NAME_RE.exec(line)
     if (hashed?.[1]) out.add(normalizeLabel(hashed[1]))

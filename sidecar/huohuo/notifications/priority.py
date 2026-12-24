@@ -54,7 +54,7 @@ def _clamp01(value: float) -> float:
 
 def _subject_tickers(store, mandate_id: str, revision: int) -> set[str]:
     rows = store._connect().execute(
-        "SELECT entity_id FROM mandate_subjects WHERE mandate_id = ? AND revision = ?",
+        "SELECT entity_id FROM mandate_subjects WHERE mandate_id = ? AND revision = ? AND entity_id NOT LIKE 'INDEX:%'",
         (mandate_id, revision),
     ).fetchall()
     # 研究对象可能是 SEC:CN:A:600519，也可能直接是代码；只取末段比较。

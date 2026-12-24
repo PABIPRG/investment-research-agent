@@ -1,6 +1,6 @@
 import type { MandateView } from '../mandates/model.js'
-import { sourceReason } from '../mandates/model.js'
-import { nextTrigger } from '../mandates/triggers.js'
+import { sourceProblem } from '../mandates/model.js'
+import { intradayProgress, nextTrigger } from '../mandates/triggers.js'
 type Kind = 'running' | 'queued' | 'attention' | 'waiting' | 'unavailable'
 export const progressLabels: Record<Kind, string> = {
   running: '研究中',
@@ -24,6 +24,12 @@ function progress(item: MandateView): { kind: Kind; detail: string; updatedAt?: 
       detail: '火火正在研究中，完成后会保存结果。',
       updatedAt: execution.updated_at,
     }
+  const monitoring = intradayProgress(item)
+  if (monitoring)
+    return {
+      kind: monitoring.attention ? 'attention' : 'waiting',
+      detail: monitoring.title + '。' + monitoring.detail,
+    }
   if (execution?.status === 'queued')
     return {
       kind: 'queued',
@@ -41,10 +47,11 @@ function progress(item: MandateView): { kind: Kind; detail: string; updatedAt?: 
       detail: '上次研究未完成，请到委托详情查看原因与已有记录。',
       updatedAt: execution.updated_at,
     }
-  if (item.source_check && item.source_check.status !== 'ok')
+  const problem = sourceProblem(item)
+  if (problem)
     return {
       kind: 'attention',
-      detail: sourceReason(item.source_check.detail),
+      detail: problem,
     }
   const mode = item.revision.contact_policy?.mode
   if (mode && mode !== 'condition') {

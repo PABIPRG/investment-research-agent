@@ -1,14 +1,16 @@
 """迁用旧 market-watch 的东财批量报价和新浪降级；统一成交量为股。"""
 from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
 from datetime import datetime, time, timedelta
 
+from ..index_quotes import BY_CODE
 from .baostock_daily import fetch_daily as baostock_daily, fetch_many as baostock_many
 from .contracts import CN, UNITS, envelope, latest_time, number, security_code, source_time, utc_now
 from .http import DELAYED_QUOTE, SourceReadError, log_source_failure, read, read_json
 
 FIELDS = "f2,f3,f5,f6,f8,f10,f12,f13,f14,f18,f124"
-INDICES = {"000001": "1.000001", "399001": "0.399001", "399006": "0.399006", "000300": "1.000300"}
-INDEX_NAMES = {"000001": "上证指数", "399001": "深证成指", "399006": "创业板指", "000300": "沪深300"}
+INDICES = {code: route.secid for code, route in BY_CODE.items()}
+INDEX_NAMES = {code: route.name for code, route in BY_CODE.items()}
 TENCENT_QUOTE = "https://qt.gtimg.cn/q="
 CLOSE_METRICS = (("volume_ratio", "量比"), ("turnover", "换手率"))
 
@@ -32,8 +34,14 @@ def parse_eastmoney(row, *, index=False):
     as_of = source_time(row.get("f124"))
     units = dict(UNITS)
     if index:
+        symbol = f"{row.get('f13')}.{code}"
+        if code not in BY_CODE or symbol != BY_CODE[code].secid:
+            return None
+        identity = dict(index_id=BY_CODE[code].entity_id, source_symbol=symbol)
         units.update(price="point", previous_close="point", volume="source_lot")
-    return {**({} if index else exchange_metadata(code, {'1':'SSE', '0':'SZSE'}.get(str(row.get('f13'))))),
+    else:
+        identity = exchange_metadata(code, {'1':'SSE', '0':'SZSE'}.get(str(row.get('f13'))))
+    return {**identity,
             "code": code, "name": str(row.get("f14") or code), "price": price if price and price > 0 else None,
             "previous_close": number(row.get("f18")), "pct_change": number(row.get("f3")),
             "volume_ratio": number(row.get("f10")), "turnover": number(row.get("f8")),
@@ -78,8 +86,12 @@ def sina(codes, *, indices=False):
     out = []
     for line in raw.splitlines():
         symbol, sep, payload = line.partition('="')
-        code = symbol.strip().split("hq_str_")[-1][2:]
+        source_symbol = symbol.strip().removeprefix("var ").removeprefix("hq_str_")
+        code = source_symbol[2:]
         if not sep or code not in codes:
+            continue
+        if indices and (source_symbol != BY_CODE[code].symbol or
+                        symbol.strip() not in ("var hq_str_" + source_symbol, "hq_str_" + source_symbol)):
             continue
         fields = payload.rstrip('";').split(",")
         if len(fields) < 32:
@@ -92,7 +104,9 @@ def sina(codes, *, indices=False):
             units.update(price="point", previous_close="point", volume="source_volume")
         # 停牌/盘前 price=0 不伪装成前收盘的当前价。
         price = price if price and price > 0 else None
-        out.append({**({} if indices else exchange_metadata(code, {'sh':'SSE','sz':'SZSE'}.get(symbol.strip().split('hq_str_')[-1][:2]))),
+        identity = (dict(index_id=BY_CODE[code].entity_id, source_symbol=source_symbol) if indices else
+                    exchange_metadata(code, {'sh':'SSE','sz':'SZSE'}.get(source_symbol[:2])))
+        out.append({**identity,
                     "code": code, "name": fields[0], "price": price, "previous_close": previous,
                     "pct_change": round((price / previous - 1) * 100, 4) if price and previous and previous > 0 else None,
                     "volume_ratio": None, "turnover": None, "amount_yi": amount / 1e8 if amount is not None else None,
@@ -169,6 +183,12 @@ def _supplement_close_metrics(rows, closing_at, warnings):
         warnings.append(f"{row['code']} {labels}来自腾讯证券（北京时间 {stamp:%Y-%m-%d %H:%M:%S}）")
 
 
+def _unique_index_rows(rows):
+    # 同一来源返回多条同码记录时，不能由返回顺序决定用户是否收到提醒。
+    counts = Counter(row['code'] for row in rows)
+    return [row for row in rows if counts[row['code']] == 1 and row.get('time_known') is True]
+
+
 def fetch_quotes(codes, *, indices=False, closing_reference=False, closing_at=None):
     """核对所需报价字段；收盘日期和时点由简报准入校验。"""
     warnings, rows = [], []
@@ -183,11 +203,15 @@ def fetch_quotes(codes, *, indices=False, closing_reference=False, closing_at=No
             rows = eligible
     except Exception as exc:
         log_source_failure("东方财富报价", exc)
+    if indices and not closing_reference:
+        rows = _unique_index_rows(rows)
     present = {r["code"] for r in rows if r.get("price") is not None}
     missing = [code for code in codes if code not in present]
     if missing:
         try:
             fallback = sina(missing, indices=indices)
+            if indices and not closing_reference:
+                fallback = _unique_index_rows(fallback)
             valid = {r["code"]: r for r in fallback if r["price"] is not None}
             rows = [r for r in rows if r["code"] not in valid] + list(valid.values())
         except Exception as exc:

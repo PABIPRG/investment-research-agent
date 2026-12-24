@@ -19,7 +19,7 @@ const operators: Record<string, string> = {
   '!=': '不等于',
 }
 /** Translate only the complete, known persisted grammar. Never evaluate conditions in the UI. */
-function numericDetail(detail: string): string[] | undefined {
+function numericDetail(detail: string, points = false): string[] | undefined {
   const group = /^(any|all):(met|unmet)\((.*)\)$/.exec(detail)
   if (group) {
     const parts: string[] = []
@@ -37,7 +37,7 @@ function numericDetail(detail: string): string[] | undefined {
     }
     if (depth !== 0) return
     parts.push(group[3].slice(start).trim())
-    const children = parts.map(numericDetail)
+    const children = parts.map((part) => numericDetail(part, points))
     if (children.some((child) => !child?.length)) return
     return children.map((child) => (child!.length === 1 ? child![0] : `（${child!.join('；')}）`))
   }
@@ -47,6 +47,8 @@ function numericDetail(detail: string): string[] | undefined {
     )
   if (!match || !Object.hasOwn(metrics, match[1])) return
   const [, metric, value, op, threshold, outcome] = match
+  if (points && metric === 'price')
+    return [`指数点位 ${value} 点，${outcome}“${operators[op]} ${threshold} 点”的条件`]
   const [name, unit] = metrics[metric]
   return [
     `${name} ${value}${unit}，${outcome === '满足' ? '达到' : '未达到'}${operators[op]} ${threshold}${unit}的条件`,
@@ -58,11 +60,16 @@ function readableReason(value?: string) {
 }
 export function decisionPresentation(current: MandateView, d: ContactDecision) {
   const linked = decisionContext(current, d)
-  const conditions = numericDetail(d.detail || '') || []
+  const points = linked.result?.price_snapshot?.unit === 'point'
+  const conditions = numericDetail(d.detail || '', points) || []
   const price = conditions.length && conditions.every((row) => row.startsWith('股价 '))
   const titles: Record<string, string> = {
-    met: price ? '股价已达到提醒条件' : '本次已触发提醒条件',
-    unmet: price ? '股价尚未达到提醒条件' : '本次未触发提醒条件',
+    met: points ? '指数点位已达到提醒条件' : price ? '股价已达到提醒条件' : '本次已触发提醒条件',
+    unmet: points
+      ? '指数点位尚未达到提醒条件'
+      : price
+        ? '股价尚未达到提醒条件'
+        : '本次未触发提醒条件',
     unknown: '资料不足，尚不能判断是否触发',
     error: '本次条件检查未完成',
   }

@@ -134,7 +134,7 @@ class AttentionTests(unittest.TestCase):
         self.assertNotIn('低于', equal['body'])
 
     def test_new_research_prompt_is_restored_until_explicitly_viewed(self):
-        self.scope=fixtures.QUOTE_SCOPE;self.configure();self.create();self.core.tick();self.result()
+        fixtures.open_quotes(self);self.configure();self.create();self.core.tick();self.result()
         n=self.core.notifications
         row=n.in_app('alice')['items'][0]
         self.assertTrue(row['persistent'])
@@ -145,7 +145,7 @@ class AttentionTests(unittest.TestCase):
 
     def test_optional_unknown_fields_do_not_block_readable_projection(self):
         import json
-        self.scope=fixtures.QUOTE_SCOPE;self.configure();self.create();self.core.tick();self.result()
+        fixtures.open_quotes(self);self.configure();self.create();self.core.tick();self.result()
         db=self.core.store._connect()
         result=json.loads(db.execute('SELECT structured_result_json FROM research_job_results LIMIT 1').fetchone()[0])
         result.update(metrics=None,judgements=None)

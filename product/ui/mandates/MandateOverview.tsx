@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { FailureRecovery } from './FailureRecovery.js'
 import { time } from '../model.js'
-import { sourceReason } from './model.js'
+import { sourceProblem } from './model.js'
 import { MandateStatus } from './MandateStatus.js'
 import { detailProgress, detailScope, type RecoveryCommand } from './detail-model.js'
 import { mandateHooks, nextTrigger } from './triggers.js'
@@ -31,6 +31,7 @@ export function MandateOverview({
   }, [model.editing])
   const current = model.current!
   const progress = detailProgress(current)
+  const problem = sourceProblem(current)
   const state = current.mandate.status
   const hooks = mandateHooks(current)
   const hookTip = hooks.length
@@ -112,7 +113,9 @@ export function MandateOverview({
             <div className={css.sectionHead}>
               <h3>最近进展</h3>
               {progress.latest && (
-                <span className={css.metaPill}>更新于 {time(progress.latest.updated_at)}</span>
+                <span className={css.metaPill}>
+                  {progress.monitoring ? '上次执行' : '更新于'} {time(progress.latest.updated_at)}
+                </span>
               )}
             </div>
             <p className={css.progressTitle}>
@@ -150,10 +153,10 @@ export function MandateOverview({
                   </p>
                 </details>
               )}
-            {current.source_check && current.source_check.status !== 'ok' && (
+            {problem && (
               <details className={css.disclosure}>
                 <summary>最近资料检查需要核对</summary>
-                <p className={css.fullText}>{sourceReason(current.source_check.detail)}</p>
+                <p className={css.fullText}>{problem}</p>
               </details>
             )}
             {model.error && (

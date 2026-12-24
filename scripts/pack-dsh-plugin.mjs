@@ -51,6 +51,7 @@ try {
     ['index.ts', 'host.js'],
     ['launch.ts', 'launch.js'],
     ['agent.ts', 'agent.js'],
+    ['../chat/workspace-files.ts', 'files.js'],
     ['model-relay.ts', 'model-relay.js'],
     ['../tools/index.ts', 'lib/product/tools/index.js'],
     ['../strategy-worker.ts', 'lib/product/strategy-worker.js'],
@@ -143,7 +144,7 @@ try {
   )
   const [packed] = JSON.parse(stdout)
   const paths = packed.files.map((x) => x.path)
-  for (const file of [...licenseFiles, 'host.js', 'agent.js', 'client.js', 'cordis.patch.yml'])
+  for (const file of [...licenseFiles, 'host.js', 'agent.js', 'files.js', 'client.js', 'cordis.patch.yml'])
     if (!paths.includes(file)) throw new Error(`插件包缺少 ${file}`)
   if (
     paths.some((path) =>

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createDeliverableTools, deliverablePromptSection } from '../product/chat/deliverable-tools.js'
 import { createDeliverableDownload } from '../product/ui/deliverables/bridge.js'
+import { readDeliveredFile, previewKind } from '../product/ui/deliverables/file.js'
 import { deliveryRecorder } from '../product/chat/deliverable-events.js'
 import {
   deliverableTitleVariants,
@@ -13,6 +14,33 @@ import {
 const id = 'a'.repeat(64)
 const base = 'http://127.0.0.1:18930'
 const exec = () => ({ agent: { session: { id: 'chat' } }, callId: 'c1', signal: new AbortController().signal }) as any
+
+test('卡片预览只从交付事件取件，扩展名与媒体类型必须一致', async (t) => {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const calls: string[] = []
+  globalThis.fetch = async (url) => {
+    calls.push(String(url))
+    return new Response('<svg/>', { headers: {
+      'Content-Type': 'image/svg+xml; charset=utf-8',
+      'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('图谱-01234567.svg'),
+    } })
+  }
+  const signal = new AbortController().signal
+  const query = 'sessionId=chat&seq=1&index=0'
+  const file = await readDeliveredFile('api/present.open?' + query, signal)
+  assert.equal(file.filename, '图谱-01234567.svg')
+  assert.equal(previewKind(file), 'svg')
+  const html = new Blob(['<p>OK</p>'], { type: 'text/html;charset=utf-8' })
+  assert.equal(previewKind({ filename: '报告.html', blob: html }), 'html')
+  assert.equal(previewKind({ filename: '报告.svg', blob: html }), undefined)
+  assert.equal(previewKind({ filename: '说明.json', blob: html }), undefined)
+  assert.equal(previewKind({ ...file, filename: '报告.html' }), undefined)
+  for (const bad of ['id=' + id, 'path=anything', query + '&seq=2', query + '&path=x', 'seq=1&index=0']) {
+    await assert.rejects(readDeliveredFile('api/present.open?' + bad, signal))
+  }
+  assert.deepEqual(calls, ['/api/huohuo/deliverables/download?' + query])
+})
 
 test('成果工具绑定可信会话和调用，不开放路径；仅成功回执登记交付', async (t) => {
   const previous = globalThis.fetch
@@ -60,6 +88,116 @@ test('成果工具绑定可信会话和调用，不开放路径；仅成功回�
   assert.equal(delivered.length, 2)
   globalThis.fetch = async () => Response.json({ error: 'internal_error' }, { status: 500 })
   assert.equal((await tool.execute(spec, exec()) as any).error, 'submission_unknown')
+})
+
+test('HTML 指数走势只交付证据生成的静态文件，下载保留附件限制', async (t) => {
+  const previous = globalThis.fetch
+  t.after(() => { globalThis.fetch = previous })
+  const file = { id, filename: '指数走势-aaaaaaaa.html', format: 'html', content_kind: 'evidence',
+    bytes: 6, file_path: '/workspace/file.html', metadata_path: '/workspace/交付说明.json' }
+  const delivered: unknown[] = []
+  const [tool] = createDeliverableTools(base, 'test-secret', (_exec, saved) => delivered.push(saved))
+  const spec = { format: 'html', title: '指数走势', content_kind: 'evidence', evidence_ids: ['ev1'], limitations: '合成回放' }
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(String(url)).pathname, '/deliverables/create')
+    assert.deepEqual(JSON.parse(init!.body as string), { session_id: 'chat', call_id: 'c1', spec })
+    return Response.json(file)
+  }
+  await assert.rejects(tool.execute({ ...spec, html: '<script>1</script>' }, exec()))
+  const result = await tool.execute(spec, exec()) as any
+  assert.equal(result.ok, true)
+  assert.equal(result.file.filename, file.filename)
+  assert.equal('file_path' in result.file, false)
+  assert.deepEqual(delivered, [file])
+  const bridge = createDeliverableDownload(base, 'test-secret', async () =>
+    `/workspace/.huohuo-deliverables/${id}/${file.filename}`)
+  globalThis.fetch = async () => new Response('<html>', { headers: {
+    'Content-Length': '6', 'Content-Type': 'text/html; charset=utf-8',
+    'Content-Disposition': "attachment; filename*=UTF-8''chart.html",
+    'Content-Security-Policy': "sandbox; default-src 'none'",
+  } })
+  const response = await bridge(new Request('http://localhost/api/huohuo/deliverables/download?sessionId=chat&seq=1&index=0'))
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('Content-Disposition')!, /^attachment;/)
+  assert.equal(response.headers.get('Content-Security-Policy'), "sandbox; default-src 'none'")
+  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.ok(deliverableTitleVariants(file.filename).includes('指数走势'))
+  assert.equal(isDeliverableNonImageTarget('https://example.org/photo.html'), false)
+  assert.equal(isDeliverableNonImageTarget(file.filename), true)
+})
+
+test('通用报告只从直接用户消息核对用户原话，混排不会将模型文字升级为证据', async (t) => {
+  const previous = globalThis.fetch
+  t.after(() => { globalThis.fetch = previous })
+  const [tool] = createDeliverableTools(base, 'test-secret')
+  const context = exec()
+  context.agent.session.deriveMessages = () => [
+    { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '请引用「注意回款」。东区 8%，西区 -3%。' }] },
+    { role: 'user', source: { kind: 'huohuo-selection-reference' }, content: [{ type: 'text', text: '自动附加上下文' }] },
+    { role: 'assistant', source: { kind: 'assistant' }, content: [{ type: 'text', text: '模型意见' }] },
+  ]
+  const source = { type: 'paragraph', origin: 'user_provided', text: '注意回款' }
+  const table = { name: '目标', origin: 'user_provided', source_text: '东区 8%，西区 -3%',
+    columns: [{ key: 'label', label: '区域', type: 'text' }, { key: 'rate', label: '目标', type: 'percent' }],
+    rows: [{ label: '东区', rate: .08 }, { label: '西区', rate: -.03 }] }
+  const spec = { format: 'html', title: '经营速览', content_kind: 'report', evidence_ids: [],
+    limitations: '合成', tables: [table], blocks: [source, { type: 'bar', table: '目标', x: 'label', y: ['rate'] },
+      { type: 'paragraph', origin: 'model_analysis', text: '请核对本期数据' }] }
+  let calls = 0
+  globalThis.fetch = async (_url, init) => {
+    calls++
+    assert.deepEqual(JSON.parse(init!.body as string).spec, spec)
+    return Response.json({ id, filename: '经营速览-aaaaaaaa.html', format: 'html', content_kind: 'report' })
+  }
+  assert.equal((await tool.execute(spec, context) as any).ok, true)
+  for (const text of ['自动附加上下文', '模型意见', '未曾输入']) {
+    const result = await tool.execute({ ...spec, blocks: [{ ...source, text }] }, context) as any
+    assert.equal(result.ok, false)
+    assert.match(result.message ?? result.detail ?? result.error, /用户|原文/)
+  }
+  assert.equal((await tool.execute({ ...spec, tables: [{ ...table, source_text: '未曾输入' }] }, context) as any).ok, false)
+  await assert.rejects(tool.execute({ ...spec, blocks: [{ ...source, css: 'body{}' }] }, context))
+  await assert.rejects(tool.execute({ ...spec, blocks: [{ type: 'script' }] }, context))
+  assert.equal(calls, 1)
+})
+
+test('独立与内嵌图谱走同一交付协议，只允许结构化图形并核对用户摘录', async (t) => {
+  const previous = globalThis.fetch
+  t.after(() => { globalThis.fetch = previous })
+  const [tool] = createDeliverableTools(base, 'test-secret')
+  const context = exec()
+  context.agent.session.deriveMessages = () => [
+    { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '流程从申请到复核' }] },
+  ]
+  const graph = { type: 'diagram', layout: 'flowchart', origin: 'user_provided', source_text: '从申请到复核',
+    nodes: [{ id: 'a', label: '申请' }, { id: 'b', label: '复核', shape: 'decision' }],
+    edges: [{ from: 'a', to: 'b', label: '下一步' }] }
+  const spec = { format: 'svg', title: '处理流程', content_kind: 'report', blocks: [graph],
+    evidence_ids: [], limitations: '合成' }
+  let requests = 0
+  globalThis.fetch = async (_url, init) => {
+    requests++
+    const { session_id, spec: input } = JSON.parse(init!.body as string)
+    assert.equal(session_id, 'chat')
+    assert.deepEqual(input.blocks, [graph])
+    return Response.json({ id, filename: '处理流程-aaaaaaaa.' + input.format, format: input.format,
+      content_kind: 'report', file_path: '/private/file.svg', metadata_path: '/private/notes' })
+  }
+  for (const format of ['html', 'svg']) {
+    const result = await tool.execute({ ...spec, format }, context) as any
+    assert.equal(result.ok, true)
+    assert.equal(result.file.format, format)
+    assert.ok(!JSON.stringify(result).includes('/private/'))
+  }
+  const fake = await tool.execute({ ...spec, blocks: [{ ...graph, source_text: '未提供' }] }, context) as any
+  assert.equal(fake.ok, false)
+  for (const update of [{ svg: '<svg />' }, { nodes: [{ id: 'a', label: 'x', href: 'file:///abc' }] }]) {
+    await assert.rejects(tool.execute({ ...spec, blocks: [{ ...graph, ...update }] }, context))
+  }
+  assert.equal(requests, 2)
+  assert.match(deliverablePromptSection, /SVG/)
+  assert.equal(isDeliverableImageMisrender('图片无法预览 · 普通插画.svg', []), false)
+  assert.ok(deliverableTitleVariants('处理流程-aaaaaaaa.svg').includes('处理流程'))
 })
 
 test('下载只读已认证成果，事件坐标绑定原会话；拒绝额外参数和任意路径', async (t) => {
@@ -113,6 +251,9 @@ test('交付适配只发布自身成功成果，不信任任意工具输出，�
   assert.equal(events[0][1].turn, 2)
   assert.deepEqual(events[0][1].files.map((f: any) => f.path), [file.file_path, file.metadata_path])
   listener(run, { isError: false }); assert.equal(events.length, 1)
+  record(run, { ...file, content_kind: 'report' }); listener(run, { isError: false })
+  assert.match(events[1][1].files[0].description, /研究报告/)
+  assert.doesNotMatch(events[1][1].files[0].description, /模型整理|原始资料/)
 })
 
 test('新版 DSH 从 agents 读取当前轮次，未打开的轮次不展示成果', () => {

@@ -63,6 +63,10 @@ def history_page(core, principal, mid, section, mode='first', cursor=None):
     fields = {'research': 'e.*,x.revision AS mandate_revision,x.job_id',
               'activity': """e.id,e.status,e.created_at,e.updated_at,x.revision AS mandate_revision,
                   json_extract(e.scope,'$.operation') AS operation,
+                  (SELECT json_extract(r.basis_json, '$.entity_confirmation.label') FROM mandate_revisions r
+                     WHERE r.mandate_id=x.mandate_id AND r.revision=x.revision
+                       AND json_extract(r.basis_json,'$.entity_confirmation.entity_id') =
+                           json_extract(e.scope,'$.entity_id')) AS subject_label,
                   substr(json_extract(e.result,'$.summary'),1,1601) AS summary,
                   substr(json_extract(e.result,'$.error'),1,241) AS error,
                   json_array_length(e.result,'$.evidence_ids') AS evidence_count,
@@ -103,6 +107,7 @@ def history_page(core, principal, mid, section, mode='first', cursor=None):
             executions.append({
                 'execution_id': r['id'], 'status': r['status'], 'created_at': r['created_at'],
                 'updated_at': r['updated_at'], 'mandate_revision': r['mandate_revision'],
+                'subject_label': r['subject_label'],
                 'result': {'summary': excerpt(summary, 1600), 'error': excerpt(error, 240)},
                 'evidence_count': r['evidence_count'], 'has_uncertain_judgements': bool(r['uncertain']),
             })

@@ -22,6 +22,7 @@ class MarketIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.path = Path(self.tmp.name)/'business.db'
         self.repo=Repository(self.path); self.core=Mandates(self.repo,'fixture')
+        self.core.sources.quote_window = lambda now: 'open'  # 价格、租约与投递测试独立于运行时刻。
         self.market=Market(); self.core.market=self.market
         self.core.entities.directory=lambda:{'status':'ok','rows':[{'code':'600519','name':'贵州茅台'}],'source':{'provider':'fixture'}}
         r=self.core.entities.resolve('alice','test','600519行情')

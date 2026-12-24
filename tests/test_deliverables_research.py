@@ -68,6 +68,31 @@ class ResearchDeliveryTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             self.bridge.evidence('alice', 'another-chat', eid)
 
+    def test_report_projects_only_adopted_research_values_for_the_owner(self):
+        item, attempt = self.start()
+        eid = self.receipt(attempt)
+        unused = self.receipt(attempt, '999.99')
+        self.finish(item, attempt, eid)
+        service = Deliverables(Path(self.tmp.name) / 'workspace', self.bridge.delivery_evidence)
+
+        def report(user, source_id):
+            return service.create(user, 'another-chat', 'report', {
+                'format': 'html', 'title': '报价小结', 'content_kind': 'report',
+                'evidence_ids': [source_id], 'limitations': '合成资料',
+                'tables': [{'name': '报价', 'origin': 'evidence', 'evidence_id': source_id,
+                            'records_path': ['values'], 'columns': [{'key': 'price', 'label': '价格', 'type': 'text'}]}],
+                'blocks': [{'type': 'metrics', 'table': '报价', 'row': 0, 'columns': ['price']}],
+            })
+        for user, source_id in [('bob', eid), ('alice', unused)]:
+            with self.assertRaises(Invalid):
+                report(user, source_id)
+        saved = report('alice', eid)
+        _, raw = service.download('alice', saved['id'], session='another-chat')
+        self.assertIn('<dd>12.34</dd>', raw.decode())
+        self.assertNotIn('999.99', raw.decode())
+        _, metadata = service.download('alice', saved['id'], 'metadata')
+        self.assertEqual(json.loads(metadata)['sources'][eid]['attempt_id'], attempt['attempt_id'])
+
     def test_running_failed_old_attempt_and_unused_evidence_are_rejected(self):
         item, attempt = self.start()
         old = self.receipt(attempt)

@@ -1,4 +1,5 @@
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {isIndexScope} from '../index-alert.js'
 import {positionRiskQuestion} from '../position-risk-summary.js'
 import {businessApi,businessTool,confirmBusiness,cancelled,requestKey,textField,versionField,type Ask} from './business-tools.js'
 export const investmentToolNames = ['read_investment_facts','preview_investment_change','commit_investment_change','read_investment_collection','bind_mandate_investment_collection']
@@ -79,6 +80,7 @@ export function createInvestmentTools(address:string,token:string,ask?:Ask):Tool
    mandate_id:{type:'string',pattern:'^MND_[a-f0-9]{32}$'},collection:{type:'string',enum:['holdings','watchlist']},mode:{type:'string',enum:['fixed','dynamic']},expected_revision:{...versionField,minimum:1},expected_generation:versionField,expected_fact_version:versionField
   },['mandate_id','collection','mode','expected_revision','expected_generation','expected_fact_version'],async(a,e)=>{
     const current=await api('/mandates/'+a.mandate_id,e)
+    if(isIndexScope(current.revision.scope))throw new Error('指数点位提醒仅核对该指数，不能关联持仓或自选。')
     const snapshot=await api('/investment/collection',e,{collection:a.collection,version:null})
     if(current.mandate.current_revision!==a.expected_revision||current.generation!==a.expected_generation||snapshot.fact_version!==a.expected_fact_version)throw new Error('委托或事实版本已变化，请重新读取')
     if(snapshot.status==='not_recorded'||current.mandate.status==='ended')throw new Error('尚未录入事实或委托已结束，不能关联')

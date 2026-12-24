@@ -6,6 +6,7 @@
 }
 :global([data-presented-file] > div):has(.root) {
   display: grid;
+  position: static;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 10px;
 }
@@ -28,6 +29,42 @@
 .root button:disabled {
   cursor: wait;
 }
+.actions {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+/* The DSH action slot has coordinates only. The native card suffix controls
+   visibility, never the file we fetch. Check the response MIME separately. */
+.preview {
+  display: none;
+}
+:global(
+    [data-presented-file]:has(
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\']):is(
+          [title$='.svg' i],
+          [title$='.html' i]
+        )
+    )
+  )
+  .preview {
+  display: inline-block;
+  color: var(--dsw-alias-link);
+}
+.preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.actions button:last-child {
+  position: relative;
+  z-index: 2;
+}
+.actions button:focus-visible {
+  outline: 2px solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
 .root span {
   grid-column: 1 / -1;
   scroll-margin-block-end: 4rem;
@@ -47,8 +84,16 @@
   :global([data-presented-file] > div):has(.root) {
     display: contents;
   }
-  .root button {
+  /* On a stacked card, keep the native preview target on the file row.
+     The full-width download control owns the next row. */
+  :global([data-presented-file]):has(.root) > button {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .actions {
     grid-column: 1 / -1;
+  }
+  .root button {
+    flex: 1;
   }
   :global([data-presented-file] span:has(+ [data-presented-description])) {
     white-space: normal;
@@ -61,17 +106,24 @@
   }
 }
 
-/* 首版卡片以下载为主动作；火火当前布局未展示 DSH 的右侧文件预览。 */
-:global(html[data-huohuo-ui] [data-presented-file] > button),
+/* Only replace the workspace-path opener for cards with our authenticated action. */
+:global(html[data-huohuo-ui] [data-presented-file]):has(.root)
+  > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\']),
 :global(html[data-huohuo-ui] span:not(:has(button))):has(
-  + :global([data-presented-files-row]) .root
+  + :global(
+    [data-presented-files-row]
+      [data-presented-file]
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\'])
+  )
 ) {
   display: none;
 }
 :global(
   html[data-huohuo-ui]
     [data-presented-files-row]
-    [data-presented-file]
+    [data-presented-file]:has(
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\'])
+    )
     [data-presented-description]
     > span:first-child
 ) {
@@ -80,7 +132,9 @@
 :global(
   html[data-huohuo-ui]
     [data-presented-files-row]
-    [data-presented-file]
+    [data-presented-file]:has(
+      > button:is([title*='/.huohuo-deliverables/'], [title*='\\.huohuo-deliverables\\'])
+    )
     [data-presented-description]
     > span:last-child:not(:first-child)
 ) {

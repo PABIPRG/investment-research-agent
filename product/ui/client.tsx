@@ -18,12 +18,15 @@ import { ResearchPage } from './research/ResearchPage.js'
 import { installShell } from './Shell.js'
 import { BrandMark, BrandName, QueryIcon, brandMetadata } from './shell/Brand.js'
 import { DownloadAction } from './deliverables/DownloadAction.js'
+import { FileMentions } from './deliverables/FileMentions.js'
 declare const __HUOHUO_CSS__: string
 const panelId = 'huohuo-research'
 export const inject = [
   'slots',
   'layout',
   'uiWorkspace',
+  'sidebarRight',
+  'sidebarRightTabs',
   'sessions',
   'inputTriggers',
   'uiConversation',
@@ -36,6 +39,12 @@ export function apply(ctx: DshUiContext, options: { agentPreset?: string } = {})
   try {
     ctx.effect(() => installUiLocale(ctx.locale), '火火通用双语文案')
     installAnswerEvidence(ctx)
+    ctx.slots.inject('conversation.chat.turnTail', () =>
+      ctx.slots.register(
+        { name: 'conversation.chat.turnTail', id: 'huohuo-file-mentions', order: 11 },
+        FileMentions,
+      ),
+    )
     for (const key of [...researchToolNames, 'query_market', 'research_evidence', 'get_mandate']) {
       ctx.slots.inject('tool.call.toolview', () =>
         ctx.slots.register({ name: 'tool.call.toolview', key }, ToolEvidence),

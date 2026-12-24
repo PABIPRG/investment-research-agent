@@ -118,6 +118,16 @@
   grid-row: 1;
   min-height: 0;
 }
+/* Our third grid track is auto. Let DSH's measured push panel contribute its
+   real width so the chat reflows instead of disappearing under the preview. */
+:global(
+  html[data-huohuo-ui]
+    [data-rightbar-col]
+    [data-sidebar-right-panel='push'][data-sidebar-right-open]
+) {
+  position: relative;
+  height: 100%;
+}
 :global(html[data-huohuo-ui][data-huohuo-sidebar='top'] [data-rightbar-col]) {
   grid-column: 2;
   grid-row: 2;

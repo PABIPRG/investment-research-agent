@@ -1,6 +1,9 @@
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComponentType, ReactNode } from 'react'
 import type { ChatList } from './history.js'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
 type Selector<S> = <T>(select: (state: S) => T) => T
 export interface ChatRuntime {
@@ -55,6 +58,11 @@ export interface ChatRuntime {
 /** Narrow adapter to the published rc2 slot API. Its private type-only packages
  * are not published at rc2; real Loader/browser assembly verifies this face. */
 export interface DshUiContext {
+  sidebarRight: Pick<
+    Context['sidebarRight'],
+    'mounted' | 'openTabs' | 'closeIn' | 'registerCloseHandler' | 'openTab'
+  >
+  sidebarRightTabs: Pick<Context['sidebarRightTabs'], 'register'>
   locale: import('./i18n/runtime.js').UiLocaleRuntime
   conversation: {
     input: {
@@ -125,6 +133,11 @@ export interface DshUiContext {
   }
   sessions: {
     binding(id: string): { ctx: unknown } | undefined
+    using<T>(
+      id: string,
+      options: { source: 'workspaceOperation' },
+      operation: (reference: { binding: { session: Pick<ISession, 'rename'> } }) => Promise<T>,
+    ): Promise<T>
     refresh(): Promise<void>
     refreshProjections(id: string): Promise<void>
   }

@@ -1,6 +1,7 @@
 """本次实体确认 UAT：真实 API/SQLite，证券目录为合成夹具，不连接资料源。"""
 import json
 import sys
+import os
 import threading
 from pathlib import Path
 from huohuo import server as api
@@ -13,7 +14,13 @@ samples=[EntityInstance(entity_id=f'SAMPLE:{t.type_code}',entity_type_code=t.typ
     source='明确合成的分类图标样例') for t in ENTITY_TYPE_REGISTRY.values()]
 
 config=json.loads(Path(sys.argv[1]).read_text())
+index_uat = os.environ.get('HUOHUO_INDEX_UAT') == '1'
+if index_uat:
+    from index_alert_ui_fixture import install, IndexFixture
+    install(api, config)
 with api.Service(config) as service:
+    if index_uat:
+        service.fixture = IndexFixture(service)
     service.mandates.entities.directory=lambda:{'status':'ok','rows':[
         {'code':'002518','name':'科士达','exchange':'SZSE'},
         {'code':'000001','name':'平安银行','exchange':'SZSE','aliases':['平安']},

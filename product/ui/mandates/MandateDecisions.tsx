@@ -4,7 +4,7 @@ import { channelLabels, decisionText, deliveryLabels } from '../notifications/mo
 import { MandateEvidence } from './MandateEvidence.js'
 import { sourceName } from '../shared/evidence-display.js'
 import css from '../Query.module.css'
-import { sourceReason, type MandateView } from './model.js'
+import { sourceProblem, type MandateView } from './model.js'
 import { contactOutcome } from './readable-model.js'
 import { decisionPresentation } from './decision-presentation.js'
 import detail from './Decisions.module.css'
@@ -15,6 +15,7 @@ export function MandateDecisions({
   current: MandateView
   returnDecision?: string
 }) {
+  const problem = sourceProblem(current)
   return (
     <section aria-label="复核与提醒记录">
       {!current.decisions?.length && <p className={css.note}>还没有复核与提醒记录。</p>}
@@ -135,9 +136,7 @@ export function MandateDecisions({
           </article>
         )
       })}
-      {current.source_check && current.source_check.status !== 'ok' && (
-        <p className={css.note}>最近资料检查：{sourceReason(current.source_check.detail)}</p>
-      )}
+      {problem && <p className={css.note}>最近资料检查：{problem}</p>}
     </section>
   )
 }

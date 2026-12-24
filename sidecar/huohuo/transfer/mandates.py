@@ -2,6 +2,7 @@
 from datetime import datetime
 from ..contracts import Invalid, scope as validate_scope
 from ..execution import digest
+from ..index_quotes import is_index
 from ..research_partner.models import Mandate, MandateRevision, MandateSubject, MandateRequirement, TrackingDependency, MandateSchedule
 
 
@@ -27,7 +28,10 @@ def map_mandates(entries,store,principal,instance,at):
             if not isinstance(value,dict): raise Invalid('旧修订格式无效')
             revision=validated(MandateRevision,value.get('revision'),'修订')
             if revision.mandate_id!=old.mandate_id: raise Invalid('旧修订引用了其他委托')
-            try: validate_scope(revision.scope)
+            try:
+                validate_scope(revision.scope)
+                if is_index(revision.scope):
+                    raise Invalid('旧包没有可沿用的指数确认，请在对话中重新建立指数点位提醒。')
             except Invalid as exc: raise Invalid('旧委托研究范围不能直接迁入，请取消选择委托分类并保留原始导出：'+str(exc)) from None
             output['revisions'].append(revision.model_copy(update={'mandate_id':target,'triggers':[],
                 'contact_policy':{'channels':[],'max_retries':0},'basis':{'legacy_import':{'source_id':old.mandate_id,'requires_review':True}},'created_by':'legacy_import'}).model_dump(mode='json'))

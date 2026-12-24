@@ -16,7 +16,8 @@ def current_for_delivery(core, decision_id):
     try:
         db = core.store._connect()
         row = db.execute('''SELECT d.job_id,d.mandate_id,d.mandate_revision,d.decision,d.reason_code,
-                                   j.action,j.trigger_event_id,r.scope_json
+                                   j.action,j.trigger_event_id,r.scope_json,
+                                   json_extract(j.checkpoint_json,'$.initial_quote_event') AS initial_quote_event
                             FROM contact_decisions d
                             JOIN research_jobs j ON j.job_id=d.job_id AND j.mandate_id=d.mandate_id
                                  AND j.mandate_revision=d.mandate_revision
@@ -26,6 +27,8 @@ def current_for_delivery(core, decision_id):
             return False
         scope = json.loads(row['scope_json'])
         if not isinstance(scope, dict):
+            return False
+        if row['initial_quote_event'] and not source_event_is_current(db, row['initial_quote_event']):
             return False
         if scope.get('operation') not in MARKET_OPERATIONS:
             return scope.get('operation') in {'quote_snapshot', 'company_profile', 'financial_summary'}

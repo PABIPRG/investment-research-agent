@@ -45,6 +45,7 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
   export const IconNewChatOutlineRegular: OutlineIcon
   export const IconChecklistOutlineRegular: OutlineIcon
   export const IconClockOutlineRegular: OutlineIcon
+  export const IconEditOutlineRegular: OutlineIcon
   export const IconGaugeOutlineRegular: OutlineIcon
   export const IconFlatListOutlineRegular: OutlineIcon
   export const IconAlarmClockOutlineRegular: OutlineIcon

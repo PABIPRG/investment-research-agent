@@ -4,8 +4,11 @@ import uuid
 from .resolution import resolve, directory as default_directory
 from ..contracts import Invalid, canonical, text
 from ..execution import digest
+from ..index_quotes import BY_ENTITY
 
 TTL=3600
+
+
 class EntityConfirmation:
     def __init__(self,repo,directory=default_directory):self.repo,self.directory=repo,directory
     def context(self,principal,session):
@@ -27,6 +30,9 @@ class EntityConfirmation:
             identities={c['entity_id'] for c in matches}
             if len(identities)==1:
                 receipt=max(matches,key=lambda c:c['expires_at'])
+                index = BY_ENTITY.get(receipt['entity_id'])
+                if index and (not index.confirmed_by(receipt) or 'market_quote' not in receipt.get('operations', [])):
+                    continue
                 binding=result.get('entity_details',{}).get(receipt['entity_id'],{})
                 if (binding.get('identity_version') and receipt.get('identity_version') and
                     binding['identity_version']!=receipt['identity_version']):continue
@@ -111,7 +117,10 @@ class EntityConfirmation:
                 subject=subjects[gid]
                 candidate=next(c for c in subject['candidates'] if c['entity_id']==eid)
                 old=db.execute('SELECT * FROM entity_confirmations WHERE snapshot_id=? AND mention_id=? AND active=1',(sid,gid)).fetchone()
-                if old and old['entity_id']==eid and set(json.loads(old['payload']).get('mention_ids',[gid]))>=set(subject['mention_ids']):
+                index = BY_ENTITY.get(eid)
+                if (old and old['entity_id']==eid
+                        and (not index or 'market_quote' in json.loads(old['payload']).get('operations', []))
+                        and set(json.loads(old['payload']).get('mention_ids',[gid]))>=set(subject['mention_ids'])):
                     selected.append(json.loads(old['payload']));continue
                 mid=subject['mention_ids'][0]
                 if subject.get('merge_reason')=='name_code_conflict':
@@ -137,7 +146,9 @@ class EntityConfirmation:
                 item.update(identifiers=details.get('identifiers',{}),attributes=details.get('attributes',{}),source_evidence=details.get('source_evidence'))
                 item.update(instrument_key=details.get('instrument_key'),identity_version=details.get('identity_version'))
                 item['expires_at']=min(snapshot['expires_at'],details.get('expires_at') or snapshot['expires_at'])
-                if eid.startswith(('SEC:CN:A:','CO:CN:A:')):
+                if index and index.confirmed_by(item):
+                    item.update(execution_entity_id=eid, exchange=index.exchange, operations=['market_quote'])
+                elif eid.startswith(('SEC:CN:A:','CO:CN:A:')):
                     code=eid.split(':')[-1]
                     item['execution_entity_id']='SEC:CN:A:'+code
                     item['exchange']='SSE' if code.startswith(('600','601','603','605','688','689')) else 'SZSE'
@@ -157,6 +168,11 @@ class EntityConfirmation:
             item=json.loads(row['payload'])
             # 公司身份可明确映射到其已确认证券关联供受控公司研究使用。
             expected=item['entity_id']
+            if operation is not None and expected.startswith('INDEX:'):
+                index = BY_ENTITY.get(expected)
+                if (not index or not index.confirmed_by(item) or item.get('exchange') != index.exchange
+                        or item.get('execution_entity_id') != expected or operation != 'market_quote'):
+                    raise Invalid('当前确认的指数不支持此委托，请核对指数和市场')
             if expected.startswith('CO:CN:A:') and operation in ('company_profile','financial_summary','news'):
                 expected=expected.replace('CO:CN:A:','SEC:CN:A:')
             if item.get('entity_type_code')=='ENTITY_01_02' and operation=='quote_snapshot' and item.get('execution_entity_id'):

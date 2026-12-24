@@ -199,6 +199,18 @@ export function evidenceRecords(receipt: RecordValue, context?: EvidenceContext)
   return records
 }
 
+/** Only promote a single, matching index quote from the execution's own receipt. */
+export function executionQuotePath(receipt: RecordValue): string {
+  const scope = object(receipt.scope)
+  const items = object(receipt.values)?.items
+  if (scope?.operation !== 'market_quote' || typeof scope.entity_id !== 'string' ||
+      !scope.entity_id.startsWith('INDEX:') || !Array.isArray(items) || items.length !== 1)
+    return ''
+  const row = object(items[0])
+  return row?.index_id === scope.entity_id && object(row.units)?.price === 'point'
+    ? '/items/0' : ''
+}
+
 export type EvidenceOwner = { session: string } | { execution: string }
 export function evidenceHref(owner: EvidenceOwner, id: string, path = '') {
   return evidencePath + '?' + new URLSearchParams({ ...owner, id, path })

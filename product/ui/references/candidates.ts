@@ -2,7 +2,7 @@ import type { MandateCandidate } from './types.js'
 import { parseMentions, referenceMention } from '../../mandate-reference.js'
 import { mandateName } from '../business-model.js'
 import { detailScope } from '../mandates/detail-model.js'
-import { statuses, type MandateView } from '../mandates/model.js'
+import { mandateCode, statuses, type MandateView } from '../mandates/model.js'
 import { request } from '../shared/api.js'
 
 /** Empty/error rows are real navigation/retry actions, never pretend references. */
@@ -29,7 +29,7 @@ export async function loadMandateCandidates(
     ]
   const q = query.trim().toLowerCase()
   const matches = data.items.filter((item) =>
-    `${mandateName(item)} ${item.revision.goal} ${item.revision.scope.entity_id}`
+    `${mandateName(item)} ${mandateCode(item) ?? ''} ${item.revision.goal} ${item.revision.scope.entity_id}`
       .toLowerCase()
       .includes(q),
   )

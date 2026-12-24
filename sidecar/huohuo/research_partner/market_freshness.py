@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from ..market.contracts import UNITS
 from ..market.brief_basis import validate_brief_basis
+from ..index_quotes import is_index
 
 
 def fresh_for_contact(document, scope, now, calendar=None):
@@ -21,7 +22,16 @@ def fresh_for_contact(document, scope, now, calendar=None):
     if operation == 'market_quote':
         from .market_sources import quote_price_usable
         rows = data.get('items', [])
-        return quote_price_usable(raw, scope) and data == raw.get('data') and age(rows[0].get('as_of'),180)
+        if not quote_price_usable(raw, scope) or data != raw.get('data') or not age(rows[0].get('as_of'),180):
+            return False
+        if is_index(scope):
+            from .source_adapters import quote_session_date
+            from .intraday import session_state
+            stamp = datetime.fromisoformat(rows[0]['as_of']).timestamp()
+            return (document.get('scope') == scope and document.get('data_as_of') == rows[0]['as_of']
+                    and (calendar is None or session_state(now, calendar) == 'open')
+                    and stamp <= now and quote_session_date(stamp) is not None and quote_session_date(now) is not None)
+        return True
     if raw.get('complete') is not True or raw.get('stale') is not False or raw.get('cache')=='stale': return False
     if operation == 'market_technical':
         try:
@@ -37,8 +47,24 @@ def fresh_for_contact(document, scope, now, calendar=None):
 def evidence_is_current(db, attempt_id, result, scope, now, calendar=None):
     import json
     ids=result.get('evidence_ids',[])
-    if not ids:return False
+    if not ids or (is_index(scope) and calendar is None):return False
     for ref in ids:
         row=db.execute('SELECT document FROM evidence WHERE id=? AND attempt_id=?',(ref,attempt_id)).fetchone()
-        if not row or not fresh_for_contact(json.loads(row[0]),scope,now,calendar):return False
+        if not row:return False
+        document = json.loads(row[0])
+        if not fresh_for_contact(document, scope, now, calendar):return False
+        if is_index(scope):
+            from ..execution import digest
+            # 只有领取前已绑定的资料才有 initial_quote_event。独立初查也要在
+            # 接收结果及真正发送前核对当前点位，避免并发新价到达后旧价仍获权。
+            head = db.execute("""SELECT json_extract(v.document, '$.values.items[0].price')
+                FROM attempts a JOIN executions e ON e.id=a.execution_id
+                JOIN source_heads h ON h.principal=e.principal
+                JOIN source_versions v ON v.event_id=h.event_id
+                LEFT JOIN source_checks c ON c.principal=h.principal AND c.scope_key=h.scope_key
+                WHERE a.id=? AND h.scope_key=? AND h.source=?
+                  AND (c.status IS NULL OR c.status IN ('ok', 'collecting'))""",
+                (attempt_id, digest(scope), document.get('source'))).fetchone()
+            if not head or head[0] != document['values']['items'][0]['price']:
+                return False
     return True

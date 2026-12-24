@@ -9,6 +9,25 @@ const action = (rows: readonly MandateCandidate[]) => {
   return row
 }
 
+test('委托引用可按确认回执中的指数代码查找，即使内部标识和原话不含代码', async (t) => {
+  const items = [['沪深300', 'CSI300', '000300'], ['创业板指', 'CHINEXT', '399006']].map(
+    ([display_name, id, index_code], i) => ({
+      mandate: { mandate_id: 'MND_' + String(i).repeat(32), current_revision: 1, status: 'tracking' },
+      display_name,
+      revision: { goal: '提醒我', scope: { entity_id: 'INDEX:' + id, operation: 'market_quote' },
+        basis: { entity_confirmation: { identifiers: { index_code } } } },
+    }),
+  )
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
+  for (const item of items) {
+    const code = item.revision.basis.entity_confirmation.identifiers.index_code
+    const rows = await loadMandateCandidates(code, new AbortController().signal)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].kind, 'reference')
+    assert.ok(rows[0].label.includes(item.display_name))
+  }
+})
+
 test('委托选择区分空目录、搜索无结果和加载失败，并提供可执行的下一步', async () => {
   const original = globalThis.fetch
   try {

@@ -61,6 +61,41 @@ export function matchesTrigger(item: MandateView, value: string) {
     return mandateHooks(item).some((h) => h.id === 'investment.facts_revised')
   return triggerKind(item) === value
 }
+
+/** The sidecar owns the exchange calendar. A pending run can wait across a market break. */
+export function intradayProgress(item: MandateView, t: UiText = text) {
+  if (
+    item.mandate.status !== 'tracking' ||
+    !item.monitoring?.enabled ||
+    !item.monitoring.state ||
+    item.position_risk?.reason ||
+    item.executions.some(
+      (e) => e.mandate_revision === item.mandate.current_revision && e.status === 'running',
+    )
+  )
+    return
+  switch (item.monitoring.state) {
+    case 'waiting_open':
+      return {
+        title: t('arrival.marketClosed'),
+        detail: t('arrival.marketClosedDetail'),
+        attention: false,
+      }
+    case 'calendar_unavailable':
+      return {
+        title: t('arrival.calendarUnavailable'),
+        detail: t('arrival.calendarUnavailableDetail'),
+        attention: true,
+      }
+    case 'awaiting_quote':
+      return {
+        title: t('arrival.awaitingQuote'),
+        detail: t('arrival.awaitingQuoteDetail'),
+        attention: true,
+      }
+  }
+}
+
 export function nextTrigger(item: MandateView, t: UiText = text) {
   if (item.mandate.status === 'paused') return t('schedule.paused')
   if (item.mandate.status === 'ended') return t('schedule.ended')

@@ -4,6 +4,7 @@ export function sourceName(source?: string) {
     (
       {
         eastmoney: '东方财富',
+        sina: '新浪财经',
         eastmoney_delayed: '东方财富 · 延迟收盘参考',
         tencent: '腾讯证券',
         'akshare.stock_financial_abstract': '新浪财经 · 财务摘要',
