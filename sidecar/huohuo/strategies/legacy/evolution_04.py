@@ -109,14 +109,15 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                         if alt_kind:
                             child_kind, child_params, a_note = (alt_kind, alt_params, fam_note)
                             migrated_family = True
-                    params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b)
-                    symbols = _mutate_symbols(rec.get('symbols'), b)
-                    if migration_on and b >= from_branch:
+                    constraints = ((rec.get('rule') or {}).get('parameters') or {}) if child_kind == 'composable' else None
+                    params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b, constraints)
+                    symbols = list(rec.get('symbols') or []) if kind == 'composable' else _mutate_symbols(rec.get('symbols'), b)
+                    if kind != 'composable' and migration_on and b >= from_branch:
                         pool_syms = _pool_migrated_symbols(store, rec, rec.get('symbols'), b)
                         if pool_syms:
                             symbols = pool_syms
                             a_note = (a_note + '；' if a_note else '') + f'跨同类事件池换标的（历史候选 {len(symbols)} 票）'
-                    if bool(getattr(settings, 'evolve_guided_prune_enabled', False)) and isinstance(extended, dict) and isinstance(extended.get('per_symbol'), dict) and extended['per_symbol']:
+                    if kind != 'composable' and bool(getattr(settings, 'evolve_guided_prune_enabled', False)) and isinstance(extended, dict) and isinstance(extended.get('per_symbol'), dict) and extended['per_symbol']:
                         from . import recombine as _rc
                         _scores = _rc.evidence_scores(extended.get('per_symbol') or {})
                         if _scores:
@@ -127,7 +128,11 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     nsid = _child_id(sid, child_kind, params, b)
                     if nsid in strats:
                         continue
-                    actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
+                    child_description = None
+                    if child_kind == 'composable' and rec.get('rule'):
+                        from ..composable import describe
+                        child_description = describe({**rec, 'params': params})
+                    actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'rule_description': child_description, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
             if any((a.get('type') == 'mutate' and a.get('parent') == sid for a in actions)):
                 entry.update(behavior='升级+变异')
             per_strategy.append(entry)

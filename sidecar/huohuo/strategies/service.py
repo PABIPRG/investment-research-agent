@@ -44,11 +44,59 @@ class Strategies:
         identifier(sid);record=docs.get('strategies',sid)
         if not record:raise Missing('策略不存在')
         return record
-    def read(self,principal,sid=None,request_key=None):
+    def resolve_universe(self,payload):
+        """把对话里的板块名称由程序解析成成员和可回测/影子能力证据。"""
+        if not isinstance(payload,dict) or 'universe' not in payload:return payload
+        selector=payload['universe']
+        exact(selector,('name',),('as_of',))
+        if 'securities' in payload:raise Invalid('板块标的池由程序解析，不能同时手填证券覆盖成员')
+        if not isinstance(selector['name'],str) or not 1<=len(selector['name'].strip())<=40:raise Invalid('板块名称无效')
+        if 'as_of' in selector and (not isinstance(selector['as_of'],str) or len(selector['as_of'])!=10):raise Invalid('板块日期须为 YYYY-MM-DD')
+        resolved=self.history.universe(selector['name'].strip(),selector.get('as_of'))
+        from ..investment.instruments import instrument
+        members,excluded=[],[]
+        for item in resolved.get('members',[]):
+            try:
+                instrument(item['code'])
+                members.append({'code':item['code'],'name':item['name']})
+            except Invalid:
+                excluded.append({'code':item['code'],'name':item['name'],
+                    'reason':'当前策略仅支持沪深 A 股/场内基金，数据源含其他交易场所证券'})
+        if not 1<=len(members)<=300:raise Invalid('板块解析没有给出 1–300 只可确认证券，未建立策略')
+        historical=bool(resolved.get('historical_backtest'))
+        evidence={
+            'query':selector['name'].strip(),'canonical_name':resolved['canonical_name'],
+            'universe_id':'cni:'+resolved['index_code'] if resolved.get('index_code') else 'ths:'+resolved['concept_code'],
+            'source':resolved['source'],'source_url':resolved['source_url'],'as_of':resolved['as_of'],
+            'fetched_at':resolved['fetched_at'],
+            'snapshot_kind':resolved['snapshot_kind'],'historical_backtest':historical,
+            'future_shadow':bool(resolved.get('future_shadow')),
+            'member_count':len(members),'source_member_count':len(resolved.get('members',[])),
+            'excluded_members':excluded,'members_sha256':digest(members),'notice':resolved['notice'],
+        }
+        if evidence['historical_backtest']:
+            evidence.update(valid_from=resolved['membership_valid_from'],valid_to=resolved['membership_valid_to'])
+        return {**payload,'securities':members,'universe':evidence}
+    def read(self,principal,sid=None,request_key=None,sector=None,universe=None):
         with self.store.read_snapshot(),runtime(self.clock):
             docs=Documents(self.store,principal)
             records=[self.owned(docs,sid)] if sid is not None else list(docs.all('strategies').values())
             if request_key is not None:text(request_key,'请求标识',200)
+            sector_result=None
+            universe_result=None
+            if sector is not None:
+                exact(sector,('index_code','as_of'))
+                if sector['index_code']!='970035':raise Invalid('当前只支持国证深证光伏（970035）历史调样查询')
+                if not isinstance(sector['as_of'],str) or len(sector['as_of'])!=10:raise Invalid('历史成分日期须为 YYYY-MM-DD')
+                if not hasattr(self.history,'constituents'):raise Invalid('当前行情适配器未接入历史板块来源')
+                sector_result=self.history.constituents(sector['index_code'],sector['as_of'])
+            if universe is not None:
+                if sector is not None:raise Invalid('历史成分查询不能同时使用两套参数')
+                exact(universe,('name',),('as_of',))
+                if not isinstance(universe['name'],str) or not 1<=len(universe['name'].strip())<=40:raise Invalid('板块名称无效')
+                if 'as_of' in universe and (not isinstance(universe['as_of'],str) or len(universe['as_of'])!=10):raise Invalid('板块日期须为 YYYY-MM-DD')
+                if not hasattr(self.history,'universe'):raise Invalid('当前行情适配器未接入板块标的池来源')
+                universe_result=self.history.universe(universe['name'],universe.get('as_of'))
             rows=self.store._connect().execute('SELECT * FROM strategy_runs WHERE principal=?'+(' AND EXISTS (SELECT 1 FROM strategy_run_subjects x WHERE x.run_id=strategy_runs.id AND x.principal=strategy_runs.principal AND x.strategy_id=?)' if sid is not None else '')+(' AND request_key=?' if request_key is not None else '')+' ORDER BY created_at DESC,id DESC LIMIT 30',(principal,)+((sid,) if sid is not None else ())+((request_key,) if request_key is not None else ())).fetchall()
             from . import schedule,suggestions
             automation=schedule.read(self,principal)
@@ -60,7 +108,10 @@ class Strategies:
                 'attribution':evolution.attribution(docs,sid),'preview':evolution.current_preview(docs,sid),
                 'runs':[self.run_view(r) for r in rows],
                 'previews':{s['id']:evolution.current_preview(docs,s['id']) for s in records},
-                'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE}
+                'state_version':docs.version(),'mode':'scheduled' if automation['enabled'] else 'on_demand','model_note':__import__(__package__+'.calculations',fromlist=['MODEL_NOTE']).MODEL_NOTE,
+                **({'data_sources':self.history.data_sources()} if hasattr(self.history,'data_sources') else {}),
+                **({'sector_constituents':sector_result} if sector_result is not None else {}),
+                **({'universe':universe_result} if universe_result is not None else {})}
     def run_view(self,row):
         result=json.loads(row['result']) if row['result'] else None
         subjects=[r[0] for r in self.store._connect().execute('SELECT strategy_id FROM strategy_run_subjects WHERE run_id=? AND principal=? ORDER BY strategy_id',(row['id'],row['principal']))]
@@ -69,7 +120,10 @@ class Strategies:
             'error':row['error'],'evidence':(result or {}).get('evidence',[]),'result':result}
     def prepare(self,principal,session,body):
         exact(body,('request_key','action','payload'));text(session,'会话',200);text(body['request_key'],'请求标识',200)
-        action=body['action'];payload=validate(action,body['payload'],self.today())
+        action=body['action'];raw_payload=body['payload']
+        if action=='create' and isinstance(raw_payload,dict) and 'universe' in raw_payload:
+            raw_payload=self.resolve_universe(raw_payload)
+        payload=validate(action,raw_payload,self.today())
         fp=digest(body)
         with self.store.transaction(),runtime(self.clock):
             db=self.store._connect();docs=Documents(self.store,principal)
@@ -95,7 +149,18 @@ class Strategies:
                 payload['source_refs']=sources
                 if docs.get('strategies',payload['id']):raise Conflict('同一规则与证券的策略已存在，请查看现有策略')
                 if len(docs.all('strategies'))>=100:raise Invalid('当前实例最多保存 100 项策略')
-                summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
+                if payload.get('universe'):
+                    band=payload['universe']
+                    summary=(f"{payload['name']}；板块标的池 {band['canonical_name']}（{band['universe_id']}，"
+                        f"纳入 {band['member_count']} 只"
+                        + (f"，排除当前策略不支持的 {len(band['excluded_members'])} 只" if band['excluded_members'] else "")
+                        + f"，时点 {band['as_of']}，{band['source']}）；规则 "
+                        f"{payload.get('rule_description') or rule_text(payload['kind'],payload['params'])}。"
+                        + (f" 仅可在官方样本有效区间 {band['valid_from']} 至 {band['valid_to']} 回测；"
+                           if band['historical_backtest'] else " 这是当前名单，须等待快照日之后完成的 K 线再开始正向影子跟踪，不能回填历史回测；")
+                        + "保存为待验证候选。")
+                else:
+                    summary=f"{payload['name']}；{'、'.join(s['name']+'（'+s['code']+'）' for s in payload['securities'])}；规则 {payload.get('rule_description') or rule_text(payload['kind'],payload['params'])}。保存为待验证候选。"
             elif payload.get('scope')=='pool':
                 if payload['state_version']!=docs.version():raise Conflict('策略池已更新，请刷新后重新预览')
                 if not docs.all('strategies'):raise Invalid('请先建立策略并积累验证记录')
@@ -107,9 +172,15 @@ class Strategies:
             else:
                 current=self.owned(docs,payload['strategy_id'])
                 if current['revision']!=payload['revision']:raise Conflict('策略已更新，请刷新后重新预览')
-                if action=='shadow' and current['status']!='active':raise Invalid('先完成一次有效回测，才可开始影子验证')
+                band=current.get('universe')
+                snapshot_forward=band and band.get('future_shadow') and not band.get('historical_backtest')
+                if action=='shadow' and current['status']!='active' and not snapshot_forward:raise Invalid('先完成一次有效回测，才可开始影子验证')
                 summary=f"{current['name']}；{LABELS[action]}；当前版本 {current['revision']}。"
-                if action=='backtest':summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外 30%，不含费用与滑点。"
+                if action=='backtest':
+                    if current['kind']=='composable':
+                        summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外 30%；按已确认的结构化规则、K 线周期、成交时点和费用参数计算。"
+                    else:
+                        summary+=f" {payload['start_date']} 至 {payload['end_date']}，样本外 30%，不含费用与滑点。"
                 if action=='shadow':summary+='只更新当前已完成日线的模拟记录，不补造过去的影子收益。'
                 if action=='apply':
                     preview=evolution.current_preview(docs,current['id'])

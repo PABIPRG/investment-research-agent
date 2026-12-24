@@ -119,7 +119,11 @@ export function CommandDialog({
               disabled={busy}
             />
           </label>
-          <p className={css.note}>40–1095 个自然日。模拟不含费用、滑点和涨跌停成交约束。</p>
+          <p className={css.note}>
+            {edit.strategy?.kind === 'composable'
+              ? '最多 1095 个自然日。按规则声明的 K 线周期、下一根开盘或当根收盘及费用参数计算；未建模涨跌停和开盘成交量。'
+              : '40–1095 个自然日。模拟不含费用、滑点和涨跌停成交约束。'}
+          </p>
           <div className={form.actions}>
             <button data-variant="primary" type="submit" disabled={busy}>
               预览回测范围

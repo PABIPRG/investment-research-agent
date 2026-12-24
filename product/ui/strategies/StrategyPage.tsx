@@ -170,13 +170,21 @@ export function StrategyPage() {
                       <tr key={s.id}>
                         <td>
                           <strong>{s.name}</strong>
-                          <small>{s.securities.map((x) => x.name).join('、')}</small>
+                          <small>
+                            {s.universe
+                              ? `${s.universe.canonical_name} · ${s.universe.member_count} 只 · ${s.universe.as_of}`
+                              : s.securities.map((x) => x.name).join('、')}
+                          </small>
                         </td>
                         <td>
                           {ruleLabels[s.kind]}
                           <small>版本 {s.revision}</small>
                         </td>
-                        <td>{participation[s.status]}</td>
+                        <td>
+                          {s.universe && !s.universe.historical_backtest
+                            ? '待正向影子'
+                            : participation[s.status]}
+                        </td>
                         <td>
                           {verification[s.verification_status]}
                           <small>{s.backtest?.reason}</small>
@@ -186,11 +194,12 @@ export function StrategyPage() {
                         </td>
                         <td>
                           <button onClick={() => setSelected(s.id)}>查看记录</button>
-                          {s.status === 'candidate' && (
-                            <button onClick={() => openEdit({ action: 'backtest', strategy: s })}>
-                              运行回测
-                            </button>
-                          )}
+                          {s.status === 'candidate' &&
+                            !(s.universe && !s.universe.historical_backtest) && (
+                              <button onClick={() => openEdit({ action: 'backtest', strategy: s })}>
+                                运行回测
+                              </button>
+                            )}
                         </td>
                       </tr>
                     )

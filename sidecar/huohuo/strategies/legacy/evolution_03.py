@@ -109,7 +109,11 @@ def _emit_crossover(actions: list[dict], rec_a: dict, rec_b: dict, child_id: str
         return None
     if not child:
         return None
-    action = {'type': 'mutate', 'parent': str(rec_a.get('id') or rec_a.get('sid')), 'parent_b': str(rec_b.get('id') or rec_b.get('sid')), 'sid': child_id, 'kind': child['kind'], 'direction': child['direction'], 'symbols': child['symbols'], 'params': child['params'], 'name': f"{rec_a.get('name') or '亲本A'} × {rec_b.get('name') or '亲本B'} · 重组", 'attribution_note': f"有性繁殖重组：{child['kind']} 因子（亲本A {child['parent_a']}）× 标的池（亲本B {child['parent_b']}，{len(child['symbols'])} 票）", 'reason': f"由“{rec_a.get('name') or '亲本A'}”与“{rec_b.get('name') or '亲本B'}”交叉重组，新候选需重新回测验证"}
+    description = None
+    if child['kind'] == 'composable' and rec_a.get('rule'):
+        from ..composable import describe
+        description = describe({**rec_a, 'params': child['params']})
+    action = {'type': 'mutate', 'parent': str(rec_a.get('id') or rec_a.get('sid')), 'parent_b': str(rec_b.get('id') or rec_b.get('sid')), 'sid': child_id, 'kind': child['kind'], 'direction': child['direction'], 'symbols': child['symbols'], 'params': child['params'], 'name': f"{rec_a.get('name') or '亲本A'} × {rec_b.get('name') or '亲本B'} · 重组", 'attribution_note': f"有性繁殖重组：{child['kind']} 因子（亲本A {child['parent_a']}）× 标的池（亲本B {child['parent_b']}，{len(child['symbols'])} 票）", 'rule_description': description, 'reason': f"由“{rec_a.get('name') or '亲本A'}”与“{rec_b.get('name') or '亲本B'}”交叉重组，新候选需重新回测验证"}
     actions.append(action)
     return action
 

@@ -33,9 +33,24 @@ export function StrategyDetails({
   return (
     <DetailPanel title={`${s.name} · 验证记录`} close={close}>
       <p>
-        {s.securities.map((x) => x.name).join('、')} · {ruleLabels[s.kind]} ·{' '}
-        {participation[s.status]} · {verification[s.verification_status]}
+        {s.universe
+          ? `${s.universe.canonical_name}（纳入 ${s.universe.member_count} 只${
+              s.universe.excluded_members?.length
+                ? `，来源 ${s.universe.source_member_count} 只中排除 ${s.universe.excluded_members.length} 只当前策略不支持的证券`
+                : ''
+            }，${s.universe.as_of}）`
+          : s.securities.map((x) => x.name).join('、')}{' '}
+        · {ruleLabels[s.kind]} ·{' '}
+        {s.universe && !s.universe.historical_backtest ? '待正向影子' : participation[s.status]} ·{' '}
+        {verification[s.verification_status]}
       </p>
+      {s.universe && (
+        <p className={css.note}>
+          {s.universe.source} · {s.universe.notice}
+          {s.universe.historical_backtest &&
+            ` 固定名单仅对 ${s.universe.valid_from} 至 ${s.universe.valid_to} 有效。`}
+        </p>
+      )}
       {s.rationale && <p>{s.rationale}</p>}
       <dl className={css.metrics}>
         <div>
@@ -52,14 +67,27 @@ export function StrategyDetails({
         {['backtest', 'shadow', 'evolve'].map((action) => (
           <button
             key={action}
-            disabled={action !== 'backtest' && s.status !== 'active'}
+            disabled={
+              (action === 'backtest' && !!s.universe && !s.universe.historical_backtest) ||
+              (action === 'shadow' && !!s.universe && !s.universe.future_shadow) ||
+              (action === 'shadow' &&
+                s.status !== 'active' &&
+                !(s.universe && !s.universe.historical_backtest && s.universe.future_shadow)) ||
+              (action === 'evolve' && s.status !== 'active')
+            }
             onClick={() => edit({ action, strategy: s })}
           >
             {actionLabels[action]}
           </button>
         ))}
       </div>
-      {s.status === 'candidate' && <p className={css.note}>先完成回测，再开始影子验证。</p>}
+      {s.status === 'candidate' && (
+        <p className={css.note}>
+          {s.universe && !s.universe.historical_backtest
+            ? '当前快照不能回填历史回测；须等待快照日之后完成的 K 线，再开始正向影子跟踪。'
+            : '先完成回测，再开始影子验证。'}
+        </p>
+      )}
       <h3>样本内与样本外</h3>
       {!s.backtest?.out_of_sample ? (
         <p>尚未完成回测。</p>
@@ -145,7 +173,7 @@ export function StrategyDetails({
             <p key={i}>
               {s.securities.find((x) => x.code === ev.code)?.name || '市场基准'} · {ev.source}
               <br />
-              {ev.actual_window.join(' — ')} · {ev.bars} 根日线 ·{' '}
+              {ev.actual_window.join(' — ')} · {ev.bars} 根 {ev.timeframe || '日线'} K 线 ·{' '}
               {ev.adjustment === 'qfq' ? '前复权' : '原始口径'}
               <br />
               采集于 {instant(ev.fetched_at)}
@@ -156,12 +184,13 @@ export function StrategyDetails({
       ))}
       <details>
         <summary>规则参数与模拟口径</summary>
+        {s.rule_description && <p>{s.rule_description}</p>}
         <p>
           {Object.entries(s.params)
             .map(([k, v]) => `${k}: ${v}`)
             .join(' · ')}
         </p>
-        <p>{view.model_note}</p>
+        <p>{s.backtest?.model_note || view.model_note}</p>
         <p>
           策略版本 {s.revision} · 更新于 {instant(s.updated_at)}
         </p>

@@ -8,6 +8,9 @@ from .legacy.runtime import settings
 MODEL_NOTE='研究模拟：真实/受控行情、虚拟资金；仅做多、允许分数股，不含费用、滑点与涨跌停成交约束，不等于实际可成交收益。'
 
 def backtest(strategy,payload,provider,clock):
+    if strategy.get('kind')=='composable':
+        from .composable import backtest as composed_backtest
+        return composed_backtest(strategy,payload,provider,clock)
     ins,outs,per,inside,outside,evidence={},{},{},[],[],[]
     for code in strategy['symbols']:
         rows,ev=collect(provider,code,payload['start_date'],payload['end_date'],clock)
@@ -36,6 +39,9 @@ def backtest(strategy,payload,provider,clock):
           'equity_curve':{'in':calc._trim_curve(ci,400),'out':calc._trim_curve(co,400)}}},evidence
 
 def shadow_result(strategy,docs,provider,today,clock):
+    if strategy.get('kind')=='composable':
+        from .composable import shadow_result as composed_shadow
+        return composed_shadow(strategy,docs,provider,today,clock)
     start=(today-timedelta(days=1095)).isoformat();end=today.isoformat()
     frames={};evidence=[]
     for code in strategy['symbols']:

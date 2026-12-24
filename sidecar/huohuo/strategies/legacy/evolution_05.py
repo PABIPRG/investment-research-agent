@@ -54,6 +54,13 @@ def _apply_action(store: JsonStore, a: dict) -> None:
         except Exception:
             child_gene = None
         rec = {'id': a['sid'], 'name': a['name'], 'kind': a['kind'], 'direction': a['direction'], 'symbols': a['symbols'], 'params': a['params'], 'gene': child_gene, 'status': 'candidate', 'verification_status': 'insufficient', 'source': 'evolution', 'mutated_from': a['parent'], 'generation': generation, 'backtest': {}, 'evolve': {'state': 'active', 'tier': 1, 'updated_at': ts, 'note': f"由 {a['parent']} 变异生成，待回测验证（W→H 回流）"}, 'created_at': ts}
+        if a['kind'] == 'composable':
+            parent = store.get('strategies', a['parent']) or {}
+            rec['rule'] = parent.get('rule')
+            rec['rule_description'] = None
+            if rec['rule'] is not None:
+                from ..composable import describe
+                rec['rule_description'] = describe(rec)
         store.set('strategies', a['sid'], rec)
 
 def _lifecycle_entry(record: dict) -> dict:

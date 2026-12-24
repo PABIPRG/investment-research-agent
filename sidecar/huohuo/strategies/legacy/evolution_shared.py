@@ -11,7 +11,7 @@ from datetime import datetime
 from .config import settings
 from .store import JsonStore
 from .strategies import _str2md5
-_MUTABLE_KINDS = ('ma_cross', 'rsi_reversal', 'momentum', 'breakout', 'bollinger', 'volume_breakout')
+_MUTABLE_KINDS = ('ma_cross', 'rsi_reversal', 'momentum', 'breakout', 'bollinger', 'volume_breakout', 'composable')
 _PREVIEW_COLLECTION = 'evolution_previews'
 _CURRENT_PREVIEW_KEY = '_current'
 _CLOSED_LOOP_RUNTIME_KEY = '_closed_loop_runtime'
