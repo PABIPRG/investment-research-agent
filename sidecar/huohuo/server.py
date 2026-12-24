@@ -571,7 +571,16 @@ def main():
         if bind_shutdown:
             bind_shutdown(service.shutdown)
         print(canonical({"event": "listening", "port": service.server_port}), flush=True)
-        service.serve_forever(poll_interval=0.2)
+        from .research_entities.board_directory import maintain
+        stop = threading.Event()
+        refresh = threading.Thread(target=maintain, daemon=True,
+                                   args=(service.data_plane_gateway, config["principal"], stop))
+        refresh.start()
+        try:
+            service.serve_forever(poll_interval=0.2)
+        finally:
+            stop.set()
+            refresh.join(timeout=1)
 
 
 if __name__ == "__main__":

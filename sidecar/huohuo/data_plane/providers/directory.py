@@ -39,7 +39,8 @@ class DirectoryProvider:
         elif up == "hkex" and request.symbol:
             rows = [search.hk_listing(request.symbol)]
         elif up == "mainland":
-            rows = search.load_catalog()
+            board = request.params.get("board")
+            rows = search.load_catalog(board) if board else search.load_catalog()
         elif up in ("bse","hkex") and request.market == up.upper():
             rows = search.load_exchange_catalog(request.market)
         else:
@@ -78,24 +79,54 @@ class DirectoryAccess:
             elif (reason := reasons.get("directory")) in (
                     "upstream_disabled", "disabled", "expired", "not_started", "deny", "unknown", "fields"):
                 self.blocked[up] = reason
-        self.version = (tuple((up,route.account.revision,route.upstream_revision) for up,(_,route) in self.inputs.items()),
-                        tuple(sorted(self.blocked.items())))
+        # A backup identity is usable only while its original connection is still permitted.
+        self.backup = None
+        if "mainland" in self.inputs and hasattr(gateway, "directory_root"):
+            backup = DataRequest("issuer_directory", principal=principal, connection_ids=("cninfo",),
+                                 allowed_upstreams=("cninfo",))
+            routes, _ = plan(gateway.registry, backup)
+            if routes:
+                self.backup = (backup, routes[0])
+        self.directory_version = (tuple((up,route.account.revision,route.upstream_revision)
+                                        for up,(_,route) in self.inputs.items()), tuple(sorted(self.blocked.items())))
+        self.version = (self.directory_version, (self.backup[1].account.revision, self.backup[1].upstream_revision)
+                        if self.backup else None)
 
     def allows(self,up):
         return up in self.inputs
 
     def check(self):
+        if self.backup:
+            validate(self.gateway.registry, *self.backup)
         for req,route in self.inputs.values():
             validate(self.gateway.registry,req,route)
 
-    def load(self,up,keyword=""):
+    def backup_listing(self, code):
+        req, route = self.backup
+        req = replace(req, symbol=code)
+        validate(self.gateway.registry, req, route)
+        with self.gateway.execution(budget=12) as run:
+            result = run.fetch(req)
+        validate(self.gateway.registry, req, route)
+        return result.records
+
+    def permitted(self, up, *extra):
+        if up not in self.inputs:
+            return False
+        req, route = self.inputs[up]
+        request = replace(req, actions=(*req.actions, *extra))
+        return route.account.decide(request, up, self.gateway.registry._clock()) == "allow"
+
+    def load(self,up,keyword="", *, board=None, extra=(), symbol=None):
         if up not in self.inputs:
             raise ProviderUnavailableError("名录已停用",code="SOURCE_DISABLED")
         req,route = self.inputs[up]
         validate(self.gateway.registry,req,route)
         # Directory hits supply only public identity, never permission to query quotes.
         # Keep this identical on the calling thread and in a catalog worker.
-        with self.gateway.execution(budget=38 if up in ("bse","hkex") else 15) as run:
-            result = run.fetch(replace(req,params={"keyword":keyword} if keyword else {}))
+        params = {"board":board} if board else {"keyword":keyword} if keyword else {}
+        req = replace(req, actions=(*req.actions, *extra), params=params, symbol=symbol)
+        with self.gateway.execution(budget=38 if up in ("mainland","bse","hkex") else 15) as run:
+            result = run.fetch(req)
         validate(self.gateway.registry,req,route)
         return result.records

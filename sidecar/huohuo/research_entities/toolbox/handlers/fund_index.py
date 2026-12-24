@@ -142,16 +142,35 @@ def fund_performance_lookup(call: ToolCall):
     records: list[dict[str, Any]] = []
     entity = first_entity(call, "ENTITY_01_02")
     market = entity.identifiers.get('exchange') if entity is not None else None
+    structure = entity.attributes.get('fund_structure') if entity else None
+    # An offshore equity classification does not tell us where a fund trades.
+    # Verify the exact exchange-prefixed code against the public ETF list.
+    if (entity and entity.identifiers.get('fund_code') == code
+            and structure in (None, 'unknown', 'etf')
+            and (structure != 'etf' or not market)
+            and (structure == 'etf' or 'ETF' in entity.canonical_name.upper())):
+        try:
+            listing = call.ctx.call_akshare('fund_etf_category_sina', symbol='ETF基金')
+            hits = [r['代码'] for r in records_from_frame(listing)
+                    if r.get('代码') in ('sh' + code, 'sz' + code)]
+            if len(hits) == 1:
+                verified = {'sh':'SSE','sz':'SZSE'}[hits[0][:2]]
+                if not market or market == verified:
+                    market, structure = verified, 'etf'
+            if structure != 'etf' or not market:
+                warnings.append('ETF 名录未能唯一核实该基金的交易所，本次只查询净值。')
+        except SourceUnavailable:
+            warnings.append('场内基金名录暂不可用，未核实交易所。')
     # 市场来自已确认的基金资料，不能用股票前缀解析器推断基金交易所。
     symbol = {'SSE': 'sh', 'SZSE': 'sz'}.get(market, '') + code if market in ('SSE', 'SZSE') else None
-    is_etf = entity is not None and entity.entity_type_code == 'ENTITY_01_02' and entity.attributes.get('fund_structure') == 'etf' and symbol is not None
-    if entity is not None and entity.attributes.get('fund_structure') == 'etf' and symbol is None:
+    is_etf = entity is not None and entity.entity_type_code == 'ENTITY_01_02' and structure == 'etf' and symbol is not None
+    if entity is not None and structure == 'etf' and symbol is None:
         warnings.append('基金资料没有已核实的交易所字段；本次读取单位净值，不代表场内成交行情。')
     if is_etf:
         source = "akshare.fund_etf_hist_sina"
         try:
             frame = call.ctx.call_akshare("fund_etf_hist_sina", symbol=symbol)
-            records = records_from_frame(frame, limit=int(call.params.get("limit") or 500))
+            records = records_from_frame(frame, limit=None)
             # 新浪 ETF 历史没有起止参数，按日期过滤。
             if records and "date" in records[0]:
                 records = [
@@ -504,7 +523,7 @@ def industry_performance_lookup(call: ToolCall):
     frame = call.ctx.call_akshare(
         function, symbol=matched, start_date=start, end_date=end
     )
-    records = records_from_frame(frame, limit=int(call.params.get("limit") or 500))
+    records = records_from_frame(frame, limit=None)
     if not records:
         return empty(call, reason=f"板块 {matched} 没有行情。", source=f"akshare.{function}")
     warnings = [
