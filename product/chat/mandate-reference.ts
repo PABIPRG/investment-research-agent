@@ -75,7 +75,7 @@ export function installMandateReferences(
   const resolve = createTurnReferenceResolver()
   ctx.on(
     'agent/pre-step',
-    async ({ signal }, next) => {
+    async ({ agent, signal }, next) => {
       const decision = await next()
       if (decision.kind === 'reject') return decision
       const index = decision.messages.findLastIndex((message) => message.source.kind === 'user')
@@ -85,12 +85,18 @@ export function installMandateReferences(
         .filter((block) => block.type === 'text')
         .map((block) => block.text)
         .join('\n')
-      if (!parseMentions(text).length) return decision
+      const mentions = parseMentions(text)
+      if (!mentions.length) return decision
       const target = await connection()
       if (!target) throw Error('尚未连接火火，请在设置中连接后再读取委托引用。')
       const load = async (id: string) => {
         const response = await fetch(new URL('/mandates/' + id, target.api), {
-          headers: { Authorization: `Bearer ${target.token}` },
+          headers: {
+            Authorization: `Bearer ${target.token}`,
+            ...(mentions.some(({ target }) => target.mandate === id && target.execution)
+              ? { 'X-Huohuo-Chat-Session': encodeURIComponent(agent.session.id) }
+              : {}),
+          },
           redirect: 'error',
           signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
         })

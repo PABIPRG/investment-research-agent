@@ -30,6 +30,15 @@ from .common import builtin_meta, clean_number, parse_day
 
 __all__ = ["TushareProProvider", "to_ts_code"]
 
+class _StopRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_endpoint(request, *, timeout):
+    return urllib.request.build_opener(_StopRedirect()).open(request, timeout=timeout)
+
+
 _PROVIDER_ID = "tushare_pro"
 _DEFAULT_ENDPOINT = "https://api.tushare.pro"
 
@@ -316,7 +325,7 @@ class TushareProProvider:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _open_endpoint(request, timeout=timeout) as response:
                 raw = response.read(self._max_response_bytes + 1)
         except ProviderUnavailableError:
             raise
@@ -414,6 +423,7 @@ class TushareProProvider:
         config: dict[str, Any] | None,
         *,
         fields: str = "",
+        disclosure_meta: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         """发送一次 Tushare Pro API 调用并解包为行记录；错误一律结构化。"""
 
@@ -439,7 +449,7 @@ class TushareProProvider:
         if raw_code != 0:
             self._raise_api_error(api_name, response.get("msg"), raw_code, token)
         data = response.get("data")
-        if data is None or data == {}:
+        if (data is None or data == {}) and disclosure_meta is None:
             return []
         if not isinstance(data, dict):
             raise ProviderUnavailableError(
@@ -463,6 +473,19 @@ class TushareProProvider:
                 code="TUSHARE_BAD_RESPONSE",
                 provider_id=_PROVIDER_ID,
             )
+        if disclosure_meta is not None:
+            more = data.get("has_more",response.get("has_more"))
+            total = data.get("total")
+            if ((more is not None and more is not False) or
+                    (total is not None and (type(total) is not int or total != len(items)))):
+                raise ProviderUnavailableError(
+                    "Tushare Pro 公告分页未完成，请缩小日期范围",
+                    code="TUSHARE_BAD_RESPONSE",provider_id=_PROVIDER_ID,
+                )
+            # Missing pagination metadata cannot prove that a non-empty
+            # page contains every announcement in a large date range.
+            if more is False or total == len(items) or not items:
+                disclosure_meta["complete"] = True
         if items and not fields_list:
             raise ProviderUnavailableError(
                 "Tushare Pro 响应缺少字段名",
@@ -524,6 +547,8 @@ class TushareProProvider:
         rows = self._call_api(price_api, params, config)
         records = _build_ohlcv_records(rows, request.start_date, request.end_date)
         if request.adjustment in ("qfq", "hfq") and records:
+            if request.before_request:
+                request.before_request()
             factor_rows = self._call_api(factor_api, params, config)
             records = _apply_adjustment(records, _build_factor_map(factor_rows), request.adjustment)
         return DataResponse(
@@ -613,9 +638,11 @@ class TushareProProvider:
             )
         symbol = self._require_symbol(request, "Tushare Pro 公告")
         ts_code = to_ts_code(symbol, "a_share")
-        params = _window_params(request, {"ts_code": ts_code})
-        params = _optional_params(params, request.params, ("start_date", "end_date"))
-        rows = self._call_api("anns_d", params, config)
+        from ..disclosures import requested_window
+        start, end = requested_window(request)
+        params = {"ts_code":ts_code, "start_date":start, "end_date":end}
+        meta = {"api_name":"anns_d", "ts_code":ts_code}
+        rows = self._call_api("anns_d", params, config, disclosure_meta=meta)
         for row in rows:
             if isinstance(row, dict) and row.get("ann_date") is not None:
                 normalized = parse_day(row["ann_date"])
@@ -630,7 +657,7 @@ class TushareProProvider:
             asset_class=request.asset_class,
             source_endpoint="tushare_pro:anns_d",
             observed_at=datetime.now(timezone.utc).isoformat(),
-            raw_meta={"api_name": "anns_d", "ts_code": ts_code},
+            raw_meta=meta,
         )
 
     def _fetch_trading_calendar(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:

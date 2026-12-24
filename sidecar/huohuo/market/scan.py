@@ -46,7 +46,7 @@ def sina(kind, count, ascending=False):
     return rows
 
 
-def fetch_scan(request):
+def fetch_scan(request, *, upstream=None):
     kind, limit = request["kind"], request["limit"]
     count = 100 if kind == "limit" else min(150, max(limit, limit * 3 if request["min_amount_yi"] else limit))
     warnings = []
@@ -54,6 +54,8 @@ def fetch_scan(request):
     def load(loader):
         if kind != "limit":
             return loader(kind, count)
+        if upstream:
+            return loader(kind,count) + loader(kind,count,True)
         with ThreadPoolExecutor(max_workers=2) as pool:
             up = pool.submit(loader, kind, count)
             down = pool.submit(loader, kind, count, True)
@@ -61,8 +63,17 @@ def fetch_scan(request):
 
     source, complete = "eastmoney", True
     try:
-        rows = load(eastmoney)
+        if upstream == "sina":
+            if kind == "volume_ratio":
+                raise ValueError("volume ratio unavailable")
+            rows = load(sina)
+            source, complete = "sina", False
+            warnings.append("本次排行缺少完整来源日期与量比，不作为实时告警依据")
+        else:
+            rows = load(eastmoney)
     except Exception as exc:
+        if upstream:
+            raise
         log_source_failure("东方财富排行", exc)
         if kind == "volume_ratio":
             return envelope("eastmoney", {}, status="unavailable", complete=False,

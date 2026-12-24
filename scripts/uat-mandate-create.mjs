@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { controlBrowser } from './uat-dsh-browser.mjs'
+import { selectSetting } from './uat-source-controls.mjs'
 
 export async function verifyMandateCreate(out) {
   const runtime = JSON.parse(await readFile(join(out, 'runtime.json'), 'utf8'))
@@ -138,6 +139,35 @@ export async function verifyMandateCreate(out) {
     assert.deepEqual(new Set((await list()).map((v) => v.mandate.mandate_id)),
       new Set([before[0].mandate.mandate_id, index.a.data.mandate.mandate_id]))
     pass('刷新后股票与指数各有一项委托，均能按原始编号找到')
+    const reminder = page.locator('aside[data-huohuo-reminder]')
+    const reminderText = async () => {
+      await reminder.waitFor()
+      return reminder.getByRole('status').innerText()
+    }
+    async function approveIndexSources(revising = false) {
+      await dialog.getByRole('button', { name: '选择资料源', exact: true }).click()
+      const sources = page.getByRole('dialog', { name: '委托与策略的资料源', exact: true })
+      const primary = sources.getByRole('combobox', { name: '主用', exact: true })
+      await primary.first().waitFor()
+      assert.equal(await primary.count(), 2)
+      for (const field of await primary.all()) await selectSetting(field, /新浪/)
+      const review = sources.getByRole('button', { name: '核对约定', exact: true })
+      if (revising) await shot('index-source-review.png')
+      assert.equal(await reminder.isVisible(), false, '编辑来源时提醒应让位')
+      await review.click()
+      const confirm = sources.getByRole('button', { name: '确认保存约定', exact: true })
+      await confirm.waitFor()
+      assert.equal(await reminder.isVisible(), false, '核对来源约定时提醒应让位')
+      await confirm.click()
+      await sources.getByText('已保存来源约定').waitFor()
+      await sources.getByRole('button', { name: '完成', exact: true }).click()
+      await dialog.getByRole('button', { name: '查看来源约定' }).waitFor()
+      assert.equal(await reminder.isVisible(), false, '返回委托详情时仍应让位')
+    }
+    await show()
+    await approveIndexSources()
+    await close()
+    pass('新委托等待确认，从详情分别选定指数行情和交易日历后开始检查')
     await advance('stale', [], 0)
     await target.getByText('行情待更新', { exact: true }).first().waitFor()
     await shot('index-stale.png')
@@ -146,6 +176,13 @@ export async function verifyMandateCreate(out) {
     await advance('hold', [3490, 3485], 1)
     await advance('leave', [3490, 3485, 3510], 1)
     await advance('again', [3490, 3485, 3510, 3500], 2)
+    const originalReminder = await reminderText()
+    let reminderCommands = 0
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().endsWith('/api/huohuo/app-notification-command')) {
+        reminderCommands++
+      }
+    })
     await show()
     await dialog.getByRole('button', { name: /^提醒记录/ }).click()
     const reviews = dialog.getByRole('region', { name: '复核与提醒记录' })
@@ -159,6 +196,7 @@ export async function verifyMandateCreate(out) {
     await shot('index-reminders.png')
     pass('3490 点首次达标提醒，3485 点不重复，回到 3510 后再到 3500 点第二次提醒')
     await close()
+    assert.equal(await reminderText(), originalReminder)
     await show()
     await dialog.getByRole('button', { name: '修改约定', exact: true }).click()
     const threshold = dialog.getByLabel('提醒点位（点）', { exact: true })
@@ -170,7 +208,18 @@ export async function verifyMandateCreate(out) {
     await shot('index-edit.png')
     await save.click()
     await dialog.getByText(/指数点位.*3480 点/).first().waitFor()
+    await approveIndexSources(true)
+    pass('修改点位后需重新确认这一版委托的行情和日历，不沿用旧授权执行')
     await close()
+    assert.equal(await reminderText(), originalReminder)
+    assert.equal(reminderCommands, 0, '提醒让位不能代替用户收起或确认')
+    await shot('index-reminder-restored.png')
+    await reminder.getByRole('button', { name: '查看这次提醒' }).click()
+    const returned = reviews.getByRole('article', { name: '本次回访的复核记录' })
+    await returned.getByText('应用内 · 已送达应用内', { exact: true }).waitFor()
+    assert.match(await returned.innerText(), /3500 点/)
+    await close()
+    pass('无需收起提醒即可核对并保存来源。关闭最后一层后原提醒恢复，点击可回看修改前的记录')
     await advance('revision', [3490, 3485, 3510, 3500, 3480], 3)
     assert.equal(report.phases.revision.revision, 2)
     await page.reload()

@@ -20,7 +20,7 @@ export function deliveryRecorder(ctx: Context) {
       turn: turn.lastTurn, callId: exec.callId,
       files: [
         { path: file.file_path, description: `${label} · ${file.bytes} 字节 · 使用下载保存副本` },
-        { path: file.metadata_path, description: report ? '报告内容、资料来源、生成时间与限制' : '来源原始记录、生成时间、字段单位与限制' },
+        { path: file.metadata_path, description: report ? '报告内容、获准的资料来源、生成时间与限制' : '获准的来源说明、生成时间、字段单位与限制' },
       ],
     })
     return undefined

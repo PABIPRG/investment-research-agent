@@ -1,15 +1,19 @@
 import { adjustmentExplanation } from './strategy-adjustment.js'
 import { hasTwoParents } from './strategy-preview.js'
 import { type Edit } from './model.js'
+import { Fragment } from 'react'
+import form from '../Form.module.css'
 import local from './StrategyConfirmation.module.css'
 import details from './StrategyDetails.module.css'
 
-export function confirmationLabel(edit: Edit) {
+export function confirmationLabel(edit: Edit, startsSimulation = false) {
+  if (edit.action === 'shadow' && startsSimulation) return '确认并开始模拟'
   if (edit.action === 'apply' && edit.adjustments?.length === 1) {
     const label = adjustmentExplanation(edit.adjustments[0]).label
     return '确认' + label
   }
   if (edit.action === 'retire' && edit.strategy?.status === 'candidate') return '确认停止验证'
+  if (edit.action === 'schedule' && edit.payload?.enabled === false) return '确认关闭后台验证'
   return (
     (
       {
@@ -93,7 +97,7 @@ function description(edit: Edit, payload: any) {
       )
     }
     case 'shadow':
-      return <p>用已收盘的行情更新模拟记录，不会补算之前缺失的收益，也不会实际下单。</p>
+      return null
     case 'retire':
       return <p>这条策略将移到「已停止」，不再继续验证。以前的回测结果和模拟记录都能查看。</p>
     case 'delete':
@@ -102,7 +106,8 @@ function description(edit: Edit, payload: any) {
           将从当前策略列表移除这条策略，停止后台跟踪，并清理模拟持仓、买卖信号和进化记录。系统会保留删除前的备份。
         </p>
       )
-    case 'backtest':
+    case 'backtest': {
+      const costs = strategy?.kind === 'composable' ? strategy.rule?.execution : payload.costs
       return (
         <>
           <p>
@@ -110,20 +115,23 @@ function description(edit: Edit, payload: any) {
             的行情检验策略。
           </p>
           <p>
-            {payload.costs
-              ? `模拟每次买卖按成交金额的万分之${payload.costs.commission_bps} 收取佣金，滑点按万分之${payload.costs.slippage_bps} 估算，卖出时另计万分之${payload.costs.sell_tax_bps} 的税费。`
-              : '这条策略按原规则回测，不扣除交易费用。'}
+            {costs
+              ? `每次买卖计佣金 ${costs.commission_bps} 基点、滑点 ${costs.slippage_bps} 基点，卖出另计税费 ${costs.sell_tax_bps} 基点。`
+              : strategy?.kind === 'composable'
+                ? '费用按保存的组合规则计算。'
+                : '这条策略按原规则回测，不扣除交易费用。'}
           </p>
           <p>
-            {strategy?.status === 'candidate'
-              ? '完成有效回测后开始模拟跟踪。'
-              : strategy?.status === 'retired'
-                ? '重新回测不会恢复跟踪。'
-                : ''}
+            {strategy?.status === 'retired'
+              ? '重新回测不会恢复跟踪。'
+              : strategy?.universe && !strategy.universe.future_shadow
+                ? '这份历史名单仅用于回测。'
+                : '开始新一段模拟前还需确认起点。'}
             回测只模拟买卖，不会下单。
           </p>
         </>
       )
+    }
     case 'signal_policy':
       return (
         <>
@@ -150,9 +158,25 @@ export function StrategyConfirmation({
   preview,
 }: {
   edit: Edit
-  preview: { summary: string; proposed: any }
+  preview: { summary: string; proposed: any; source_summary?: string; review?: [string, string][] }
 }) {
-  const body = description(edit, preview.proposed)
+  const body =
+    edit.action === 'create' && preview.review ? (
+      <>
+        <strong>{preview.proposed.name}</strong>
+        <dl className={form.summary}>
+          {preview.review.map(([key, value]) => (
+            <Fragment key={key}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        <p>仅用于研究模拟，不下单，也不修改真实持仓。</p>
+      </>
+    ) : (
+      description(edit, preview.proposed)
+    )
   if (!body) return <>{preview.summary}</>
   return (
     <>
@@ -162,6 +186,7 @@ export function StrategyConfirmation({
         </strong>
       )}
       {body}
+      {preview.source_summary && <p>{preview.source_summary}</p>}
       <details>
         <summary>查看完整操作说明</summary>
         <p className={details.policyNote}>{preview.summary}</p>

@@ -1,9 +1,17 @@
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { directorySources, type DirectorySource } from '../../entities/directory-issues.js'
+import { useDirectorySetup } from '../data-sources/DirectorySettings.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import css from '../Form.module.css'
 import { errorText, request } from '../shared/api.js'
 import {
   canRetrySearch,
+  counterNote,
+  selectionRestriction,
+  type SelectionPurpose,
+  marketLabel,
   searchMessage,
+  setupIssues,
   selectableSecurities,
   type SearchResult,
 } from './search-model.js'
@@ -15,12 +23,14 @@ export function SecurityPicker({
   locked = false,
   disabled = false,
   stocksOnly = false,
+  purpose = 'strategy',
 }: {
   value?: Security
   onChange: (value?: Security) => void
   locked?: boolean
   disabled?: boolean
   stocksOnly?: boolean
+  purpose?: SelectionPurpose
 }) {
   const [query, setQuery] = useState(value?.name || ''),
     [revision, setRevision] = useState(0),
@@ -30,6 +40,8 @@ export function SecurityPicker({
     [message, setMessage] = useState(''),
     [retryable, setRetryable] = useState(false)
   const [active, setActive] = useState(-1)
+  const setup = useDirectorySetup()
+  const [sources, setSources] = useState<DirectorySource[]>([])
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -37,6 +49,7 @@ export function SecurityPicker({
     const abort = new AbortController()
     setRows([])
     setLoading(true)
+    setSources([])
     setMessage('')
     setRetryable(false)
     setActive(-1)
@@ -46,6 +59,7 @@ export function SecurityPicker({
           if (!abort.signal.aborted) {
             setRows(selectableSecurities(data))
             setMessage(searchMessage(data))
+            setSources(directorySources(setupIssues(data)))
             setRetryable(canRetrySearch(data))
           }
         })
@@ -80,6 +94,12 @@ export function SecurityPicker({
           ? '指数可用于研究，不能记录为持仓或成交。'
           : '证券交易身份未核实或已过期，请重新搜索。',
       )
+      setRetryable(item.kind !== 'index')
+      return
+    }
+    const restriction = selectionRestriction(item, purpose)
+    if (restriction) {
+      setMessage(restriction)
       return
     }
     onChange(item)
@@ -94,7 +114,9 @@ export function SecurityPicker({
       <div className={css.security}>
         <small>本次记录的证券</small>
         <strong>{value.name}</strong>
-        <span>{value.code} · 此次记录保留原证券</span>
+        <span>
+          {[value.code, marketLabel(value), '此次记录保留原证券'].filter(Boolean).join(' · ')}
+        </span>
       </div>
     )
   return (
@@ -118,7 +140,7 @@ export function SecurityPicker({
           disabled={disabled}
           maxLength={100}
           value={query}
-          placeholder="搜索股票、基金或指数"
+          placeholder={stocksOnly ? '搜索沪深股票名称或代码' : '搜索股票、基金或指数'}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -158,15 +180,41 @@ export function SecurityPicker({
             {message && (
               <div className={css.resultStatus} role="status">
                 <span>{message}</span>
-                {retryable && (
-                  <button
+                {setup && sources.length ? (
+                  <Button
                     type="button"
-                    className={css.resultRetry}
+                    variant="outline"
+                    size="sm"
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setRevision((n) => n + 1)}
+                    onClick={() => {
+                      setOpen(false)
+                      setup({
+                        sources,
+                        resume: () => {
+                          if (!input.current?.isConnected) return
+                          // The browser may already have restored focus on dialog.close().
+                          // Reopen explicitly even when a second focus event won't fire.
+                          input.current.focus({ preventScroll: true })
+                          setOpen(true)
+                          setRevision((n) => n + 1)
+                        },
+                      })
+                    }}
                   >
-                    重试
-                  </button>
+                    去配置
+                  </Button>
+                ) : (
+                  retryable && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setRevision((n) => n + 1)}
+                    >
+                      重试
+                    </Button>
+                  )
                 )}
               </div>
             )}
@@ -183,14 +231,23 @@ export function SecurityPicker({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => select(row)}
                   >
-                    <strong>{row.name}</strong>
+                    <strong>
+                      {typeof row.attributes?.chinese_name === 'string'
+                        ? row.attributes.chinese_name + ' · ' + row.name
+                        : row.name}
+                    </strong>
                     <span>
-                      {row.code} · {row.type} · {row.market || row.exchange}
-                      {row.kind === 'index'
-                        ? ' · 仅供研究'
-                        : row.kind === 'fund' && !row.instrument_key
-                          ? ' · 暂不可选为持仓'
-                          : ''}
+                      {row.code} · {row.type} · {marketLabel(row)}
+                      {selectionRestriction(row, purpose)
+                        ? row.exchange === 'HKEX' && purpose !== 'strategy'
+                          ? ' · 仅供研究和自选'
+                          : ' · 此处不可选'
+                        : row.kind === 'index'
+                          ? ' · 仅供研究'
+                          : row.kind === 'fund' && !row.instrument_key
+                            ? ' · 暂不可选为持仓'
+                            : ''}
+                      {counterNote(row) && ' · ' + counterNote(row)}
                     </span>
                   </button>
                 </li>
@@ -203,11 +260,13 @@ export function SecurityPicker({
         <div className={css.selected}>
           <strong>{value.name}</strong>
           <span>
-            {value.code} · {value.type} · {value.market || value.exchange || '已选择'}
+            {[value.code, value.type, marketLabel(value) || '已选择', counterNote(value)]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </div>
       ) : null}
-      {!value && <ManualSecurity select={select} disabled={disabled} />}
+      {!value && <ManualSecurity select={select} disabled={disabled} stocksOnly={stocksOnly} />}
     </div>
   )
 }

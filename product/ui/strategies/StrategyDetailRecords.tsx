@@ -81,6 +81,7 @@ function BacktestDetails({ strategy: s }: { strategy: Strategy }) {
 }
 
 function SimulationDetails({ strategy: s, modelNote }: { strategy: Strategy; modelNote: string }) {
+  const composed = s.kind === 'composable'
   const fees = s.definition_version === 2 && !s.asset_pool
   const versions = [
     ['策略定义', s.definition_version],
@@ -94,11 +95,17 @@ function SimulationDetails({ strategy: s, modelNote }: { strategy: Strategy; mod
       <summary>模拟交易是怎么算的</summary>
       <div className={local.disclosureBody}>
         <p>
-          根据收盘后的信号，按下个交易日的开盘价模拟买卖。回测结束时按收盘价卖出剩余持仓，日常跟踪时会保留持仓。
+          {composed
+            ? '满足条件后在下一根 K 线开盘时模拟买入，按卖出条件的顺序和成交时间退出。'
+            : '根据收盘后的信号，按下个交易日的开盘价模拟买卖。回测结束时按收盘价卖出剩余持仓，日常跟踪时会保留持仓。'}
         </p>
         <p>
-          {fees ? '模拟会扣除设定的交易费用。' : '这条策略按原规则计算，没有扣除交易费用。'}
-          模拟可以买卖不足一股的数量，也没有完全考虑涨跌停、当天买入不能当天卖出等限制。实际交易结果可能不同。
+          {composed
+            ? '交易费用和可买卖的股数按组合规则计算。'
+            : fees
+              ? '模拟会扣除设定的交易费用。'
+              : '这条策略按原规则计算，没有扣除交易费用。'}
+          模拟没有完全考虑涨跌停、当天买入不能当天卖出等限制。实际交易结果可能不同。
         </p>
         <details>
           <summary>查看参数、版本和计算细节</summary>

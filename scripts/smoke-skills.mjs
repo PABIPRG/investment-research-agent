@@ -25,12 +25,26 @@ const strategyKit=process.argv.includes('--strategy-kit-uat')
 const intraday=process.argv.includes('--intraday-uat')
 const strategyMode=process.argv.includes('--strategy')||strategyKit
 const strategySignalMode=process.argv.includes('--strategy-signal')
+const legacyLayout=process.argv.includes('--legacy-layout')
+if(legacyLayout&&(!process.argv.includes('--strategy')||strategyKit))throw Error('旧布局回放需要独立 --strategy 实例')
 if(failures&&!process.argv.includes('--serve'))throw Error('失败分支验收需要 --serve')
 const evidence=process.argv.includes('--evidence')
+const agreements=process.argv.includes('--source-agreements')
+const watchSources=process.argv.includes('--watch-sources')
+const revisions=process.argv.includes('--revision-impact')
+const sources=revisions||agreements||watchSources||process.argv.includes('--sources')
+if(revisions&&(agreements||watchSources))throw Error('行情更正验收需要单独的合成实例')
+if(watchSources&&agreements)throw Error('做T观察验收需要单独的合成实例')
+const lifecycle=process.argv.includes('--lifecycle')
+const composable=process.argv.includes('--composable')
+const verifyUI=process.argv.includes('--verify-ui')
+if(verifyUI&&!composable&&!legacyLayout&&!(business&&activity&&process.argv.includes('--dsh-controls')))throw Error('--verify-ui 只用于组合策略、旧布局或 DSH 控件验收')
+const stockList=lifecycle||composable||process.argv.includes('--stock-list')
+if((lifecycle||composable)&&(sources||deliverables||security||strategyMode||business||lifecycle&&composable))throw Error('联合验收需要独立实例')
 const renameUat=process.argv.includes('--session-rename-uat')
 const mandateCreate=process.argv.includes('--mandate-create-uat')
 const mandateUat=mandateCreate||intraday
-const entityConfirmation=process.argv.includes('--entity-confirmation')||renameUat||mandateCreate
+const entityConfirmation=sources||stockList||process.argv.includes('--entity-confirmation')||renameUat||mandateCreate
 if(entityConfirmation&&!mandateCreate&&!renameUat&&!process.argv.includes('--serve'))throw Error('实体确认验收需要 --serve')
 if(evidence&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
 const activityExtra=Number(process.env.HUOHUO_ACTIVITY_EXTRA??3)
@@ -38,7 +52,7 @@ if(activity)assert.ok(Number.isInteger(activityExtra)&&activityExtra>=3&&activit
 if(activity&&!process.argv.includes('--serve'))throw Error('动态页验收需要 --serve')
 if(deliverables&&!deliverablesUat&&!process.argv.includes('--serve'))throw Error('成果交付回放需要 --serve')
 if(migration&&!process.argv.includes('--serve'))throw Error('迁移组合验收需要 --serve')
-const chatBundleName=strategyMode&&process.env.HUOHUO_SMOKE_WEB_PORT?'@huohuo/chat-bundle-strategy-'+Number(process.env.HUOHUO_SMOKE_WEB_PORT):background?'@huohuo/chat-bundle-security-background':strategy?'@huohuo/chat-bundle-security-strategy':investment?'@huohuo/chat-bundle-security-investment':security?'@huohuo/chat-bundle-security':failures?'@huohuo/chat-bundle-failures':evidence?'@huohuo/chat-bundle-evidence':migration?'@huohuo/chat-bundle-migration':deliverables?'@huohuo/chat-bundle-deliverables':'@huohuo/chat-bundle'
+const chatBundleName=process.env.HUOHUO_SMOKE_ISOLATED_BUNDLE==='1'?'@huohuo/chat-bundle-uat-'+Number(process.env.HUOHUO_SMOKE_WEB_PORT):strategyMode&&process.env.HUOHUO_SMOKE_WEB_PORT?'@huohuo/chat-bundle-strategy-'+Number(process.env.HUOHUO_SMOKE_WEB_PORT):background?'@huohuo/chat-bundle-security-background':strategy?'@huohuo/chat-bundle-security-strategy':investment?'@huohuo/chat-bundle-security-investment':security?'@huohuo/chat-bundle-security':failures?'@huohuo/chat-bundle-failures':evidence?'@huohuo/chat-bundle-evidence':migration?'@huohuo/chat-bundle-migration':deliverables?'@huohuo/chat-bundle-deliverables':'@huohuo/chat-bundle'
 if(business&&!process.argv.includes('--serve'))throw Error('业务交互回放必须 --serve，由真实用户交互确认')
 const keep=process.argv.includes('--serve')||strategyKit||mandateCreate||intraday||deliverablesUat||renameUat,port=Number(process.env.HUOHUO_SMOKE_PORT??18810),webPort=Number(process.env.HUOHUO_SMOKE_WEB_PORT??18811)
 assert.notEqual(port,webPort)
@@ -50,8 +64,9 @@ const saved=reuse?JSON.parse(await readFile(join(out,'runtime.json'),'utf8')):nu
 const instance=saved?resolve(saved.instance):await mkdtemp(join(base,'skills-'))
 assert.ok(resolve(instance).startsWith(base+sep+'skills-'),'不能复用非本脚本创建的验收目录')
 const python=await resolvePython()
-const config=saved?JSON.parse(await readFile(join(instance,'instance.json'),'utf8')):{version:1,host:'127.0.0.1',port,principal:randomUUID(),user_token:randomBytes(32).toString('base64url'),worker_token:randomBytes(32).toString('base64url'),database:join(instance,'business.sqlite'),dsh_home:join(instance,'dsh'),workspace:join(instance,'workspace'),provider:'huohuo-test',model:'demo-fixture',python:python.executable}
+const config=saved?JSON.parse(await readFile(join(instance,'instance.json'),'utf8')):{version:1,host:'127.0.0.1',port,principal:randomUUID(),user_token:randomBytes(32).toString('base64url'),worker_token:randomBytes(32).toString('base64url'),database:join(instance,'business.sqlite'),dsh_home:join(instance,'dsh'),workspace:join(instance,'deepseek-harness','default-workspace'),provider:'huohuo-test',model:'demo-fixture',python:python.executable}
 assert.ok(config.port===port&&config.provider==='huohuo-test'&&config.model==='demo-fixture'&&config.database===join(instance,'business.sqlite'),'验收配置不符，拒绝复用')
+if(nativeFilesUat)assert.equal(config.workspace,join(instance,'deepseek-harness','default-workspace'),'原生文件回放须使用本次临时工作区')
 await mkdir(config.workspace,{recursive:true});await writeFile(join(instance,'instance.json'),JSON.stringify(config),{mode:0o600})
 // 故意放外部 Skill：必须既不出现在目录，也不能加载。
 const rogue=join(config.workspace,'.agents/skills/external-skill');await mkdir(rogue,{recursive:true});await writeFile(join(rogue,'SKILL.md'),'---\nname: external-skill\ndescription: forbidden fixture\n---\nMUST NOT LOAD\n')
@@ -75,10 +90,13 @@ await copyFile(join(root,'product/bundle/chat.patch.yml'),join(bundle,'cordis.pa
 const disabled='- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: llm-deepseek\n  disabled: true\n- id: llm-deepseek-account\n  disabled: true\n- id: llm-pi-ai\n  disabled: true\n'
 await writeFile(join(workerProfile,'cordis.patch.yml'),disabled+`- insert:\n    - id: controlled-worker-model\n      name: '${join(root,'lib/tests/followup-model.js')}'\n`)
 const exitOnEof=mandateUat?`    - id: mandate-uat-exit\n      name: '${join(root,'lib/tests/mandate-uat-exit.js')}'\n`:''
-await writeFile(join(chatProfile,'cordis.patch.yml'),disabled+`- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: controlled-chat-model\n      name: '${join(root,entityConfirmation?'lib/tests/entity-confirmation-model.js':strategy?'lib/tests/security-strategy-model.js':investment?'lib/tests/security-investment-model.js':security?'lib/tests/security-loop-model.js':failures?'lib/tests/failure-model.js':evidence?'lib/tests/evidence-model.js':deliverables?'lib/tests/deliverables-model.js':business?'lib/tests/business-model.js':'lib/tests/progressive-model.js')}'\n${exitOnEof}${keep?'':`    - id: controlled-audit\n      name: '${join(root,'lib/tests/progressive-runtime-audit.js')}'\n`}`)
+// The system Documents path on macOS does not follow HOME. Keep the DSH
+// default inside this smoke instance, including on hosts without a folder picker.
+const isolatedWorkspace=`- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(instance)}\n`
+await writeFile(join(chatProfile,'cordis.patch.yml'),disabled+isolatedWorkspace+`- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: controlled-chat-model\n      name: '${join(root,sources?'lib/tests/source-connections-model.js':stockList?'lib/tests/stock-list-model.js':entityConfirmation?'lib/tests/entity-confirmation-model.js':strategy?'lib/tests/security-strategy-model.js':investment?'lib/tests/security-investment-model.js':security?'lib/tests/security-loop-model.js':failures?'lib/tests/failure-model.js':evidence?'lib/tests/evidence-model.js':deliverables?'lib/tests/deliverables-model.js':business?'lib/tests/business-model.js':'lib/tests/progressive-model.js')}'\n${exitOnEof}${keep?'':`    - id: controlled-audit\n      name: '${join(root,'lib/tests/progressive-runtime-audit.js')}'\n`}`)
 if(migration)await prepareMigrationStrategyProfile(root,config)
 const proof=join(instance,'proof.jsonl'),report=join(instance,'report.json')
-const env={...(mandateCreate?{HUOHUO_INDEX_UAT:'1'}:{}),PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report}
+const env={...(nativeFilesUat?{HUOHUO_NATIVE_FIXTURE:instance}:{}),...(mandateCreate?{HUOHUO_INDEX_UAT:'1'}:{}),PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report,...(lifecycle?{HUOHUO_LIFECYCLE:'1'}:{})}
 await mkdir(env.TMPDIR,{recursive:true});await mkdir(env.HOME,{recursive:true})
 // workerLoop 在本进程装配 DSH；组合回放同样必须使用隔离 HOME 和无密钥环境。
 if(migration){
@@ -90,7 +108,7 @@ async function stop(p){if(!p||p.exitCode!==null||p.signalCode!==null)return;cons
 async function cleanup(){if(closing)return;closing=true;controller.abort();await worker?.catch(()=>{});await stop(web);await stop(api);await writeFile(join(out,'runtime-stopped.json'),JSON.stringify({stopped_at:new Date().toISOString(),ports:[port,webPort]}));await writeFile(join(out,'runtime.log'),webLog);await writeFile(join(out,'api.log'),apiLog)}
 const interrupted=()=>{void cleanup().then(()=>process.exit(130))};process.on('SIGTERM',interrupted);process.on('SIGINT',interrupted)
 try{
- api=spawn(config.python,[join(root,intraday?'tests/intraday_ui_server.py':entityConfirmation?'tests/entity-confirmation-ui-server.py':security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json')],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra)}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
+ api=spawn(config.python,[join(root,intraday?'tests/intraday_ui_server.py':sources?'tests/source-connections-ui-server.py':stockList?'tests/stock-list-ui-server.py':entityConfirmation?'tests/entity-confirmation-ui-server.py':security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json'),...(legacyLayout?['--legacy-layout']:revisions?['--revision-impact']:watchSources?['--watch-sources']:agreements?['--agreements']:composable?['--composable']:lifecycle?['--lifecycle',...(process.argv.includes('--missing-filings')?['--missing-filings']:[])]:[])],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra),...(process.argv.includes('--dsh-controls')?{HUOHUO_CONTROL_FORMS:'1'}:{})}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
  api.stderr.on('data',d=>apiLog+=d)
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('API startup timed out')),15000);api.stdout.once('data',()=>{clearTimeout(t);res()});api.once('exit',()=>{clearTimeout(t);rej(Error(apiLog))});api.once('error',rej)})
  if(background){
@@ -103,8 +121,14 @@ try{
  for(const stream of [web.stdout,web.stderr])stream.on('data',d=>{const raw=String(d);launchUrl??=raw.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[^\s\u001b]+/)?.[0];webLog+=raw.replace(/\?token=[^\s\u001b]+/g,'?token=[redacted]')})
  for(let i=0;i<300&&!launchUrl;i++){if(web.exitCode!==null)throw Error('Web exited: '+webLog.slice(-4000));await delay(100)}
  assert.ok(launchUrl,'Web startup timed out: '+webLog.slice(-4000))
- await writeFile(join(out,'runtime.json'),JSON.stringify({instance,launchUrl,api:port,web:webPort,model:'controlled',provider:'synthetic',source_linked:true}),{mode:0o600})
- if(mandateCreate){const {verifyMandateCreate}=await import('./uat-mandate-create.mjs');await verifyMandateCreate(out)}
+ await writeFile(join(out,'runtime.json'),JSON.stringify({instance,workspace:config.workspace,launchUrl,api:port,web:webPort,model:'controlled',provider:'synthetic',source_linked:true}),{mode:0o600})
+ if(verifyUI){
+  process.env.HUOHUO_SMOKE_OUT=out
+  if(composable)await import('./uat-composable.mjs')
+  else if(legacyLayout)await import('./uat-strategy-layout.mjs')
+  else await import('./uat-dsh-controls.mjs')
+ }
+ else if(mandateCreate){const {verifyMandateCreate}=await import('./uat-mandate-create.mjs');await verifyMandateCreate(out)}
  else if(strategyKit){const {verifyStrategyKit}=await import('./uat-strategy-kit.mjs');await verifyStrategyKit(out)}
  else if(renameUat){
   process.env.HUOHUO_SMOKE_OUT=out

@@ -21,7 +21,7 @@ export function StrategyProposal({
 }) {
   if (!preview?.actions?.length || preview.preview_status === 'applied') return null
   const changes = preview.actions.map(adjustmentExplanation)
-  const actionable = item.actionCount > 0 && !item.runningAction
+  const actionable = item.actionCount > 0 && !item.runningAction && !item.waitingForSource
   const headline = changes.length === 1 ? '建议' + changes[0].label : `${changes.length} 项调整建议`
   const title = actionable
     ? headline
@@ -34,6 +34,8 @@ export function StrategyProposal({
         <h3 className={styles.title}>{title}</h3>
         {actionable ? (
           <StatusTag tone="warn">等你决定</StatusTag>
+        ) : item.waitingForSource ? (
+          <StatusTag tone="warn">资料源待绑定</StatusTag>
         ) : item.outdated ? (
           <OutdatedProposal item={item} primary={primary} />
         ) : null}
@@ -80,11 +82,13 @@ export function StrategyProposal({
         <p className={local.policyNote}>
           {item.band === 'stopped'
             ? '这条策略已停止跟踪，不能再采纳这份建议。'
-            : item.runningAction
-              ? '正在更新，完成后再查看最新建议。'
-              : item.outdated
-                ? '这份建议已失效。重新评估后，再决定是否调整。'
-                : '暂时无法确认这份建议是否有效，请刷新后再看。'}
+            : item.waitingForSource
+              ? '绑定资料源后再评估和采纳建议。'
+              : item.runningAction
+                ? '正在更新，完成后再查看最新建议。'
+                : item.outdated
+                  ? '这份建议已失效。重新评估后，再决定是否调整。'
+                  : '暂时无法确认这份建议是否有效，请刷新后再看。'}
         </p>
       )}
     </section>

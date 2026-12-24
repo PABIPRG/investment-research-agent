@@ -22,6 +22,7 @@ import {
   type Run,
   type Release,
 } from './profile-setup.js'
+import { sourceStamp } from './storage/sqlite-profile.js'
 import { prepareProfileData, assertEmptyTrial, assertUnchanged } from './profile-data.js'
 
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false })
@@ -190,6 +191,7 @@ function publish(
         ...readdirSync(source),
         'business.sqlite3-wal',
         'business.sqlite3-shm',
+        sourceStamp,
       ])
       if (entries.has('sdk') && assertDirectory(join(target, 'sdk'))) {
         entries.delete('sdk')

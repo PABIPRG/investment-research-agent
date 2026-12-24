@@ -1,4 +1,5 @@
 """真实统一 HTTP 接口的类型分派、结果幂等与身份门禁。"""
+from storage_fixtures import raw_connection
 import unittest
 import time
 import test_strategy_api as fixtures
@@ -6,7 +7,12 @@ from huohuo.strategies.schedule import DEFAULT
 
 
 class UnifiedWorkerApi(unittest.TestCase):
-    setUp=fixtures.StrategyApi.setUp
+    def setUp(self):
+        fixtures.StrategyApi.setUp(self)
+        from source_fixtures import directory
+        directory(self.server)
+        # This protocol fixture owns synthetic strategy jobs and performs no source acquisition.
+        self.server.mandates.store.source_gateway = None
     tearDown=fixtures.StrategyApi.tearDown
     call=fixtures.StrategyApi.call
     def command(self,action,payload,key):
@@ -35,7 +41,7 @@ class UnifiedWorkerApi(unittest.TestCase):
         self.assertEqual(self.call(base+'/strategy-result',{'status':'failed','error':'different'},'test-worker',token)[0],409)
         self.assertEqual(self.call(base+'/strategy-result',body,'test-user',token)[0],403)
         self.assertEqual(self.call(base+'/strategy-result',body,'test-worker','forged')[0],409)
-        with self.server.repo.connection() as db:
+        with raw_connection(self.server.repo) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM result_outbox WHERE received=1').fetchone()[0],1)
             self.assertEqual(db.execute('SELECT count(*) FROM research_job_results').fetchone()[0],1)
             self.assertIsNotNone(db.execute('SELECT runtime_receipt FROM attempts WHERE id=?',(job['attempt_id'],)).fetchone()[0])

@@ -14,13 +14,19 @@ import { join } from 'node:path'
 import { atomicJSON } from './bootstrap/state.js'
 import { checkComponentCompatibility, type ComponentRelease } from './plugin-environment.js'
 import type { Instance } from './instance.js'
+import {
+  database,
+  invalid,
+  sourceStamp,
+  trialConflict,
+  validateDatabase,
+} from './storage/sqlite-profile.js'
 
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false })
-const database = 'business.sqlite3'
 const config = 'instance.json'
-const invalid = '旧版火火的实例配置或数据库不完整，已停止迁移。请先检查原安装和备份。'
+// Sidecar stores the files next to the database. A receipt alone cannot serve a download.
+const deliverables = '.huohuo-deliverables'
 const unsafe = '业务目录含链接、特殊文件或异常路径，已停止迁移。'
-const incompatible = '数据库版本与目标插件不兼容，已停止迁移。请使用兼容的火火版本。'
 
 async function digest(path: string) {
   const hash = createHash('sha256')
@@ -67,98 +73,6 @@ function readConfig(source: string, original: string): Instance {
   return value
 }
 
-const trialConflict =
-  '独立 huohuo 中已有记录或文件，无法确认是空库。请保留两份数据，不会覆盖或合并。'
-
-async function validateDatabase(
-  path: string,
-  principal: string,
-  release: ComponentRelease,
-  emptyTrial = false,
-) {
-  const { DatabaseSync } = await import('node:sqlite')
-  // Only open the private copy. SQLite can rebuild shared memory and checkpoint committed WAL frames here.
-  const db = new DatabaseSync(path)
-  try {
-    db.exec('PRAGMA trusted_schema=OFF')
-    const integrity = db.prepare('PRAGMA integrity_check').all()
-    if (
-      integrity.length !== 1 ||
-      integrity[0].integrity_check !== 'ok' ||
-      db.prepare('PRAGMA foreign_key_check').get()
-    )
-      throw Error(invalid)
-    const tables = new Set(
-      db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table'")
-        .all()
-        .map((r) => r.name),
-    )
-    if (
-      ![
-        'schema_info',
-        'schema_migrations',
-        'executions',
-        'attempts',
-        'commands',
-        'evidence',
-        'events',
-        'mandates',
-      ].every((table) => tables.has(table))
-    )
-      throw Error(invalid)
-    const versions = db.prepare('SELECT version FROM schema_info').all()
-    const migrations = db.prepare('SELECT version FROM schema_migrations').all()
-    if (
-      versions.length !== 1 ||
-      versions[0].version !== 1 ||
-      !migrations.length ||
-      new Set(migrations.map((row) => row.version)).size !==
-        Object.keys(release.migrations).length ||
-      migrations.some(
-        (row) =>
-          typeof row.version !== 'string' ||
-          !Object.hasOwn(release.migrations, row.version + '.sql'),
-      )
-    )
-      throw Error(incompatible)
-    if (emptyTrial) {
-      // A first boot initializes only schema metadata and the notification origin.
-      // Even one pending delivery, historical receipt or previously unknown table with rows is a conflict.
-      for (const table of tables) {
-        if (typeof table !== 'string') throw Error(trialConflict)
-        if (['schema_info', 'schema_migrations'].includes(table)) continue
-        const where =
-          table === 'meta'
-            ? " WHERE key NOT IN ('schema_version','strategy_core_upgrade_v1','notification_public_origin') OR key IS NULL"
-            : ''
-        if (
-          db
-            .prepare('SELECT 1 FROM "' + table.replaceAll('"', '""') + '"' + where + ' LIMIT 1')
-            .get()
-        )
-          throw Error(trialConflict)
-      }
-    }
-    for (const [table, column] of [
-      ['executions', 'principal'],
-      ['mandates', 'principal_id'],
-      ['investment_facts', 'principal'],
-    ]) {
-      if (
-        tables.has(table) &&
-        db
-          .prepare('SELECT 1 FROM ' + table + ' WHERE ' + column + ' IS NOT ? LIMIT 1')
-          .get(principal)
-      )
-        throw Error('旧记录和实例身份不一致，已停止迁移。')
-    }
-    if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.busy !== 0) throw Error(invalid)
-  } finally {
-    db.close()
-  }
-}
-
 /** The source is a private backup, never an active database. No credentials from a running process are reused. */
 export async function prepareProfileData(
   original: string,
@@ -170,6 +84,11 @@ export async function prepareProfileData(
   if (!stat(source)?.isDirectory() || stat(join(source, database + '-journal')))
     throw Error(invalid)
   if (!readdirSync(source).length) return false // Installed, never started.
+  // 本机迁移带走原标记，不用库内值重新生成。恢复后的不匹配状态必须保留到下次启动。
+  const marker = stat(join(source, sourceStamp))
+  if (marker && (!marker.isFile() || marker.size !== 32)) throw Error(invalid)
+  const reports = stat(join(source, deliverables))
+  if (reports && !reports.isDirectory()) throw Error(unsafe)
   const previous = readConfig(source, original)
   if (!stat(join(source, 'active-release.json'))?.isFile()) throw Error(invalid)
   const active = JSON.parse(readFileSync(join(source, 'active-release.json'), 'utf8')).release
@@ -196,7 +115,9 @@ export async function prepareProfileData(
   for (const file of [
     database,
     database + '-wal',
+    sourceStamp,
     'active-release.json',
+    deliverables,
     'workspace',
     'runs',
     'strategy-plugins',
@@ -251,6 +172,7 @@ export async function assertEmptyTrial(
   if (stat(join(snapshot, 'sdk')) && !stat(join(snapshot, 'sdk'))?.isDirectory())
     throw Error(trialConflict)
   for (const entry of [
+    deliverables,
     'workspace',
     'industry-chain',
     'market',
@@ -270,28 +192,56 @@ export async function assertEmptyTrial(
       release.id
   )
     throw Error(trialConflict)
+  const marker = stat(join(snapshot, sourceStamp))
+  if (marker && (!marker.isFile() || marker.size !== 32)) throw Error(trialConflict)
   const config = readConfig(snapshot, original)
   mkdirSync(stage, { mode: 0o700 })
-  for (const file of [database, database + '-wal']) {
+  for (const file of [database, database + '-wal', sourceStamp]) {
     if (stat(join(snapshot, file))) await copyVerified(join(snapshot, file), join(stage, file))
   }
   await validateDatabase(join(stage, database), config.principal, release, true)
+}
+
+// A late completed download or a replaced manifest must not be separated from its receipt.
+async function unchangedReports(live: string, saved: string): Promise<boolean> {
+  const current = stat(live)
+  const snapshot = stat(saved)
+  if (!current || !snapshot) return !current && !snapshot
+  if (current.isFile() && snapshot.isFile())
+    return current.size === snapshot.size && (await digest(live)) === (await digest(saved))
+  if (!current.isDirectory() || !snapshot.isDirectory()) return false
+  const entries = readdirSync(live)
+  if (entries.length !== readdirSync(saved).length) return false
+  for (const entry of entries) {
+    if (!(await unchangedReports(join(live, entry), join(saved, entry)))) return false
+  }
+  return true
 }
 
 // If another writer bypassed the normal runtime lock, refuse the switch instead of publishing stale data.
 export async function assertUnchanged(
   original: string,
   snapshot: string,
-  files = [config, 'active-release.json', database, database + '-wal', database + '-journal'],
+  files = [
+    config,
+    'active-release.json',
+    database,
+    database + '-wal',
+    database + '-journal',
+    sourceStamp,
+    deliverables,
+  ],
 ) {
   for (const file of files) {
     const live = join(original, file),
       saved = join(snapshot, file)
     if (!stat(live) && !stat(saved)) continue
     if (
-      !stat(live)?.isFile() ||
-      !stat(saved)?.isFile() ||
-      (await digest(live)) !== (await digest(saved))
+      file === deliverables
+        ? !(await unchangedReports(live, saved))
+        : !stat(live)?.isFile() ||
+          !stat(saved)?.isFile() ||
+          (await digest(live)) !== (await digest(saved))
     )
       throw Error('迁移期间业务数据发生变化，未切换。请确认所有 DSH 进程已经退出后重试。')
   }

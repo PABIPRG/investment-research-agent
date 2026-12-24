@@ -8,8 +8,9 @@ from ..index_quotes import index_for, is_index
 from .contact_rules import METRICS
 from ..market.contracts import UNITS
 
-MARKET_OPERATIONS = {'market_quote', 'market_technical', 'news', 'market_brief'}
+MARKET_OPERATIONS = {'market_quote', 'market_technical', 'news', 'announcements', 'market_brief'}
 HOOKS = {'market_quote': 'market.quote_changed', 'market_technical': 'market.technical_changed',
+         'announcements': 'company.announcements_changed',
          'news': 'market.news_changed', 'market_brief': 'market.brief_changed'}
 EVIDENCE_BUDGET = 95_000
 
@@ -177,6 +178,8 @@ def quote_price_usable(raw, scope):
 def collect_market(scope, market, calendar=None, *, execution_at=None):
     sc = validate_scope(scope)
     code, operation = sc['entity_id'].split(':')[-1], sc['operation']
+    if operation=="announcements":
+        raise Invalid("公告核对需要已授权的披露清单来源")
     requests = {
         'market_quote': {'operation': 'quotes', 'codes': [code]},
         'market_technical': {'operation': 'technical', 'code': code, 'lookback': 120},
@@ -222,11 +225,44 @@ def collect_market(scope, market, calendar=None, *, execution_at=None):
     return document
 
 
+def price_evidence(document):
+    """Keep the verified threshold inputs, never a provider response or its extra fields."""
+    validate_market_document(document,document["scope"])
+    row = document["values"]["items"][0]
+    fields = ("name","code","price","time_known","as_of","delayed","source")
+    if is_index(document["scope"]):
+        fields += ("index_id", "source_symbol")
+    quote = {k:row[k] for k in fields if k in row}
+    quote["units"] = {"price":row["units"]["price"]}
+    values = {"items":[quote]}
+    return {k:v for k,v in document.items() if k not in ("raw","limitations")} | {
+        "schema_version":2, "values":values, "source_hash":digest([document["scope"],values])}
+
+
+def market_input(document):
+    if document.get("schema_version") == 2 and document.get("scope",{}).get("operation") == "market_quote":
+        if ("raw" in document or document.get("status") != "ok"
+                or document.get("source_hash") != digest([document["scope"],document.get("values")])):
+            return {}
+        raw = {"data":document["values"], "status":"ok", "stale":False}
+        if is_index(document["scope"]):
+            items = document["values"].get("items", [])
+            if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+                return {}
+            raw.update(source=items[0].get("source"), as_of=items[0].get("as_of"))
+        return raw
+    return document.get("raw",{})
+
+
 def validate_market_document(document, scope):
+    if scope.get("operation")=="announcements":
+        from ..data_plane.filings import validate
+        return validate(document,scope)
     if document.get('scope') != scope or document.get('method') != 'market_v1':
         raise Invalid('行情资料范围或方法不匹配')
-    raw = document.get('raw')
-    if not isinstance(raw, dict) or document.get('source_hash') != digest(raw):
+    raw = market_input(document)
+    if (not isinstance(raw, dict) or not raw or
+            ("raw" in document and document.get('source_hash') != digest(raw))):
         raise Invalid('行情资料指纹不匹配')
     is_brief = scope['operation'] == 'market_brief'
     allowed = {'ok','empty'} if scope['operation']=='news' else {'ok'}
@@ -276,7 +312,7 @@ def bound_metrics(db, attempt_id, result, scope):
     import json
     output, candidates = {}, []
     for ref in result.get('evidence_ids', []):
-        row = db.execute('SELECT document FROM evidence WHERE id=? AND attempt_id=?', (ref, attempt_id)).fetchone()
+        row = db.executions.document(ref, attempt_id)
         if not row:
             continue
         doc = json.loads(row[0])

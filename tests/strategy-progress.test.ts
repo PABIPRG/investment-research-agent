@@ -207,6 +207,27 @@ test('only matching planned action makes manual run optional', () => {
   automation.actions = ['shadow']
   assert.equal(strategyInventory(view({ strategies: [s], automation }))[0].nextAction, 'records')
 })
+test('unbound strategies keep manual backtests but never offer an evaluation or a shadow run', () => {
+  const s = strategy()
+  for (const enabled of [true, false]) {
+    const automation: any = {
+      enabled,
+      source_status: 'waiting_for_binding',
+      strategy_ids: [s.id],
+      actions: ['evolve'],
+    }
+    const [active, draft] = strategyInventory(
+      view({
+        strategies: [s, strategy({ id: 'draft', status: 'candidate' })],
+        automation,
+      }),
+    )
+    assert.equal(active.nextAction, 'records')
+    assert.equal(active.stateLabel, '资料源待绑定')
+    assert.match(active.statusText, /暂停/)
+    assert.equal(draft.nextAction, 'backtest')
+  }
+})
 test('rotation uses its own configured interval', () => {
   const s = strategy({
     asset_pool: { top_n: 2, rebalance_days: 7, ranking_days: 20, weighting: 'equal' },
@@ -587,4 +608,77 @@ test('warning follows confirmed data, including a pending or expired recovery', 
   )[0]
   assert.equal(pending.riskWarning, false)
   assert.deepEqual(filterStrategyInventory([item, pending], 'all', '风险警示'), [item])
+})
+
+test('a rebind stays out of tracking until both the new backtest and separate consent', async () => {
+  const { recentEvolution } = await import('../product/ui/strategies/strategy-evolution.js')
+  const s = strategy()
+  const check = (phase: string, status?: string) => {
+    const automation: any = {
+      enabled: true, strategy_ids: [s.id], actions: ['shadow','backtest'],
+      source_members:{[s.id]:'ready'}, simulation_members:{[s.id]:phase},
+    }
+    return strategyInventory(view({strategies:[s],automation,background_jobs: status ?
+      [{strategy_id:s.id, action:'backtest',status} as any]:[]}))[0]
+  }
+  const queued = check('backtest','pending')
+  assert.equal(queued.band,'pending')
+  assert.match(queued.statusText,/等待.*回测/)
+  assert.doesNotMatch(recentEvolution(queued,undefined,false),/正在运行|再跟踪/)
+  assert.match(check('backtest','running').statusText,/正在运行回测/)
+  assert.equal(check('backtest').nextAction,'backtest')
+  const confirm = check('confirm')
+  assert.equal(confirm.nextLabel,'确认模拟起点')
+  assert.equal(confirm.band,'pending')
+  assert.match(recentEvolution(confirm,undefined,false),/确认模拟起点/)
+  assert.equal(check('active').band,'tracking')
+})
+
+test('按当前名单跟踪的策略不能要求先回测，也不能在未约定来源时启动', () => {
+  const snapshot = strategy({
+    status: 'candidate',
+    kind: 'composable',
+    universe: {
+      query: '光伏',
+      canonical_name: '深证光伏',
+      universe_id: 'cni:970035',
+      source: '国证指数',
+      source_url: '',
+      as_of: '2025-07-01',
+      snapshot_kind: 'current_snapshot',
+      historical_backtest: false,
+      future_shadow: true,
+      member_count: 1,
+      members_sha256: 'fixture',
+      notice: '当前名单',
+    },
+  })
+  const inventory = (status: string, current = snapshot) =>
+    strategyInventory(
+      view({
+        strategies: [current],
+        automation: {
+          enabled: true,
+          strategy_ids: [current.id],
+          source_members: { [current.id]: status },
+          simulation_members: { [current.id]: 'confirm' },
+          actions: ['backtest', 'shadow'],
+        } as StrategyView['automation'],
+      }),
+    )[0]
+  const blocked = inventory('waiting_for_binding')
+  assert.equal(blocked.stateLabel, '资料源待绑定')
+  assert.equal(blocked.nextAction, 'records')
+  const ready = inventory('ready')
+  assert.equal(ready.stateLabel, '待确认起点')
+  assert.equal(ready.nextAction, 'shadow')
+  assert.doesNotMatch(ready.statusText, /先.*回测/)
+  const historical = inventory('ready', {
+    ...snapshot,
+    status: 'active',
+    universe: { ...snapshot.universe!, historical_backtest: true, future_shadow: false },
+  })
+  assert.equal(historical.stateLabel, '已回测')
+  assert.equal(historical.nextAction, 'backtest')
+  assert.doesNotMatch(historical.statusText, /确认模拟起点/)
 })

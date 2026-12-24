@@ -24,6 +24,7 @@ test('证券桥复用已有本机接口，透传 stale 而不改写为可用', a
   try {
     globalThis.fetch = async (url, options) => {
       assert.equal(String(url), 'http://127.0.0.1:18830/entities/search')
+      assert.equal(new Headers(options?.headers).get('X-Huohuo-Directory-Mode'), 'suggest')
       assert.equal(options?.body, JSON.stringify({ query: '茅台' }))
       return Response.json({ status: 'stale', usable_for_confirmation: false, candidates: [] })
     }

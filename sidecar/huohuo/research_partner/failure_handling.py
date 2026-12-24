@@ -21,16 +21,8 @@ REASONS = {
 RECOVERY_HOOK = 'mandate.recovery_requested'
 
 
-EXECUTION_QUERY = """SELECT e.id, e.status, e.updated_at,
-        json_extract(e.result, '$.failure_code') AS failure_code,
-        x.job_id, x.revision AS mandate_revision, x.generation, j.action
-    FROM execution_jobs x JOIN executions e ON e.id=x.execution_id
-    JOIN research_jobs j ON j.job_id=x.job_id WHERE x.mandate_id=?"""
-
-
 def _execution(core, mid, execution_id):
-    return core.store._connect().execute(
-        EXECUTION_QUERY + ' AND e.id=?', (mid, execution_id)).fetchone()
+    return core.store.repositories.jobs.execution_failure(mid, execution_id)
 
 
 def recovery_id(mid, execution, revision, generation):
@@ -42,8 +34,7 @@ def _recovery_slot(db, first_id, now):
     event_id = first_id
     last = None
     while True:
-        row = db.execute("""SELECT outbox_id, json_extract(payload_json, '$.expires_at') AS expires_at
-                            FROM event_outbox WHERE outbox_id=?""", (event_id,)).fetchone()
+        row = db.jobs.recovery_slot(event_id)
         if row is None:
             break
         last = row
@@ -51,8 +42,7 @@ def _recovery_slot(db, first_id, now):
     if last is not None:
         expires = last['expires_at']
         # 已经创建的任务有自己的生命周期，单凭事件超时不能断言任务未执行。
-        routed = db.execute('SELECT 1 FROM research_jobs WHERE dedupe_key=?',
-                            ('recovery:' + last['outbox_id'],)).fetchone()
+        routed = db.jobs.deduplicated('recovery:' + last['outbox_id'])
         if routed or not isinstance(expires, (int, float)) or now < expires:
             return last['outbox_id'], True
     return event_id, False
@@ -63,14 +53,11 @@ def project(core, mid):
     m = core.store.get_mandate_internal(mid)
     if not m or m.status != 'tracking':
         return None
-    db = core.store._connect()
-    generation = db.execute('SELECT generation FROM mandate_generation WHERE mandate_id=?', (mid,)).fetchone()
+    db = core.store.repositories
+    generation = db.mandates.generation(mid)
     if not generation:
         return None
-    row = db.execute(EXECUTION_QUERY + """
-        AND x.revision=? AND x.generation=?
-        ORDER BY e.created_at DESC, e.rowid DESC LIMIT 1""",
-        (mid, m.current_revision, generation[0])).fetchone()
+    row = db.jobs.latest_failure(mid, m.current_revision, generation[0])
     if row is None or row['status'] not in {'failed', 'interrupted'}:
         return None
     revision = core.store.get_revision(mid, m.current_revision)
@@ -79,7 +66,7 @@ def project(core, mid):
     code = row['failure_code'] if row['status'] != 'interrupted' else 'execution_interrupted'
     code = code if code in REASONS else 'unknown'
     needs_baseline = requires_comparison_baseline(revision.contact_policy)
-    progress = db.execute('SELECT baseline_json FROM mandate_progress WHERE mandate_id=?', (mid,)).fetchone()
+    progress = db.mandates.baseline(mid)
     no_baseline = not progress or not json.loads(progress[0])
     blocked = needs_baseline and no_baseline
     scheduled = row['action'] == 'scheduled_delivery'
@@ -106,7 +93,7 @@ def project(core, mid):
     slot, requested = _recovery_slot(db, first_id, core.repo.clock())
     if not requested and slot != first_id:
         next_step = '上次补做确认已过期，未创建研究任务。你可以重新确认，按当前资料补做一次。'
-    inflight = db.execute("SELECT action FROM research_jobs WHERE mandate_id=? AND mandate_revision=? AND status IN ('pending','running')", (mid, m.current_revision)).fetchall()
+    inflight = db.jobs.pending_actions(mid, m.current_revision)
     # 等待基准的事件复核不阻止用户重建基准；其余在途工作不能重复补做。
     recovering = bool(requested or any(r['action'] != 'event_review' or not blocked for r in inflight))
     return dict(mandate_id=mid, execution_id=row['id'], job_id=row['job_id'],
@@ -121,8 +108,8 @@ def request_recovery(core, principal, mid, execution):
     h = project(core, mid)
     if not h or h['execution_id'] != execution or h['recovery_action'] != 'retry_failed':
         raise Conflict('本次记录已变化、已有后续任务或不支持补做，请读取最新委托')
-    db = core.store._connect()
-    if db.execute("SELECT 1 FROM research_jobs WHERE mandate_id=? AND status IN ('pending','running') LIMIT 1", (mid,)).fetchone():
+    db = core.store.repositories
+    if db.jobs.pending(mid):
         raise Conflict('已有研究等待或运行，请先核对现有任务')
     row = _execution(core, mid, execution)
     at = datetime.fromtimestamp(core.repo.clock(), timezone.utc)
@@ -143,8 +130,8 @@ def valid_recovery(core, event, job=None):
     m = core.store.get_mandate_internal(p.get('mandate_id', ''))
     if not m or m.status != 'tracking' or m.principal_id != p.get('principal') or m.current_revision != p.get('revision'):
         return False
-    db = core.store._connect()
-    generation = db.execute('SELECT generation FROM mandate_generation WHERE mandate_id=?', (m.mandate_id,)).fetchone()
+    db = core.store.repositories
+    generation = db.mandates.generation(m.mandate_id)
     if not generation or generation[0] != p.get('generation'):
         return False
     original = _execution(core, m.mandate_id, p.get('failed_execution_id'))

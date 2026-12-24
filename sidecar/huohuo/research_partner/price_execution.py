@@ -5,7 +5,7 @@ from ..contracts import Invalid
 from ..index_quotes import index_for, is_index, point_text
 from .contact_rules import index_policy_valid
 from .market_sources import collect_market
-from .market_freshness import fresh_for_contact
+from .market_freshness import fresh_for_execution
 
 
 def eligible(revision):
@@ -29,9 +29,7 @@ def eligible(revision):
 
 
 def binding(core, execution_id, principal):
-    row = core.store._connect().execute('''SELECT r.scope_json,r.contact_policy_json FROM execution_jobs x
-        JOIN mandates m USING(mandate_id) JOIN mandate_revisions r ON r.mandate_id=x.mandate_id
-        AND r.revision=x.revision WHERE x.execution_id=? AND m.principal_id=?''', (execution_id, principal)).fetchone()
+    row = core.store.repositories.jobs.price_binding(execution_id, principal)
     if not row:
         return False
     return eligible({'scope': json.loads(row['scope_json']), 'contact_policy': json.loads(row['contact_policy_json'])})
@@ -40,12 +38,9 @@ def binding(core, execution_id, principal):
 def run(server, attempt, token, loader=None):
     repo, core = server.repo, server.mandates
     # 与finish相同的能力校验及回执幂等；重送不重新抓取报价。
-    with repo.connection() as db:
-        a, stored = repo._attempt(db, attempt, token)
-        if stored['principal'] != server.config['principal']:
-            raise PermissionError('wrong owner')
-        if a['result_hash']:
-            return repo.finish(attempt, token, json.loads(stored['result']))
+    receipt = repo.replay_program(server.config["principal"], attempt, token)
+    if receipt is not None:
+        return receipt
     job = repo.active(attempt, token)
     if not binding(core, job['execution_id'], server.config['principal']):
         raise Invalid('本次执行不是已确认的纯价格条件委托')
@@ -55,7 +50,12 @@ def run(server, attempt, token, loader=None):
         return {'status': 'queued', 'execution_id': decision['execution_id']}
     if decision['mode'] != 'program':
         raise Invalid(decision['detail'])
-    document = core.bound_source(job['execution_id'])
+    evidence = None
+    if getattr(core.store,"source_gateway",None):
+        from ..data_plane.tasks import collect_attempt
+        document = evidence = collect_attempt(server,job,attempt,token,program=True)
+    else:
+        document = core.bound_source(job['execution_id'])
     independent = document is None
     if independent:
         try:
@@ -64,9 +64,10 @@ def run(server, attempt, token, loader=None):
             return repo.finish(attempt, token, {'status': 'failed', 'failure_code': 'source_unavailable', 'error': '价格条件来源失败；未回退到模型研究。'})
     if (not isinstance(document, dict) or document.get('scope') != job['scope']
             or document.get('status') != 'ok'
-            or not fresh_for_contact(document, job['scope'], repo.clock(), server.calendar)):
+            or not fresh_for_execution(core.store.repositories, job['execution_id'], document,
+                                       job['scope'], repo.clock(), server.calendar)):
         return repo.finish(attempt, token, {'status': 'failed', 'failure_code': 'source_stale_or_unknown', 'error': '价格条件暂不能核对：所需报价缺失、已过期或来源无法核验；保留未知，不视为未到价。'})
-    evidence = repo.save_evidence(attempt, token, document)
+    evidence = evidence or repo.save_evidence(attempt, token, document)
     # 保留既有价格执行器，但采集后同样核验暂停、改约及来源替代。
     decision = admit(server, attempt, token, 'prepare')
     if decision['mode'] != 'program':
@@ -104,13 +105,14 @@ def historical_snapshot(db, attempt_id, revision, result, decision, bound_docume
     refs = (metric.get('evidence_refs') or result.get('evidence_ids') or []) if succeeded else []
     documents = []
     for ref in refs:
-        row = db.execute('SELECT document FROM evidence WHERE id=? AND attempt_id=?', (ref, attempt_id)).fetchone()
+        row = db.executions.document(ref, attempt_id)
         if row:
             documents.append(json.loads(row[0]))
     # 多份资料无法唯一归属时，仅展示已核对的比较值。
     document = (documents[0] if len(documents) == 1 else
                 bound_document if not documents else None) or {}
-    raw = document.get('raw', {})
+    from .market_sources import market_input
+    raw = market_input(document)
     rows = document.get('values', {}).get('items', [])
     quote = rows[0] if len(rows) == 1 else {}
     index = index_for(revision.scope)

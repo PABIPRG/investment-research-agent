@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from huohuo.contracts import Invalid
+from storage_fixtures import repositories_for
 from huohuo.market.source_transitions import record_source_transition
 
 SQL = Path(__file__).resolve().parents[1] / "sidecar/huohuo/market/015_source_heads.sql"
@@ -43,7 +44,7 @@ class SourceTransitionsTests(unittest.TestCase):
 
     def record(self, version, *, db=None, principal="alice", key="scope1", stamp="2026-10-27T08:00:00+00:00"):
         db = db or self.db
-        return record_source_transition(db, principal=principal, scope_key=key, entity_id="SEC:CN:A:600519",
+        return record_source_transition(repositories_for(db), principal=principal, scope_key=key, entity_id="SEC:CN:A:600519",
                                         source="market:market_quote", version=version, document={"price_version": version}, observed_at=stamp)
 
     def commit(self, version, **kwargs):

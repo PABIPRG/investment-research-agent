@@ -44,8 +44,8 @@ class CandidateRetriever:
                         entity.canonical_name, reasons, confidence, entity.source)
 
         # 2) 六位代码：按标识符精确查询。
-        if is_six_digit_code(text):
-            keys = ("security_code", "index_code", "fund_code", "bond_code", "company_code")
+        if is_six_digit_code(text) or (len(text) == 5 and text.isascii() and text.isdigit()):
+            keys = ("security_code",) if len(text) == 5 else ("security_code", "index_code", "fund_code", "bond_code", "company_code")
             for key in keys:
                 for entity in self.repository.find_by_identifier(key, text):
                     if allowed and entity.entity_type_code not in allowed:
@@ -82,7 +82,7 @@ class CandidateRetriever:
                     exchange = index.exchange
                 if not exchange and candidate.entity_type_code in {'ENTITY_01_01','ENTITY_02_01'}:
                     exchange=infer_exchange(entity.identifiers.get('security_code',''))
-                return {'SSE':'SH','SZSE':'SZ','BSE':'BJ'}.get(exchange,exchange)==qualified[1]
+                return {'SSE':'SH','SZSE':'SZ','BSE':'BJ','HKEX':'HK'}.get(exchange,exchange)==qualified[1]
             candidates={eid:c for eid,c in candidates.items() if matches_exchange(c)}
         return sorted(candidates.values(), key=lambda item: (-item.confidence, item.entity_id))
 

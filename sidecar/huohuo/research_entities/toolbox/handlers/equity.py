@@ -13,6 +13,7 @@ from ..helpers import (
     date_window,
     empty,
     entity_code,
+    entity_name,
     first_entity,
     lookup_entity_by_code,
     lookup_entity_by_name,
@@ -27,6 +28,7 @@ from ..helpers import (
 )
 from ..mappings import exchange_prefix, security_symbol
 from ..trading_calendar import CalendarUnavailable, recent_trading_days
+from . import listed_equity
 
 
 def _iso_date(raw: str) -> str:
@@ -57,8 +59,15 @@ def _data_plane_fetch(call: ToolCall, **kwargs) -> Any:
         raise ToolUnavailable(str(exc)) from exc
 
 
+def research_batch(call: ToolCall):
+    from .batch import execute
+    return execute(call)
+
+
 def quote_history(call: ToolCall):
     code, name, _entity = resolve_target(call, "ENTITY_01_01")
+    if listed_equity.market_of(_entity) != "CN":
+        return listed_equity.prices(call,_entity)
     symbol = security_symbol(code or "")
     if not symbol:
         return empty(call, reason=f"缺少可识别的 6 位 A 股代码：{code}", source="akshare")
@@ -152,209 +161,152 @@ def quote_history(call: ToolCall):
 
 
 def financials_lookup(call: ToolCall):
+    from ...issuer_links import eligible_call
+
     code, _name, _entity = resolve_target(call, "ENTITY_01_01", "ENTITY_02_01")
+    if eligible_call(call):
+        from .issuer import review
+        primary = primary_income(call,_entity,code)
+        if "issuer_review" in primary.data:
+            return primary
+        return review(call,primary,"financial_summary")
+    if listed_equity.market_of(_entity) != "CN":
+        return listed_equity.income(call,_entity)
+    return _mainland_income(call,code)
+
+
+def primary_income(call,entity,code):
+    try:
+        return listed_equity.income(call,entity)
+    except ToolUnavailable:
+        if listed_equity.market_of(entity) != "CN":
+            raise
+        # Reuse the original domestic path under its own scope checks.
+        primary = _mainland_income(call,code)
+        primary.warnings.append("未取得可供两地对照的利润表，保留境内财务摘要。")
+        primary.data["issuer_review"] = {"status":"unavailable"}
+        return primary
+
+
+def _mainland_income(call,code):
+    from ...financial_periods import select_financial_records
+
     if not code:
-        return empty(call, reason="缺少公司/证券代码。", source="akshare.stock_financial_abstract")
-    keep = int(call.params.get("periods") or 8)
+        return empty(call, reason="缺少公司或证券代码。", source="akshare.stock_financial_abstract")
+    keep = call.params.get("periods", 8)
+    as_of = call.params.get("as_of") or call.ctx.today().isoformat()
+    frequency = call.params.get("frequency", "quarterly")
     res = _data_plane_fetch(
-        call,
-        capability="financial_summary",
-        symbol=code,
-        asset_class="a_share",
-        params={"periods": keep},
+        call, capability="financial_summary", symbol=code, asset_class="a_share",
+        params={"periods": keep}, end_date=as_of,
     )
     if res is not None:
-        if not res.records:
-            return empty(
-                call,
-                reason=f"{code} 没有财务摘要。",
-                source=f"data_plane.{res.provider_id}",
-            )
-        return ok(
-            call,
-            records=list(res.records)[: keep * 20],
-            data={
-                "code": code,
-                "provider_id": res.provider_id,
-                "periods": keep,
-                "unit_note": "经统一数据平面返回，保留来源原始口径。",
-            },
-            source=f"data_plane.{res.provider_id}",
-            warnings=list(res.warnings),
+        provider, records = res.provider_id, res.records
+        source, warnings = f"data_plane.{provider}", list(res.warnings)
+        if res.symbol != code:
+            return unavailable(call, "财务响应与所选证券不符。", source=source)
+    else:
+        provider, source, warnings = "akshare", "akshare.stock_financial_abstract", []
+        frame = call.ctx.call_akshare("stock_financial_abstract", symbol=code)
+        records = records_from_frame(frame, latest_first=False)
+    try:
+        page, info = select_financial_records(
+            records, periods=keep, code=code, provider_id=provider, as_of=as_of.replace("-", ""),
+            frequency=frequency, cursor=call.params.get("cursor"),
         )
-    frame = call.ctx.call_akshare("stock_financial_abstract", symbol=code)
-    if frame is None or not len(frame):
-        return empty(call, reason=f"{code} 没有财务摘要。", source="akshare.stock_financial_abstract")
+    except ValueError as error:
+        return unavailable(call, str(error), source=source)
+    if info["missing_periods"]:
+        warnings.append("缺少报告期 " + "、".join(info["missing_periods"]) + "，未用更早数据替补。")
+    if info["next_cursor"]:
+        warnings.append("指标尚未取全，请用相同证券、期数、截至日、频率和 next_cursor 续查。")
+    warnings.append("缺少披露日的指标只能核对报告期，不能证明当时已披露。")
+    continuation = ({"periods":keep, "frequency":frequency, "as_of":as_of, "cursor":info["next_cursor"]}
+                    if info["next_cursor"] else None)
+    data = {"code": code, "provider_id": provider, "periods": keep, **info, "as_of":as_of, "next_query":continuation,
+            "unit_note": "经统一数据平面返回，保留来源原始口径。" if res is not None else "原始值未做单位换算，按 akshare 摘要口径返回。"}
+    if not page:
+        return empty(call, reason=f"{code} 在所选期间没有可用的财务摘要。", source=source, data=data)
+    return ok(call, records=page, data=data, source=source, warnings=warnings)
 
-    period_columns = sorted(
-        [str(column) for column in frame.columns if str(column).isdigit() and len(str(column)) == 8],
-        reverse=True,
+
+def disclosure_list(call: ToolCall, code: str, *, default_days: int):
+    from ...issuer_links import eligible_call
+    primary = single_disclosure(call,code,default_days=default_days)
+    if eligible_call(call):
+        from .issuer import review
+        return review(call,primary,"announcements",default_days=default_days)
+    return primary
+
+
+def single_disclosure(call: ToolCall, code: str, *, default_days: int):
+    from ....data_plane.disclosures import FUNCTION, disclosure_window, select_disclosures
+
+    entity = first_entity(call)
+    market = listed_equity.market_of(entity)
+    selected_code, code = code, listed_equity.disclosure_code(entity,code)
+    if market != "CN" and not getattr(call.ctx, "data_plane_gateway", None):
+        raise ToolUnavailable("请核实该市场的公告来源。")
+
+    keyword = str(call.params.get("keyword") or "").strip()
+    limit = min(200, max(1, int(call.params.get("limit") or 50)))
+    start, end = disclosure_window(call.params.get("start_date"), call.params.get("end_date"),
+                                   days=call.params.get("days", default_days), today=call.ctx.today())
+    res = _data_plane_fetch(
+        call, capability="announcements", symbol=code, market=market,
+        asset_class="hk_stock" if market=="HKEX" else "a_share",
+        start_date=_iso_date(start), end_date=_iso_date(end),
+        params={"limit": limit, **({"keyword":keyword} if keyword else {})},
     )
-    keep = int(call.params.get("periods") or 8)
-    selected = [column for column in ("选项", "指标") if column in frame.columns]
-    selected += period_columns[:keep]
-    subset = frame[selected] if selected else frame
-    records = records_from_frame(subset, latest_first=False)
-    latest_period = period_columns[0] if period_columns else None
-    return ok(
-        call,
-        records=records,
-        data={
-            "code": code,
-            "latest_period": latest_period,
-            "periods": period_columns[:keep],
-            "unit_note": "原始值未做单位换算，按 akshare 摘要口径返回。",
-        },
-        source="akshare.stock_financial_abstract",
-    )
-
-
-def _fetch_announcement_day(call: ToolCall, day: str) -> Any:
-    return call.ctx.call_akshare("stock_notice_report", symbol="全部", date=day)
+    if res is not None:
+        provider, records = res.provider_id, res.records
+        source, warnings = f"data_plane.{provider}", list(res.warnings)
+        if res.symbol != code or res.raw_meta.get("complete") is False:
+            return unavailable(call, "公告主体不符或分页未完成。", source=source)
+        complete = res.raw_meta.get("complete", provider in ("cninfo", "akshare"))
+    else:
+        provider, source, warnings = "cninfo", f"akshare.{FUNCTION}", []
+        frame = call.ctx.call_akshare(FUNCTION, symbol=code, market="沪深京", start_date=start, end_date=end,
+                                     **({"keyword":keyword} if keyword else {}))
+        if frame is None:
+            return unavailable(call, "公告来源未返回可核对的清单。", source=source)
+        records, complete = records_from_frame(frame, latest_first=False), True
+    try:
+        selected, info = select_disclosures(records, code, start, end, keyword=keyword, limit=limit)
+    except ValueError as error:
+        return unavailable(call, str(error), source=source)
+    data = {"code":selected_code, "stock_code":selected_code, "disclosure_code":code,
+            "name":entity_name(entity) if entity else param_name(call), "provider_id":provider,
+            "start_date":start, "end_date":end, "keyword":keyword or None,
+            "timezone":"Asia/Hong_Kong" if market=="HKEX" else "Asia/Shanghai",
+            "market":"沪深京" if market=="CN" else market, "complete":complete and not info["rejected_count"], **info}
+    if not selected:
+        if not data["complete"]:
+            return unavailable(call, "无法核实公告区间是否已查询完整。", source=source)
+        return empty(call, reason=f"{code} 在 {start} 至 {end} 没有匹配公告。", source=source, data=data)
+    if info["rejected_count"]:
+        warnings.append(f"已剔除 {info['rejected_count']} 条时间、证券或关键字段不合格的记录。")
+    if not complete:
+        warnings.append("来源未证明区间完整，仅展示已核对记录。")
+    if info["truncated"]:
+        warnings.append(f"共匹配 {info['matching_count']} 条，本次仅返回最新 {limit} 条。")
+    warnings.append("公告来自统一数据平面公告列表，正文未抓取。" if res is not None else "仅提供公告清单和原文链接，未读取正文。")
+    return ok(call, records=selected, data=data, source=source, warnings=warnings)
 
 
 def announcement_search(call: ToolCall):
-    entity = first_entity(call, "ENTITY_02_01", "ENTITY_01_01", "ENTITY_04_03")
-    code = entity_code(entity) or param_code(call)
-    name = (entity.canonical_name if entity is not None else None) or param_name(call)
-    if not code and name:
-        matched = lookup_entity_by_name(call, name, "ENTITY_01_01", "ENTITY_02_01")
-        code = entity_code(matched)
+    code = param_code(call)
+    if not code and param_name(call):
+        code = entity_code(lookup_entity_by_name(call, param_name(call), "ENTITY_01_01", "ENTITY_02_01"))
     if not code:
-        return empty(
-            call,
-            reason="公告检索需要可识别的公司代码；仅凭名称无法可靠定位公告主体。",
-            source="akshare.stock_zh_a_disclosure_report_cninfo",
-        )
-
-    days = int(call.params.get("days") or 365)
-    limit = int(call.params.get("limit") or 50)
-    start, end = date_window(call, default_days=days)
-    res = _data_plane_fetch(
-        call,
-        capability="announcements",
-        symbol=code,
-        asset_class="a_share",
-        start_date=_iso_date(start),
-        end_date=_iso_date(end),
-        params={"limit": limit},
-    )
-    if res is not None:
-        records = list(res.records)[:limit]
-        if not records:
-            return empty(
-                call,
-                reason=f"{code} 在 {start}~{end} 未检索到公告。",
-                source=f"data_plane.{res.provider_id}",
-            )
-        return ok(
-            call,
-            records=records,
-            data={
-                "code": code,
-                "name": name,
-                "start_date": start,
-                "end_date": end,
-                "provider_id": res.provider_id,
-            },
-            source=f"data_plane.{res.provider_id}",
-            warnings=list(res.warnings)
-            or ["公告来自统一数据平面公告列表，正文未抓取。"],
-        )
-    warnings: list[str] = []
-
-    # 巨潮按公司检索，一次请求即可拿到区间内全部公告。
-    try:
-        frame = call.ctx.call_akshare(
-            "stock_zh_a_disclosure_report_cninfo",
-            symbol=code,
-            market="沪深京",
-            start_date=start,
-            end_date=end,
-        )
-        records = records_from_frame(frame, limit=limit)
-        if records:
-            return ok(
-                call,
-                records=records,
-                data={
-                    "code": code,
-                    "name": name,
-                    "start_date": start,
-                    "end_date": end,
-                },
-                source="akshare.stock_zh_a_disclosure_report_cninfo",
-                warnings=["公告来自巨潮资讯公告列表，正文未抓取。"],
-            )
-        warnings.append("巨潮接口在区间内没有返回公告，尝试东方财富最近 3 天列表。")
-    except SourceUnavailable as exc:
-        warnings.append(f"巨潮公告接口不可用：{exc}；尝试东方财富最近 3 天列表。")
-
-    # 兜底：东方财富按日期分页，只查最近 3 天，避免接口过慢。
-    fallback_days = min(days, 3)
-    checked: list[str] = []
-    fallback_records: list[dict[str, Any]] = []
-    try:
-        trading_days = recent_trading_days(call.ctx, fallback_days)
-    except CalendarUnavailable as exc:
-        warnings.append(f"交易日历不可用，跳过东方财富逐日公告兜底：{exc}")
-        trading_days = []
-    for day in trading_days:
-        day_text = day.strftime("%Y%m%d")
-        checked.append(day_text)
-        try:
-            frame = _fetch_announcement_day(call, day_text)
-        except SourceUnavailable:
-            continue
-        if frame is None or not len(frame) or "代码" not in frame.columns:
-            continue
-        found = frame[frame["代码"].astype(str).str.zfill(6) == code]
-        if len(found):
-            fallback_records.extend(records_from_frame(found, latest_first=False))
-        if len(fallback_records) >= limit:
-            break
-
-    if fallback_records:
-        return ok(
-            call,
-            records=fallback_records[:limit],
-            data={"code": code, "name": name, "checked_dates": checked},
-            source="akshare.stock_notice_report",
-            warnings=warnings + ["公告来自东方财富公告列表，正文未抓取。"],
-        )
-    return empty(
-        call,
-        reason=f"最近 {days} 天没有检索到 {code} 的公告。",
-        source="akshare.stock_zh_a_disclosure_report_cninfo",
-    )
-
-
-_PROFILE_KEYS = {
-    "公司名称": "legal_name",
-    "英文名称": "english_name",
-    "曾用简称": "former_names",
-    "A股代码": "a_share_code",
-    "A股简称": "short_name",
-    "H股代码": "h_share_code",
-    "入选指数": "indices",
-    "所属市场": "market",
-    "所属行业": "industry",
-    "法人代表": "legal_representative",
-    "注册资金": "registered_capital",
-    "成立日期": "founded_date",
-    "上市日期": "listed_date",
-    "官方网站": "website",
-    "电子邮箱": "email",
-    "联系电话": "phone",
-    "注册地址": "registered_address",
-    "办公地址": "office_address",
-    "主营业务": "main_business",
-    "经营范围": "business_scope",
-    "机构简介": "company_intro",
-}
+        return empty(call, reason="公告检索需要可识别的公司代码。", source="cninfo")
+    return disclosure_list(call, code, default_days=365)
 
 
 def _profile_row(call: ToolCall, code: str) -> dict[str, Any] | None:
+    response = _data_plane_fetch(call, capability="company_profile", symbol=code)
+    if response is not None:
+        return response.records[0] if response.records else None
     frame = call.ctx.call_akshare("stock_profile_cninfo", symbol=code)
     if frame is None or not len(frame):
         return None
@@ -644,7 +596,10 @@ def event_timeline_lookup(call: ToolCall):
         # stock_news_em 依赖的东财搜索接口已改返回社交账号结果；改用同日新闻源。
         from ....market.news import fetch_news
 
-        payload = fetch_news({"code": code, "limit": max(5, limit)})
+        response = _data_plane_fetch(call, capability="news", symbol=code,
+                                     params={"normalized": True, "limit": max(5, limit)})
+        payload = ({"status":"ok","data":{"items":response.records},"source":response.source_endpoint}
+                   if response is not None else fetch_news({"code": code, "limit": max(5, limit)}))
         records = [
             {
                 "标题": news.get("title"),

@@ -101,9 +101,26 @@ export type MandateView = {
   notifications?: any[]
   sources?: any[]
   source_check?: { status: string; detail: string; checked_at?: number } | null
+  t_trade?: {
+    kind: 'low_buy' | 't_watch'
+    watches?: {
+      watch_id: string
+      mandate_id?: string
+      status: string
+      detail: string
+      surge_percent: number
+      window_end: string
+    }[]
+  }
+  source_agreement?: {
+    key: string
+    status: 'waiting_for_binding' | 'blocked' | 'ready'
+    version: number
+  }
   monitoring: {
     enabled?: boolean
     detail: string
+    status?: 'waiting_for_binding' | 'blocked'
     state?: 'open' | 'waiting_open' | 'calendar_unavailable' | 'awaiting_quote'
   }
 }
@@ -116,6 +133,8 @@ export function mandateCode(view: MandateView) {
 
 export const statuses: Record<string, string> = {
   tracking: '跟进中',
+  waiting_for_binding: '资料源待绑定',
+  blocked: '资料源不可用',
   paused: '已暂停',
   ended: '已结束',
   pending_requirements: '待补充',

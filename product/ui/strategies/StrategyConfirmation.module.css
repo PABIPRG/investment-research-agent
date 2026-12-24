@@ -30,14 +30,6 @@
   font-weight: 500;
   color: var(--hh-warning);
 }
-.previewActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hh-line);
-}
 .busyStatus {
   margin: 12px 0 0;
   color: var(--hh-muted);

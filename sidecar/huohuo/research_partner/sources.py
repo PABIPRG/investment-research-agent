@@ -32,6 +32,9 @@ class Sources:
         return intraday.session_state(now, self.core.service.calendar)
 
     def accept(self, principal, document, *, refresh_pending=False):
+        if getattr(self.store, "source_gateway", None):
+            from ..data_plane.tasks import WAITING
+            raise Invalid(WAITING)
         event = self._accept(principal, document, refresh_pending)
         if event is None:
             # 冲突状态必须独立于调用方的失败回执保存，直到有更新的有效报价。
@@ -55,84 +58,74 @@ class Sources:
         key=digest(sc)
         now=datetime.now(timezone.utc)
         with self.store.transaction():
-            db=self.store._connect()
+            db=self.store.repositories
             if is_index(sc):
                 # 只在同一用户、同一指数范围内比较来源时间。相同点位的下一次
                 # 轮询也会推进来源更新时间，同时保留旧事件和证据的原始采集时间。
                 stamp = datetime.fromisoformat(document['data_as_of']).astimezone(timezone.utc)
-                head = db.execute("""SELECT h.updated_at, json_extract(v.document, '$.values.items[0].price'), c.status
-                    FROM source_heads h JOIN source_versions v ON v.event_id=h.event_id
-                    LEFT JOIN source_checks c ON c.principal=h.principal AND c.scope_key=h.scope_key
-                    WHERE h.principal=? AND h.scope_key=? AND h.source=?""",
-                    (principal, key, document['source'])).fetchone()
+                head = db.market.index_head(principal, key, document['source'])
                 if head:
                     latest = datetime.fromisoformat(head[0])
                     if stamp < latest:
                         raise Invalid('指数报价早于最近有效点位')
                     if stamp == latest and (head[2] == 'conflict' or head[1] != document['values']['items'][0]['price']):
-                        db.execute("""INSERT INTO source_checks VALUES(?,?,?,'conflict','同一时间的指数点位有冲突，等待新行情')
-                            ON CONFLICT(principal,scope_key) DO UPDATE SET status=excluded.status,detail=excluded.detail""",
-                            (principal, key, self.core.repo.clock()))
+                        db.discovery.index_conflict(principal, key, self.core.repo.clock())
                         return None
                     if head[2] == 'conflict':
-                        db.execute("""UPDATE source_checks SET status='ok', detail='已核对更新的指数行情', checked_at=?
-                            WHERE principal=? AND scope_key=?""", (self.core.repo.clock(), principal, key))
+                        db.discovery.index_recovered(self.core.repo.clock(), principal, key)
             eid,changed=record_source_transition(db,principal=principal,scope_key=key,entity_id=sc['entity_id'],source=document['source'],version=version,document=document,observed_at=now.isoformat())
             if is_index(sc):
-                db.execute('UPDATE source_heads SET updated_at=? WHERE principal=? AND scope_key=? AND source=?',
-                           (stamp.isoformat(), principal, key, document['source']))
+                db.market.mark_index_time(stamp.isoformat(), principal, key, document['source'])
             if changed:self.store.record_event(EventEnvelope(event_id=eid,hook_type=HOOKS.get(operation,HOOK),producer='market-source' if operation in MARKET_OPERATIONS else 'financial-source',occurred_at=now,observed_at=now,source_version=version,content_hash=version,subject_ids=[sc['entity_id']],payload={'principal':principal,'scope_key':key,'version_kind':'content_hash','source_version':version}))
             if refresh_pending and operation in intraday.INTERVALS:
-                if not changed and db.execute(
-                        "SELECT 1 FROM event_inbox WHERE event_id=? AND status='pending'", (eid,)).fetchone():
+                if not changed and db.discovery.pending_event(eid):
                     # 上一轮可能在事件落库后、首次路由前退出。先走同一幂等路由，再刷新待用报价。
                     self.core.event_router()._route_one(eid)
                 intraday.refresh_waiting(self.core, db, principal, key, eid, document)
         return eid
 
     def catch_up(self, principal, mid):
+        if getattr(self.store, "source_gateway", None):
+            return  # Never bind a historical snapshot just by matching the ticker and scope.
         # 与创建/恢复的事务共享写锁，消除新订阅和来源入库之间的竞态。
         mandate=self.store.get_mandate_internal(mid)
         revision=self.store.get_revision(mid,mandate.current_revision)
-        db=self.store._connect()
+        db=self.store.repositories
         # 恢复时比较最新可用版本，不把暂停期间的每个快照变成积压研究。
         monitor = intraday.is_monitor(revision.scope, revision.contact_policy)
         now, calendar = self.core.repo.clock(), self.core.service.calendar
         if monitor and self.quote_window(now) != 'open':
             return
-        for row in db.execute('SELECT event_id FROM source_heads WHERE principal=? AND scope_key=?',(principal,digest(revision.scope))):
+        for row in db.market.events(principal, digest(revision.scope)):
             if monitor:
-                saved = db.execute('SELECT document FROM source_versions WHERE event_id=?', (row[0],)).fetchone()
+                saved = db.market.event_document(principal, digest(revision.scope), row[0])
                 if not saved or not fresh_for_contact(json.loads(saved[0]), revision.scope, now, calendar):
                     continue
-            completed=db.execute("""SELECT 1 FROM research_jobs WHERE mandate_id=? AND mandate_revision=?
-                AND trigger_event_id=? AND (status='completed' OR json_extract(checkpoint_json,'$.covered_by') IS NOT NULL)""",
-                (mid,mandate.current_revision,row[0])).fetchone()
+            completed=db.jobs.received_event(mid, mandate.current_revision, row[0])
             if not completed:self.core.event_router()._route_one(row[0])
 
     def discover(self, loader=None):
+        if getattr(self.store, "source_gateway", None):
+            from ..data_plane.discovery import discover
+            return discover(self.core)
         # 仅一个到期来源；先持久占据时间槽，网络调用不占事务。异常可见且有退避。
         now=self.core.repo.clock()
         with self.store.transaction():
-            db=self.store._connect()
-            candidates=db.execute("SELECT DISTINCT m.mandate_id,m.principal_id,r.scope_json,r.contact_policy_json FROM mandates m JOIN mandate_revisions r ON r.mandate_id=m.mandate_id AND r.revision=m.current_revision WHERE m.status='tracking'").fetchall()
+            db=self.store.repositories
+            candidates=db.discovery.tracked()
             selected=None
             for row in candidates:
                 if self.core.position_risk.reason(row['mandate_id']):continue
                 if json.loads(row['contact_policy_json']).get('mode', 'condition') != 'condition': continue
                 sc=json.loads(row['scope_json'])
                 if sc.get('operation') not in LEGACY_OPERATIONS | MARKET_OPERATIONS:continue
-                key=digest(sc);old=db.execute('SELECT checked_at FROM source_checks WHERE principal=? AND scope_key=?',(row['principal_id'],key)).fetchone()
+                key=digest(sc);old=db.discovery.checked_at(row['principal_id'], key)
                 interval=DISCOVERY_INTERVAL.get(sc['operation'],300)
                 if old and now-old[0]<interval:continue
                 if sc['operation'] in intraday.INTERVALS and self.quote_window(now) != 'open':
                     continue
                 selected=(row['principal_id'],sc,key)
-                db.execute("""INSERT INTO source_checks VALUES(?,?,?,'collecting','正在读取来源')
-                    ON CONFLICT(principal,scope_key) DO UPDATE SET checked_at=excluded.checked_at,
-                    status=CASE WHEN status='conflict' THEN status ELSE excluded.status END,
-                    detail=CASE WHEN status='conflict' THEN detail ELSE excluded.detail END""",
-                    (row['principal_id'],key,now));break
+                db.discovery.begin(row['principal_id'], key, now);break
         if selected is None:return {'checked':False}
         principal,sc,key=selected
         try:
@@ -149,7 +142,5 @@ class Sources:
             status=doc.get('status','error');detail=doc.get('reason','来源内容版本已保存')
         except Exception:status='error';detail='资料采集或入库失败，稍后重试'
         with self.store.transaction():
-            self.store._connect().execute("""UPDATE source_checks SET status=?,detail=?
-                WHERE principal=? AND scope_key=? AND status!='conflict' AND checked_at=?""",
-                (status,detail,principal,key,now))
+            self.store.repositories.discovery.finish(status, detail, principal, key, now)
         return {'checked':True,'status':status}

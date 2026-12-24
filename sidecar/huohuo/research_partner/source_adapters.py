@@ -31,7 +31,16 @@ def validate_quote_document(document, binding):
     if document.get('source') not in _QUOTE_SOURCES:
         raise Invalid('quote evidence source mismatch')
     from ..research import snapshot
-    expected=snapshot(binding,lambda _: (raw,document.get('source_url','')))
+    if document.get("schema_version") == 2:
+        from ..research import _finish_quote, number
+        code = binding["entity_id"].rsplit(":",1)[-1]
+        if raw.get("code") != code:
+            raise Invalid("报价证券不一致")
+        expected = _finish_quote({"limitations":[]},raw,"",source=document["source"],
+                                 name=raw.get("name") or code,price=number(raw.get("price")),
+                                 previous=number(raw.get("previous_close")),as_of=raw.get("as_of"))
+    else:
+        expected=snapshot(binding,lambda _: (raw,document.get('source_url','')))
     if (document.get('method')!='quote_delta_v1' or expected.get('status')!='ok'
             or expected.get('source')!=document.get('source')
             or expected.get('values')!=values or expected.get('data_as_of')!=document.get('data_as_of')):

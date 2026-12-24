@@ -111,6 +111,7 @@ class TypedSearchTests(unittest.TestCase):
 
     def test_all_public_sources_fail_is_not_empty(self):
         with patch.object(search,'suggest',side_effect=TimeoutError()), \
+             patch.object(search,'load_exchange_catalog',side_effect=TimeoutError()), \
              patch.object(search,'load_catalog',side_effect=TimeoutError()), \
              patch.object(search,'load_fund_catalog',side_effect=TimeoutError()):
             r=search.search('不存在的候选',now=1000)
@@ -132,6 +133,8 @@ class FundSearchIndexTests(unittest.TestCase):
     def setUp(self):
         search.reset_cache()
         self.addCleanup(search.reset_cache)
+        self.enterContext(patch.object(search, 'load_catalog', return_value=[{'code':'600519','name':'合成股票'}]))
+        self.enterContext(patch.object(search, 'load_exchange_catalog', side_effect=TimeoutError))
 
     def test_new_terms_only_build_identities_for_a_bounded_shortlist(self):
         rows = [{'基金代码': f'{i:06}', '基金简称': f'合成基金{i}号'} for i in range(1024, 0, -1)]
@@ -205,7 +208,11 @@ class FundSearchIndexTests(unittest.TestCase):
             self.assertEqual(load.call_count, 2)
             retry = expired + search.CATALOG_RETRY
             self.assertEqual(search.search('新名', now=retry)['candidates'][0]['code'], '000003')
-            self.assertEqual(search.search('原名', now=retry)['status'], 'empty')
+            # The replacement fund list no longer contains the old name. Other
+            # markets were unavailable, so this is not a market-wide negative.
+            old = search.search('原名', now=retry)
+            self.assertFalse(old['candidates'])
+            self.assertEqual(old['status'], 'unavailable')
             self.assertEqual(load.call_count, 3)
 
 

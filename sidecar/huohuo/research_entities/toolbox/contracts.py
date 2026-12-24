@@ -51,6 +51,9 @@ class ToolResult(_Model):
     authorization: AuthorizationStatus = "not_required"
     # 命中本地缓存时保留原始 fetched_at，并显式标记，避免被当作新抓取。
     cache_hit: bool = False
+    # Program-only inputs of the historical close summary, before the table
+    # limit. Never serialize these into chat, replay or exported records.
+    summary_close_dates: list[str] = Field(default_factory=list, exclude=True)
 
     @property
     def record_count(self) -> int:

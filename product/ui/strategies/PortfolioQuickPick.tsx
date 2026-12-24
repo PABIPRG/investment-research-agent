@@ -1,5 +1,5 @@
 import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useInvestment } from '../investment/useInvestment.js'
 import type { SearchResult } from '../investment/search-model.js'
 import type { Security } from '../investment/types.js'
@@ -11,6 +11,7 @@ import {
   resolveQuickCandidate,
   toQuickItems,
   type PortfolioQuickItem,
+  type BasketScope,
 } from './portfolio-quick-pick.js'
 import css from './MultiSecurityPicker.module.css'
 
@@ -18,14 +19,14 @@ export function PortfolioQuickPick({
   selected,
   maximum,
   disabled,
-  stocksOnly,
+  scope,
   onAdd,
   onRemove,
 }: {
   selected: readonly Security[]
   maximum: number
   disabled: boolean
-  stocksOnly: boolean
+  scope: BasketScope
   onAdd: (security: Security) => void
   onRemove: (code: string) => void
 }) {
@@ -48,6 +49,14 @@ export function PortfolioQuickPick({
     if (holdings.length === 0 && watchlist.length > 0) setSource('watchlist')
   }, [facts, holdings.length, watchlist.length, userPickedSource])
 
+  const stocksOnly = scope !== '固定篮子'
+  const pending = useRef<AbortController>()
+  useLayoutEffect(() => {
+    setPendingCode(undefined)
+    setNotice('')
+    return () => pending.current?.abort()
+  }, [scope, selected])
+
   const selectedCodes = new Set(selected.map((item) => item.code))
   const atLimit = selected.length >= maximum
   const items = source === 'holdings' ? holdings : watchlist
@@ -61,19 +70,26 @@ export function PortfolioQuickPick({
     }
     if (atLimit || pendingCode) return
     if (stocksOnly && isNonStockItem(item)) {
-      setNotice(`${item.label}（${item.ticker}）为基金或非 A 股标的，动态资产池仅支持沪深 A 股。`)
+      setNotice(`${item.label}（${item.ticker}）不能加入${scope}，请选择沪深 A 股。`)
       return
     }
+    const task = new AbortController()
+    pending.current = task
     setPendingCode(item.ticker)
     try {
-      const result = await request<SearchResult>('security-search', { query: item.ticker })
-      const resolved = resolveQuickCandidate(item, result, stocksOnly)
+      const result = await request<SearchResult>(
+        'security-search',
+        { query: item.ticker },
+        task.signal,
+      )
+      if (task.signal.aborted) return
+      const resolved = resolveQuickCandidate(item, result, scope)
       if (resolved.security) onAdd(resolved.security)
       else if (resolved.error) setNotice(resolved.error)
     } catch (e) {
-      setNotice(errorText(e))
+      if (!task.signal.aborted) setNotice(errorText(e))
     } finally {
-      setPendingCode(undefined)
+      if (!task.signal.aborted) setPendingCode(undefined)
     }
   }
 
@@ -165,7 +181,7 @@ export function PortfolioQuickPick({
                         }
                         title={
                           blocked
-                            ? '动态资产池仅支持沪深 A 股'
+                            ? scope + '仅支持沪深 A 股'
                             : picked
                               ? `点击移除 ${item.label}`
                               : `加入 ${item.label}（${item.ticker}）`

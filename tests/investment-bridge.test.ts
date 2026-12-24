@@ -41,8 +41,9 @@ test('账户查询固定GET注入主体凭据，不允许参数覆盖或写操�
  try{
   let calls=0
   globalThis.fetch=async(url,init)=>{
-   calls++;assert.equal(String(url),'http://127.0.0.1:18620/investment/account')
-   assert.equal(init?.method,'GET');assert.equal((init?.headers as any).Authorization,'Bearer test-token')
+   calls++;assert.equal(String(url),'http://127.0.0.1:18620/investment/account'+(calls===2?'/chat':''))
+   assert.equal(init?.method,calls===2?'POST':'GET');assert.equal((init?.headers as any).Authorization,'Bearer test-token')
+   if(calls===2)assert.deepEqual(JSON.parse(String(init?.body)),{session_id:'test'})
    return Response.json({fact_version:0,holdings_count:0,market_value:{value:0,status:'ok'}})
   }
   const bridge=createInvestmentBridge('http://127.0.0.1:18620','test-token')

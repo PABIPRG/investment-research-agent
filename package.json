@@ -63,6 +63,7 @@
     "tools:check": "node scripts/generate-research-tools.mjs --check && node scripts/generate-entity-presentation.mjs --check",
     "pack:release": "npm run check && npm run build && npm run plugin:pack",
     "smoke:skills": "node scripts/smoke-skills.mjs",
+    "verify:strategies": "node scripts/verify-strategies.mjs",
     "handoff": "node scripts/export-handoff.mjs",
     "public:repo": "npm run handoff && node scripts/prepare-public-repo.mjs",
     "check:ui": "node scripts/check-ui-source.mjs",
@@ -105,6 +106,7 @@
     "@types/react": "18.3.26",
     "esbuild": "0.25.11",
     "lucide-static": "1.88.0",
+    "playwright-core": "1.58.2",
     "prettier": "3.6.2",
     "typescript": "5.9.3"
   },

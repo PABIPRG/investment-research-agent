@@ -468,8 +468,8 @@ test('a file switch failure reverses prior moves, leaves no half-installed profi
   assert.equal((await f.migrate()).status, 'migrated')
 })
 
-function trialTarget(f, keepRecords = false) {
-  install(f.target, 'huohuo', current)
+function trialTarget(f, keepRecords = false, trialRelease = current) {
+  install(f.target, 'huohuo', trialRelease)
   mkdirSync(f.data)
   const config = {
     ...f.config,
@@ -479,7 +479,7 @@ function trialTarget(f, keepRecords = false) {
     workspace: join(f.data, 'workspace'),
   }
   write(join(f.data, 'instance.json'), config)
-  write(join(f.data, 'active-release.json'), { release: current, environment: hash('trial') })
+  write(join(f.data, 'active-release.json'), { release: trialRelease, environment: hash('trial') })
   mkdirSync(config.workspace)
   mkdirSync(join(f.data, 'conversation-workspace'))
   writeFileSync(join(f.data, 'conversation-workspace/preserve'), 'host-owned workspace')
@@ -495,6 +495,143 @@ function trialTarget(f, keepRecords = false) {
   }
   return config
 }
+
+const stampFile = '.business.sqlite3.sources-current'
+const bootStamp = 'abcd'.repeat(8)
+
+function sourceRelease(base) {
+  const migrations = { ...base.migrations }
+  const statements = []
+  for (const name of ['034_source_checkpoint', '035_source_agreements']) {
+    const sql = readFileSync(`sidecar/huohuo/research_partner/migrations/${name}.sql`, 'utf8')
+    migrations[name + '.sql'] = hash(sql)
+    statements.push(sql, `INSERT INTO schema_migrations VALUES ('${name}')`)
+  }
+  const content = { version: base.version, files: base.files, migrations }
+  const component = { format: 1, ...content, id: hash(JSON.stringify(content)) }
+  return { component, statements }
+}
+
+function initializeSources(directory, statements, stamp, extra = '') {
+  const db = new DatabaseSync(join(directory, 'business.sqlite3'))
+  try {
+    for (const sql of statements) db.exec(sql)
+    db.prepare("INSERT INTO data_source_checkpoint VALUES (1,?,'')").run(stamp)
+    if (extra) db.exec(extra)
+  } finally {
+    db.close()
+  }
+  writeFileSync(join(directory, stampFile), stamp)
+}
+
+test('a fresh V1.5 trial has no user records and never lends its local stamp to the incoming database', async (t) => {
+  const f = fixture(t)
+  const { component, statements } = sourceRelease(current)
+  trialTarget(f, false, component)
+  initializeSources(f.data, statements, bootStamp)
+  const result = await f.migrate({ release: { ...release, id: component.id } })
+  assert.equal(result.status, 'migrated')
+  assert.equal(existsSync(join(f.data, stampFile)), false)
+  assert.equal(read(join(f.data, 'instance.json')).principal, f.config.principal)
+})
+
+test('an initialized trial still rejects real source data, stale checkpoints and damaged boot records', async (t) => {
+  const { component, statements } = sourceRelease(current)
+  for (const extra of [
+    "INSERT INTO data_source_review VALUES ('person','connection')",
+    "UPDATE data_source_checkpoint SET epoch='restored'",
+    'UPDATE data_source_checkpoint SET stamp=lower(hex(randomblob(16)))',
+    "UPDATE data_source_signer SET secret=x'01'",
+    "INSERT INTO notification_receipts VALUES ('important','unknown')",
+    "CREATE TABLE private_records(id TEXT); INSERT INTO private_records VALUES ('keep')",
+  ]) {
+    const f = fixture(t)
+    const trial = trialTarget(f, false, component)
+    initializeSources(f.data, statements, bootStamp, extra)
+    const before = hash(readFileSync(trial.database))
+    await assert.rejects(f.migrate({ release: { ...release, id: component.id } }), /空库/)
+    assert.equal(hash(readFileSync(trial.database)), before)
+    assert.equal(read(join(f.data, 'instance.json')).principal, trial.principal)
+  }
+})
+
+test('a local profile move preserves the existing checkpoint without repairing a mismatch', async (t) => {
+  const { component, statements } = sourceRelease(current)
+  for (const local of [bootStamp, 'ef01'.repeat(8)]) {
+    const f = fixture(t)
+    trialTarget(f, false, component)
+    initializeSources(f.data, statements, '4321'.repeat(8))
+    const old = sourceRelease(legacy)
+    install(f.web, 'web', old.component)
+    write(join(f.old, 'active-release.json'), { release: old.component, environment: hash('env') })
+    initializeSources(f.old, old.statements, bootStamp)
+    writeFileSync(join(f.old, stampFile), local)
+    const result = await f.migrate({ release: { ...release, id: component.id } })
+    assert.equal(result.status, 'migrated')
+    assert.equal(readFileSync(join(f.data, stampFile), 'utf8'), local)
+    const db = new DatabaseSync(join(f.data, 'business.sqlite3'), { readOnly: true })
+    try {
+      assert.equal(db.prepare('SELECT stamp FROM data_source_checkpoint').get().stamp, bootStamp)
+    } finally {
+      db.close()
+    }
+  }
+})
+
+const artifacts = '.huohuo-deliverables'
+
+test('the migration keeps managed files alongside their database receipts', async (t) => {
+  const f = fixture(t)
+  trialTarget(f)
+  const path = join(artifacts, 'report')
+  mkdirSync(join(f.old, path), { recursive: true })
+  writeFileSync(join(f.old, path, 'report.csv'), 'id,value\n1,2')
+  write(join(f.old, path, 'manifest.json'), { id: 'report' })
+  assert.equal((await f.migrate()).status, 'migrated')
+  for (const name of ['manifest.json', 'report.csv']) {
+    const copy = join(f.data, path, name)
+    assert.deepEqual(readFileSync(copy), readFileSync(join(f.old, path, name)))
+    if (process.platform !== 'win32') assert.equal(statSync(copy).mode & 0o777, 0o600)
+  }
+})
+
+test('a trial with files, a linked artifact or a late report edit blocks the switch', async (t) => {
+  for (const reason of ['occupied', 'link', 'edited', 'added', 'removed']) {
+    if (reason === 'link' && process.platform === 'win32') continue
+    const f = fixture(t)
+    trialTarget(f)
+    const dir = join(f.old, artifacts)
+    const file = join(dir, 'report')
+    mkdirSync(dir)
+    writeFileSync(file, 'initial')
+    if (reason === 'occupied') {
+      mkdirSync(join(f.data, artifacts))
+      writeFileSync(join(f.data, artifacts, 'keep'), 'previous')
+    }
+    if (reason === 'link') symlinkSync(f.config.database, join(dir, 'unsafe'))
+    await assert.rejects(
+      () =>
+        f.migrate({
+          run(args, cwd) {
+            const result = f.run(args, cwd)
+            if (args.includes('remove')) {
+              if (reason === 'edited') writeFileSync(file, 'updated')
+              if (reason === 'added') writeFileSync(join(dir, 'extra'), 'new')
+              if (reason === 'removed') rmSync(file)
+            }
+            return result
+          },
+        }),
+      undefined,
+      reason,
+    )
+    assert.equal(existsSync(join(f.web, 'node_modules', name)), true)
+    if (reason === 'occupied') {
+      assert.equal(readFileSync(join(f.data, artifacts, 'keep'), 'utf8'), 'previous')
+    }
+  }
+})
+
 test('a previously launched empty trial can receive old data without replacing DSH workspace files', async (t) => {
   const f = fixture(t)
   const empty = trialTarget(f)

@@ -33,7 +33,13 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
     return {ok:true,data:await api('/notifications/attention/respond',e,{...a,request_key:requestKey(e,'attention-response')})}
   },true),
   businessTool('read_notification_settings','读取脱敏通知配置、渠道是否配置和静默时段；不读取密钥，不证明真实送达。',{},[],async(_a,e)=>({ok:true,data:publicSettings(await api('/notifications/config',e))})),
-  businessTool('list_notification_deliveries','读取当前用户投递状态和回访委托引用。accepted 不等于 delivered，unknown 不能自动重发。',{},[],async(_a,e)=>({ok:true,data:await api('/notifications',e)})),
+  businessTool('list_notification_deliveries','读取当前用户投递状态和回访委托引用。需要研究理由时用 get_mandate。accepted 不等于 delivered，unknown 不能自动重发。',{},[],async(_a,e)=>{
+    const {items}=await api('/notifications',e)
+    // Delivery status is independent of the right to read the underlying research.
+    const fields=['decision_id','research_decision_id','kind','mandate_id','source_id','channel','status','attempts','updated_at','source_status']
+    return {ok:true,data:{items:items.map((item:Record<string,unknown>)=>
+      Object.fromEntries(fields.filter(k=>Object.hasOwn(item,k)).map(k=>[k,item[k]])))}}
+  }),
   businessTool('update_notification_preferences','修改提醒开关、已配置渠道、时区和每日静默；程序读取前值并要求真实用户确认。现有和新委托统一按此配置联系，不发送测试消息，不接受密钥和接收目标。',{
    expected_revision:versionField,enabled:{type:'boolean'},channels:channelsField,timezone:{type:'string',minLength:1,maxLength:100},quiet_hours:{anyOf:[{type:'null'},{type:'object',properties:{start:{type:'string',pattern:'^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'},end:{type:'string',pattern:'^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'}},required:['start','end'],additionalProperties:false}]}
   },['expected_revision','enabled','channels','timezone','quiet_hours'],async(a,e)=>{

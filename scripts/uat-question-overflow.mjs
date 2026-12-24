@@ -39,6 +39,9 @@ try {
     await page.emulateMedia({ colorScheme })
     for (const [width, height] of [[1440, 900], [1024, 768], [768, 900], [390, 844], [1024, 500], [390, 500]]) {
       await page.setViewportSize({ width, height })
+      // Chrome reports the new visualViewport one frame before DSH receives
+      // resize. Check its first rendered layout, without scrolling any button.
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
       const heading = card().getByRole('region', { name: '问题全文' })
       await heading.waitFor()
       await page.waitForFunction(() => {

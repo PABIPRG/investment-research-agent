@@ -10,8 +10,8 @@ test('一次性列表按绑定关系筛选，状态与分页可组合，其他�
   for (const category of ['mandate', '', null, 0]) assert.throws(()=>executionListQuery({category}))
 })
 test('聊天和页面使用同一分页参数，旧的空参数调用继续可用',async()=>{
- const previous=globalThis.fetch,urls:string[]=[]
- globalThis.fetch=async(input)=>{urls.push(String(input));return Response.json({executions:[],limit:50,has_more:false,next_cursor:null})}
+ const previous=globalThis.fetch,urls:string[]=[],sessions:(string|null)[]=[]
+ globalThis.fetch=async(input,init)=>{sessions.push(new Headers(init?.headers).get('X-Huohuo-Chat-Session'));urls.push(String(input));return Response.json({executions:[],limit:50,has_more:false,next_cursor:null})}
  try{
   const tool=createChatTools('http://127.0.0.1:99','private').find(t=>t.name==='list_research')!
   const ctx={agent:{session:{id:'session'}},callId:'read',signal:new AbortController().signal} as any
@@ -23,6 +23,7 @@ test('聊天和页面使用同一分页参数，旧的空参数调用继续可�
   assert.ok(urls[2].endsWith('/executions?status=failed&before='+id))
   for(const args of [{status:'all'},{before:'../worker'},{principal:'other'},{status:null}])await assert.rejects(tool.execute(args,ctx))
   assert.equal(urls.length,3)
+  assert.deepEqual(sessions,['session','session',null])
   assert.equal(executionListQuery({}),'')
  }finally{globalThis.fetch=previous}
 })

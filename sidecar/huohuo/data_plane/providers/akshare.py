@@ -19,6 +19,7 @@ from ..contracts import (
     ProviderUnavailableError,
 )
 from ..isolation import run_isolated_module
+from ..disclosures import cninfo_kwargs
 from .common import builtin_meta, normalize_ohlcv_records
 
 WORKER_MODULE = "huohuo.data_plane.akshare_worker"
@@ -27,6 +28,9 @@ _ADJUST_MAP = {"none": "", "qfq": "qfq", "hfq": "hfq"}
 
 
 def _default_caller(payload: dict[str, Any]) -> dict[str, Any]:
+    from ..transport import active, guarded_worker
+    if active():
+        return guarded_worker("akshare",payload)
     return run_isolated_module(WORKER_MODULE, payload)
 
 
@@ -109,6 +113,9 @@ class AkShareProvider:
             ("stock_zh_a_hist", {"symbol": symbol, "period": "daily", "adjust": adjust}),
         )
         for function, kwargs in attempts:
+            upstream = "sina" if function == "stock_zh_a_daily" else "eastmoney"
+            if request.upstream and request.upstream != upstream:
+                continue
             if start is not None:
                 kwargs["start_date"] = start
             if end is not None:
@@ -188,7 +195,10 @@ class AkShareProvider:
             symbol=request.symbol,
             asset_class=request.asset_class,
             adjustment=request.adjustment,
-            source_endpoint="akshare:daily",
+            source_endpoint=("akshare:daily" if not request.upstream else "akshare:" + (
+                "index_zh_a_hist" if request.asset_class == "index" else
+                "fund_etf_hist_sina" if request.asset_class == "etf" else
+                "stock_zh_a_daily" if request.upstream == "sina" else "stock_zh_a_hist")),
             observed_at=datetime.now(timezone.utc).isoformat(),
             raw_meta={"adjustment": request.adjustment},
         )
@@ -235,7 +245,8 @@ class AkShareProvider:
                 f"AKShare 不支持能力 {request.capability}", provider_id=provider_id
             )
         symbol = self._require_a_share(request, f"AKShare {request.capability}")
-        records = self._call(functions[request.capability], {"symbol": symbol})
+        kwargs = cninfo_kwargs(request, symbol) if request.capability == "announcements" else {"symbol": symbol}
+        records = self._call(functions[request.capability], kwargs)
         return DataResponse(
             provider_id=provider_id,
             tier=self.meta.tier,
@@ -252,6 +263,9 @@ class AkShareProvider:
         provider_id = self.meta.provider_id
         failures: dict[str, str] = {}
         for function in ("stock_info_global_em", "stock_info_global_cls"):
+            upstream = "eastmoney" if function == "stock_info_global_em" else "cls"
+            if request.upstream and request.upstream != upstream:
+                continue
             try:
                 records = self._call(function, {})
             except Exception as exc:
@@ -275,6 +289,22 @@ class AkShareProvider:
         )
 
     def fetch(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:
+        if request.capability == "intraday_ohlcv":
+            from .strategy import minutes
+            return minutes(self,request)
+        if request.capability == "sector_membership":
+            from .strategy import constituents
+            return constituents(self,request)
+        if request.capability == "financial_summary" and request.upstream == "eastmoney":
+            from .statements import fetch
+            return fetch(self.meta, request)
+        if request.capability in ("research_table", "hk_quote"):
+            from ..research_readers import read
+            return read(self, request)
+        if request.upstream and (request.capability == "market_scan" or
+                (request.capability in ("news","quote_snapshot") and request.params.get("normalized"))):
+            from .sections import section
+            return section(self.meta,request)
         if request.capability in ("daily_ohlcv", "index_daily"):
             return self._daily(request)
         if request.capability == "quote_snapshot":

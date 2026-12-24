@@ -238,6 +238,23 @@
 .facts > div {
   display: contents;
 }
+.revisionValues {
+  margin: 0;
+}
+.revisionValues > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-top: 4px;
+}
+.revisionValues dt {
+  color: var(--hh-muted);
+}
+.revisionValues dd {
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
 .notice {
   display: flex;
   flex-wrap: wrap;

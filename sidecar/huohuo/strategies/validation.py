@@ -85,6 +85,16 @@ def check_identities(securities, *, allow_saved=False):
         current=security_binding({'code':item['code'],'name':item['name'],**({} if item.get('source_evidence')==[{'provider':'existing_gazetteer'}] else {'security':ref})},saved=item if allow_saved else None)
         if current['identity_version']!=item['identity_version']:raise Conflict('证券身份已变化，请重新预览')
 
+def check_selection(strategy, *, allow_saved=True):
+    # Board members are verified together by membership_inputs against the sealed list.
+    if not strategy: return
+    items = strategy.get('securities') or []
+    if strategy.get('definition_version') == 2:
+        check_identities(items, allow_saved=allow_saved)
+    elif strategy.get('kind') == 'composable' and not strategy.get('universe'):
+        check_identities([s for s in items if 'identity_version' in s], allow_saved=allow_saved)
+
+
 def _resolve_fixed_securities(securities, *, bindings=None):
     if not isinstance(securities,list) or not 1<=len(securities)<=3:raise Invalid('固定篮子策略限 1–3 只沪深A股或股票型ETF')
     if bindings is None:
@@ -141,7 +151,7 @@ def _plugin_definition(payload, plugin_manifest, *, bindings=None):
             'gene':{'kind':semantic['kind'],'params':normalized,'symbols':semantic['symbols'],
                     'direction':payload['direction'],'plugin_ref':plugin_ref}}
 
-def _composable_definition(payload):
+def _composable_definition(payload, *, bindings=None):
     """可组合规则沿用有界表达式与原始代码边界，不伪装成六模板或策略插件。"""
     exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids','rule','universe'))
     name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
@@ -151,8 +161,22 @@ def _composable_definition(payload):
     rule,normalized=normalize_rule(payload['rule'],payload['params'])
     securities=payload['securities']
     if not isinstance(securities,list) or not 1<=len(securities)<=300:raise Invalid('每项组合策略限 1–300 只沪深 A 股')
+    from ..investment.instruments import instrument
+    selected=[]
+    allowed={b['code'] for b in bindings} if bindings is not None else None
     for item in securities:
-        exact(item,('code','name'));ticker(item['code']);text(item['name'],'证券名称',80)
+        exact(item,('code','name'),() if 'universe' in payload else ('security',))
+        text(item['name'],'证券名称',80)
+        if instrument(item['code'])['asset_type']!='stock':raise Invalid('组合条件仅支持沪深 A 股，ETF 请使用固定篮子')
+        if allowed is not None and item['code'] not in allowed:raise Invalid('派生证券超出已授权范围')
+        if 'security' not in item:
+            # Bare codes from old definitions are bound by prepare in a managed instance.
+            selected.append(item)
+        else:
+            bound=security_binding(item)
+            if bound['attributes']['asset_type']!='stock':raise Invalid('组合条件仅支持沪深 A 股')
+            selected.append(bound)
+    securities=selected
     if len({item['code'] for item in securities})!=len(securities):raise Invalid('证券不能重复')
     securities=sorted(securities,key=lambda item:item['code'])
     semantic={'kind':'composable','params':normalized,'symbols':[item['code'] for item in securities],'direction':payload['direction'],'rule':rule}
@@ -264,6 +288,20 @@ def validate(action,payload,today,*,plugin_manifest=None):
     return payload.copy()
 
 
+def membership_issue(band, action, start=None, end=None):
+    """The same membership interval governs confirmation, execution and scheduling."""
+    if not band:
+        return None
+    if action == "shadow" and not band.get("future_shadow"):
+        return "这是历史时点的固定名单，不能直接用于当前影子跟踪，请另建当前板块策略"
+    if action == "backtest":
+        if not band.get("historical_backtest"):
+            return f"“{band['canonical_name']}”只有 {band['as_of']} 的当前快照，没有历史时点成分，不能用当前名单回测过去"
+        if not (start and end and band['valid_from'] <= start <= end <= band['valid_to']):
+            return f"该固定成分只对 {band['valid_from']} 至 {band['valid_to']} 有效，请调整回测日期"
+    return None
+
+
 def check_scope(docs, strategy_id=None):
     values=[docs.get('strategies',strategy_id)] if strategy_id else docs.all('strategies').values()
     for value in values:
@@ -339,7 +377,7 @@ def definition(payload, *, bindings=None, plugin_manifest=None):
     for key in policy_keys:
         if key in payload and type(payload[key]) is not bool:raise Invalid('策略执行开关无效')
     if payload.get('kind')=='composable':
-        value=_composable_definition({k:v for k,v in payload.items() if k not in policy_keys})
+        value=_composable_definition({k:v for k,v in payload.items() if k not in policy_keys},bindings=bindings)
         value['execution_policy']={key:payload.get(key,True) is True for key in policy_keys}
         return value
     if plugin_manifest is not None and not plugin_manifest.get('legacy_kind') and payload.get('asset_pool') is not None:

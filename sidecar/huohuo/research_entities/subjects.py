@@ -1,6 +1,7 @@
 """按已解析的标准实体身份归并讨论对象；保留原文提及，不合并实体主数据。"""
 import re
 from .models import DiscussionSubject, EntityMention
+from .normalizer import security_code_token
 
 
 def discussion_subjects(mentions: list[EntityMention], raw_query: str = "") -> list[DiscussionSubject]:
@@ -43,7 +44,7 @@ def discussion_subjects(mentions: list[EntityMention], raw_query: str = "") -> l
             if len(left.mention_ids) == len(right.mention_ids) == 1:
                 a, b = by_id[left.mention_ids[0]], by_id[right.mention_ids[0]]
                 adjacent = re.fullmatch(r"[\s（(]*", raw_query[a.end_offset:b.start_offset]) is not None
-                name_code = bool(re.fullmatch(r"\d{6}(?:\.(?:SH|SZ|BJ))?", a.raw_text, re.I)) != bool(re.fullmatch(r"\d{6}(?:\.(?:SH|SZ|BJ))?", b.raw_text, re.I))
+                name_code = security_code_token(a.raw_text) != security_code_token(b.raw_text)
                 if adjacent and name_code and left.primary_entity_id and right.primary_entity_id and left.primary_entity_id != right.primary_entity_id:
                     result[index:index + 2] = [DiscussionSubject(
                         subject_id=left.subject_id, mention_ids=left.mention_ids + right.mention_ids,

@@ -99,112 +99,124 @@ export function PositionRiskPlans({
           </div>
         </details>
       </FieldGroup>
-      {view.plans.map((plan) => (
-        <FieldGroup
-          key={plan.ticker}
-          title={`${recordedName(facts, plan.ticker)}（${plan.ticker}）`}
-          titleExtra={
-            <span className={cards.planMeta}>
-              <span className={cards.planSource}>
-                {plan.source === 'override' ? '单仓覆盖' : '继承全局'}
-              </span>
-              <StatusTag
-                tone={
-                  plan.status === 'active'
-                    ? 'active'
-                    : ['paused', 'ended', 'inactive'].includes(plan.status)
-                      ? 'muted'
-                      : 'warn'
-                }
-              >
-                {riskStatus[plan.status] || plan.status}
-              </StatusTag>
-            </span>
-          }
-          actions={
-            <>
-              <button onClick={() => setEdit({ operation: 'override', ticker: plan.ticker })}>
-                设置单仓覆盖
-              </button>
-              {plan.source === 'override' && (
-                <button
-                  onClick={() => setEdit({ operation: 'remove_override', ticker: plan.ticker })}
+      {view.plans.map((plan) =>
+        plan.status === 'unsupported' ? (
+          <FieldGroup
+            key={plan.ticker}
+            title={`${recordedName(facts, plan.ticker)}（${plan.ticker}）`}
+            titleExtra={<StatusTag tone="muted">暂不支持价格提醒</StatusTag>}
+          >
+            <p className={ui.muted}>持仓数量和成本照常记录，尚未为该市场建立自动价格提醒。</p>
+          </FieldGroup>
+        ) : (
+          <FieldGroup
+            key={plan.ticker}
+            title={`${recordedName(facts, plan.ticker)}（${plan.ticker}）`}
+            titleExtra={
+              <span className={cards.planMeta}>
+                <span className={cards.planSource}>
+                  {plan.source === 'override' ? '单仓覆盖' : '继承全局'}
+                </span>
+                <StatusTag
+                  tone={
+                    plan.status === 'active'
+                      ? 'active'
+                      : ['paused', 'ended', 'inactive'].includes(plan.status)
+                        ? 'muted'
+                        : 'warn'
+                  }
                 >
-                  删除覆盖，继承全局
+                  {riskStatus[plan.status] || plan.status}
+                </StatusTag>
+              </span>
+            }
+            actions={
+              <>
+                <button onClick={() => setEdit({ operation: 'override', ticker: plan.ticker })}>
+                  设置单仓覆盖
                 </button>
-              )}
-            </>
-          }
-        >
-          {plan.basis_changed && (
-            <div className={ui.notice} role="status">
-              <p>持仓成本已有变动，原目标价保持不变；如需按新成本重新计算，请点击重新开启。</p>
-            </div>
-          )}
-          {plan.errors?.map((message, i) => (
-            <div className={ui.notice} role="status" key={i}>
-              <p>{message}</p>
-            </div>
-          ))}
-          <div className={cards.targets}>
-            {(['take_profit', 'stop_loss'] as TargetKind[]).map((kind) => {
-              const target = plan.targets[kind]
-              return (
-                <div key={kind} className={cards.targetCard}>
-                  <div className={cards.targetHead}>
-                    <div className={cards.targetTitleGroup}>
-                      <strong>{targetNames[kind]}</strong>
-                      {target && (
-                        <StatusTag
-                          tone={
-                            target.status === 'active'
-                              ? 'active'
-                              : ['paused', 'ended', 'inactive'].includes(target.status)
-                                ? 'muted'
-                                : 'warn'
-                          }
-                        >
-                          {riskStatus[target.status] || target.status}
-                        </StatusTag>
-                      )}
-                    </div>
-                    {target && (
-                      <InfoTip
-                        text={`当前为第 ${target.generation} 版目标；重新开启后，旧目标将失效。`}
-                        label={`${targetNames[kind]}生效信息`}
-                        align="end"
-                      />
-                    )}
-                  </div>
-                  {target ? (
-                    <>
-                      <div className={cards.targetMetric}>
-                        <span className={cards.targetValue}>{fmt(target.resolved_price)} 元</span>
-                        <span className={cards.targetBasis}>
-                          基准成本 {fmt(target.basis_cost)} 元
-                        </span>
-                      </div>
-                      <div className={cards.targetActions}>
-                        <button
-                          onClick={() => setEdit({ operation: 'rearm', ticker: plan.ticker, kind })}
-                          disabled={plan.status !== 'active'}
-                        >
-                          重新开启{targetNames[kind]}
-                        </button>
-                        {visit && (
-                          <button onClick={() => visit(target.mandate_id)}>查看对应委托</button>
+                {plan.source === 'override' && (
+                  <button
+                    onClick={() => setEdit({ operation: 'remove_override', ticker: plan.ticker })}
+                  >
+                    删除覆盖，继承全局
+                  </button>
+                )}
+              </>
+            }
+          >
+            {plan.basis_changed && (
+              <div className={ui.notice} role="status">
+                <p>持仓成本已有变动，原目标价保持不变；如需按新成本重新计算，请点击重新开启。</p>
+              </div>
+            )}
+            {plan.errors?.map((message, i) => (
+              <div className={ui.notice} role="status" key={i}>
+                <p>{message}</p>
+              </div>
+            ))}
+            <div className={cards.targets}>
+              {(['take_profit', 'stop_loss'] as TargetKind[]).map((kind) => {
+                const target = plan.targets[kind]
+                return (
+                  <div key={kind} className={cards.targetCard}>
+                    <div className={cards.targetHead}>
+                      <div className={cards.targetTitleGroup}>
+                        <strong>{targetNames[kind]}</strong>
+                        {target && (
+                          <StatusTag
+                            tone={
+                              target.status === 'active'
+                                ? 'active'
+                                : ['paused', 'ended', 'inactive'].includes(target.status)
+                                  ? 'muted'
+                                  : 'warn'
+                            }
+                          >
+                            {riskStatus[target.status] || target.status}
+                          </StatusTag>
                         )}
                       </div>
-                    </>
-                  ) : (
-                    <p className={ui.muted}>尚未激活此目标。</p>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </FieldGroup>
-      ))}
+                      {target && (
+                        <InfoTip
+                          text={`当前为第 ${target.generation} 版目标；重新开启后，旧目标将失效。`}
+                          label={`${targetNames[kind]}生效信息`}
+                          align="end"
+                        />
+                      )}
+                    </div>
+                    {target ? (
+                      <>
+                        <div className={cards.targetMetric}>
+                          <span className={cards.targetValue}>{fmt(target.resolved_price)} 元</span>
+                          <span className={cards.targetBasis}>
+                            基准成本 {fmt(target.basis_cost)} 元
+                          </span>
+                        </div>
+                        <div className={cards.targetActions}>
+                          <button
+                            onClick={() =>
+                              setEdit({ operation: 'rearm', ticker: plan.ticker, kind })
+                            }
+                            disabled={plan.status !== 'active'}
+                          >
+                            重新开启{targetNames[kind]}
+                          </button>
+                          {visit && (
+                            <button onClick={() => visit(target.mandate_id)}>查看对应委托</button>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <p className={ui.muted}>尚未激活此目标。</p>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </FieldGroup>
+        ),
+      )}
       <PortfolioRiskPanel
         version={facts.version}
         visit={visit}

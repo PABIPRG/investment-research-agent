@@ -1,0 +1,136 @@
+.blocks {
+  min-width: 0;
+  margin-top: 12px;
+  padding: 12px 0;
+  border-block: 0.5px solid var(--dsw-alias-border-l2);
+}
+.heading > button:only-child {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 0 4px 0 0;
+  font: 14px/22px var(--dsw-font-family);
+}
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.services,
+.selection {
+  color: var(--hh-muted);
+  font: 12px/18px var(--dsw-font-family);
+}
+.count {
+  color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 86%, var(--hh-ink));
+  font-weight: 600;
+}
+.selection {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+.selection span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.selection > :first-child {
+  color: var(--hh-ink);
+}
+.selection summary {
+  cursor: pointer;
+  min-height: 22px;
+}
+.selection:has(details[open]) {
+  flex-basis: 100%;
+}
+.selection details span {
+  max-height: min(108px, 18dvh);
+  overflow: auto;
+  margin-block: 2px;
+}
+.heading,
+.block,
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 8px 12px;
+}
+.heading {
+  flex-wrap: wrap;
+}
+.heading h3 {
+  margin: 0;
+  font: 500 14px/22px var(--dsw-font-family);
+}
+.block,
+.option {
+  padding: 12px 0;
+  font: 14px/22px var(--dsw-font-family);
+}
+.block button {
+  flex: none;
+}
+.block {
+  scroll-margin-block: 12px;
+}
+.block + .block,
+.option + .option {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+.block:last-child {
+  padding-bottom: 4px;
+}
+.option {
+  position: relative;
+  cursor: pointer;
+  scroll-margin-block-start: 128px;
+}
+.option input {
+  scroll-margin-block-start: inherit;
+}
+.option:has(:checked) .title {
+  font-weight: 500;
+}
+.search {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: var(--hh-surface);
+  padding: 2px 0 4px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+.search p {
+  margin: 10px 0 6px;
+}
+.empty {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--hh-muted);
+}
+@media (max-width: 600px) {
+  .search {
+    top: -16px;
+  }
+}
+@media (max-height: 460px) {
+  .search {
+    position: static;
+  }
+  .option {
+    scroll-margin-block-start: 0;
+  }
+}
+@media (hover: hover) {
+  .option:hover::before {
+    content: '';
+    position: absolute;
+    inset: 2px -8px;
+    border-radius: var(--hh-radius-md);
+    pointer-events: none;
+    background: var(--dsw-alias-interactive-bg-hover);
+    z-index: -1;
+  }
+}

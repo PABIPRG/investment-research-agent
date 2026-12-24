@@ -54,7 +54,7 @@ export function StrategyLifecycle({
             <strong>{strategyRuleSummary(s)}</strong>
             {s.rationale && <p>{s.rationale}</p>}
           </div>
-        ) : item.runningAction || item.actionCount ? (
+        ) : item.band === 'pending' ? null : item.runningAction || item.actionCount ? (
           <div>{item.statusText}</div>
         ) : showTrackBar ? (
           <div className={local.trackProgress}>

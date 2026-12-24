@@ -6,6 +6,7 @@ import { StrategyLifecycle } from './StrategyLifecycle.js'
 import { StrategyPositions } from './StrategyPositions.js'
 import { StrategyRoute } from './StrategyRoute.js'
 import { StrategyTrend } from './StrategyTrend.js'
+import { SimulationHistory } from './SimulationHistory.js'
 import { strategyRoute } from './strategy-route.js'
 import { backtestConclusion } from './strategy-records.js'
 import { pct, type Strategy, type StrategyView } from './model.js'
@@ -37,6 +38,8 @@ export function StrategyOverview({
   const current = strategyRoute(item)
   const { records, error, retry } = evolution
   const scheduled = !!(
+    !item.waitingForSource &&
+    (!view.automation?.source_members || item.simulation === 'active') &&
     view.automation?.enabled &&
     view.automation.strategy_ids.includes(s.id) &&
     view.automation.actions.includes('shadow')
@@ -45,13 +48,17 @@ export function StrategyOverview({
   const inlineProposal = item.nextAction === 'proposal' && !error && !!records && !records.total
   const recent = recentEvolution(item, latest, scheduled)
   const label =
-    item.band === 'stopped' && s.evolve?.state !== 'retired'
-      ? '停止原因'
-      : latest || item.band === 'stopped'
-        ? '最近进化'
-        : item.riskWarning || item.upgraded
-          ? '当前情况'
-          : '下一步'
+    s.universe && !s.universe.future_shadow
+      ? '历史回测'
+      : item.band === 'pending'
+        ? '模拟跟踪'
+        : item.band === 'stopped' && s.evolve?.state !== 'retired'
+          ? '停止原因'
+          : latest || item.band === 'stopped'
+            ? '最近进化'
+            : item.riskWarning || item.upgraded
+              ? '当前情况'
+              : '下一步'
   return (
     <>
       <div className={local.routePanel}>
@@ -66,10 +73,21 @@ export function StrategyOverview({
               {current ? `当前${item.stateLabel}` : item.stateLabel}
             </span>
           </summary>
-          <StrategyRoute
-            current={current}
-            evolved={!!latest || item.riskWarning || item.upgraded}
-          />
+          {s.universe ? (
+            <div className={local.latest}>
+              <span>{s.universe.historical_backtest ? '历史名单' : '当前名单'}</span>
+              <span>
+                {s.universe.historical_backtest
+                  ? `可回测区间为 ${s.universe.valid_from} 至 ${s.universe.valid_to}`
+                  : `仅跟踪 ${s.universe.as_of} 后的行情`}
+              </span>
+            </div>
+          ) : (
+            <StrategyRoute
+              current={current}
+              evolved={!!latest || item.riskWarning || item.upgraded}
+            />
+          )}
         </details>
         <div className={local.latest} data-latest-evolution aria-live="polite">
           <span>{inlineProposal ? '调整建议' : label}</span>
@@ -99,7 +117,8 @@ export function StrategyOverview({
           nextRun={scheduled ? view.automation?.next_at : undefined}
         />
       )}
-      {item.band === 'tracking' &&
+      {(!s.universe || s.universe.historical_backtest) &&
+        (item.band === 'tracking' || item.band === 'pending') &&
         ['insufficient', 'not_passed'].includes(s.verification_status) && (
           <p className={local.warningNotice}>
             <span>回测结果 · {backtestConclusion(s.verification_status)}</span>
@@ -130,6 +149,7 @@ export function StrategyOverview({
         </div>
       )}
       <StrategyTrend shadow={shadow} />
+      <SimulationHistory strategy={s} view={view} />
       {positions.length > 0 && <StrategyPositions strategy={s} positions={positions} />}
     </>
   )

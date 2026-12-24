@@ -8,6 +8,7 @@ from ..research_partner.sources import trigger
 from .configuration import document,selected,status,scope
 from .legacy import TARGET_KINDS,_resolved_price,suggestion_for_profile
 from .repository import Bindings
+from ..investment.listed import NO_PRICE_ALERT, is_listed_code
 
 def key_for(settings,code,kind):
     source,config=selected(settings,code)
@@ -32,7 +33,7 @@ class PositionRisk:
         self.bindings.deactivate(row['principal'],row['ticker'],row['kind'])
     def reconcile(self,principal,facts):
         settings=document(facts)
-        holdings={x['ticker']:x for x in facts['default'] if x['quantity']>0}
+        holdings={x['ticker']:x for x in facts['default'] if x['quantity']>0 and not is_listed_code(x['ticker'])}
         existing={(r['ticker'],r['kind']):r for r in self.bindings.all(principal)}
         for code in sorted(set(holdings)|{r['ticker'] for r in existing.values()}):
             source,config=selected(settings,code);holding=holdings.get(code)
@@ -65,7 +66,7 @@ class PositionRisk:
                            'fact_version':self.core.investment._load(principal)[0],'entity_source':'confirmed_investment_holding'},
                     idempotency_key='position:create:'+digest([principal,code,kind,config_key,generation])))
                 mid=view['mandate']['mandate_id']
-                self.store._connect().execute('INSERT INTO mandate_generation VALUES(?,0)',(mid,))
+                self.store.repositories.mandates.init_generation(mid)
                 self.bindings.put({'principal':principal,'ticker':code,'kind':kind,'config_key':config_key,'mandate_id':mid,
                     'basis_cost':basis_cost,'resolved_price':price,'generation':generation,'alive':1})
                 self.core.sources.catch_up(principal,mid)
@@ -94,6 +95,10 @@ class PositionRisk:
         plans=[]
         for holding in facts['default']:
             code=holding['ticker'];source,config=selected(settings,code);state=status(config,self.at());targets={};changed=False;errors=[]
+            if is_listed_code(code):
+                plans.append({'ticker':code,'name':holding.get('name'),'source':source,'status':'unsupported',
+                              'errors':[NO_PRICE_ALERT],'basis_changed':False,'targets':{}})
+                continue
             if state in ('active','scheduled') and (holding['cost_price'] is None or holding['cost_price']<=0):state='cost_unknown'
             for kind in TARGET_KINDS:
                 row=rows.get((code,kind))
@@ -117,6 +122,10 @@ class PositionRisk:
         settings=document(after);bindings=self.bindings.all(principal);effects=[]
         for code in sorted(set(previous)|set(current)):
             old,new=previous.get(code),current.get(code)
+            if is_listed_code(code):
+                if new and old != new:
+                    effects.append(f'{code}：{NO_PRICE_ALERT}')
+                continue
             if old==new:continue
             active=[r for r in bindings if r['ticker']==code and r['alive']]
             _,config=selected(settings,code)
@@ -132,9 +141,12 @@ class PositionRisk:
                         effects.append(f'{code}：已有绝对目标价与当前成本方向不符，本目标不激活；持仓事实仍可保存。');continue
                     effects.append(f"{code}：按已确认的持仓风险约定建立{'止盈' if kind=='take_profit' else '止损'}委托；激活成本 {new['cost_price']} 元、目标 {price} 元，仅应用内联系一次。")
         return effects
-    def alerts(self,principal):
+    def alerts(self,principal,*,chat=None):
+        from ..data_plane.mandate_reads import allowed
         result=[]
         for decision in self.bindings.decisions(principal):
+            if not allowed(self.store,decision['job_id'],chat=chat):
+                continue
             p=decision['position_risk'];label='止盈' if p['kind']=='take_profit' else '止损'
             result.append({'id':'risk-position:'+decision['decision_id'],'source':'position_plan','severity':'中' if p['kind']=='take_profit' else '高',
                 'title':p['ticker']+' '+label+'目标已触发','detail':decision['detail'] or f"激活成本 {p['basis_cost']} 元、目标 {p['resolved_price']} 元，已取得一次联系资格；实际投递请回查委托。",

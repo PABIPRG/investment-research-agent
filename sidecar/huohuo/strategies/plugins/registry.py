@@ -44,7 +44,7 @@ def _version_key(version: str) -> tuple:
 
 
 class StrategyPluginRegistry:
-    """一个实例对应一个业务 SQLite 库；plugins_dir 为可选的持久化目录。"""
+    """策略包登记在实例业务库，plugins_dir 为可选的文件目录。"""
 
     def __init__(self, store: Any, plugins_dir: str | Path | None = None, clock: Callable[[], float] = time.time) -> None:
         self.store = store
@@ -58,16 +58,9 @@ class StrategyPluginRegistry:
     def _now_iso(self) -> str:
         return datetime.fromtimestamp(self._clock(), timezone.utc).isoformat()
 
-    def _connection(self):
-        return self.store._connect()
-
     def _audit(self, principal: str, action: str, package_id: str, version: str, body: dict) -> None:
         # 调用方必须已持有 store.transaction()；body 只含脱敏摘要，绝不含磁盘路径。
-        self._connection().execute(
-            "INSERT INTO strategy_plugin_audit(principal, action, package_id, version, body, created_at) "
-            "VALUES(?, ?, ?, ?, ?, ?)",
-            (principal, action, package_id, version, canonical(body), self._now_iso()),
-        )
+        self.store.repositories.plugins.audit(principal, action, package_id, version, canonical(body), self._now_iso())
 
     def _row_view(self, row: Any) -> dict:
         manifest = json.loads(row['manifest_json'])
@@ -125,23 +118,13 @@ class StrategyPluginRegistry:
 
     def list_plugins(self, principal: str, include_uninstalled: bool = False) -> list[dict]:
         items = [self._builtin_view(package_id) for package_id in sorted(BUILTIN_MANIFESTS)]
-        sql = "SELECT * FROM strategy_plugins WHERE principal = ?"
-        params: list[Any] = [principal]
-        if not include_uninstalled:
-            sql += " AND status != 'uninstalled'"
-        sql += " ORDER BY package_id, version"
-        for row in self._connection().execute(sql, params).fetchall():
+        for row in self.store.repositories.plugins.packages(principal, include_uninstalled):
             items.append(self._row_view(row))
         items.sort(key=lambda item: (item['package_id'], _version_key(item['version'])))
         return items
 
     def get_plugin(self, principal: str, package_id: str, version: str | None = None) -> dict | None:
-        sql = "SELECT * FROM strategy_plugins WHERE principal = ? AND package_id = ? AND status != 'uninstalled'"
-        params: list[Any] = [principal, package_id]
-        if version is not None:
-            sql += " AND version = ?"
-            params.append(version)
-        rows = self._connection().execute(sql + " ORDER BY version", params).fetchall()
+        rows = self.store.repositories.plugins.versions(principal, package_id, version, False)
         if rows:
             if version is None:
                 rows = sorted(rows, key=lambda row: _version_key(row['version']))
@@ -160,14 +143,7 @@ class StrategyPluginRegistry:
         *,
         include_uninstalled: bool = False,
     ) -> dict | None:
-        sql = "SELECT version, manifest_json FROM strategy_plugins WHERE principal = ? AND package_id = ?"
-        params: list[Any] = [principal, package_id]
-        if not include_uninstalled:
-            sql += " AND status != 'uninstalled'"
-        if version is not None:
-            sql += " AND version = ?"
-            params.append(version)
-        rows = self._connection().execute(sql + " ORDER BY version", params).fetchall()
+        rows = self.store.repositories.plugins.versions(principal, package_id, version, include_uninstalled)
         if rows:
             if version is None:
                 rows = sorted(rows, key=lambda row: _version_key(row['version']))
@@ -185,10 +161,7 @@ class StrategyPluginRegistry:
         version = manifest['version']
         if package_id.startswith('builtin.'):
             raise PluginConflictError(f'builtin 命名空间为官方内置包保留，不能安装 {package_id}')
-        row = self._connection().execute(
-            "SELECT status, checksum_sha256 FROM strategy_plugins WHERE principal = ? AND package_id = ? AND version = ?",
-            (principal, package_id, version),
-        ).fetchone()
+        row = self.store.repositories.plugins.identity(principal, package_id, version)
         if row is None:
             return
         if row['status'] != 'uninstalled':
@@ -213,10 +186,7 @@ class StrategyPluginRegistry:
             self._assert_no_conflict(principal, manifest)
             if self.plugins_dir is not None:
                 self._write_manifest_file(self.plugins_dir / manifest['package_id'] / manifest['version'], manifest)
-            existing = self._connection().execute(
-                "SELECT status FROM strategy_plugins WHERE principal = ? AND package_id = ? AND version = ?",
-                (principal, manifest['package_id'], manifest['version']),
-            ).fetchone()
+            existing = self.store.repositories.plugins.status(principal, manifest['package_id'], manifest['version'])
             body = {
                 'package_id': manifest['package_id'],
                 'version': manifest['version'],
@@ -227,21 +197,31 @@ class StrategyPluginRegistry:
             }
             if existing is not None and existing['status'] == 'uninstalled':
                 # 重装此前卸载（且已无引用/已清理）的同一内容版本。
-                self._connection().execute(
-                    "UPDATE strategy_plugins SET status = 'installed', trust_level = ?, checksum_sha256 = ?, "
-                    "signature = ?, manifest_json = ?, installed_at = ?, installed_by_principal = ?, "
-                    "updated_at = ?, revision = revision + 1 WHERE principal = ? AND package_id = ? AND version = ?",
-                    (trust_level, parsed.checksum_sha256, manifest.get('signature'),
-                     canonical(manifest), now, principal, now, principal,
-                     manifest['package_id'], manifest['version']),
+                self.store.repositories.plugins.reinstall(
+                    trust_level=trust_level,
+                    checksum_sha256=parsed.checksum_sha256,
+                    signature=manifest.get('signature'),
+                    manifest_json=canonical(manifest),
+                    installed_at=now,
+                    installed_by_principal=principal,
+                    updated_at=now,
+                    principal=principal,
+                    package_id=manifest['package_id'],
+                    version=manifest['version'],
                 )
             else:
-                self._connection().execute(
-                    "INSERT INTO strategy_plugins(principal, package_id, version, tier, trust_level, "
-                    "checksum_sha256, signature, manifest_json, status, installed_at, installed_by_principal, "
-                    "updated_at, revision) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'installed', ?, ?, ?, 1)",
-                    (principal, manifest['package_id'], manifest['version'], manifest['tier'], trust_level,
-                     parsed.checksum_sha256, manifest.get('signature'), canonical(manifest), now, principal, now),
+                self.store.repositories.plugins.install(
+                    principal=principal,
+                    package_id=manifest['package_id'],
+                    version=manifest['version'],
+                    tier=manifest['tier'],
+                    trust_level=trust_level,
+                    checksum_sha256=parsed.checksum_sha256,
+                    signature=manifest.get('signature'),
+                    manifest_json=canonical(manifest),
+                    installed_at=now,
+                    installed_by_principal=principal,
+                    updated_at=now,
                 )
             self._audit(principal, 'install', manifest['package_id'], manifest['version'], body)
         return self.get_plugin(principal, manifest['package_id'], manifest['version'])
@@ -272,10 +252,7 @@ class StrategyPluginRegistry:
         if package_id in BUILTIN_MANIFESTS:
             raise PluginConflictError('内置策略包不能启用或停用')
         with self.store.transaction():
-            row = self._connection().execute(
-                "SELECT * FROM strategy_plugins WHERE principal = ? AND package_id = ? AND version = ?",
-                (principal, package_id, version),
-            ).fetchone()
+            row = self.store.repositories.plugins.find(principal, package_id, version)
             if row is None:
                 raise StrategyPluginError(f'策略包未安装：{package_id}@{version}')
             if row['status'] not in ('installed', 'disabled'):
@@ -283,23 +260,13 @@ class StrategyPluginRegistry:
             if row['status'] == status:
                 return self._row_view(row)
             now = self._now_iso()
-            self._connection().execute(
-                "UPDATE strategy_plugins SET status = ?, updated_at = ?, revision = revision + 1 "
-                "WHERE principal = ? AND package_id = ? AND version = ?",
-                (status, now, principal, package_id, version),
-            )
+            self.store.repositories.plugins.set_status(status, now, principal, package_id, version)
             self._audit(principal, 'status_change', package_id, version, {'from': row['status'], 'to': status})
-            updated = self._connection().execute(
-                "SELECT * FROM strategy_plugins WHERE principal = ? AND package_id = ? AND version = ?",
-                (principal, package_id, version),
-            ).fetchone()
+            updated = self.store.repositories.plugins.find(principal, package_id, version)
         return self._row_view(updated)
 
     def _strategy_references(self, principal: str, package_id: str, version: str) -> bool:
-        rows = self._connection().execute(
-            "SELECT document FROM strategy_documents WHERE principal = ? AND collection = 'strategies'",
-            (principal,),
-        ).fetchall()
+        rows = self.store.repositories.strategies.definitions(principal)
         for row in rows:
             try:
                 document = json.loads(row['document'])
@@ -318,20 +285,13 @@ class StrategyPluginRegistry:
         if package_id in BUILTIN_MANIFESTS:
             raise PluginConflictError('内置策略包不能卸载')
         with self.store.transaction():
-            row = self._connection().execute(
-                "SELECT * FROM strategy_plugins WHERE principal = ? AND package_id = ? AND version = ?",
-                (principal, package_id, version),
-            ).fetchone()
+            row = self.store.repositories.plugins.find(principal, package_id, version)
             if row is None:
                 raise StrategyPluginError(f'策略包未安装：{package_id}@{version}')
             referenced = referenced_by_strategies or self._strategy_references(principal, package_id, version)
             if row['status'] != 'uninstalled':
                 now = self._now_iso()
-                self._connection().execute(
-                    "UPDATE strategy_plugins SET status = 'uninstalled', updated_at = ?, revision = revision + 1 "
-                    "WHERE principal = ? AND package_id = ? AND version = ?",
-                    (now, principal, package_id, version),
-                )
+                self.store.repositories.plugins.uninstall(now, principal, package_id, version)
                 self._audit(principal, 'uninstall', package_id, version, {
                     'referenced_by_strategies': bool(referenced),
                     'checksum_sha256': row['checksum_sha256'],
@@ -365,10 +325,7 @@ class StrategyPluginRegistry:
         if plugin['builtin']:
             manifest = get_builtin_manifest(package_id)
         else:
-            row = self._connection().execute(
-                "SELECT manifest_json FROM strategy_plugins WHERE principal = ? AND package_id = ? AND version = ?",
-                (principal, package_id, plugin['version']),
-            ).fetchone()
+            row = self.store.repositories.plugins.manifest(principal, package_id, plugin['version'])
             if row is None:  # pragma: no cover - get_plugin 已验证存在
                 raise StrategyPluginError(f'策略包不存在：{package_id}@{plugin["version"]}')
             manifest = json.loads(row['manifest_json'])

@@ -52,23 +52,25 @@
   font-size: 13px;
   line-height: 22px;
 }
-/* Type leads the option; shortcut numbers stay available at the trailing edge. */
-.questions :global([data-huohuo-entity-type])::before {
+/* Preserve the native leading shortcut. Keep the type mark beside the name. */
+.questions :global([data-huohuo-entity-type] .Mbwy4a_optionLabel)::before {
   content: '';
-  flex: 0 0 24px;
-  height: 24px;
-  margin-top: 1px;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  margin-right: 6px;
   background: var(--hh-entity-color, var(--hh-muted));
-  mask: var(--hh-entity-icon) center / 22px 22px no-repeat;
-}
-.questions :global([data-huohuo-entity-type] .Mbwy4a_number) {
-  order: 2;
+  mask: var(--hh-entity-icon) center / contain no-repeat;
 }
 .questions :global([data-question-key] .Mbwy4a_footer) {
   margin: 8px 16px 0;
   padding: 12px 4px 2px;
 }
 @media (max-width: 600px) {
+  .questions :global([data-huohuo-question-submit])::after {
+    content: none;
+  }
   .questions :global([data-question-key]) {
     padding: 6px 8px 10px;
   }
@@ -133,11 +135,6 @@
   }
   .questions :global([data-question-key] .Mbwy4a_feedback:empty) {
     display: none;
-  }
-}
-@container (max-width: 400px) and (max-height: 400px) {
-  .questions :global([data-huohuo-question-submit])::after {
-    content: none;
   }
 }
 @container (max-width: 539px) and (max-height: 220px) {

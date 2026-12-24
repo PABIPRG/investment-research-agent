@@ -6,6 +6,13 @@ export function strategyStopFact(strategy: Strategy): 'eliminated' | 'manual' | 
 }
 export function backtestRecordState(strategy: Strategy) {
   const forwardOnly = !!strategy.universe && !strategy.universe.historical_backtest
+  if (forwardOnly)
+    return {
+      completed: false,
+      hasReport: false,
+      label: '仅模拟跟踪',
+      missing: '当前名单从确定之后开始跟踪，不能用于历史回测。',
+    }
   const hasReport = !!strategy.backtest?.out_of_sample
   const completed =
     hasReport ||
@@ -16,22 +23,14 @@ export function backtestRecordState(strategy: Strategy) {
   return {
     hasReport,
     completed,
-    label: completed
-      ? conclusion
-      : strategy.status === 'candidate'
-        ? forwardOnly
-          ? '等待正向跟踪'
-          : '待回测'
-        : '没有找到回测结论',
+    label: completed ? conclusion : strategy.status === 'candidate' ? '待回测' : '没有找到回测结论',
     missing: completed
       ? strategy.verification_status in conclusions
         ? '这次回测只留下了结论，无法查看当时的交易和收益明细。'
         : '这次回测缺少详细报告，也没有可核对的结论。'
-      : strategy.status === 'candidate' && forwardOnly
-        ? '当前主题只有当前名单，没有可回填的历史成分；等待快照日之后完成 K 线再正向跟踪。'
-        : strategy.status === 'candidate'
-          ? '尚未完成回测，可从「更多操作」运行回测。'
-          : '没有找到回测明细，可以查看下方的近期操作记录。',
+      : strategy.status === 'candidate'
+        ? '尚未完成回测，可从「更多操作」运行回测。'
+        : '没有找到回测明细，可以查看下方的近期操作记录。',
   }
 }
 
@@ -86,6 +85,8 @@ export function ruleExplanation(strategy: Strategy) {
   }
   const subject = strategy.securities.length === 1 ? strategy.securities[0].name : '每只证券'
   switch (strategy.kind) {
+    case 'composable':
+      return strategy.rule_description ?? ''
     case 'momentum':
       return n ? `比较${subject}当天和 ${n} 个交易日前的收盘价。当天更高就模拟持有，否则空仓。` : ''
     case 'ma_cross':

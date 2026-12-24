@@ -9,6 +9,10 @@ export function positionRiskQuestion(p:any):string{
     lines.push(`生效：${c.effective_at||'确认后'}；到期：${c.expires_at||'不设到期'}`)
   }
   for(const plan of p.impact.plans){
+    if(plan.status==='unsupported'){
+      lines.push(plan.ticker+' 暂不支持价格提醒，保留持仓。')
+      continue
+    }
     lines.push(`${plan.ticker}：${({active:'生效',scheduled:'等待生效',disabled:'停用',expired:'已到期',unconfigured:'未配置',cost_unknown:'成本未知，不能激活'} as Record<string,string>)[plan.status]||plan.status}`)
     for(const [kind,target] of Object.entries(plan.targets) as [string,any][])lines.push(`  ${kinds[kind]}目标 ${target.resolved_price} 元；激活成本 ${target.basis_cost} 元`)
   }

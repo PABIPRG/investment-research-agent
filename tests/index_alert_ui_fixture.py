@@ -7,8 +7,9 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from huohuo import mandates
-from huohuo.market import MarketData
-from huohuo.market.provider import dispatch
+from huohuo.data_plane import SinaTencentProvider
+from source_fixtures import grant
+from test_source_agreements import RIGHTS
 from huohuo.research_partner.price_execution import run
 
 
@@ -20,10 +21,10 @@ class IndexFixture:
         self.service, self.core, self.repo = service, service.mandates, service.repo
         self.principal = service.config['principal']
         self.phase = None
-        self.market = MarketData(provider=self.quote, clock=self.now,
-                                 now=lambda: datetime.fromtimestamp(self.now(), timezone.utc).isoformat())
-        self.core.market = service.market = self.market
-        self.core.service.calendar = service.calendar = SimpleNamespace(is_trading_day=lambda day: True)
+        registry = service.data_plane_registry
+        grant(registry, 'sina_tencent', self.principal, rights=RIGHTS)
+        registry.register(SinaTencentProvider(quote_reader=self.quote, calendar_factory=self.calendar))
+        service.market.now = lambda: datetime.fromtimestamp(self.now(), timezone.utc).isoformat()
         self.core.notifications.save(self.principal, {'expected_revision': 0, 'enabled': True,
                                     'channels': ['app'], 'timezone': 'Asia/Shanghai', 'quiet_hours': None})
         day = datetime.now(ZoneInfo('Asia/Shanghai')).date() + timedelta(days=1)
@@ -35,18 +36,18 @@ class IndexFixture:
         return datetime.fromisoformat(self.day + 'T' + self.samples[self.phase][0]).replace(
             tzinfo=ZoneInfo('Asia/Shanghai')).timestamp()
 
-    def quote(self, request):
-        assert request == {'operation': 'quotes', 'asset_scope': 'index', 'codes': ['000001']}
-        row = {'f12': '000001', 'f13': 1, 'f14': '上证指数', 'f2': self.samples[self.phase][1],
-               'f18': 3510, 'f124': self.now() - (181 if self.phase == 'stale' else 0)}
-        with patch('huohuo.market.quotes.read_json', return_value={'data': {'diff': [row]}}), \
-             patch('huohuo.market.quotes.read', side_effect=AssertionError('不调用真实行情')):
-            raw = dispatch(request)
-        raw['simulated'] = True
-        raw['data']['items'][0]['simulated'] = True
-        raw['data']['items'][0]['observed_at'] = datetime.fromtimestamp(self.now(), timezone.utc).isoformat()
-        raw['warnings'] = ['受控验收使用合成点位。']
-        return raw
+    def calendar(self):
+        day = datetime.fromisoformat(self.day).date()
+        return SimpleNamespace(refresh=lambda: {'trading_days': [
+            (day + timedelta(days=i)).isoformat() for i in (-1, 0, 1)]})
+
+    def quote(self, codes, *, indices):
+        assert indices and codes == ['000001']
+        epoch = self.now() - (181 if self.phase == 'stale' else 0)
+        return [dict(code='000001', name='上证指数', source='sina',
+                     index_id='INDEX:SSE:000001', source_symbol='sh000001',
+                     time_known=True, units={'price':'point'}, price=self.samples[self.phase][1],
+                     as_of=datetime.fromtimestamp(epoch, timezone.utc).isoformat())]
 
     def advance(self, phase):
         assert phase in self.samples
@@ -55,6 +56,7 @@ class IndexFixture:
             assert len(views) == 2
             index, = [v for v in views if v['revision']['scope']['entity_id'] == 'INDEX:SSE:000001']
             stock, = [v for v in views if v['revision']['scope']['entity_id'] == 'SEC:CN:A:002518']
+            assert index['source_agreement']['status'] == 'ready'
             self.mid = index['mandate']['mandate_id']
             self.core.command(self.principal, stock['mandate']['mandate_id'], 'pause',
                               dict(expected_revision=1, expected_generation=0, request_key='isolate-stock'))
@@ -87,6 +89,7 @@ class IndexFixture:
 def install(api, config):
     assert config['provider'] == 'huohuo-test' and config['model'] == 'demo-fixture'
     assert config['host'] == '127.0.0.1' and not Path(config['database']).exists()
+    patch('requests.sessions.Session.send', side_effect=AssertionError('不调用真实行情')).start()
     post = api.Handler.do_POST
 
     def fixture_post(handler):

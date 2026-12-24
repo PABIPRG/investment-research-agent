@@ -8,6 +8,7 @@ export function canRetryBaseline(item: MandateView) {
     item.requires_comparison_baseline !== false &&
     !item.baseline &&
     item.mandate.status === 'tracking' &&
+    !item.monitoring?.status &&
     item.executions.some((e) => ['failed', 'interrupted'].includes(e.status)) &&
     !item.executions.some((e) => ['running', 'queued'].includes(e.status))
   )
@@ -20,6 +21,14 @@ export function arrivalStatus(item: MandateView, t: UiText = text) {
       detail: t('arrival.needsScopeDetail'),
       action: t('arrival.scopeAction'),
     }
+  if (item.monitoring?.status) {
+    return {
+      priority: 2,
+      title: item.monitoring.status === 'blocked' ? '资料源不可用' : '资料源待绑定',
+      detail: item.monitoring.detail,
+      action: '查看委托',
+    }
+  }
   const monitoring = intradayProgress(item, t)
   if (monitoring)
     return {

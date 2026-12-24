@@ -72,4 +72,4 @@ def write_mandates(store,items):
         store.import_mandate(Mandate.model_validate(item['mandate']),[MandateRevision.model_validate(x) for x in item['revisions']],
             subjects=[MandateSubject.model_validate(x) for x in item['subjects']],requirements=[MandateRequirement.model_validate(x) for x in item['requirements']],
             dependencies=[TrackingDependency.model_validate(x) for x in item['dependencies']],schedules=[MandateSchedule.model_validate(x) for x in item['schedules']])
-        store._connect().execute('INSERT INTO mandate_generation VALUES (?,0)',(item['mandate']['mandate_id'],))
+        store.repositories.mandates.init_generation(item['mandate']['mandate_id'])

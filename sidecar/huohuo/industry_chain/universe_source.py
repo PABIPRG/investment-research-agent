@@ -8,14 +8,18 @@ MAX_BYTES = 12 * 1024 * 1024
 MAX_PAGES = 100
 
 
-def fetch_universe(http_get=None):
+def fetch_universe(http_get=None, *, market=None):
+    from ..data_plane.transport import before_http
+    segments = {"CN": "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23", "BSE": "m:0+t:81+s:2048"}
+    selection = segments[market] if market else ",".join(segments.values())
     get = http_get or requests.get
     result, consumed, seen = [], 0, set()
     total = None
     for page in range(1, MAX_PAGES + 1):
         params = {'pn': page, 'pz': 100, 'po': 1, 'np': 1, 'fltt': 2, 'invt': 2, 'fid': 'f12',
-                  'fs': 'm:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23,m:0+t:81+s:2048',
+                  'fs': selection,
                   'fields': 'f12,f14,f20,f100'}
+        before_http(URL)
         with get(URL, params=params, headers={'User-Agent': 'Mozilla/5.0', 'Referer': 'https://quote.eastmoney.com/'}, timeout=(5, 20), stream=True, allow_redirects=False) as response:
             if response.status_code != 200:
                 raise ValueError('A 股清单来源暂不可用')
@@ -38,6 +42,8 @@ def fetch_universe(http_get=None):
             raise ValueError('A 股清单分页不完整')
         for row in rows:
             symbol = code(row.get('f12'))
+            if market and (symbol[0] in '489') != (market == 'BSE'):
+                raise ValueError("A 股清单的证券市场不符")
             if symbol in seen or not isinstance(row.get('f14'), str) or not row['f14'].strip():
                 raise ValueError('A 股清单存在重复或无效证券')
             seen.add(symbol)

@@ -14,6 +14,8 @@ description: 用户要任何主题的 HTML 报告、SVG、产业链图谱、关�
 - 写完或要交付已有文件时调用 present，把主要文件放入 files 数组，每项写 path 和简短 description。按实际回执告知用户，正文可用反引号引用本轮唯一文件名。原生卡片打开当前版本。自写的内容注明资料来源和推断，不宣称经程序核验。工具报错或证据不足时，不用普通文件伪造核验通过的成果。
 - 工作区外文件只能由程序按实际路径和操作取得授权，省略手动提权字段，授权提示由程序生成。拒绝、取消或授权不可用时停止。不要尝试从文件读取凭据、其他实例或受保护的成果目录。
 
+使用过资料源后，报告、图形和交付说明都要重新核对权限。明细只用获准的工具证据。用户表格和假设数字示例适用于没有外部研究输入的独立对话。已有研究输入时，模型整理只写文字结论，不手填数值或转录明细，也不通过普通文件工具绕过限制。
+
 ## 任意主题的静态 HTML
 
 先复用已取得的资料，按需用对应研究工具补齐。用户提供的内容或纯文字不需要额外查行情。只有主题涉及指数时才走指数确认。通过 create_research_file 制作离线图文报告或带明细的统计图时，使用 format=html、content_kind=report、title、evidence_ids、limitations、blocks，按需附 tables。没有工具证据时用 evidence_ids=[]，不能虚构引用。纯文字只用 paragraph，省略 tables。程序控制排版。这个结构化工具不接受 HTML、SVG 源码、脚本、样式、模板或路径。
@@ -27,7 +29,7 @@ blocks 按阅读顺序组合 1 至 24 项。每项都可加 title。名称与字
 - diagram 引用下方的图谱结构，可和图表、段落、指标穿插排列。
 
 报告的 tables 每张填写 name、columns 和 origin。图表和指标沿用表的来源。每列必须填写 key、label、type，可选 unit。数字类型为 number，比例 percent 用小数（8% 填 0.08），date 用 YYYY-MM-DD，证券代码用 text。混排指数日线时，收盘点位用 number，单位为点。来源已经用百分数表示的涨跌幅（如 change_pct 为 8 表示 8%）用 number 和单位 %。保留原口径和单位，未知填 null。
-- evidence 填 evidence_id 和 records_path，程序从留存证据的 data 或 values 下读取记录数组或单个对象，不允许传 rows。字段 key 使用原始名称，未经换算的百分数如 8 表示 8% 时应使用 number 并注明单位 %。
+- evidence 填 evidence_id 和 records_path，程序从本会话获准保留和导出的 data.items、data.records 或 data.rows 读取记录，不允许传 rows。字段 key 使用原始名称，未经换算的百分数如 8 表示 8% 时应使用 number 并注明单位 %。
 - user_provided 填 rows 和 source_text，后者逐字摘录用户直接提供的相关原文，不包含无关对话。程序核对原文，表内整理值不视为已验证。无法核对的整理、推算和跨来源比较用 model_analysis 填 rows 并说明限制，不传 source_text。
 - 只在 evidence_ids 中引用本会话工具证据或本人已完成研究当前成功尝试且被结果采纳的证据。引用不使模型判断变为已验证事实。
 
@@ -63,12 +65,12 @@ blocks 按阅读顺序组合 1 至 24 项。每项都可加 title。名称与字
 
 ## 其他格式与所有交付的回执规则
 
-1. 明确格式和内容，复用用户已给出的意图，不为已有信息反复提问。CSV 用于单表，JSON 保留嵌套原始值，Excel 支持多表和基础排版。用户只说 Excel 时使用 xlsx。
-2. CSV、JSON、Excel 的原始资料用 content_kind=evidence，evidence_ids 必须来自本会话真实研究工具，或当前用户已完成研究的成功结果。后台研究先查询原任务及留存证据，只引用当前成功执行结果采纳的编号；不得引用运行中、失败、旧尝试或其他用户的证据。程序直接读取来源；不得重抄数据为 rows。JSON 可以省略 tables，保留原始嵌套结果；CSV/Excel 的每张表指定 evidence_id、records_path（如 ["data","records"]，必须匹配实际结构）和 columns。字段 key 为来源记录的原始字段名。
-3. 以表格文件交付研究总结、观点、跨来源整理用 content_kind=model_analysis，tables.rows 填结构化结果；evidence_ids 引用真实依据。明确标注模型整理；引用只证明来源存在，不等于程序已验证每条推断。无来源的用户提供内容可以整理，但 limitations 必须说明来源与未核实内容，不编造证据。
+1. 明确格式和内容，复用用户已给出的意图，不为已有信息反复提问。CSV 用于单表，JSON 保留选定字段类型，Excel 支持多表和基础排版。用户只说 Excel 时使用 xlsx。
+2. 明细用 content_kind=evidence。只能引用本次会话可核实并允许导出的 evidence_ids。CSV、JSON、Excel 都要填写 tables，每张表指定 evidence_id、records_path 和 columns。明细路径只接受 data 下的 items、rows 或 records，字段必须在获准范围内。不得自行重抄 rows，交付说明不附带原始响应。程序会生成明细标题、表名、列名、单位和限制说明。模型填写的标题、列名和说明不直接写入明细，不能在这些位置夹带其他来源的价格或备注。
+3. 研究总结和对比使用 content_kind=model_analysis，tables.rows 写文字结论或 null。正文、标题、列名和限制说明都不要手填数值或转录明细。需要覆盖数量时，在 number 列传 {"calculation":"covered_count","evidence_id":"实际编号"}，由程序核对范围并读取回执。列出本次实际依据。程序还会核对同一会话中采用的筛选条件，以及用 read_research_reviews 等入口读过的其他对话的历史研究和原始证据。旧文件缺少这些依据时请重新生成。summary_only 的历史摘要不能用来还原原始依据或生成新报告。缺少原件或使用范围收紧时说明原因，不能改换格式、清空编号或通过附件转出明细。
 4. columns 指定 key、label、type 和可选 unit。证券代码用 text 保留前导零，金额带币种/单位，percent 使用小数（8%=0.08），date 为 YYYY-MM-DD。未知填 null；不把缺数变成零或字符串“未知”塞入数值列。JSON 中 null 原样保留，Excel 空单元格表示未知；CSV 空串与未知均为空。
 5. 必填 limitations，说明数据时点、来源失败/部分覆盖、口径及用途；没有额外限制可为空，但不能宣称实时、完整或已审计。生成时间与财务报告期、行情时间不同。CSV 对代码前导零/公式起始文本增加单引号；机器无损消费优先 JSON/XLSX，并在交付时说明。
-6. 只以 ok=true 的 file 回执说明已生成。文件卡片由程序展示，提供主文件和配套交付说明 JSON（来源原始记录、时间、字段单位、限制）。正文只说明内容、来源与限制，不手写 file_cards 标签，不把成果写成 Markdown 图片，不把本机绝对路径作为用户操作说明。每次生成独立副本，文件不随以后研究更新。
+6. 只以 ok=true 的 file 回执说明已生成。文件卡片由程序展示，提供主文件和配套交付说明 JSON（证据编号、实际来源、采用版本、用途、生成时间、字段单位、限制）；正文只说明内容、来源与限制，不手写 file_cards 标签，不把成果 写成 Markdown 图片，不把本机绝对路径作为用户操作说明。每次生成独立副本，文件不随以后研究更新。
 7. 生成失败说明原因并缩小范围或修正类型；最多六表、每表四十列/五千行、合计五万单元格、单文件10 MiB。网络中断可能已生成：保留回执的 source_call_id，用 read_research_file 的同名参数核对，不自动换调用重复提交；已知 file.id 时改用 id 核对并重新展示同一成果，两者只填一个。下载失败重试原下载，不重做研究。
 
 生成和下载不更改持仓、委托、策略或通知许可；文件保存在本实例，用户可自行下载保存副本。服务重启后可回查原记录；文件缺失或校验失败不能声称仍可下载。

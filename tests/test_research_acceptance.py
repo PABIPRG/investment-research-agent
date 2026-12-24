@@ -1,4 +1,5 @@
 """PAB-47/PAB-44：合成来源、真实 SQLite；禁止任何外部请求。"""
+from storage_fixtures import raw_connection
 import copy
 import tempfile
 import unittest
@@ -126,7 +127,7 @@ class ResearchAcceptanceTests(unittest.TestCase):
         self.assertEqual(view['notifications'], [])
 
     def test_evidence_storage_failure_never_completes_or_creates_baseline(self):
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             db.execute("CREATE TRIGGER reject_evidence BEFORE INSERT ON evidence BEGIN SELECT RAISE(ABORT, 'test failure'); END")
         with self.assertRaises(Exception):
             self.save(self.document())
@@ -154,7 +155,7 @@ class ResearchAcceptanceTests(unittest.TestCase):
     def test_invalid_previously_saved_evidence_is_rechecked_before_result(self):
         from huohuo.contracts import canonical
         evidence = self.save(self.document())
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             document = self.document()
             document['values']['period'] = '20260331'
             db.execute('UPDATE evidence SET document=? WHERE id=?', (canonical(document), evidence['evidence_id']))

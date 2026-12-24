@@ -36,16 +36,14 @@ class ResearchReview:
 
     def _evidence(self,db,principal,session,eid,entity):
         text(eid,'证据编号',200)
-        row=db.execute('SELECT tool_id,request,result FROM research_tool_calls WHERE id=? AND principal=? AND session=?',
-                       (eid,principal,session)).fetchone()
+        row=db.tools.evidence(eid, principal, session)
         if not row or not row['result']:raise Invalid('引用证据不存在、未完成或不属于当前对话')
         if row['tool_id']==REVIEW_TOOL:raise Invalid('研究建议自身不能当作事实来源证据')
         result=json.loads(row['result'])
         if result.get('status')!='ok' or result.get('stale'):raise Invalid('引用证据不可用或已陈旧')
         args=json.loads(row['request'])
         cid=args.get('confirmation_id')
-        confirmed=db.execute('SELECT payload FROM entity_confirmations WHERE id=? AND principal=? AND session=?',
-                             (cid,principal,session)).fetchone() if cid else None
+        confirmed=db.entities.confirmed_payload(cid, principal, session) if cid else None
         if not confirmed:raise Invalid('引用证据未绑定已确认研究对象')
         saved=json.loads(confirmed['payload'])
         subject=saved.get('execution_entity_id',saved['entity_id'])
@@ -73,13 +71,15 @@ class ResearchReview:
             ids=item['evidence_ids']
             if not isinstance(ids,list) or len(ids)>10 or any(not isinstance(v,str) for v in ids) or len(set(ids))!=len(ids):raise Invalid('引用证据列表无效')
         key=digest([principal,session,call_id,REVIEW_TOOL]);fingerprint=digest(arguments)
-        with self.repo.connection(True) as db:
-            prior=db.execute('SELECT fingerprint,result FROM research_tool_calls WHERE id=?',(key,)).fetchone()
+        from .data_plane.history import DERIVATION, gateway_for, permitted, tool_inputs
+        gateway = gateway_for(self.repo)
+        with self.repo.session(True) as db:
+            prior=db.tools.call(key)
             if prior:
                 if prior['fingerprint']!=fingerprint:raise Conflict('同一研究审查调用不能改变参数')
-                return json.loads(prior['result']) if prior['result'] else {'status':'unavailable','review_id':key,'error':'原调用结果未确认，请回查历史，不自动重放'}
-            if db.execute('SELECT count(*) FROM research_tool_calls WHERE principal=? AND session=? AND created_at>?',
-                          (principal,session,self.repo.clock()-60)).fetchone()[0]>=20:
+                saved = permitted(self.repo, principal, "review", key, session, prior["result"], DERIVATION)
+                return saved or {'status':'unavailable','review_id':key,'error':'原调用结果或资料范围无法核实，不自动重放'}
+            if db.tools.count_session(principal, session, self.repo.clock()-60)[0]>=20:
                 raise Invalid('本对话每分钟最多执行20次研究工具，请稍后再试')
             cid=arguments['confirmation_id']
             text(cid,'确认回执',200)
@@ -90,6 +90,7 @@ class ResearchReview:
             if not entity.startswith('SEC:CN:A:'):raise Invalid('当前画像校准仅支持已确认沪深 A 股')
             ids=sorted({eid for role in roles for eid in role['evidence_ids']})
             if len(ids)>20:raise Invalid('一次研究审查最多引用20条证据')
+            inputs = tool_inputs(gateway, principal, session, ids, whole_session=True)
             refs=[self._evidence(db,principal,session,eid,entity) for eid in ids]
             facts=self.investment.read(principal)
             profile=facts.get('risk_profile')
@@ -110,15 +111,28 @@ class ResearchReview:
                 'coverage':{'status':'complete' if not missing and not unverified else 'incomplete','missing_roles':missing,'unverified_roles':unverified},
                 'evidence_ids':ids,'evidence_refs':refs,
                 'notice':'研究方向和风险分由 DSH 分析提出；程序只校准画像规则并保存来源，不证明分析正确。没有创建委托、提醒、持仓变更或交易。'}
-            db.execute('INSERT INTO research_tool_calls VALUES(?,?,?,?,?,?,?,?,?)',
-                       (key,principal,session,call_id,REVIEW_TOOL,fingerprint,canonical(arguments),canonical(result),self.repo.clock()))
+            if gateway:
+                gateway.ledger.bind(principal,session,"review",key,inputs,result,formula="profile_review")
+            db.tools.create(
+                identifier=key,
+                principal=principal,
+                session=session,
+                call_id=call_id,
+                tool_id=REVIEW_TOOL,
+                fingerprint=fingerprint,
+                request=canonical(arguments),
+                result=canonical(result),
+                created_at=self.repo.clock(),
+            )
             return result
 
-    def history(self,principal,arguments):
+    def history(self,principal,arguments,*,chat=None):
         if not isinstance(arguments,dict) or set(arguments)-{'limit'}:raise Invalid('研究建议查询字段无效')
         limit=arguments.get('limit',20)
         if type(limit) is not int or not 1<=limit<=50:raise Invalid('最多读取50条研究建议')
-        with self.repo.connection() as db:
-            rows=db.execute('SELECT result FROM research_tool_calls WHERE principal=? AND tool_id=? AND result IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT ?',
-                            (principal,REVIEW_TOOL,limit)).fetchall()
-        return {'items':[json.loads(row['result']) for row in rows],'limit':limit,'complete_history':False}
+        with self.repo.session(write=chat is not None) as db:
+            from .data_plane.history import DERIVATION, permitted
+            rows=db.tools.review_history(principal, REVIEW_TOOL, limit)
+            items = [permitted(self.repo,principal,"review",r["id"],r["session"],r["result"],DERIVATION,
+                               chat=chat) for r in rows]
+        return {'items':[item for item in items if item is not None],'limit':limit,'complete_history':False}

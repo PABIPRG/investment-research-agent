@@ -15,18 +15,25 @@ def recover(service):
     with service.store.transaction(): service.tasks.route()
 
 
-def _eligible(service, docs, action, sid, policy):
+def _eligible(service, docs, action, sid, policy, *, revalidate=False):
     if action in ('events','recall'): return None
     value = docs.get('strategies',sid)
     if not value or value.get('status') in ('retired','rejected') or (value.get('evolve') or {}).get('state')=='retired': return '策略已停止或不在验证状态'
+    if value.get("universe"):
+        from .validation import membership_issue
+        today = service.today()
+        start = (today-timedelta(days=policy["lookback_days"])).isoformat() if action == "backtest" else None
+        issue = membership_issue(value["universe"],action,start,today.isoformat())
+        if issue:
+            return issue
     if action=='shadow' and value['status']!='active': return '尚未完成有效回测'
     last=(value.get('backtest') or {}).get('ran_at')
-    if action=='backtest' and last and service.clock()-datetime.fromisoformat(last).timestamp()<policy['retest_days']*86400: return '尚未到约定的回测间隔'
+    if action=='backtest' and not revalidate and last and service.clock()-datetime.fromisoformat(last).timestamp()<policy['retest_days']*86400: return '尚未到约定的回测间隔'
     return None
 
 
 def run(service, principal, jid, token):
-    tasks=service.tasks; db=service.store._connect(); docs=Documents(service.store,principal)
+    tasks=service.tasks; db=service.store.repositories; docs=Documents(service.store,principal)
     with service.store.transaction(), runtime(service.clock):
         bound=tasks.bound(principal,jid,token,terminal=True)
         if bound['result_hash']: return json.loads(bound['result'])['strategy_receipt']
@@ -34,15 +41,28 @@ def run(service, principal, jid, token):
         if action=='candidate': raise Conflict('候选任务必须由受限 DSH 执行')
         policy=schedule.assert_active(service,principal,scope['revision'])
         job=service.store.get_job(jid); payload=dict(job.checkpoint); sid=payload['strategy_id']
-        existing=db.execute('SELECT id FROM strategy_runs WHERE execution_id=?',(bound['id'],)).fetchone()
+        existing=db.strategies.run_id(bound['id'])
         if existing: raise Conflict('本次计算已经开始；不得重复执行')
         run_id='SRN_'+uuid.uuid4().hex; version=docs.version(); at=service.clock()
-        db.execute('INSERT INTO strategy_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(run_id,principal,sid,jid,action,'running',at,at,version,None,None,bound['id']))
-        db.execute('INSERT INTO strategy_run_subjects VALUES(?,?,?)',(run_id,principal,sid))
-        reason=_eligible(service,docs,action,sid,policy)
+        db.strategies.create_background_run(
+            identifier=run_id,
+            principal=principal,
+            strategy_id=sid,
+            request_key=jid,
+            action=action,
+            status='running',
+            created_at=at,
+            updated_at=at,
+            source_version=version,
+            result=None,
+            error=None,
+            execution_id=bound['id'],
+        )
+        db.strategies.add_subject(run_id, principal, sid)
+        reason=_eligible(service,docs,action,sid,policy,revalidate=payload.get("revalidate") is True)
         if reason:
-            db.execute("UPDATE strategy_runs SET status='skipped',error=? WHERE id=?",(reason,run_id))
-            receipt={'run':service.run_view(db.execute('SELECT * FROM strategy_runs WHERE id=?',(run_id,)).fetchone()),'note':reason}
+            db.strategies.skip_run(reason, run_id)
+            receipt={'run':service.run_view(db.strategies.run(run_id)),'note':reason}
             tasks.complete(principal,jid,token,receipt); _close_batch(service,docs,job)
             return receipt
         if action=='events':
@@ -58,7 +78,7 @@ def run(service, principal, jid, token):
 
 
 def _close_batch(service, docs, job):
-    rows=service.store._connect().execute("SELECT e.status FROM executions e JOIN execution_jobs x ON x.execution_id=e.id JOIN research_jobs j USING(job_id) WHERE x.mandate_id=? AND x.revision=? AND json_extract(j.checkpoint_json,'$.day')=?",(job.mandate_id,job.mandate_revision,job.checkpoint.get('day'))).fetchall()
+    rows=service.store.repositories.jobs.batch_statuses(job.mandate_id, job.mandate_revision, job.checkpoint.get('day'))
     states=[r['status'] for r in rows]
     if not states or any(s in ('queued','running') for s in states): return
     status='completed' if all(s=='succeeded' for s in states) else 'partial'

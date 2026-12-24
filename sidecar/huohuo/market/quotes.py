@@ -30,6 +30,10 @@ def parse_eastmoney(row, *, index=False):
     code = str(row.get("f12", ""))
     if len(code) != 6 or not code.isdigit():
         return None
+    # f13=0 is also used for Beijing stocks. This adapter can only attest
+    # Shanghai/Shenzhen quotes; do not relabel Beijing as Shenzhen.
+    if not index and code.startswith(('92', '43', '83', '87', '88')):
+        return None
     amount, volume, price = number(row.get("f6")), number(row.get("f5")), number(row.get("f2"))
     as_of = source_time(row.get("f124"))
     units = dict(UNITS)

@@ -2,6 +2,9 @@
 import json
 from ..contracts import Invalid, canonical, text
 from ..execution import Conflict, digest
+from ..data_plane.evidence import SESSION_ACTIONS
+from ..data_plane.session import finish, replay
+from ..research_entities.research_scope import eligible
 
 
 class MarketBridge:
@@ -18,30 +21,58 @@ class MarketBridge:
         if operation not in {'quotes', 'technical', 'news', 'brief', 'scan'}:
             raise Invalid('不支持的市场查询')
         request = {k: v for k, v in arguments.items() if k != 'confirmation_id'}
-        if operation in {'quotes', 'technical', 'brief'} or arguments.get('confirmation_id'):
-            confirmed = self.confirmations.validate(principal, session,
-                arguments.get('confirmation_id'), self._entity(principal, session, arguments.get('confirmation_id')))
+        cid = arguments.get('confirmation_id')
+        # These operations read market-wide material that cannot be narrowed
+        # by filtering one company's result after the provider call.
+        if (operation in {'scan','brief'} or (operation=='news' and not cid)) and not (
+                eligible('SSE') and eligible('SZSE')):
+            raise Invalid('全市场查询超出本轮用户指定的市场范围')
+        recheck = None
+        if operation in {'quotes', 'technical', 'brief'} or cid:
+            subject = self._entity(principal, session, cid)
+
+            def recheck():
+                item = self.confirmations.validate(principal, session, cid, subject)
+                if not eligible(item.get('exchange')):
+                    raise Invalid('该证券不在本轮用户指定的市场范围内')
+                return item
+
+            confirmed = recheck()
             entity = confirmed.get('execution_entity_id', confirmed['entity_id'])
             if not entity.startswith('SEC:CN:A:'):
                 raise Invalid('市场查询需要已确认的沪深 A 股对象')
             code = entity.split(':')[-1]
             request['codes' if operation in {'quotes', 'brief'} else 'code'] = [code] if operation in {'quotes', 'brief'} else code
+        gateway = getattr(self.market, 'gateway', None)
         key, fingerprint = digest([principal, session, call_id, 'query_market']), digest(arguments)
-        with self.repo.connection(True) as db:
-            row = db.execute('SELECT fingerprint,result FROM research_tool_calls WHERE id=?', (key,)).fetchone()
+        with self.repo.session(True) as db:
+            row = db.tools.call(key)
             if row:
                 if row['fingerprint'] != fingerprint:
                     raise Conflict('同一调用不能改变查询范围')
-                return json.loads(row['result']) if row['result'] else {'status': 'unavailable', 'error': '原查询未完成，请明确重试'}
-            if db.execute('SELECT COUNT(*) FROM research_tool_calls WHERE principal=? AND session=? AND created_at>?', (principal, session, self.repo.clock()-60)).fetchone()[0] >= 20:
+                if recheck:
+                    recheck()
+                return replay(gateway,principal,session,key,row['result'],'query_market')
+            if db.tools.count_session(principal, session, self.repo.clock()-60)[0] >= 20:
                 raise Invalid('本会话每分钟最多 20 次资料查询')
-            db.execute('INSERT INTO research_tool_calls VALUES(?,?,?,?,?,?,?,?,?)',
-                (key, principal, session, call_id, 'query_market', fingerprint, canonical(arguments), None, self.repo.clock()))
-        result = self.market.query(request)
-        result = dict(result, evidence_id=key, monitoring_created=False)
-        with self.repo.connection(True) as db:
-            db.execute('UPDATE research_tool_calls SET result=? WHERE id=?', (canonical(result), key))
-        return result
+            db.tools.create(
+                identifier=key,
+                principal=principal,
+                session=session,
+                call_id=call_id,
+                tool_id='query_market',
+                fingerprint=fingerprint,
+                request=canonical(arguments),
+                result=None,
+                created_at=self.repo.clock(),
+            )
+        if gateway is not None:
+            with gateway.execution(actions=SESSION_ACTIONS) as run:
+                result = dict(self.market.query(request),evidence_id=key,monitoring_created=False)
+                return finish(self.repo,gateway,run,principal,session,key,'query_market',result,
+                              check_subjects=recheck)
+        result = dict(self.market.query(request),evidence_id=key,monitoring_created=False)
+        return finish(self.repo,None,None,principal,session,key,'query_market',result,check_subjects=recheck)
 
     def _entity(self, principal, session, cid):
         found = next((c for c in self.confirmations.current(principal, session) if c['confirmation_id'] == cid), None)

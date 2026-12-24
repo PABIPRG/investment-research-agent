@@ -1,4 +1,4 @@
-// Run against `node scripts/smoke-skills.mjs --serve --strategy`.
+// Run against `node scripts/smoke-skills.mjs --serve --strategy --legacy-layout` for pre-agreement layout.
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -439,6 +439,10 @@ try {
   report.screenshots.push('strategy-family.png')
   pass('动态资产池可按末尾证券代码检索、展开全部证券，并从第三代 ID 找到三代策略')
   await page.setViewportSize({ width: 390, height: 1050 })
+  // A viewport switch reaches ResizeObserver after the media queries change.
+  await page.evaluate(
+    () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))),
+  )
   const poolRow = rows.filter({ hasText: '第三代动量' })
   assert.ok(await poolRow.getByText('动态资产池').isVisible())
   const securitiesPreview = poolRow.locator('td[data-label="证券"] [data-lines]')
@@ -637,17 +641,26 @@ try {
     assert.equal(await dialog.isVisible(), true)
     await page.keyboard.press('Escape')
     await page.reload()
+    const fresh = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/huohuo/strategies' &&
+        response.request().method() === 'GET' &&
+        response.ok(),
+    )
     await page.getByRole('button', { name: '验证与演进', exact: true }).click()
     await page.getByRole('heading', { name: '我的策略' }).waitFor()
     assert.equal(await page.locator('dialog[open]').count(), 0)
     pass('信号和进化提醒按策略定位，手动关闭消费定位，刷新不重开')
+    // Both preview-expiry cases begin with this actual GET. Retrying an intercepted
+    // GET after the UI already cancelled it races a second refresh.
+    const baseline = await (await fresh).json()
     for (const [status, reason] of [
       ['stale', '评估数据有变化'],
       ['expired', '建议已过期'],
     ]) {
       const staleSnapshot = async (route) => {
         if (route.request().method() !== 'GET') return route.continue()
-        const data = await (await route.fetch()).json()
+        const data = structuredClone(baseline)
         Object.assign(data.previews[strategyId], { valid: false, preview_status: status })
         const strategy = data.strategies.find((s) => s.id === strategyId)
         strategy.execution_policy = {
@@ -720,7 +733,7 @@ try {
     await page.route(
       '**/api/huohuo/strategies',
       async (route) => {
-        const data = await (await route.fetch()).json()
+        const data = structuredClone(baseline)
         poolVersion = data.state_version
         data.preview = {
           valid: false,
@@ -1120,6 +1133,16 @@ try {
     await setPageScale(page, session, 1.5)
     assert.ok(await visibleTarget(rationale), '可见区缩小时，正在填写的研究假设应留在屏幕内')
     assert.ok(await visibleTarget(preview), '输入时主操作不能被挤出可见区')
+    assert.ok(
+      await rationale.evaluate(
+        (el) =>
+          el.getBoundingClientRect().bottom <=
+          el.closest('form').querySelector('[data-sticky-actions]').getBoundingClientRect().top,
+      ),
+      '研究假设的下边缘也应露在操作栏上方',
+    )
+    await page.screenshot({ path: join(out, 'strategy-zoom.png') })
+    report.screenshots.push('strategy-zoom.png')
     await setPageScale(page, session, 16 / 14)
     await formBody.evaluate((el) => {
       el.scrollTop = el.scrollHeight
@@ -1184,6 +1207,7 @@ try {
   assert.deepEqual(errors, [])
   pass('浏览器无 pageerror')
   report.status = 'passed'
+  for (const check of report.checks) console.log('通过', check.name)
 } catch (error) {
   report.status = 'failed'
   report.error = String(error)

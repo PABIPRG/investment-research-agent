@@ -62,6 +62,12 @@ function rejection(error: unknown) {
   }
 }
 
+export function disclosureScope(operation?: string) {
+  return operation === 'announcements'
+    ? '研究资料：近 30 日的沪深公司公告清单，只核对标题、发布时间和原文链接，不读取正文。\n'
+    : ''
+}
+
 export function mandateCreator(address: string, token: string, ask?: Ask) {
   const api = businessApi(address, token)
   const pending = new Map<string, Promise<unknown>>()
@@ -131,7 +137,7 @@ export function mandateCreator(address: string, token: string, ask?: Ask) {
 
       const question = index
         ? `保存指数提醒？\n${describeContactRule(args.contact_rule, preview.index_label)}\n提醒遵循已设置的渠道、总开关和静默时间。\n目标：${args.goal}\n备注：${args.contact_note}`
-        : `保存这项持续委托？（这是保存授权，研究对象已确认）\n目标：${args.goal}\n约定：${args.contact_note}\n${describeContactRule(args.contact_rule, preview.index_label)}\n按保存规则执行检查或研究；需要模型的研究会产生调用；提醒按提醒方式中的总开关、渠道与静默时间发送。`
+        : `保存这项持续委托？（这是保存授权，研究对象已确认）\n目标：${args.goal}\n${disclosureScope(args.scope?.operation)}约定：${args.contact_note}\n${describeContactRule(args.contact_rule, preview.index_label)}\n按保存规则执行检查或研究；需要模型的研究会产生调用；提醒按提醒方式中的总开关、渠道与静默时间发送。`
       if (!(await confirmBusiness(ask, exec, question))) return block(cancelled)
       try {
         const data = await api('/mandates', exec, body)

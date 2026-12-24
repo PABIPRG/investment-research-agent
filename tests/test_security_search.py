@@ -37,6 +37,7 @@ class SearchTests(unittest.TestCase):
    self.assertEqual(r['status'],'ok');self.assertEqual(r['source']['provider'],'腾讯证券搜索')
   self.assertEqual(search('茅台',lambda:ROWS)['candidates'][0]['code'],'600519')
  def test_failed_catalog_load_backs_off_instead_of_retrying_every_search(self):
+  self.enterContext(patch.object(security_search, 'load_exchange_catalog', side_effect=TimeoutError()))
   with patch('huohuo.research_entities.security_search.suggest',side_effect=TimeoutError()), patch('huohuo.research_entities.security_search.load_catalog',side_effect=TimeoutError()) as load:
    self.assertEqual(search('科士达',now=1000)['status'],'unavailable')
    self.assertEqual(search('科士达',now=1001)['status'],'unavailable')
@@ -84,6 +85,7 @@ class DisplayNameCacheTests(unittest.TestCase):
         self.assertIsNone(security_search.cached_name('000001',now=5000))
     def test_other_code_never_fills_requested_stock_name(self):
         from unittest.mock import patch
+        self.enterContext(patch.object(security_search, 'load_catalog', side_effect=TimeoutError()))
         with patch.object(security_search,'suggest',return_value=[{'code':'600519','name':'其他证券'}]):
             result=security_search.search('000001',now=1000)
         self.assertNotIn('SEC:CN:A:000001',[r['entity_id'] for r in result['candidates']])

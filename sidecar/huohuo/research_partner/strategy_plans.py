@@ -19,7 +19,7 @@ def now(service):
 
 
 def binding(service, principal):
-    return service.store._connect().execute('SELECT m.* FROM mandate_workflows w JOIN mandates m USING(mandate_id) WHERE w.principal=? AND w.kind=?', (principal, KIND)).fetchone()
+    return service.store.repositories.mandates.workflow(principal, KIND)
 
 
 def read(service, principal):
@@ -30,7 +30,7 @@ def read(service, principal):
                 'timezone': 'Asia/Shanghai', 'mandate_id': None, 'generation': 0, 'default_enrollment': True}
     revision = service.store.get_revision(row['mandate_id'], row['current_revision'])
     schedules = service.store.list_schedules(row['mandate_id'], revision=row['current_revision'], active_only=True)
-    generation = service.store._connect().execute('SELECT generation FROM mandate_generation WHERE mandate_id=?', (row['mandate_id'],)).fetchone()[0]
+    generation = service.store.repositories.mandates.generation(row['mandate_id'])[0]
     next_at = schedules[0].next_due_at.timestamp() if schedules and revision.scope['policy']['strategy_ids'] and row['status'] == 'tracking' else None
     updated_at = datetime.fromisoformat(row['updated_at']).timestamp()
     return {**revision.scope['policy'], 'revision': row['current_revision'], 'enabled': row['status'] == 'tracking',
@@ -42,7 +42,7 @@ def read(service, principal):
 
 def apply(service, principal, payload, *, legacy=False, default_enrollment=False):
     core = service.store.mandates
-    db = service.store._connect(); current = binding(service, principal)
+    db = service.store.repositories; current = binding(service, principal)
     if not legacy and payload['revision'] != (current['current_revision'] if current else 0):
         raise Conflict('后台计划已更新，请重新预览')
     hour, minute = map(int, payload['daily_time'].split(':'))
@@ -56,21 +56,28 @@ def apply(service, principal, payload, *, legacy=False, default_enrollment=False
                 basis={'kind':KIND, 'confirmed_policy':payload, 'legacy_migration':legacy, 'default_enrollment':default_enrollment})
     key = f'strategy-plan:{payload["revision"]}:{int(legacy)}'
     ctx = core.context(principal)
+    carry = []
     if current:
+        if getattr(service.store,"source_gateway",None):
+            from ..data_plane.strategy_members import revise_plan,queue_verification
+            carry = revise_plan(service,principal,read(service,principal),payload)
         mid = current['mandate_id']
         core.service.revise(ctx, mid, MandateReviseRequest(**data, expected_revision=current['current_revision'], idempotency_key=key))
         core.invalidate(mid)
     else:
         view = core.service.create(ctx, MandateCreateRequest(**data, idempotency_key=key))
         mid = view['mandate']['mandate_id']
-        db.execute('INSERT INTO mandate_workflows VALUES(?,?,?)', (principal, KIND, mid))
-        db.execute('INSERT INTO mandate_generation VALUES(?,0)', (mid,))
+        db.mandates.save_workflow(principal, KIND, mid)
+        db.mandates.init_generation(mid)
     updated = service.store.get_mandate_internal(mid)
     target = 'tracking' if payload['enabled'] else 'paused'
     if updated.status != target:
         action = core.service.resume if payload['enabled'] else core.service.pause
         action(ctx, mid, MandateStatusRequest(expected_revision=updated.current_revision, idempotency_key=key+':status'))
-    return read(service, principal)
+    updated_plan = read(service, principal)
+    for action,data in carry:
+        queue_verification(service,principal,updated_plan,action,data)
+    return updated_plan
 
 
 def assert_active(service, principal, revision):

@@ -85,6 +85,7 @@ class ScopeBuilder:
         tools: list[PreloadTool],
         tool_warnings: list[str],
         entity_sources: dict[str, str] | None = None,
+        collection_statuses: dict[str, str] | None = None,
     ) -> ResearchScope:
         intent_codes = [item.intent_code for item in intents]
         warnings = list(tool_warnings)
@@ -100,11 +101,16 @@ class ScopeBuilder:
             for collection_type in mention.dynamic_collection_types:
                 label = _COLLECTION_LABELS.get(collection_type, collection_type)
                 collection = collection_by_type.get(collection_type)
-                if collection is None or collection.authorization_status != "authorized":
+                state = (collection_statuses or {}).get(collection_type)
+                if state == "not_recorded":
+                    questions.append(f"{label}尚未录入。请补充记录，或只研究指定标的。")
+                elif collection is None or collection.authorization_status != "authorized":
                     questions.append(
                         f"无法读取{label}数据，是否愿意提供{label}，或者改为只研究指定标的？"
                     )
                     warnings.append(f"{label}未授权或不可读，未使用任何成员。")
+                elif state == "empty":
+                    warnings.append(f"{label}已录入，当前集合为空。")
 
         subject_order = 0
         comparison = "COMPANY_COMPARISON" in intent_codes

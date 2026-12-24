@@ -1,4 +1,5 @@
-import { identityLabel } from './types.js'
+import { beijingTradeTime } from '../../entities/presentation.js'
+import { identityLabel, matchesInvestment } from './types.js'
 import business from '../Business.module.css'
 import { TableScroll } from '../shared/TableScroll.js'
 import panel from '../shared/Panel.module.css'
@@ -35,11 +36,9 @@ export function TradesTable({
   visit?: (mandate: string) => void
 }) {
   const [hidden] = useHideAmount()
-  const search = (x: { ticker: string; name?: string }) =>
-    `${x.ticker} ${x.name || ''}`.toLowerCase().includes(query.trim().toLowerCase())
-  const holdings = facts.holdings.filter(search),
-    watchlist = facts.watchlist.filter(search),
-    trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
+  const trades = facts.trades.filter((t) =>
+    matchesInvestment(query, t, recordedName(facts, t.ticker)),
+  )
   const begin = (kind: 'holding' | 'trade' | 'revision', position?: Position, trade?: Trade) =>
     edit({
       kind,
@@ -94,6 +93,9 @@ export function TradesTable({
                   <small>
                     {t.ticker}
                     {identityLabel(t) ? ` · ${identityLabel(t)}` : ''}
+                    {t.position_ticker &&
+                      t.position_ticker !== t.ticker &&
+                      ' · 现代码 ' + t.position_ticker}
                   </small>
                 </td>
                 <td data-label={tradesFields[1]}>
@@ -113,7 +115,7 @@ export function TradesTable({
                   </small>
                 </td>
                 <td data-label={tradesFields[3]} data-wide>
-                  {date(t.traded_at)}
+                  {t.exchange === 'BSE' ? beijingTradeTime(t.traded_at) : date(t.traded_at)}
                   <small>录入 {date(t.recorded_at)}</small>
                 </td>
                 <td data-label={tradesFields[4]}>{t.affects_holdings ? '计入持仓' : '只补记录'}</td>

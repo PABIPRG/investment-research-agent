@@ -3,7 +3,47 @@ import hashlib
 import json
 import re
 from .extractor import Gazetteer
-from ..contracts import scope as validate_scope
+from .market_directory import link_identity
+from ..contracts import Invalid, scope as validate_scope
+
+
+# The same STAR Market designation is often printed with a hyphen by the
+# exchange and without one by the suggestion service. Never strip arbitrary
+# Latin endings or infer that an instrument is a stock from its display name.
+_STAR_NAME = re.compile(r'(.+[\u4e00-\u9fff])-?(UWD|UW|UD|WD|U|W|D)', re.I)
+
+
+def suggestion_keyword(query):
+    match = _STAR_NAME.fullmatch(query)
+    return ''.join(match.groups()) if match else query
+
+
+def stock_aliases(code, name):
+    match = _STAR_NAME.fullmatch(name) if code.startswith(('688', '689')) else None
+    if not match:
+        return []
+    base, suffix = match.groups()
+    aliases = (base, base + suffix.upper(), base + '-' + suffix.upper(), base + suffix.lower())
+    return [alias for alias in aliases if alias != name]
+
+
+def check_listing(binding, code):
+    if not isinstance(binding, dict) or not isinstance(binding.get("identifiers"),dict) or not isinstance(binding.get("attributes"),dict):
+        raise Invalid("缺少有效的交易所证券身份")
+    meta, ident = binding["attributes"], binding["identifiers"]
+    market = ident.get("exchange")
+    if (market not in ("BSE","HKEX") or not isinstance(code, str) or meta.get("asset_type") != "stock" or meta.get("identity_status") != "verified"
+            or ident.get("security_code") != code or binding.get("instrument_key") != f"{market}:{code}"
+            or not any(s.get("market") == market and s.get("status") == "ok"
+                       for s in binding.get("source_evidence") or [])):
+        raise Invalid("请从有效的交易所名录选择普通股")
+    if market == "HKEX":
+        if (binding["entity_id"] != "SEC:HK:" + code or not re.fullmatch("[08][0-9]{4}", code)
+                or meta.get("currency") != ("CNY" if code[0] == "8" else "HKD")):
+            raise Invalid("港股柜台或币种无法核实，请重新选择")
+    elif (not re.fullmatch("92[0-9]{4}", code) or binding["entity_id"] != "SEC:CN:A:" + code
+          or meta.get("currency") != "CNY" or meta.get("security_id") != binding["entity_id"]):
+        raise Invalid("请核对北交所股票代码和人民币币种")
 
 
 def binding_version(binding):
@@ -29,13 +69,20 @@ def normalize(items, *, default_kind='stock'):
         kind = item.get('kind', default_kind)
         if not name or kind not in ('stock', 'fund', 'index'):
             continue
-        if not re.fullmatch(r'[A-Za-z0-9._-]{1,30}' if kind == 'index' else r'\d{6}', code):
-            continue
         exchange = item.get('exchange')
+        pattern = (r'[A-Za-z0-9._-]{1,30}' if kind == 'index' else
+                   r'[0-9]{5}' if kind == 'stock' and exchange == 'HKEX' else r'[0-9]{6}')
+        if not re.fullmatch(pattern, code):
+            continue
         type_code, key = {'stock': ('ENTITY_01_01', 'security_code'),
                           'fund': ('ENTITY_01_02', 'fund_code'),
                           'index': ('ENTITY_01_03', 'index_code')}[kind]
-        if kind == 'stock':
+        if kind == 'stock' and exchange == 'BSE':
+            if not code.startswith('92'): continue
+        elif kind == 'stock' and exchange == 'HKEX':
+            meta = item.get('attributes', {})
+            if meta.get('currency') not in ('HKD','CNY') or not (meta.get('isin') or meta.get('board')): continue
+        elif kind == 'stock':
             # Compatibility only for the existing stock directory adapter.
             exchange = exchange or ('SSE' if code.startswith(('600','601','603','605','688','689')) else 'SZSE')
             try:
@@ -54,7 +101,7 @@ def normalize(items, *, default_kind='stock'):
             continue
         if kind == 'fund' and not exchange and base:
             exchange = base.identifiers.get('exchange')
-        eid = base.entity_id if base else {'stock': 'SEC:CN:A:', 'fund': 'FUND:',
+        eid = base.entity_id if base else {'stock': 'SEC:HK:' if exchange == 'HKEX' else 'SEC:CN:A:', 'fund': 'FUND:',
                                          'index': f'INDEX:{provider}:'}[kind] + code
         identifiers = {**(dict(base.identifiers) if base else {}), key: code}
         if exchange:
@@ -74,14 +121,18 @@ def normalize(items, *, default_kind='stock'):
         instrument = f'{exchange}:{code}' if kind != 'index' and exchange else None
         attrs.update(identity_status='verified', listing_status='unknown')
         if instrument:
-            attrs.update(currency='CNY', quantity_unit='份' if kind == 'fund' else '股')
+            attrs.update(currency=attrs['currency'] if exchange == 'HKEX' else 'CNY',
+                         quantity_unit='份' if kind == 'fund' else '股')
+        if kind == 'stock':
+            link_identity(exchange, code, name, attrs)
         binding = {'entity_id': eid, 'identifiers': identifiers, 'attributes': attrs, 'instrument_key': instrument}
         version = binding_version(binding)
         rows.append({**binding, 'identity_version': version, 'kind': kind, 'entity_type_code': type_code,
                      'code': code, 'name': name, 'exchange': exchange,
-                     'market': {'SSE': '沪市', 'SZSE': '深市'}.get(exchange, provider or '市场待核实'),
+                     'market': {'SSE': '沪市', 'SZSE': '深市', 'BSE':'北交所', 'HKEX':'香港'}.get(exchange, provider or '市场待核实'),
                      'type': {'stock': '股票', 'fund': 'ETF' if attrs.get('fund_structure') == 'etf' else '基金', 'index': '指数'}[kind],
                      'aliases': list(dict.fromkeys([*(item.get('aliases') or []),
+                         *(stock_aliases(code, name) if kind == 'stock' else []),
                          *([base.canonical_name, *base.aliases] if base else [])]))})
     return rows
 

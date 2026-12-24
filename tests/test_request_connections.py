@@ -13,6 +13,7 @@ from huohuo.execution import Repository
 from huohuo.research_partner.adapters.sqlite_store import SqliteBusinessStore
 from huohuo.research_partner.errors import StorageUnavailable
 from huohuo.server import Handler
+from huohuo.data_plane import create_data_plane
 
 
 class RequestConnectionTests(unittest.TestCase):
@@ -22,6 +23,7 @@ class RequestConnectionTests(unittest.TestCase):
         self.store = SqliteBusinessStore(self.repo.path)
         self.repo.core_store = self.store
         self.server = SimpleNamespace(
+            data_plane_gateway=create_data_plane(self.store)[1],
             server_port=18852, repo=self.repo, mandates=SimpleNamespace(store=self.store),
             config={'principal': 'fixture', 'worker_token': 'fixture-worker'})
         self.initial = len(self.store._connections)

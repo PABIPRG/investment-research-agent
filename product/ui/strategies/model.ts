@@ -1,3 +1,11 @@
+import type {
+  StrategyPosition,
+  StrategySignal,
+  StrategyShadowState,
+  SimulationHistory,
+} from './simulation-model.js'
+export * from './simulation-model.js'
+
 export const ruleLabels: Record<string, string> = {
   ma_cross: '均线交叉',
   momentum: '动量',
@@ -99,7 +107,11 @@ export type Strategy = {
   }
   symbols: string[]
   rationale?: string
-  rule?: Record<string, unknown>
+  rule?: {
+    timeframe?: string
+    execution?: { commission_bps: number; sell_tax_bps: number; slippage_bps: number }
+    [key: string]: unknown
+  }
   rule_description?: string
   asset_pool?: {
     top_n: number
@@ -132,58 +144,6 @@ export type Strategy = {
     legacy_source_id: string
   }
   updated_at: string
-}
-export type StrategyPosition = {
-  strategy_id: string
-  symbol: string
-  name: string
-  status: 'holding' | 'flat'
-  quantity: number
-  avg_cost: number | null
-  last_price: number | null
-  market_value: number
-  cash: number
-  equity: number
-  signal_intent: number
-  updated_day: string
-}
-export type StrategySignal = {
-  id: string
-  strategy_id: string
-  strategy_revision: number
-  symbol: string
-  name: string
-  side: 'buy' | 'sell'
-  signal_date: string
-  trade_date: string
-  price: number
-  quantity: number
-  before_quantity: number
-  after_quantity: number
-  realized_pnl: number | null
-  notification_state: string
-  notifications: { channel: string; status: string; detail: string }[]
-  created_at: number
-}
-export const heldPositionCount = (positions?: Pick<StrategyPosition, 'status'>[]) =>
-  positions?.filter((position) => position.status === 'holding').length ?? 0
-export type StrategyShadowState = {
-  date: string
-  nav: number | null
-  history?: { date: string; nav: number }[]
-  asset_pool?: {
-    top_n: number
-    rebalance_days: number
-    ranking_days: number
-    weighting: string
-    selected?: string[]
-    latest_rebalance?: {
-      date: string
-      signal_date: string
-      selected: string[]
-      ranking: { symbol: string; score_pct: number }[]
-    } | null
-  } | null
 }
 export type LegacyStrategyArchive = {
   shadow_days: { date: string; nav: number | null }[]
@@ -225,8 +185,13 @@ export type StrategyView = {
   strategy_signals?: StrategySignal[]
   legacy_archive?: Record<string, LegacyStrategyArchive>
   strategy_shadow?: Record<string, StrategyShadowState>
+  simulation_history?: Record<string, SimulationHistory[]>
   shadow_series?: any[]
   automation?: StrategySchedule & {
+    source_status?: 'waiting_for_binding'
+    source_members?: Record<string, 'waiting_for_binding' | 'ready' | 'blocked'>
+    source_actions?: StrategySchedule['actions']
+    simulation_members?: Record<string, 'backtest' | 'confirm' | 'active'>
     next_at?: number
     updated_at?: number
     default_enrollment?: boolean
@@ -267,6 +232,7 @@ export type Edit = {
   poolVersion?: string
   payload?: Record<string, unknown>
   schedule?: StrategySchedule
+  backtestsOnly?: boolean
   strategies?: Strategy[]
 }
 export { pct } from './strategy-metrics.js'

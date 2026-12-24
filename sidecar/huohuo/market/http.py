@@ -82,6 +82,8 @@ def read(url, params=None, *, encoding="utf-8", referer=None, timeout=(3, 5), re
     # 报价类小响应可以显式开启 retry_timeouts，把一次读超时也算作可重试。
     transient = (requests.ConnectionError, requests.Timeout) if retry_timeouts else (requests.ConnectionError,)
     for attempt in (0, 1):
+        from ..data_plane.transport import before_http
+        before_http(url)
         try:
             with requests.get(url, params=params, headers=headers, timeout=timeout, stream=True, allow_redirects=False) as response:
                 if response.status_code != 200:

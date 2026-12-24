@@ -3,6 +3,7 @@ import copy
 import json
 import sqlite3
 import unittest
+from contextlib import closing
 from types import SimpleNamespace
 import pandas as pd
 import test_followup as fixtures
@@ -12,6 +13,7 @@ from huohuo.research import snapshot
 from huohuo.research_entities.errors import SourceUnavailable
 from huohuo.research_entities.toolbox.handlers import coverage, market, valuation
 from huohuo.research_entities.tool_contracts import catalog
+from storage_fixtures import repositories_for
 from huohuo.research_partner.market_sources import bound_metrics
 from huohuo.research_partner.source_adapters import validate_quote_document
 
@@ -50,12 +52,12 @@ class BaseIntegrationTests(unittest.TestCase):
         doc=self.document(100)
         forged=copy.deepcopy(doc);forged['values']['price']='999'
         with self.assertRaises(Invalid):validate_quote_document(forged,self.scope)
-        with sqlite3.connect(':memory:') as db:
+        with closing(sqlite3.connect(':memory:')) as db, db:
             db.execute('CREATE TABLE evidence(id TEXT,attempt_id TEXT,document TEXT)')
             db.execute('INSERT INTO evidence VALUES(?,?,?)',('ref','attempt',json.dumps(doc)))
             result={'evidence_ids':['ref'],'metrics':{'price':{'value':999}}}
-            self.assertEqual(bound_metrics(db,'attempt',result,self.scope)['price']['value'],100)
-            self.assertEqual(bound_metrics(db,'other',result,self.scope),{})
+            self.assertEqual(bound_metrics(repositories_for(db),'attempt',result,self.scope)['price']['value'],100)
+            self.assertEqual(bound_metrics(repositories_for(db),'other',result,self.scope),{})
 
     def test_quote_holiday_and_unknown_calendar_do_not_collect(self):
         from datetime import datetime

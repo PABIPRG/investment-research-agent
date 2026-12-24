@@ -1,3 +1,4 @@
+from storage_fixtures import raw_connection
 import hashlib
 import http.client
 import json
@@ -15,6 +16,29 @@ class DeliverablesApiTests(unittest.TestCase):
         self.server = Service({'host': '127.0.0.1', 'port': 0, 'principal': 'alice',
                                'user_token': 'owner', 'worker_token': 'worker',
                                'database': str(Path(self.tmp.name) / 'db.sqlite')})
+        # A real governed call provides dependencies even though the model passes [].
+        from huohuo.data_plane import SinaTencentProvider
+        from huohuo.market.quotes import exchange_metadata
+        from huohuo.market.contracts import utc_now
+        registry = self.server.data_plane_registry
+        def quotes(codes,indices):
+            return [{**exchange_metadata(c,"SSE"),"source":"sina","code":c,"as_of":utc_now(),
+                     "price":13.5,"volume":723049,"units":{"price":"CNY/share"}} for c in codes]
+        registry.register(SinaTencentProvider(quote_reader=quotes))
+        registry.connections.command("alice",dict(action="update",request_id="allow",expected_revision=1,
+            connection_id="sina_tencent",scope={"rights":dict.fromkeys(("model","evidence","session","report"),"allow")}))
+        from huohuo.data_plane.session import finish, SESSION_ACTIONS
+        import huohuo.execution as execution
+        g = self.server.data_plane_gateway
+        key = execution.digest(["alice","chat","fixture","query_market"])
+        with raw_connection(self.server.repo, write=True) as db:
+            db.execute("INSERT INTO research_tool_calls VALUES(?,?,?,?,?,?,?,?,?)",
+                       (key,"alice","chat","fixture","query_market","test",'{"operation":"quotes"}',None,1))
+        with g.execution(actions=SESSION_ACTIONS) as run:
+            result = self.server.market.query({"operation":"quotes","codes":["600519"]})
+            self.assertEqual(result["status"],"ok")
+            self.quote_day = result["data"]["items"][0]["as_of"]
+            finish(self.server.repo,g,run,"alice","chat",key,"query_market",result)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -38,10 +62,59 @@ class DeliverablesApiTests(unittest.TestCase):
             'spec': {'format': 'json', 'title': '测试', 'content_kind': 'model_analysis',
                      'evidence_ids': [], 'limitations': '用户提供/模型整理，未核验', 'tables': []}, **extra})
 
+    def test_unretained_quote_fields_still_participate_in_the_analysis(self):
+        from datetime import datetime, timedelta, timezone
+        day = datetime.fromisoformat(self.quote_day).astimezone(timezone(timedelta(hours=8))).date()
+        status, _, raw = self.create()
+        self.assertEqual(status,200,raw)
+        report = json.loads(raw)["id"]
+        query = dict(action="revision",connection_id="sina_tencent",symbol="600519",
+                     trade_date=day.isoformat(),market="CN",field="volume")
+        status, _, read = self.call("/data-plane/agreements",query)
+        self.assertEqual(status,200,read)
+        self.assertEqual({(r["id"],r["status"]) for r in json.loads(read)["items"] if r["kind"]=="delivery"},
+                         {(report,"used")})
+        self.assertNotIn(b"723049",read)
+        # Lineage does not give raw-export access to a field excluded from the receipt.
+        with raw_connection(self.server.repo) as db:
+            self.assertNotIn("723049",db.execute("SELECT result FROM research_tool_calls").fetchone()[0])
+            self.assertNotIn("volume",db.execute("SELECT fields_json FROM data_source_uses WHERE kind='tool'").fetchone()[0])
+
+    def test_history_only_links_days_and_fields_actually_returned_before_receipt_reduction(self):
+        from huohuo.data_plane.session import finish, SESSION_ACTIONS
+        from source_fixtures import grant
+        from test_source_gateway import Synthetic, daily, bar
+        gateway = self.server.data_plane_gateway
+        grant(gateway.registry,"baostock","alice",rights=("model","session","evidence","report","derived"))
+        Synthetic(gateway.registry,read=lambda q,_:[
+            dict(bar(d),volume=None if d=="2025-01-02" else 43210) for d in q.expected_sessions])
+        with self.server.repo.session(True) as db:
+            db.tools.create(identifier="history",principal="alice",session="chat",call_id="recent",
+                tool_id="quote_history",fingerprint="test",request='{"limit":2}',result=None,created_at=1)
+        with gateway.execution(actions=SESSION_ACTIONS) as run:
+            response=run.fetch(daily(principal="alice",connection_ids=("baostock",)))
+            result={"status":"ok","tool_id":"quote_history","data":{"records":response.records[-2:]}}
+            finish(self.server.repo,gateway,run,"alice","chat","history","quote_history",result)
+        status,_,raw=self.create()
+        self.assertEqual(status,200,raw)
+        target=json.loads(raw)["id"]
+        def reports(day,field):
+            status,_,body=self.call("/data-plane/agreements",dict(action="revision",
+                connection_id="baostock",symbol="600519",market="CN",trade_date=day,field=field))
+            self.assertEqual(status,200,body)
+            self.assertNotIn(b'"volume":43210',body.replace(b" ",b""))
+            return {r["id"] for r in json.loads(body)["items"] if r["kind"]=="delivery"}
+        self.assertEqual(reports("2025-01-03","volume"),{target})
+        self.assertEqual(reports("2025-01-02","volume"),set())
+        self.assertEqual(reports("2025-01-02","close"),{target})
+        self.assertEqual(reports("2025-01-01","close"),set())
+
     def test_authenticated_binary_and_metadata_and_receipt(self):
         status, _, raw = self.create()
         self.assertEqual(status, 200, raw)
         saved = json.loads(raw)
+        self.assertNotIn(self.tmp.name,saved['file_path'])
+        self.assertNotIn(self.tmp.name,saved['metadata_path'])
         for part in ('file', 'metadata'):
             status, headers, content = self.call('/deliverables/download', {'id': saved['id'], 'part': part})
             self.assertEqual(status, 200)
@@ -106,17 +179,33 @@ class DeliverablesApiTests(unittest.TestCase):
         self.assertIn('sandbox', headers['Content-Security-Policy'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(hashlib.sha256(content).hexdigest(), saved['sha256'])
-        Path(saved['file_path']).write_bytes(b'<svg/>')
+        (self.server.deliverables.root / saved['id'] / saved['filename']).write_bytes(b'<svg/>')
         self.assertEqual(self.call('/deliverables/download', request)[0], 400)
 
     def test_index_report_is_an_authenticated_attachment_with_restrictive_headers(self):
-        self.server.deliverables.evidence = lambda *_: {
-            'status': 'ok', 'tool_id': 'index_performance_lookup', 'source': '合成行情',
-            'data': {'index_name': '合成指数', 'index_code': '000300',
-                     'records': [{'date': '2026-10-23', 'close': 123}, {'date': '2026-10-26', 'close': 124}]},
-        }
+        from huohuo.data_plane import DataRequest
+        from huohuo.data_plane.session import finish, SESSION_ACTIONS
+        from huohuo.execution import digest
+        from source_fixtures import grant
+        from unittest.mock import patch
+        tool = "index_performance_lookup"
+        key = digest(["alice","chat","index",tool])
+        with raw_connection(self.server.repo, write=True) as db:
+            db.execute("INSERT INTO research_tool_calls VALUES(?,?,?,?,?,?,?,?,?)",
+                       (key,"alice","chat","index",tool,"test","{}",None,1))
+        gateway = self.server.data_plane_gateway
+        grant(gateway.registry, "akshare", rights=("model","session","evidence","retain","report","raw_export"))
+        rows = [{"日期":"2026-10-23","收盘":123,"内部列":"PRIVATE-INDEX"},
+                {"日期":"2026-10-26","收盘":124,"内部列":"PRIVATE-INDEX"}]
+        with (gateway.execution(actions=SESSION_ACTIONS) as run,
+              patch("huohuo.data_plane.providers.akshare.AkShareProvider._call",return_value=rows)):
+            data = gateway.fetch(DataRequest("research_table", principal="alice", upstream="sina",
+                params={"function":"stock_zh_index_daily","kwargs":{"symbol":"sh000300"}}))
+            finish(self.server.repo, gateway, run, "alice", "chat", key, tool,
+                   {"status":"ok","tool_id":tool,"data":{"index_code":"000300","index_name":"合成指数",
+                    "records":data.records}})
         status, _, raw = self.create(spec={'format': 'html', 'title': '离线走势', 'content_kind': 'evidence',
-                                          'evidence_ids': ['sample'], 'limitations': '合成数据'})
+                                          'evidence_ids': [key], 'limitations': '合成数据'})
         self.assertEqual(status, 200, raw)
         body = {'id': json.loads(raw)['id'], 'part': 'file', 'session_id': 'chat'}
         self.assertEqual(self.call('/deliverables/download', body, token='worker')[0], 403)
@@ -125,6 +214,11 @@ class DeliverablesApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('attachment;', headers['Content-Disposition'])
         self.assertTrue(headers['Content-Disposition'].endswith('.html'))
+        self.assertIn(b'123',content)
+        self.assertNotIn(b'PRIVATE-INDEX',content)
+        notes = self.call('/deliverables/download',{**body,'part':'metadata'})[2]
+        self.assertNotIn(b'PRIVATE-INDEX',notes)
+        self.assertNotIn("data",json.loads(notes)["sources"][key])
         self.assertEqual(headers['Content-Type'], 'text/html; charset=utf-8')
         self.assertIn('sandbox', headers['Content-Security-Policy'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')

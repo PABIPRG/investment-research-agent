@@ -29,6 +29,7 @@ HANDLERS: dict[str, Handler] = {
     "portfolio_risk_analysis": local.portfolio_risk_analysis,
     "watchlist_lookup": local.watchlist_lookup,
     # 个股 / 公司 / 事件
+    "research_batch": equity.research_batch,
     "quote_history": equity.quote_history,
     "financials_lookup": equity.financials_lookup,
     "announcement_search": equity.announcement_search,

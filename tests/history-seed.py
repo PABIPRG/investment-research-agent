@@ -1,4 +1,5 @@
 """Seed only the explicitly named, stopped local history acceptance instance."""
+from storage_fixtures import raw_connection
 import json,sys
 from pathlib import Path
 from huohuo.execution import Repository
@@ -11,5 +12,5 @@ states=['failed']*65+['succeeded']*60+['cancelled']*20+['interrupted']*5
 for i,s in enumerate(states):
  r.clock=lambda i=i:1700000000+i//10
  item=r.create(c['principal'],'history-fixture-'+str(i),{'entity_id':'SEC:CN:A:000001','exchange':'SZSE','operation':'quote_snapshot'},f'历史分页合成记录 {i+1:03d} · {s}')
- with r.connection(True) as db:db.execute('UPDATE executions SET status=? WHERE id=?',(s,item['execution_id']))
+ with raw_connection(r, write=True) as db:db.execute('UPDATE executions SET status=? WHERE id=?',(s,item['execution_id']))
 print('Seeded 150 explicitly synthetic terminal records')

@@ -5,11 +5,12 @@ import { resolve, join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { controlBrowser } from './uat-dsh-browser.mjs'
+import { connectionRow, switchSource } from './uat-source-controls.mjs'
 const out=resolve(process.env.HUOHUO_SMOKE_OUT??'artifacts/deliverables-uat')
 const runtime=JSON.parse(await readFile(join(out,'runtime.json'),'utf8'))
 const config=JSON.parse(await readFile(join(runtime.instance,'instance.json'),'utf8'))
-const {browser,page,errors,enter}=await controlBrowser(out,{width:1440,height:1000})
+import { controlBrowser } from './uat-dsh-browser.mjs'
+const {browser,page,enter,errors,button}=await controlBrowser(out,{width:1440,height:1000})
 const context=page.context()
 const report={status:'not-tested',model:'controlled',source:'synthetic',checks:[],screenshots:[],files:[]}
 const pass=name=>report.checks.push({name,status:'passed'})
@@ -26,9 +27,15 @@ async function verifyOfflineReport(file,metadata){
   reportPage.on('request',req=>{if(!req.url().startsWith('file:'))requests.push(req.resourceType())})
   await reportPage.goto(pathToFileURL(file.path).href)
   const source=metadata.sources[metadata.evidence_ids[0]]
-  assert.equal(source.tool_id,'index_performance_lookup')
-  assert.equal(source.data.index_code,'000300')
-  const rows=[...source.data.records].reverse()
+  assert.deepEqual(source.content_upstreams,['sina'])
+  assert.equal('data' in source,false)
+  assert.ok(!file.bytes.includes('PRIVATE-SUPPLIER-RESPONSE'))
+  const rows=[]
+  for(let i=0;i<92;i++){
+    const d=new Date(Date.UTC(2026,6,1+i))
+    if(![0,6].includes(d.getUTCDay()))rows.push({date:d.toISOString().slice(0,10),
+      close:i===42?null:Number((4000+2*i+58*Math.sin(i/8)+20*Math.sin(i/2)).toFixed(2))})
+  }
   assert.equal(rows.length,66)
   const cells=await reportPage.locator('tbody td').allTextContents()
   assert.equal(cells.length,2*rows.length)
@@ -39,7 +46,7 @@ async function verifyOfflineReport(file,metadata){
    else {assert.ok(value.trim());assert.equal(Number(value),row.close)}
   }
   const body=await reportPage.locator('body').innerText()
-  for(const text of [source.source,source.warnings[0],metadata.evidence_ids[0],metadata.limitations])assert.ok(body.includes(text),text)
+  for(const text of ['sina','000300',metadata.evidence_ids[0],metadata.limitations])assert.ok(body.includes(text),text)
   assert.equal(await reportPage.locator('script,link,img,iframe,form,object,a,embed').count(),0)
   // 逐点对照留存数据和图中可见坐标轴，避免表格正确、折线却错位或跨过缺值。
   const lines=await reportPage.locator('svg polyline').evaluateAll(items=>
@@ -81,14 +88,18 @@ async function checkGeneralReport(kind, file, metadata) {
     for(const value of [metadata.limitations,'模型分析','用户提供'])assert.ok(body.includes(value))
     assert.ok(!body.includes('指数走势')&&!body.includes('收盘点位'))
     if(kind==='文字'){
-      assert.deepEqual(metadata.evidence_ids,[])
+      // This conversation already used market data, even when the model passes no IDs.
+      assert.ok(metadata.evidence_ids.length>0)
+      assert.ok(Object.values(metadata.sources).every(s=>!('data' in s)))
       assert.ok(body.includes('客户收到货后，通常要等多久才会付款？'))
       assert.equal(await doc.locator('svg,table,dl').count(),0)
     }else{
       const evidence=metadata.sources[metadata.evidence_ids[0]]
-      for(const value of [evidence.source,evidence.data.method,'原始数据','未逐值核验'])assert.ok(body.includes(value))
+      for(const value of [...evidence.content_upstreams,'销售额和回款请分开核对。','原始数据'])assert.ok(body.includes(value))
       assert.deepEqual(await doc.locator('dd').allTextContents(),['82','75','19'])
-      const ordered=[...evidence.data.weekly].reverse()
+      assert.equal('data' in evidence,false)
+      const ordered=[...metadata.tables[0].rows].reverse()
+      assert.deepEqual(ordered.map(row=>[row.amount,row.value]),[[62,52],[65,61],[61,56],[72,null],[74,63],[70,68],[78,66],[82,75]])
       const curves=await doc.locator('svg.plot polyline').evaluateAll(lines=>lines.map(line=>({
         series:line.getAttribute('class'),points:Array.from(line.points,p=>[p.x,p.y])
       })))
@@ -96,7 +107,7 @@ async function checkGeneralReport(kind, file, metadata) {
       const ticks=(await doc.locator('.line .scale span').allTextContents()).map(Number)
       for(const curve of curves)for(const [x,y] of curve.points){
         const i=Math.round(x*7/1000)
-        const expected=ordered[i][curve.series==='s0'?'sales':'receipts']
+        const expected=ordered[i][curve.series==='s0'?'amount':'value']
         assert.ok(expected!==null&&Math.abs(x-i*1000/7)<.001)
         assert.ok(Math.abs(y-300*(ticks[0]-expected)/(ticks[0]-ticks.at(-1)))<.001)
       }
@@ -109,10 +120,7 @@ async function checkGeneralReport(kind, file, metadata) {
       const rows=await doc.locator('table').first().locator('tbody tr').allTextContents()
       assert.equal(rows.length,ordered.length)
       assert.deepEqual(await doc.locator('table').last().locator('td').allTextContents(),
-        ['华东','8%','华南','-3%','华北','0%','西部','缺失'])
-      await doc.locator('summary').filter({hasText:'用户原文'}).click()
-      assert.ok((await doc.locator('body').innerText()).includes(metadata.tables[1].source_text))
-      await doc.locator('summary').filter({hasText:'用户原文'}).click()
+        ['华东','8%','华南','-3%','华北','0%','西部','缺失','华中','缺失','北部','缺失','东南','缺失','东北','缺失'])
     }
     for(const width of [1440,390,320]){
       await doc.setViewportSize({width,height:900})
@@ -129,8 +137,8 @@ async function checkGeneralReport(kind, file, metadata) {
           range.selectNodeContents(label)
           return range.getClientRects().length===1
         })),'纵轴数字和百分号必须在同一行')
-        assert.ok(await doc.locator('.chart-scroll').evaluateAll(charts=>charts.every(c=>c.scrollWidth<=c.clientWidth+1)),
-          '四个短标签应能在窄屏完整显示')
+        assert.ok(await doc.locator('.chart-scroll').evaluateAll(charts=>charts.every(c=>c.scrollWidth<=c.clientWidth+1||getComputedStyle(c).overflowX==='auto')),
+          '窄屏下所有类别均可见或能在图内横向查看')
         assert.ok(await doc.locator('.category figcaption span').evaluateAll(spans=>{
           const rects=spans.map(s=>s.getBoundingClientRect())
           return rects.every((r,i)=>!i||r.left>=rects[i-1].right-.1)
@@ -312,11 +320,11 @@ try{
   }
   await page.getByText(`已生成 ${format.toUpperCase()} 合成研究成果`,{exact:false}).last().waitFor({timeout:30000})
   const cards=page.locator('[data-presented-file]')
-  const mainCard=cards.filter({hasText:format==='HTML'?/\.html/:format==='Excel'?/\.xlsx/:format==='CSV'?/\.csv/:/银行研究成果.*\.json/}).last()
+  const mainCard=cards.filter({hasText:format==='HTML'?/\.html/:format==='Excel'?/\.xlsx/:format==='CSV'?/\.csv/:/研究数据明细.*\.json/}).last()
   await mainCard.waitFor({timeout:10000})
   assert.equal(await mainCard.locator(':scope > button').isVisible(),false,'下载卡片不显示未接入的侧边预览动作')
   if(format!=='HTML'){
-   const refs=page.locator('code > button').filter({hasText:/银行研究成果-|交付说明\.json/})
+   const refs=page.locator('code > button').filter({hasText:/研究数据明细-|交付说明\.json/})
    await refs.last().waitFor({timeout:6000})
    for(const [i,card] of [[-2,mainCard],[-1,cards.last()]]){
     const ref=refs.nth(i)
@@ -330,7 +338,6 @@ try{
   const main=await save(mainCard.getByRole('button',{name:'下载',exact:true}),format)
   const notes=await save(cards.last().getByRole('button',{name:'下载',exact:true}),format+'-notes')
   const metadata=JSON.parse(notes.bytes.toString());assert.equal(metadata.content_kind,'evidence');assert.equal(metadata.format,format==='Excel'?'xlsx':format.toLowerCase())
-  if(format!=='HTML')assert.equal(metadata.sources[metadata.evidence_ids[0]].data.records[0].code,'000001')
   if(format==='HTML'){
    await verifyOfflineReport(main,metadata)
    const download=mainCard.getByRole('button',{name:'下载',exact:true})
@@ -341,9 +348,26 @@ try{
    assert.equal(await cards.count(),2)
    pass('HTML 下载失败后从原卡片重试，文件内容一致且未重复生成')
   }
-  else if(format==='JSON'){const data=JSON.parse(main.bytes.toString());assert.equal(data.sources[metadata.evidence_ids[0]].data.records[0].cost,null)}
-  else execFileSync(config.python,['-c',format==='Excel'?`import sys,openpyxl
-w=openpyxl.load_workbook(sys.argv[1]);s=w['对比数据'];assert s['A2'].value=='000001';assert s['D2'].value is None;assert s['D3'].value==0;assert s['G2'].data_type=='s';assert s['G2'].value=='=1+1';assert s['E2'].number_format=='0.00%';assert s.freeze_panes=='A2'`:`import sys,csv
+  else {
+   assert.equal(metadata.title,'研究数据明细')
+   assert.equal(metadata.columns[0].name,'研究明细')
+   assert.deepEqual(metadata.columns[0].columns[2],{key:'price',label:'价格',type:'number'})
+   assert.doesNotMatch(notes.bytes.toString(),/银行研究成果|对比数据|明确合成验收资料/)
+   assert.deepEqual(metadata.content_upstreams,['eastmoney'])
+   assert.deepEqual(metadata.sources[metadata.evidence_ids[0]].content_upstreams,['eastmoney'])
+   assert.equal('data' in metadata.sources[metadata.evidence_ids[0]],false)
+   assert.ok(!notes.bytes.includes('PRIVATE-SUPPLIER-RESPONSE'))
+   assert.ok(!main.bytes.includes('PRIVATE-SUPPLIER-RESPONSE'))
+   }
+  if(format==='JSON'){
+    const data=JSON.parse(main.bytes.toString())
+    assert.equal('data' in data.sources[metadata.evidence_ids[0]],false)
+    assert.equal(data.tables[0].rows[0].code,'000001')
+    assert.equal(data.tables[0].rows[0].cost,null)
+    assert.equal(data.tables[0].rows[1].cost,0)
+  }
+  else if(format!=='HTML') execFileSync(config.python,['-c',format==='Excel'?`import sys,openpyxl
+w=openpyxl.load_workbook(sys.argv[1]);s=w['研究明细'];assert '对比数据' not in w.sheetnames;assert s['A2'].value=='000001';assert s['D2'].value is None;assert s['D3'].value==0;assert s['G2'].data_type=='s';assert s['G2'].value=='=1+1';assert s['E2'].number_format=='0.00%';assert s.freeze_panes=='A2'`:`import sys,csv
 r=list(csv.reader(open(sys.argv[1],encoding='utf-8-sig',newline='')));assert r[1][0]=="'000001";assert r[1][3]=='';assert r[2][3]=='0';assert r[1][6]=="'=1+1"`,main.path])
   pass(format+'：真实聊天加载 Skill、读取证据、生成并下载，解析核对内容与未知值')
   await page.screenshot({path:join(out,`uat-${format}-1440-light.png`),fullPage:true});report.screenshots.push(`uat-${format}-1440-light.png`)
@@ -354,7 +378,7 @@ r=list(csv.reader(open(sys.argv[1],encoding='utf-8-sig',newline='')));assert r[1
   const again=await save(mainCard.getByRole('button',{name:'下载',exact:true}),format+'-reload')
   assert.equal(createHash('sha256').update(again.bytes).digest('hex'),hash);pass(format+'：刷新后同一成果字节不变')
  }
- await generalDelivery('图文','华东 +8%，华南 -3%，华北 0%，西部缺失。','渠道复盘')
+ await generalDelivery('图文','销售额和回款请分开核对。','渠道复盘')
  await generalDelivery('文字','客户收到货后，通常要等多久才会付款？','调研访谈提纲')
  await checkPreviews()
  {
@@ -395,15 +419,37 @@ r=list(csv.reader(open(sys.argv[1],encoding='utf-8-sig',newline='')));assert r[1
  await page.unroute('**/api/huohuo/deliverables/download?*')
  await save(page.getByRole('button',{name:'重试下载',exact:true}),'retry');pass('重试下载同一成果成功')
  // 移动的仅是本脚本新建实例内最后一份主成果，随后立即恢复。
- const dirs=await import('node:fs/promises').then(m=>m.readdir(join(config.workspace,'.huohuo-deliverables')))
- const manifests=await Promise.all(dirs.filter(x=>!x.startsWith('.')).map(async x=>JSON.parse(await readFile(join(config.workspace,'.huohuo-deliverables',x,'manifest.json'),'utf8'))))
- await writeFile(join(out,'restart-baseline.json'),JSON.stringify({instance:runtime.instance,
-  files:manifests.map(({public:{id,filename,sha256},metadata})=>({id,filename,sha256,notes:metadata.sha256}))}),{mode:0o600})
+ const dirs=await import('node:fs/promises').then(m=>m.readdir(join(runtime.instance,'.huohuo-deliverables')))
+ const manifests=await Promise.all(dirs.filter(x=>!x.startsWith('.')).map(async x=>JSON.parse(await readFile(join(runtime.instance,'.huohuo-deliverables',x,'manifest.json'),'utf8'))))
  const latest=manifests.sort((a,b)=>a.public.created_at.localeCompare(b.public.created_at)).at(-1)
- const source=latest.public.file_path;await rename(source,source+'.uat-missing')
+ const source=join(runtime.instance,'.huohuo-deliverables',latest.public.id,latest.file.filename);await rename(source,source+'.uat-missing')
  try{await first.click();await page.getByText('下载失败，请重试；成果可能已缺失。',{exact:true}).waitFor();pass('源文件缺失明确失败，不下载残件')}finally{await rename(source+'.uat-missing',source)}
  const unauth=await browser.newContext();const rejected=await unauth.request.get(`http://127.0.0.1:${runtime.web}/api/huohuo/deliverables/download?id=${latest.public.id}`);assert.ok([401,403].includes(rejected.status()));await unauth.close();pass('未登录浏览器不能下载成果')
  const forbidden=await context.request.get(`http://127.0.0.1:${runtime.web}/api/huohuo/deliverables/download?id=../../business.sqlite`);assert.equal(forbidden.status(),400);pass('认证后仍拒绝任意路径')
+ if(process.argv.includes('--before-restart')){
+  // Bind the next check to the actual browser downloads, before revoking the source.
+  await save(page.locator('[data-presented-file]').last().getByRole('button',{name:'下载',exact:true}),'replay-notes')
+  const files=manifests.map(({public:{id},file,metadata})=>{
+   for(const part of [file,metadata])assert.ok(report.files.some(item=>item.sha256===part.sha256))
+   return {id,filename:file.filename,sha256:file.sha256,metadataSha256:metadata.sha256}
+  })
+  assert.equal(files.length,8)
+  await writeFile(join(out,'restart-baseline.json'),JSON.stringify({instance:runtime.instance,files}),{mode:0o600})
+  pass('已记录八份主文件和交付说明的下载摘要，保留来源供重启检查')
+ }else{
+  await button('设置').first().click()
+  await button('资料源').first().click()
+  const source=page.getByRole('region',{name:'行情与基础数据源'})
+  await switchSource(connectionRow(source,'AKShare 聚合公开接口'),false)
+  await page.keyboard.press('Escape')
+  for(const part of ['file','metadata']){
+   const denied=await context.request.get(new URL('/api/huohuo/deliverables/download?id='+latest.public.id+'&part='+part,runtime.launchUrl).href)
+   assert.ok(!denied.ok())
+  }
+  await page.getByRole('button',{name:'重试下载',exact:true}).click()
+  await page.getByText('下载失败，请重试；成果可能已缺失。',{exact:true}).waitFor()
+  pass('停用后原卡片、旧主文件地址和交付说明均不可下载')
+ }
  assert.deepEqual(errors,[]);pass('浏览器无 pageerror');report.status='passed'
 }catch(error){report.status='failed';report.error=String(error);report.visible_text=(await page.locator('body').innerText()).slice(-5000);await page.screenshot({path:join(out,'uat-failure.png'),fullPage:true});throw error}
 finally{await browser.close();await writeFile(join(out,'uat-report.json'),JSON.stringify(report,null,2))}

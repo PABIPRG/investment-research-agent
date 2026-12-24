@@ -1,3 +1,4 @@
+import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useText } from './i18n/useText.js'
 import controls from './shared/Controls.module.css'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
@@ -75,15 +76,17 @@ export function DetailPanel({
     >
       <header>
         <h2>{titleContent ?? title}</h2>
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           type="button"
           onClick={close}
           aria-label={
             returnTo ? t('common.returnTo', { title: returnTo }) : t('common.closeLabel', { title })
           }
         >
-          {returnTo ? t('common.back') : t('common.close')}
-        </button>
+          {returnTo ? t('common.back') : <IconCloseOutlineRegular size={16} />}
+        </Button>
       </header>
       <div className={css.dialogBody} data-detail-body>
         {children}

@@ -1,6 +1,7 @@
 """市场资料只在仍符合当前口径时获得新的发送许可；检查仅读本地。"""
 import json
-import sqlite3
+
+from ..research_partner.errors import StorageUnavailable
 
 from ..research_partner.market_sources import MARKET_OPERATIONS, validate_market_document
 from ..research_partner.market_freshness import evidence_is_current
@@ -14,15 +15,8 @@ def current_for_delivery(core, decision_id):
     门禁；直接到期提醒无需行情证据；市场资料缺失或无法绑定时保守拒绝。
     """
     try:
-        db = core.store._connect()
-        row = db.execute('''SELECT d.job_id,d.mandate_id,d.mandate_revision,d.decision,d.reason_code,
-                                   j.action,j.trigger_event_id,r.scope_json,
-                                   json_extract(j.checkpoint_json,'$.initial_quote_event') AS initial_quote_event
-                            FROM contact_decisions d
-                            JOIN research_jobs j ON j.job_id=d.job_id AND j.mandate_id=d.mandate_id
-                                 AND j.mandate_revision=d.mandate_revision
-                            JOIN mandate_revisions r ON r.mandate_id=d.mandate_id AND r.revision=d.mandate_revision
-                            WHERE d.decision_id=?''', (decision_id,)).fetchone()
+        db = core.store.repositories
+        row = db.notifications.decision_guard(decision_id)
         if not row or not (row['decision'] == 'send' or (row['decision'] == 'defer' and row['reason_code'] == 'quiet_hours')):
             return False
         scope = json.loads(row['scope_json'])
@@ -36,7 +30,7 @@ def current_for_delivery(core, decision_id):
             return True
         if not source_event_is_current(db, row['trigger_event_id']):
             return False
-        results = db.execute('SELECT * FROM research_job_results WHERE job_id=?', (row['job_id'],)).fetchall()
+        results = db.jobs.results(row['job_id'])
         # 当前执行台账一项 job 只有一次确定结果；歧义不能择取有利结果授权。
         if len(results) != 1 or results[0]['stale'] or results[0]['outcome'] != 'completed':
             return False
@@ -47,18 +41,14 @@ def current_for_delivery(core, decision_id):
         if not isinstance(refs, list) or not 1 <= len(refs) <= 20 or not all(isinstance(ref, str) and ref for ref in refs):
             return False
         attempt = results[0]['run_id']
-        binding = db.execute('''SELECT a.execution_id FROM attempts a
-                               JOIN execution_jobs x ON x.execution_id=a.execution_id
-                               WHERE a.id=? AND a.status='succeeded' AND x.job_id=?
-                                 AND x.mandate_id=? AND x.revision=?''',
-                             (attempt, row['job_id'], row['mandate_id'], row['mandate_revision'])).fetchone()
+        binding = db.jobs.attempt_execution(attempt, row['job_id'], row['mandate_id'], row['mandate_revision'])
         if not binding or result.get('execution_id') != binding['execution_id']:
             return False
         for ref in refs:
-            evidence = db.execute('SELECT document FROM evidence WHERE id=? AND attempt_id=?', (ref, attempt)).fetchone()
+            evidence = db.executions.document(ref, attempt)
             if not evidence:
                 return False
             validate_market_document(json.loads(evidence[0]), scope)
         return evidence_is_current(db, attempt, result, scope, core.repo.clock(), getattr(core.service, 'calendar', None))
-    except (ValueError, TypeError, KeyError, IndexError, AttributeError, sqlite3.Error):
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, StorageUnavailable):
         return False

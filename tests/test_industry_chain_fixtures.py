@@ -1,4 +1,5 @@
 """合成边界夹具；不读取用户实例或下载真实数据。"""
+from storage_fixtures import raw_connection
 import json
 import tempfile
 from pathlib import Path
@@ -45,7 +46,7 @@ class Fixture:
         self.root = Path(directory)
         self.repo = Repository(self.root / 'instance.sqlite3')
         schema = Path(__file__).parents[1] / 'sidecar/huohuo/industry_chain/014_industry_chain.sql'
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             for statement in schema.read_text().split(';'):
                 if statement.strip(): db.execute(statement)
             db.execute('CREATE TABLE research_tool_calls (id TEXT PRIMARY KEY, principal TEXT, session TEXT, tool_id TEXT, result TEXT)')
@@ -61,7 +62,7 @@ class Fixture:
         return self.service.commit(principal, session, {key: preview[key] for key in ('preview_id', 'request_key')})
     def install(self): return self.commit(self.preview())
     def evidence(self, identifier='ev1', session='s', status='ok',code='600001'):
-        with self.repo.connection(True) as db:
+        with raw_connection(self.repo, write=True) as db:
             db.execute('INSERT OR REPLACE INTO research_tool_calls VALUES(?,?,?,?,?)', (identifier, 'p', session, 'research_report_document_lookup', canonical({'status': status, 'source': 'https://example.invalid/report', 'data': {'document_role':'report_body','security_code':code,'document_sha256':'synthetic-hash','pages':[{'page':1,'text':'报告披露的合成关系'}]}})))
 
 

@@ -74,9 +74,7 @@ def _parse_time(value: str | None) -> datetime | None:
 def load_policy(store, principal: str) -> dict:
     """读取用户的自适应配置；没有配置时保持关闭。"""
 
-    row = store._connect().execute(
-        "SELECT * FROM notification_adaptive WHERE principal = ?", (principal,)
-    ).fetchone()
+    row = store.repositories.adaptive.policy(principal)
     if row is None:
         return {"principal": principal, **DEFAULT_POLICY}
     return {
@@ -140,46 +138,20 @@ def save_policy(store, principal: str, body: dict, now: datetime | None = None) 
         if current["version"] != expected:
             raise Conflict("自适应配置已变化，请刷新后重试")
         version = current["version"] + 1
-        db = store._connect()
-        db.execute(
-            """
-            INSERT INTO notification_adaptive(
-                principal, mode, threshold, min_threshold, max_threshold,
-                daily_cap, weekly_cap, version, updated_at, last_learned_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(principal) DO UPDATE SET
-                mode = excluded.mode,
-                threshold = excluded.threshold,
-                min_threshold = excluded.min_threshold,
-                max_threshold = excluded.max_threshold,
-                daily_cap = excluded.daily_cap,
-                weekly_cap = excluded.weekly_cap,
-                version = excluded.version,
-                updated_at = excluded.updated_at
-            """,
-            (
-                principal,
-                mode,
-                threshold,
-                min_threshold,
-                max_threshold,
-                daily_cap,
-                weekly_cap,
-                version,
-                at.isoformat(),
-                current["last_learned_at"],
-            ),
+        db = store.repositories
+        db.adaptive.save_policy(
+            principal=principal,
+            mode=mode,
+            threshold=threshold,
+            min_threshold=min_threshold,
+            max_threshold=max_threshold,
+            daily_cap=daily_cap,
+            weekly_cap=weekly_cap,
+            version=version,
+            updated_at=at.isoformat(),
+            last_learned_at=current["last_learned_at"],
         )
-        db.execute(
-            "INSERT INTO notification_adaptive_audit(principal, version, action, detail, created_at) "
-            "VALUES (?, ?, 'save', ?, ?)",
-            (
-                principal,
-                version,
-                json.dumps(body, ensure_ascii=False, sort_keys=True),
-                at.isoformat(),
-            ),
-        )
+        db.adaptive.audit(principal, version, json.dumps(body, ensure_ascii=False, sort_keys=True), at.isoformat())
     return load_policy(store, principal)
 
 
@@ -201,19 +173,9 @@ def _window_start(now: datetime, tz_name: str, days: int) -> float:
 def quota_counts(store, principal: str, now: datetime, tz_name: str = "Asia/Shanghai") -> dict:
     """统计已进入投递链路的条数；取消项不计入，未知结果仍计入已尝试。"""
 
-    db = store._connect()
-    daily = db.execute(
-        "SELECT COUNT(*) FROM notification_queue WHERE principal = ? "
-        "AND source_kind = 'mandate' AND adaptive_version NOT LIKE '%:bypass' "
-        "AND created_at >= ? AND status <> 'cancelled'",
-        (principal, _window_start(now, tz_name, 1)),
-    ).fetchone()[0]
-    weekly = db.execute(
-        "SELECT COUNT(*) FROM notification_queue WHERE principal = ? "
-        "AND source_kind = 'mandate' AND adaptive_version NOT LIKE '%:bypass' "
-        "AND created_at >= ? AND status <> 'cancelled'",
-        (principal, _window_start(now, tz_name, 7)),
-    ).fetchone()[0]
+    db = store.repositories
+    daily = db.adaptive.quota_count(principal, _window_start(now, tz_name, 1))[0]
+    weekly = db.adaptive.quota_count(principal, _window_start(now, tz_name, 7))[0]
     return {"daily": int(daily), "weekly": int(weekly)}
 
 
@@ -342,17 +304,8 @@ def list_feedback(
     limit: int = 200,
 ) -> list[dict]:
     size = max(1, min(int(limit), 1000))
-    params: list = [principal]
-    sql = "SELECT * FROM notification_feedback WHERE principal = ?"
-    if since is not None:
-        sql += " AND created_at >= ?"
-        params.append(since.astimezone(timezone.utc).isoformat())
-    sql += " ORDER BY created_at DESC, feedback_id DESC LIMIT ?"
-    params.append(size)
-    return [
-        _feedback_from_row(row)
-        for row in store._connect().execute(sql, params).fetchall()
-    ]
+    start = since.astimezone(timezone.utc).isoformat() if since is not None else None
+    return [_feedback_from_row(row) for row in store.repositories.adaptive.recent(principal, start, size)]
 
 
 def record_feedback(
@@ -380,29 +333,19 @@ def record_feedback(
         raise Invalid("context 必须是对象")
     at = _now(now)
     with store.transaction():
-        owner = store._connect().execute(
-            "SELECT m.principal_id FROM contact_decisions d "
-            "JOIN mandates m ON m.mandate_id = d.mandate_id "
-            "WHERE d.decision_id = ?",
-            (decision_id,),
-        ).fetchone()
+        owner = store.repositories.adaptive.owner(decision_id)
         if owner is None or owner[0] != principal:
             raise Invalid("联系记录不属于当前用户")
         feedback_id = "FB_" + uuid.uuid4().hex
-        store._connect().execute(
-            "INSERT INTO notification_feedback("
-            "feedback_id, principal, decision_id, channel, event, value, context_json, created_at"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                feedback_id,
-                principal,
-                decision_id,
-                channel.strip(),
-                event,
-                value,
-                json.dumps(context, ensure_ascii=False, sort_keys=True),
-                at.isoformat(),
-            ),
+        store.repositories.adaptive.feedback(
+            feedback_id=feedback_id,
+            principal=principal,
+            decision_id=decision_id,
+            channel=channel.strip(),
+            event=event,
+            value=value,
+            context_json=json.dumps(context, ensure_ascii=False, sort_keys=True),
+            created_at=at.isoformat(),
         )
         learning = learn(store, principal, at)
     return {
@@ -471,19 +414,15 @@ def learn(store, principal: str, now: datetime | None = None) -> dict:
     version = config["version"]
     if changed:
         version += 1
-    db = store._connect()
-    db.execute(
-        "UPDATE notification_adaptive SET threshold = ?, daily_cap = ?, weekly_cap = ?, "
-        "version = ?, updated_at = ?, last_learned_at = ? WHERE principal = ?",
-        (
-            threshold,
-            daily_cap,
-            weekly_cap,
-            version,
-            at.isoformat(),
-            at.isoformat(),
-            principal,
-        ),
+    db = store.repositories
+    db.adaptive.learn(
+        threshold=threshold,
+        daily_cap=daily_cap,
+        weekly_cap=weekly_cap,
+        version=version,
+        updated_at=at.isoformat(),
+        last_learned_at=at.isoformat(),
+        principal=principal,
     )
     detail = {
         "positive": positive,
@@ -499,16 +438,7 @@ def learn(store, principal: str, now: datetime | None = None) -> dict:
             "weekly_cap": weekly_cap,
         },
     }
-    db.execute(
-        "INSERT INTO notification_adaptive_audit(principal, version, action, detail, created_at) "
-        "VALUES (?, ?, 'learn', ?, ?)",
-        (
-            principal,
-            version,
-            json.dumps(detail, ensure_ascii=False, sort_keys=True),
-            at.isoformat(),
-        ),
-    )
+    db.adaptive.audit_learning(principal, version, json.dumps(detail, ensure_ascii=False, sort_keys=True), at.isoformat())
     return {
         "changed": changed,
         "reason": "learned" if changed else "no_change",
@@ -519,11 +449,7 @@ def learn(store, principal: str, now: datetime | None = None) -> dict:
 
 def list_audit(store, principal: str, *, limit: int = 50) -> list[dict]:
     size = max(1, min(int(limit), 200))
-    rows = store._connect().execute(
-        "SELECT * FROM notification_adaptive_audit WHERE principal = ? "
-        "ORDER BY created_at DESC, id DESC LIMIT ?",
-        (principal, size),
-    ).fetchall()
+    rows = store.repositories.adaptive.history(principal, size)
     return [
         {
             "version": row["version"],

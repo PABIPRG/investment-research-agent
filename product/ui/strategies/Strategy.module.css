@@ -42,7 +42,11 @@
 .backgroundHead p {
   margin: 0;
 }
-.backgroundHead > button {
+.planActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
   flex-shrink: 0;
 }
 .background > :not(:first-child) {

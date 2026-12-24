@@ -40,7 +40,8 @@ def isolated_provider(request, timeout=None):
 
 
 class MarketData:
-    def __init__(self, provider=None, *, clock=time.monotonic, now=utc_now, capacity=4, calendar=None):
+    def __init__(self, provider=None, *, clock=time.monotonic, now=utc_now, capacity=4, calendar=None, gateway=None, principal=None):
+        self.gateway, self.principal = gateway,principal
         self.calendar = calendar
         self.provider = provider or isolated_provider
         self.clock, self.now = clock, now
@@ -131,6 +132,9 @@ class MarketData:
 
     def query(self, request, *, execution_at=None):
         request = validate(request)
+        if self.gateway is not None:
+            from .governed import query
+            return query(self,request,execution_at)
         operation = request["operation"]
         closing_at = None
         if operation == "brief":

@@ -70,7 +70,13 @@ export function MandateCards({ model }: { model: MandateController }) {
                 </h2>
                 <span className={css.code}>{mandateCode(x)}</span>
               </div>
-              <MandateStatus state={x.mandate.status} />
+              <MandateStatus
+                state={
+                  x.mandate.status === 'paused'
+                    ? 'paused'
+                    : (x.monitoring?.status ?? x.mandate.status)
+                }
+              />
             </header>
             <p className={css.goal}>
               {index ? x.contact_rule_description || '点位条件待核对' : x.revision.goal}
@@ -112,6 +118,7 @@ const rank: Record<Attention, number> = { input: 0, failed: 1, source: 2, none: 
 function attentionOf(x: MandateController['items'][number]): Attention {
   if (x.mandate.status === 'pending_requirements') return 'input'
   if (x.mandate.status !== 'tracking') return 'none'
+  if (x.monitoring?.status) return 'source'
   const { latest, monitoring } = detailProgress(x)
   if (monitoring) return monitoring.attention ? 'source' : 'none'
   if (latest?.status === 'failed' || latest?.status === 'interrupted') return 'failed'

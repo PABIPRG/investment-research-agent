@@ -53,18 +53,13 @@ def _clamp01(value: float) -> float:
 
 
 def _subject_tickers(store, mandate_id: str, revision: int) -> set[str]:
-    rows = store._connect().execute(
-        "SELECT entity_id FROM mandate_subjects WHERE mandate_id = ? AND revision = ? AND entity_id NOT LIKE 'INDEX:%'",
-        (mandate_id, revision),
-    ).fetchall()
+    rows = store.repositories.mandates.subjects(mandate_id, revision)
     # 研究对象可能是 SEC:CN:A:600519，也可能直接是代码；只取末段比较。
-    return {str(row[0]).rsplit(":", 1)[-1] for row in rows if row and row[0]}
+    return {str(row[0]).rsplit(":", 1)[-1] for row in rows if row and row[0] and not str(row[0]).startswith("INDEX:")}
 
 
 def _investment_tickers(store, principal: str, collection: str) -> set[str]:
-    row = store._connect().execute(
-        "SELECT document FROM investment_facts WHERE principal = ?", (principal,)
-    ).fetchone()
+    row = store.repositories.investment.document(principal)
     if not row:
         return set()
     try:
@@ -98,10 +93,7 @@ def _interest_weight(store, mandate, revision) -> float:
     subjects = _subject_tickers(store, mandate.mandate_id, revision.revision)
     if not subjects:
         return 0.5
-    row = store._connect().execute(
-        "SELECT document FROM personalization_state WHERE principal = ?",
-        (mandate.principal_id,),
-    ).fetchone()
+    row = store.repositories.personalization.document(mandate.principal_id)
     if not row:
         return 0.5
     try:
@@ -159,12 +151,9 @@ def _deadline(decision, at: float) -> float:
 
 def _repeat(store, decision, at: float) -> int:
     since = datetime.fromtimestamp(at - REPEAT_WINDOW_SECONDS, timezone.utc).isoformat()
-    row = store._connect().execute(
-        "SELECT COUNT(*) FROM contact_decisions "
-        "WHERE mandate_id = ? AND condition_key = ? AND created_at >= ? AND decision_id <> ? "
-        "AND decision IN ('send', 'aggregate')",
-        (decision.mandate_id, decision.condition_key, since, decision.decision_id),
-    ).fetchone()
+    row = store.repositories.notifications.repeat_count(
+        decision.mandate_id, decision.condition_key, since, decision.decision_id,
+    )
     return int(row[0]) if row else 0
 
 

@@ -10,10 +10,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qsl
+from urllib.parse import urlsplit, parse_qsl, unquote
 
-from .contracts import Invalid, canonical
+from .contracts import Invalid, canonical, text
 from .execution import Conflict, Missing, Repository
+from .research_partner.ports import StorageFactory
 from .research import snapshot
 from .research_entities.bounded import collect
 from .research_entities.resolution import resolve
@@ -27,7 +28,9 @@ from .strategies.http import handle as strategy_http
 from .runtime_services import install as install_runtime, handle as runtime_http
 from .research_partner.market_sources import collect_market, MARKET_OPERATIONS
 from pydantic import ValidationError
-from .research_partner.errors import Conflict as CoreConflict, InvalidRequest, NotFound, Unauthorized
+from .research_partner.errors import (
+    Conflict as CoreConflict, InvalidRequest, NotFound, StorageCorruption, StorageUnavailable, Unauthorized,
+)
 from .deliverables.service import Deliverables
 
 
@@ -43,29 +46,36 @@ class Service(ThreadingHTTPServer):
     # instance API must fail closed instead of appearing to start twice.
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, config, researcher=snapshot):
+    def __init__(self, config, researcher=snapshot, *, storage_factory: StorageFactory | None = None):
         if config.get("host") != "127.0.0.1":
             raise Invalid("only loopback instances are supported")
         self.config = config
         # 先取得本实例端口；重复启动不得迁移数据库或中断现有任务。
         super().__init__((config["host"], config["port"]), Handler)
         try:
-            self.repo = Repository(Path(config["database"]))
+            self.repo = Repository(Path(config["database"]), storage_factory=storage_factory)
             self.mandates = Mandates(self.repo, config.get("instance_id", config["principal"]))
             self.repo.recover(abandoned=True)
             self.investment = Investment(self.mandates.store)
             self.strategies = Strategies(self.mandates.store)
             self.research_tools = ResearchToolBridge(self.repo, self.mandates.entities, strategies=self.strategies)
-            self.deliverables = Deliverables(config.get('workspace', str(Path(config['database']).parent / 'workspace')), self.research_tools.delivery_evidence)
+            # Real files live beside the business database, outside the model workspace.
+            self.deliverables = Deliverables(Path(config['database']).parent, self.research_tools.delivery_evidence)
             self.researcher = researcher
             self.strategies.recovery()
             install_runtime(self)
+            self.mandates.store.close_current_connection()
         except BaseException:
-            self.server_close()
-            if getattr(self, "mandates", None) is not None:
-                self.mandates.store.close()
+            super().server_close()
+            if getattr(self, "repo", None) is not None:
+                self.repo.close()
             raise
 
+    def server_close(self):
+        # 启动、请求和停止可能分属不同线程。尚在收尾的请求由 Handler.finish 释放连接。
+        super().server_close()
+        if getattr(self, "mandates", None) is not None:
+            self.mandates.store.close_current_connection()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -113,6 +123,20 @@ class Handler(BaseHTTPRequestHandler):
         if not secrets.compare_digest(self.headers.get("Authorization", ""), expected):
             raise PermissionError("invalid credentials")
 
+    def chat_session(self):
+        header = self.headers.get("X-Huohuo-Chat-Session")
+        return text(unquote(header),"chat session",200) if header is not None else None
+
+    def mandate_reply(self, code, result):
+        core, principal = self.server.mandates, self.server.config["principal"]
+        chat = self.chat_session()
+        if chat is not None:
+            from .data_plane.mandate_reads import filter_results
+            with core.store.transaction():
+                for item in result.get("items",[result]):
+                    filter_results(core.store,principal,item,chat=chat)
+        return self.reply(code,result)
+
     def body(self, max_size=100_000):
         if self.headers.get("Transfer-Encoding"):
             raise Invalid("transfer encoding not supported")
@@ -130,6 +154,21 @@ class Handler(BaseHTTPRequestHandler):
             raise Invalid("invalid json") from None
 
     def handle_request(self):
+        from .research_entities.security_search import identity_context
+        from .research_entities.research_scope import research_scope, valid_scope
+        market_scope = self.headers.get("X-Huohuo-Research-Scope", "primary")
+        if not valid_scope(market_scope):
+            market_scope = "restricted"
+        # Free text cannot reliably distinguish six-digit values and personal
+        # notes from tickers. Only an explicit, single-term form can request
+        # keyword suggestions. Chat routes and missing/ambiguous headers never can.
+        catalog_only = not (self.path == "/entities/search" and
+                            self.headers.get_all("X-Huohuo-Directory-Mode") == ["suggest"])
+        with identity_context(self.server.data_plane_gateway,self.server.config["principal"]), \
+                research_scope(market_scope, catalog_only=catalog_only):
+            self._dispatch()
+
+    def _dispatch(self):
         try:
             host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != host or self.headers.get("Origin"):
@@ -184,7 +223,15 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "GET" and len(parts)==3 and parts[1]=="previews": return self.reply(200,inv.inspect_preview(principal,parts[2]))
                 if self.command == "POST":
                     body=self.body()
-                    if parts == ["investment","bind-collection"]: return self.reply(200,self.server.mandates.investment_binding.bind(principal,body))
+                    if parts == ["investment","account","chat"]:
+                        from .contracts import text as require_text
+                        if not isinstance(body, dict) or set(body) != {"session_id"}:
+                            raise Invalid("账户查询需要当前对话")
+                        require_text(body["session_id"],"会话",200)
+                        return self.reply(200,inv.account(principal,self.server.market,chat=body["session_id"]))
+                    if parts == ["investment","valuation","save"]:
+                        return self.reply(200,inv.save_valuation(principal,self.server.market,body))
+                    if parts == ["investment","bind-collection"]: return self.mandate_reply(200,self.server.mandates.investment_binding.bind(principal,body))
                     if parts == ["investment","preview"]: return self.reply(200,inv.preview(principal,body))
                     if parts == ["investment","risk-parse"]: return self.reply(200,inv.parse_risk(body))
                     if parts == ["investment","commit"]: return self.reply(200,inv.commit(principal,body))
@@ -209,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
             elif parts == ["entities", "search"] and self.command == "POST":
                 self.authorized("user")
                 body=fields(self.body(), ("query",))
-                return self.reply(200, search_securities(body["query"]))
+                return self.reply(200, search_securities(body["query"],gateway=self.server.data_plane_gateway,principal=config["principal"]))
             elif parts == ["entities", "resolve"] and self.command == "POST":
                 self.authorized("user")
                 body=self.body()
@@ -221,8 +268,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, self.server.mandates.entities.snapshot(config["principal"],body["session_id"],body["snapshot_id"],body["version"]))
             elif parts == ["entities", "confirm"] and self.command == "POST":
                 self.authorized("user")
-                body=fields(self.body(), ("session_id","snapshot_id","version","choices","source_call"))
-                return self.reply(200, self.server.mandates.entities.confirm(config["principal"],body["session_id"],body["snapshot_id"],body["version"],body["choices"],body["source_call"]))
+                body=self.body()
+                keys=("session_id","snapshot_id","version","choices","source_call")
+                fields(body, keys+("expected_versions",) if isinstance(body,dict) and "expected_versions" in body else keys)
+                return self.reply(200, self.server.mandates.entities.confirm(config["principal"],body["session_id"],body["snapshot_id"],body["version"],body["choices"],body["source_call"],expected_versions=body.get("expected_versions")))
             elif parts[0] == "notifications":
                 self.authorized("user")
                 service=self.server.mandates.notifications
@@ -262,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
                     from .notifications.presentation import product_link
                     origin=body['origin'] if product_link({},body['origin']) else ''
                     with service.store.transaction():
-                        service.store._connect().execute("INSERT INTO meta(key,value) VALUES('notification_public_origin',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(origin,))
+                        service.store.repositories.notifications.set_origin(origin)
                         result=service.attention.sync_sessions(config['principal'],body['items'],body['observed'])
                     return self.reply(200,result)
                 if parts==["notifications","tests"] and self.command=="GET":return self.reply(200,service.tests.list(config["principal"]))
@@ -280,33 +329,36 @@ class Handler(BaseHTTPRequestHandler):
                 self.authorized("user")
                 service=self.server.mandates.t_trade
                 if self.command=="POST" and parts==["t-trade","create"]:
-                    return self.reply(201,service.create(config["principal"],self.body()))
+                    return self.mandate_reply(201,service.create(config["principal"],self.body()))
                 if self.command=="POST" and parts==["t-trade","cancel"]:
-                    return self.reply(200,service.cancel(config["principal"],self.body()))
+                    return self.reply(200,service.cancel(config["principal"],self.body(),chat=self.chat_session()))
                 if self.command=="POST" and parts==["t-trade","disable"]:
                     return self.reply(200,service.disable(config["principal"],self.body()))
                 raise Missing("endpoint not found")
             elif parts[0] == "mandates":
                 self.authorized("user")
                 core, principal = self.server.mandates, config["principal"]
+                send_view = self.mandate_reply
+
                 if self.command == "GET":
-                    if parts == ["mandates"]: return self.reply(200, core.list(principal))
+                    if parts == ["mandates"]: return send_view(200, core.list(principal))
                     if parts == ["mandates", "summaries"]:
-                        return self.reply(200, core.list(principal, summary=True))
+                        return send_view(200, core.list(principal, summary=True))
                     if len(parts) == 3 and parts[2] == "summary":
-                        return self.reply(200, core.get(principal, parts[1], summary=True))
+                        return send_view(200, core.get(principal, parts[1], summary=True))
                     if 4 <= len(parts) <= 6 and parts[2] == "history":
                         from .mandate_history import history_page
-                        return self.reply(200, history_page(core, principal, parts[1], *parts[3:]))
-                    if len(parts) == 2: return self.reply(200, core.get(principal, parts[1]))
+                        return self.reply(200, history_page(core, principal, parts[1], *parts[3:],chat=self.chat_session()))
+                    if len(parts) == 2: return send_view(200, core.get(principal, parts[1]))
                 if self.command == "POST":
                     body=self.body()
                     if parts == ["mandates", "preflight"]: return self.reply(200, core.preflight_create(principal, body))
-                    if parts == ["mandates"]: return self.reply(201, core.create(principal, body))
-                    if len(parts)==3: return self.reply(200, core.command(principal,parts[1],parts[2],body))
+                    if parts == ["mandates"]: return send_view(201, core.create(principal, body))
+                    if len(parts)==3: return send_view(200, core.command(principal,parts[1],parts[2],body))
             elif parts[0] == "executions" or parts == ["health"]:
                 self.authorized("user")
                 principal = config["principal"]
+                chat = self.chat_session()
                 if self.command == "GET":
                     if parts == ["executions"]:
                         try:
@@ -315,19 +367,20 @@ class Handler(BaseHTTPRequestHandler):
                             raise Invalid('invalid research query') from None
                         if any(k not in ('status','before','category') for k,v in pairs) or len(dict(pairs)) != len(pairs):
                             raise Invalid('invalid research query')
-                        return self.reply(200, repo.recent(principal, **dict(pairs)))
+                        return self.reply(200, repo.recent(principal, chat=chat, **dict(pairs)))
                     if parts == ["health"]:
                         return self.reply(200, {"status": "ok", "version": "1.0.0", "schema": 1})
                     if len(parts) == 2:
-                        return self.reply(200, repo.get(principal, parts[1]))
+                        return self.reply(200, repo.get(principal, parts[1], chat=chat))
                     if len(parts) == 3 and parts[2] in ("events", "evidence"):
-                        fn = repo.history if parts[2] == "events" else repo.evidence
-                        return self.reply(200, fn(principal, parts[1]))
+                        data = (repo.history(principal, parts[1]) if parts[2] == "events"
+                                else repo.evidence(principal, parts[1], chat=chat))
+                        return self.reply(200, data)
                 if self.command == "POST":
                     body = self.body()
                     if parts == ["executions"]:
                         fields(body, ("request_key", "scope", "question"))
-                        return self.reply(201, repo.request_research(principal, body["request_key"], body["scope"], body["question"]))
+                        return self.reply(201, repo.request_research(principal, body["request_key"], body["scope"], body["question"], chat=chat))
                     if len(parts) == 3 and parts[2] in ("cancel", "retry"):
                         fields(body, ("request_key", "expected_revision"))
                         return self.reply(200, repo.command(principal, parts[1], parts[2], body["request_key"], body["expected_revision"]))
@@ -341,6 +394,11 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(200,{'ok':True})
                     if parts == ["worker", "discover"]:
                         fields(body, ())
+                        store = self.server.mandates.store
+                        if getattr(store, "source_gateway", None):
+                            result = self.server.mandates.sources.discover()
+                            result.setdefault("calendar","not_requested")
+                            return self.reply(200,result)
                         try:
                             self.server.calendar.refresh()
                             calendar_state = 'available'
@@ -359,12 +417,12 @@ class Handler(BaseHTTPRequestHandler):
                         self.server.mandates.tick()
                         job=repo.claim(body["worker_id"])
                         if job:
-                            bound=self.server.mandates.store._connect().execute('SELECT mandate_id FROM execution_jobs WHERE execution_id=?',(job['execution_id'],)).fetchone()
+                            bound=self.server.mandates.store.repositories.jobs.mandate_id(job['execution_id'])
                             if bound and self.server.mandates.position_risk.bindings.for_mandate(bound[0]):job['position_rule']=True
                             elif bound:
                                 from .research_partner.price_execution import binding
                                 if binding(self.server.mandates,job['execution_id'],config['principal']):job['price_rule']=True
-                            row=self.server.mandates.store._connect().execute('SELECT * FROM investment_run_facts WHERE execution_id=?',(job['execution_id'],)).fetchone()
+                            row=self.server.mandates.store.repositories.investment.execution_facts(job['execution_id'])
                             if row:job['investment_facts']={**self.server.investment.snapshot(row['principal'],row['version']),'collection':row['collection'],'mode':row['mode'],'members':json.loads(row['members'])}
                         return self.reply(200, job)
                     if parts == ["worker", "recover"]:
@@ -389,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
                             from .research_partner.price_execution import run
                             return self.reply(200,run(self.server,attempt,token))
                         if parts[3] in ('strategy-run','strategy-result'):
-                            with repo.connection() as db:
+                            with repo.session() as db:
                                 _,stored=repo._attempt(db,attempt,token)
                                 if stored['principal']!=config['principal']: raise PermissionError('wrong owner')
                                 row=repo._view(stored)
@@ -416,12 +474,16 @@ class Handler(BaseHTTPRequestHandler):
                 token = auth[7:] if auth.startswith("Bearer ") else ""
                 job = repo.active(parts[1], token)
                 fields(self.body(), ())
+                if getattr(self.server.mandates.store, "source_gateway", None):
+                    from .data_plane.tasks import collect_attempt
+                    result = collect_attempt(self.server,job,parts[1],token)
+                    return self.reply(200, {"execution_id": job["execution_id"], **result})
                 document = self.server.mandates.bound_source(job["execution_id"])
                 if document is None:
                     scope = job["scope"]
                     from .research_partner import intraday
                     if (scope["operation"] in intraday.INTERVALS and intraday.closed_for_execution(
-                            self.server.mandates, self.server.mandates.store._connect(), job['execution_id'], repo.clock())):
+                            self.server.mandates, self.server.mandates.store.repositories, job['execution_id'], repo.clock())):
                         # 已向模型提交的任务不重放，也不允许在休市后新发起报价请求。
                         document = {'scope': scope, 'status': 'unavailable', 'reason': 'intraday_waiting_open'}
                     elif scope["operation"] in MARKET_OPERATIONS:
@@ -442,6 +504,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, {"error": "conflict", "detail": str(exc)})
         except (Missing, NotFound):
             self.reply(404, {"error": "not_found"})
+        except StorageUnavailable:
+            self.reply(503, {"error": "storage_unavailable"})
+        except StorageCorruption:
+            self.reply(500, {"error": "storage_corruption"})
         except Exception:
             self.reply(500, {"error": "internal_error"})
 

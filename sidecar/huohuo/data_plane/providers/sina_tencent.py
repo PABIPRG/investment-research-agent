@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """新浪/腾讯公开行情适配器（L1）：快照、不复权日线与交易日历。
 
-只支持 A 股不复权日线；前/后复权与 ETF/指数日线一律口径拒绝（ContractMismatch），
+只支持沪深京股票及港股不复权日线；前/后复权与 ETF/指数日线一律口径拒绝（ContractMismatch），
 绝不把其他口径数据混入。交易日历走既有 Fail-Closed TradingCalendar。
 """
 
@@ -19,7 +19,7 @@ from .common import builtin_meta, estimate_lookback_bars, normalize_ohlcv_record
 
 
 class SinaTencentProvider:
-    """新浪/腾讯：quote_snapshot、daily_ohlcv（仅 A 股不复权）与 trading_calendar。"""
+    """新浪/腾讯：quote_snapshot、daily_ohlcv（不复权）与 trading_calendar。"""
 
     def __init__(
         self,
@@ -113,7 +113,11 @@ class SinaTencentProvider:
     def _calendar(self, request: DataRequest) -> DataResponse:
         provider_id = self.meta.provider_id
         try:
-            document = self._calendar_factory().refresh()
+            from ..transport import active, guarded_worker
+            if active() and self._calendar_factory is TradingCalendar:
+                document = TradingCalendar(loader=lambda: guarded_worker("calendar",{},timeout=12)).refresh()
+            else:
+                document = self._calendar_factory().refresh()
         except CalendarUnavailable as exc:
             raise ProviderUnavailableError(
                 f"交易日历不可用: {exc}", provider_id=provider_id, code="CALENDAR_UNAVAILABLE"
@@ -151,6 +155,13 @@ class SinaTencentProvider:
         )
 
     def fetch(self, request: DataRequest, config: dict[str, Any]) -> DataResponse:
+        if request.market in ("BSE", "HKEX"):
+            from .listed_prices import fetch
+            return fetch(self.meta, request)
+        if request.upstream and (request.capability == "market_scan" or
+                (request.capability == "news" and request.params.get("normalized"))):
+            from .sections import section
+            return section(self.meta,request)
         if request.capability == "quote_snapshot":
             return self._snapshot(request)
         if request.capability == "daily_ohlcv":

@@ -1,0 +1,138 @@
+.stack,
+.list,
+.row,
+.contents,
+.meta,
+.caution {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list,
+.contents {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+.row {
+  align-content: start;
+  gap: 8px;
+  border-block-start: 1px solid var(--hh-line);
+  padding: 12px 0 4px;
+}
+.row > button {
+  justify-self: start;
+}
+.footer,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.choice,
+.picker {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.line > .choice {
+  flex: 0 1 12rem;
+}
+.footer {
+  justify-content: flex-end;
+}
+.stack p {
+  margin: 0;
+}
+.stack strong {
+  font-weight: 500;
+}
+.grow {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.explain summary,
+.grow summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.explain summary::before,
+.grow summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  color: var(--hh-muted);
+}
+.explain[open] summary::before,
+.grow[open] summary::before {
+  transform: rotate(135deg);
+}
+.kicker,
+.subtle,
+.meta {
+  color: var(--hh-muted);
+  font-size: 0.92em;
+}
+.kicker {
+  margin-bottom: 2px;
+}
+.meta {
+  gap: 6px;
+  margin-top: 8px;
+}
+.warning {
+  color: var(--hh-warning);
+}
+.caution {
+  background: var(--hh-warning-bg);
+  border-radius: var(--hh-radius-md);
+  padding: 12px;
+  gap: 8px;
+}
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 15em;
+  min-width: 0;
+  gap: 5px;
+}
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  border: 0;
+  margin: 0;
+  padding: 6px 0;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.reasons label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.reasons input,
+.line input[type='checkbox'] {
+  width: auto;
+  flex: none;
+}
+@media (max-width: 640px) {
+  .line > button,
+  .footer > button {
+    flex: 1 1 auto;
+  }
+  .grow,
+  .row > .line > .choice {
+    flex-basis: 100%;
+  }
+}

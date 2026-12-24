@@ -1,7 +1,9 @@
+from storage_fixtures import raw_connection
 import concurrent.futures
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 import sqlite3
 import subprocess
 import sys
@@ -26,6 +28,25 @@ class ExecutionTests(unittest.TestCase):
 
     def create(self, key="request-1"):
         return self.repo.create("owner", key, SCOPE, "请解释本次快照及数据限制")
+
+    def test_managed_history_never_returns_unbound_legacy_results(self):
+        from huohuo.mandates import Mandates
+        from huohuo.data_plane import DataGateway, DataProviderRegistry
+        item = self.create()
+        a = self.repo.claim("legacy")
+        document = {"scope": SCOPE, "status": "ok", "price": "PRIVATE-OLD"}
+        eid = self.repo.save_evidence(a["attempt_id"], a["lease_token"], document)["evidence_id"]
+        result = {"status": "succeeded", "execution_id": item["execution_id"], "scope": SCOPE,
+                  "evidence_ids": [eid], "summary": "PRIVATE-OLD"}
+        self.repo.finish(a["attempt_id"], a["lease_token"], result)
+        core = Mandates(self.repo, "test")
+        self.addCleanup(core.store.close)
+        core.store.source_gateway = DataGateway(DataProviderRegistry(core.store))
+        self.assertIsNone(self.repo.get("owner", item["execution_id"])["result"])
+        self.assertNotIn("PRIVATE-OLD", str(self.repo.recent("owner")))
+        self.assertNotIn("PRIVATE-OLD", str(self.repo.evidence("owner", item["execution_id"])))
+        self.assertIsNone(self.repo.completed_evidence("owner", eid))
+        self.assertNotIn("PRIVATE-OLD", str(self.repo.finish(a["attempt_id"], a["lease_token"], result)))
 
     def test_history_pages_filter_before_limit_and_preserve_tied_order(self):
         items = [self.create('history-' + str(i)) for i in range(123)]
@@ -53,7 +74,7 @@ class ExecutionTests(unittest.TestCase):
         for status in ('queued', 'running', 'succeeded', 'failed', 'interrupted', 'cancelled'):
             with self.subTest(status=status):
                 # Isolated archived fixtures: exercise reads without manufacturing leases/results.
-                with self.repo.connection(True) as db:
+                with raw_connection(self.repo, write=True) as db:
                     db.execute('UPDATE executions SET status=?', (status,))
                 first = self.repo.recent('owner', status=status)
                 second = self.repo.recent('owner', status=status, before=first['next_cursor'])
@@ -155,7 +176,7 @@ class ExecutionTests(unittest.TestCase):
 
     def test_unknown_schema_is_not_modified(self):
         path = Path(self.tmp.name) / "future.db"
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE schema_info(version INTEGER)")
             db.execute("INSERT INTO schema_info VALUES(2)")
         before = path.read_bytes()
@@ -170,10 +191,12 @@ class ExecutionTests(unittest.TestCase):
             db = connect(*args, **kwargs)
             db.set_authorizer(lambda action, name, *_: sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_CREATE_TABLE and name == "events" else sqlite3.SQLITE_OK)
             return db
-        with patch("huohuo.execution.sqlite3.connect", interrupted):
-            with self.assertRaises(sqlite3.DatabaseError):
+        from huohuo.research_partner.errors import StorageUnavailable
+        with patch("huohuo.research_partner.adapters.sqlite_store.sqlite3.connect", interrupted):
+            with self.assertRaises(StorageUnavailable) as failure:
                 Repository(path)
-        with connect(path) as db:
+        self.assertIsInstance(failure.exception.__cause__, sqlite3.DatabaseError)
+        with closing(connect(path)) as db, db:
             self.assertEqual([], db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall())
         Repository(path)
 
@@ -183,7 +206,7 @@ class ExecutionTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.repo.claim("worker")
         self.assertEqual("queued", self.repo.get("owner", item["execution_id"])["status"])
-        with self.repo.connection() as db:
+        with raw_connection(self.repo) as db:
             self.assertEqual(0, db.execute("SELECT count(*) FROM attempts").fetchone()[0])
         self.assertEqual(1, len(self.repo.history("owner", item["execution_id"])))
 

@@ -1,6 +1,9 @@
 from ..helpers import ok,param_code
 
 def research_report_document_lookup(call):
+    if getattr(call.ctx, "data_plane_gateway", None) is not None:
+        from ..context import ToolUnavailable
+        raise ToolUnavailable("研报正文下载范围尚未核实，可先查询研报列表")
     from ...report_documents import fetch
     code=str(param_code(call,'code','stock_code') or '')
     params=call.request.params

@@ -1,3 +1,4 @@
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusTag } from '../shared/StatusTag.js'
 import {
   actionLabels,
@@ -22,16 +23,23 @@ export function BackgroundPanel({
 }) {
   const plan = view.automation
   if (!plan) return null
+  const waiting = plan.source_status === 'waiting_for_binding'
+  const managed = !!plan.source_members
+  const blocked = Object.values(plan.source_members ?? {}).includes('blocked')
   const policy: StrategySchedule = {
     revision: plan.revision,
     enabled: plan.enabled,
     daily_time: plan.daily_time,
     strategy_ids: plan.strategy_ids,
-    actions: plan.actions,
+    actions: managed
+      ? plan.actions.includes('shadow')
+        ? ['backtest', 'shadow']
+        : ['backtest']
+      : plan.actions,
     retest_days: plan.retest_days,
     lookback_days: plan.lookback_days,
-    event_candidates: plan.event_candidates,
-    archive_recall: plan.archive_recall,
+    event_candidates: !managed && plan.event_candidates,
+    archive_recall: !managed && plan.archive_recall,
   }
   const pending = view.suggestions?.filter((s) => s.status === 'pending') ?? []
   return (
@@ -44,12 +52,18 @@ export function BackgroundPanel({
           <h2>
             后台验证{' '}
             <StatusTag
-              tone={!plan.enabled ? 'muted' : plan.strategy_ids.length ? 'active' : 'warn'}
+              tone={
+                !plan.enabled ? 'muted' : !waiting && plan.strategy_ids.length ? 'active' : 'warn'
+              }
             >
               {plan.enabled
-                ? plan.strategy_ids.length
-                  ? '已开启'
-                  : '已开启 · 等待策略'
+                ? waiting
+                  ? blocked
+                    ? '资料源暂不可用'
+                    : '资料源待绑定'
+                  : plan.strategy_ids.length
+                    ? '已开启'
+                    : '已开启 · 等待策略'
                 : '已关闭'}
             </StatusTag>
           </h2>
@@ -58,23 +72,56 @@ export function BackgroundPanel({
             {plan.lookback_days} 天
           </p>
           <p className={css.note}>
-            {plan.actions.map((action) => actionLabels[action]).join(' · ')}
+            {(plan.source_actions ?? policy.actions)
+              .map((action) => actionLabels[action])
+              .join(' · ')}
             {plan.default_enrollment
               ? ' · 保存的策略自动加入'
               : ` · ${plan.strategy_ids.length} 项策略`}
-            {plan.enabled && plan.next_at ? ` · 下次 ${instant(plan.next_at)}` : ''}
+            {!waiting && plan.enabled && plan.next_at ? ` · 下次 ${instant(plan.next_at)}` : ''}
           </p>
           <p className={css.note}>
-            这是自动运行计划，无需逐项点击；保持火火后台进程运行即可按日更新。策略详情中的按钮用于立即补跑或指定范围手动验证。
+            {!plan.enabled
+              ? '保存的验证记录和未移出成员的约定仍会保留。'
+              : waiting && blocked
+                ? '请检查连接状态或重新选择资料源，受影响的策略不会自动运行。'
+                : waiting
+                  ? '后台验证需先绑定资料源，当前不会自动取数。可在策略详情手动发起获准的回测。'
+                  : plan.source_members
+                    ? '已确认 ' +
+                      Object.values(plan.source_members).filter((s) => s === 'ready').length +
+                      ' 项资料源。' +
+                      (policy.actions.includes('shadow')
+                        ? '单独确认起点后才自动更新模拟。'
+                        : '只对来源可用的成员执行定期回测。')
+                    : '后台运行时会按日更新。可在策略详情手动验证。'}
           </p>
         </div>
-        <button
-          onClick={() =>
-            edit({ action: 'schedule', schedule: policy, strategies: view.strategies })
-          }
-        >
-          后台设置
-        </button>
+        <div className={local.planActions}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              edit({
+                action: 'schedule',
+                schedule: policy,
+                backtestsOnly: managed,
+                strategies: view.strategies,
+              })
+            }
+          >
+            后台设置
+          </Button>
+          {waiting && plan.enabled && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => edit({ action: 'schedule', payload: { ...policy, enabled: false } })}
+            >
+              关闭后台验证
+            </Button>
+          )}
+        </div>
       </div>
       {pending.length > 0 && (
         <div className={local.proposal}>
@@ -105,6 +152,7 @@ export function BackgroundPanel({
                 ))}
               </details>
               <button
+                disabled={waiting}
                 onClick={() =>
                   edit({ action: 'accept_suggestion', payload: { suggestion_id: s.id } })
                 }

@@ -1,9 +1,42 @@
 .root {
+  /* This section sits on the DSH settings sheet, above the conversation. */
+  --hh-surface: var(--dsw-alias-bg-layer-2);
+  color: var(--hh-ink);
+  font: 1rem/1.5 var(--dsw-font-family);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 16px;
 }
-.root > header {
-  margin-bottom: 0;
+.root * {
+  box-sizing: border-box;
+}
+.note {
+  font-size: 0.8571rem;
+  color: var(--hh-muted);
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+.header > * {
+  max-width: 100%;
+}
+@media (max-width: 410px) {
+  .header [role='tablist'] {
+    width: 100%;
+  }
+  .header [role='tab'] {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+}
+.root :where(h3, h4, strong) {
+  font-weight: 500;
 }
 .source {
   border-top: 1px solid var(--hh-line);

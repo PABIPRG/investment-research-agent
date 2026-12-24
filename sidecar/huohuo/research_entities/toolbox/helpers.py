@@ -351,6 +351,7 @@ def series_summary(
     *,
     date_key: str | None = None,
     value_key: str | None = None,
+    value_dates: list[str] | None = None,
 ) -> dict[str, Any]:
     """对时间序列记录给出首末值、区间涨跌幅与极值。
 
@@ -400,7 +401,13 @@ def series_summary(
         return {}
     latest = _to_float(records[0].get(value_key))
     oldest = _to_float(records[-1].get(value_key))
-    values = [item for item in (_to_float(row.get(value_key)) for row in records) if item is not None]
+    values = []
+    for row in records:
+        item = _to_float(row.get(value_key))
+        if item is not None:
+            values.append(item)
+            if value_dates is not None and date_key:
+                value_dates.append(str(row.get(date_key) or ""))
     if not values:
         return {}
     change = None

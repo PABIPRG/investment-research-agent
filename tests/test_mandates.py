@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from huohuo.execution import Repository, Conflict
 from huohuo.mandates import Mandates
@@ -201,7 +202,7 @@ class MandateIntegrationTests(unittest.TestCase):
     def test_existing_schema_gets_backup_before_new_migration(self):
         import sqlite3
         self.core.store.close()
-        with sqlite3.connect(self.repo.path) as db:
+        with closing(sqlite3.connect(self.repo.path)) as db, db:
             db.execute("DELETE FROM schema_migrations WHERE version='005_execution_handoff'")
         self.core=Mandates(self.repo,'test-instance')
         self.assertTrue(list(self.repo.path.parent.glob(self.repo.path.name + '.before-v14-*')))

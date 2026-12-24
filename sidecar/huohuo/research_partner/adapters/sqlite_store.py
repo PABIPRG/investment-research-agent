@@ -23,6 +23,10 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
+from .sqlite import SQLiteRepositories
+from .sqlite.base import storage_errors
+from .sqlite.codec import _loads, _parse
+from .sqlite.bootstrap import initialize_ledger, replace_stamp
 from ..errors import (
     Conflict,
     InvalidRequest,
@@ -85,23 +89,8 @@ def _iso(value: datetime) -> str:
     return _as_utc(value).isoformat()
 
 
-def _parse(value: str | None) -> datetime | None:
-    if value is None:
-        return None
-    return datetime.fromisoformat(value)
-
-
 def _dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
-
-
-def _loads(raw: str | None, default: Any) -> Any:
-    if not raw:
-        return default
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as exc:  # pragma: no cover - 损坏库
-        raise InvalidRequest("业务库 JSON 字段损坏") from exc
 
 
 def _encode_cursor(updated_at: str, mandate_id: str) -> str:
@@ -123,25 +112,16 @@ def _translate_errors(func):
 
     @wraps(func)
     def wrapper(self, *args, **kwargs):
-        try:
+        with storage_errors():
             return func(self, *args, **kwargs)
-        except sqlite3.IntegrityError as exc:
-            message = str(exc).lower()
-            if "unique" in message or "primary key" in message:
-                raise Conflict("业务对象已存在或幂等键冲突") from exc
-            if "foreign key" in message:
-                raise InvalidRequest("引用对象不存在") from exc
-            raise InvalidRequest("业务库约束不满足") from exc
-        except sqlite3.OperationalError as exc:
-            raise StorageUnavailable(f"业务库操作失败: {exc}") from exc
 
     return wrapper
 
 
 class SqliteBusinessStore:
-    """委托核心的 SQLite 存储适配器。"""
+    """执行台账和业务仓储共用实例、连接与事务。"""
 
-    def __init__(self, path: str | Path, *, now=None) -> None:
+    def __init__(self, path: str | Path, *, now=None, ledger_only: bool = False) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()
@@ -149,26 +129,74 @@ class SqliteBusinessStore:
         self._connections: list[sqlite3.Connection] = []
         self._connections_lock = threading.Lock()
         self._now = now or _utcnow
-        self._migrate()
+        self.repositories = SQLiteRepositories(self._connect, lambda: self.in_write_transaction)
+        self._opening_ledger = ledger_only
+        try:
+            if ledger_only:
+                # 在识别版本前开启 WAL 会修改未知数据库的文件头。
+                with self.transaction():
+                    initialize_ledger(self._connect())
+                self._opening_ledger = False
+                with storage_errors():
+                    self._connect().execute("PRAGMA journal_mode=WAL")
+                self.close_current_connection()
+            else:
+                self._migrate()
+        except BaseException:
+            self.close()
+            raise
 
-    # ── 连接、迁移、事务 ────────────────────────────────────────────
+    def activate(self) -> SqliteBusinessStore:
+        """完整产品沿用现有台账，独立台账不提前执行产品迁移。"""
+        # 每次装配都检查版本。停机后可以在同一个台账对象上重新打开已升级的实例。
+        try:
+            self._migrate()
+        except BaseException:
+            self.close()
+            raise
+        return self
+
+    @property
+    def instance_dir(self) -> Path | None:
+        return None if str(self.path) == ":memory:" else self.path.parent
+
+    @property
+    def _stamp_path(self) -> Path:
+        return self.path.with_name("." + self.path.name + ".sources-current")
+
+    def read_source_stamp(self) -> bytes | None:
+        try:
+            return self._stamp_path.read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def stage_source_stamp(self, stamp: str) -> None:
+        self.before_commit("data_sources", lambda: replace_stamp(self._stamp_path, stamp))
 
     def _connect(self) -> sqlite3.Connection:
         connection = getattr(self._local, "connection", None)
         if connection is not None:
+            # RAISE(ROLLBACK)、磁盘满等错误可令整个事务失效。即使调用方捕获了
+            # 内层异常，后续命令也不能隐式另开事务或在自动提交状态下写入。
+            if self.in_transaction and not connection.in_transaction:
+                raise StorageUnavailable("业务事务已被中止")
             return connection
-        try:
-            # 每线程独立连接；check_same_thread=False 只用于停机时跨线程 close()。
-            # 连接本身仍由线程本地持有，不会被多个线程并发使用。
+        # 每线程独立连接，check_same_thread=False 只用于停机时跨线程 close()。
+        with storage_errors():
             connection = sqlite3.connect(
                 self.path, timeout=10, isolation_level=None, check_same_thread=False
             )
-            connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.execute("PRAGMA foreign_keys=ON")
-            connection.execute("PRAGMA busy_timeout=5000")
-        except sqlite3.Error as exc:  # pragma: no cover - 环境相关
-            raise StorageUnavailable(f"无法打开业务库: {self.path}") from exc
+            try:
+                if self.instance_dir is not None:
+                    self.path.chmod(0o600)
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA busy_timeout=5000")
+                connection.execute("PRAGMA foreign_keys=ON")
+                if not self._opening_ledger:
+                    connection.execute("PRAGMA journal_mode=WAL")
+            except BaseException:
+                connection.close()
+                raise
         self._local.connection = connection
         with self._connections_lock:
             self._connections.append(connection)
@@ -192,12 +220,12 @@ class SqliteBusinessStore:
         """关闭本进程内所有线程的连接；用于服务停机与测试清理。"""
         with self._connections_lock:
             connections, self._connections = self._connections, []
+            self._local = threading.local()
         for connection in connections:
             try:
                 connection.close()
             except sqlite3.Error:  # pragma: no cover - 已关闭
                 pass
-        self._local.connection = None
 
     @property
     def _tx_depth(self) -> int:
@@ -209,7 +237,7 @@ class SqliteBusinessStore:
 
     def _migrate(self) -> None:
         connection = self._connect()
-        try:
+        with storage_errors():
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS schema_migrations "
                 "(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
@@ -268,64 +296,102 @@ class SqliteBusinessStore:
                 with self.transaction():
                     for statement in path.read_text(encoding="utf-8").split(";"):
                         if statement.strip(): connection.execute(statement)
+                    if version == "036_source_receipts":
+                        from ...data_plane.dependencies import snapshot_previous
+                        snapshot_previous(self.repositories)
                     connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (version, _utcnow().isoformat()))
             connection.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1.0')"
             )
-        except sqlite3.Error as exc:
-            raise StorageUnavailable("业务库迁移失败") from exc
+
+    @property
+    def in_transaction(self) -> bool:
+        return self._tx_depth > 0
+
+    @property
+    def in_write_transaction(self) -> bool:
+        return self.in_transaction and getattr(self._depth, "pending", None) is not None
+
+    def before_commit(self, key, callback) -> None:
+        """每个键只执行最后一次登记的动作，外层提交前仍持有写锁。"""
+        if not self.in_write_transaction:
+            raise StorageUnavailable("需要业务库写事务")
+        self._depth.pending[key] = callback
+
+    @contextmanager
+    def _nested_write(self, connection: sqlite3.Connection) -> Iterator[None]:
+        # 外层命令可以处理某个子命令的业务错误。不能把该子命令的半成品
+        # 或它登记的恢复标记随其他成功操作提交。
+        scope = f"business_{self._tx_depth}"
+        callbacks = self._depth.pending.copy()
+        connection.execute(f"SAVEPOINT {scope}")
+        self._tx_depth += 1
+        try:
+            yield
+            connection.execute(f"RELEASE {scope}")
+        except BaseException:
+            self._depth.pending = callbacks
+            if connection.in_transaction:
+                connection.execute(f"ROLLBACK TO {scope}")
+                connection.execute(f"RELEASE {scope}")
+            raise
+        finally:
+            self._tx_depth -= 1
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
-        connection = self._connect()
-        if self._tx_depth > 0:
-            self._tx_depth = self._tx_depth + 1
+        with storage_errors():
+            connection = self._connect()
+            if self.in_transaction:
+                if not self.in_write_transaction:
+                    raise StorageUnavailable("只读快照不能升级为写事务")
+                with self._nested_write(connection):
+                    yield
+                return
+            connection.execute("BEGIN IMMEDIATE")
+            self._tx_depth = 1
+            self._depth.pending = {}
             try:
                 yield
+                if not connection.in_transaction:
+                    raise StorageUnavailable("业务事务已被中止")
+                for callback in self._depth.pending.values():
+                    callback()
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
             finally:
-                self._tx_depth = self._tx_depth - 1
-            return
-        try:
-            connection.execute("BEGIN IMMEDIATE")
-        except sqlite3.Error as exc:
-            raise StorageUnavailable("无法开启业务库写事务") from exc
-        self._tx_depth = 1
-        try:
-            yield
-        except Exception:
-            connection.execute("ROLLBACK")
-            raise
-        else:
-            connection.execute("COMMIT")
-        finally:
-            self._tx_depth = 0
+                self._depth.pending = None
+                self._tx_depth = 0
 
     @contextmanager
     def read_snapshot(self) -> Iterator[None]:
-        """WAL read-only snapshot; does not compete for the background writer's slot."""
-        if self._tx_depth:
-            # A read inside a business command must keep that command's transaction.
+        """查询不抢写锁，命令内查询与写入共享同一份视图。"""
+        if self.in_transaction:
             yield
             return
-        connection = self._connect()
-        connection.execute("PRAGMA query_only=ON")
-        try:
-            connection.execute("BEGIN")
-            self._tx_depth = 1
+        with storage_errors():
+            connection = self._connect()
+            connection.execute("PRAGMA query_only=ON")
             try:
+                connection.execute("BEGIN")
+                self._tx_depth = 1
                 yield
-            except BaseException:
-                connection.execute("ROLLBACK")
-                raise
-            else:
                 connection.execute("COMMIT")
-        finally:
-            self._tx_depth = 0
-            connection.execute("PRAGMA query_only=OFF")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
+            finally:
+                self._tx_depth = 0
+                connection.execute("PRAGMA query_only=OFF")
 
     def _now_utc(self, value: datetime | None = None) -> datetime:
         return _as_utc(value) if value is not None else _as_utc(self._now())
 
+    @_translate_errors
     def schema_version(self) -> str:
         row = self._connect().execute(
             "SELECT value FROM meta WHERE key = 'schema_version'"
@@ -442,30 +508,6 @@ class SqliteBusinessStore:
             contact_suggestion=_loads(row["contact_suggestion_json"], {}),
             stale=bool(row["stale"]),
             received_at=_parse(row["received_at"]),
-        )
-
-    @staticmethod
-    def _decision_from_row(row: sqlite3.Row) -> ContactDecision:
-        return ContactDecision(
-            decision_id=row["decision_id"],
-            mandate_id=row["mandate_id"],
-            mandate_revision=row["mandate_revision"],
-            job_id=row["job_id"],
-            decision=row["decision"],
-            reason_code=row["reason_code"],
-            condition_result=row["condition_result"],
-            detail=row["detail"],
-            evidence_ref=row["evidence_ref"],
-            dedupe_key=row["dedupe_key"],
-            condition_key=row["condition_key"] or "",
-            eligible_at=_parse(row["eligible_at"]),
-            expires_at=_parse(row["expires_at"]),
-            created_at=_parse(row["created_at"]),
-            adaptive_action=row["adaptive_action"] or "",
-            adaptive_score=row["adaptive_score"],
-            adaptive_threshold=row["adaptive_threshold"],
-            adaptive_version=row["adaptive_version"] or "",
-            adaptive_detail=_loads(row["adaptive_detail"], {}),
         )
 
     @staticmethod
@@ -1105,14 +1147,15 @@ class SqliteBusinessStore:
 
     @_translate_errors
     def list_due_schedules(
-        self, *, now: datetime, limit: int = 50
+        self, *, now: datetime, limit: int = 50, trading_days_only: bool | None = None
     ) -> list[MandateSchedule]:
         rows = self._connect().execute(
             "SELECT s.* FROM mandate_schedules AS s "
             "JOIN mandates AS m ON m.mandate_id = s.mandate_id "
             "WHERE s.enabled = 1 AND m.status = 'tracking' AND s.next_due_at <= ? "
+            "AND (? IS NULL OR s.trading_days_only=?) "
             "ORDER BY s.next_due_at, s.schedule_id LIMIT ?",
-            (_iso(now), limit),
+            (_iso(now), trading_days_only, trading_days_only, limit),
         ).fetchall()
         return [self._schedule_from_row(row) for row in rows]
 
@@ -1772,7 +1815,7 @@ class SqliteBusinessStore:
                 "SELECT * FROM contact_decisions WHERE mandate_id = ? AND dedupe_key = ?",
                 (decision.mandate_id, decision.dedupe_key),
             ).fetchone()
-            return self._decision_from_row(row)
+            return self.repositories.history.decision(row)
 
     @_translate_errors
     def list_contact_decisions(
@@ -1783,7 +1826,7 @@ class SqliteBusinessStore:
             "ORDER BY created_at DESC, decision_id DESC LIMIT ?",
             (mandate_id, limit),
         ).fetchall()
-        return [self._decision_from_row(row) for row in rows]
+        return [self.repositories.history.decision(row) for row in rows]
 
     @_translate_errors
     def list_contact_decisions_for_job(self, job_id: str) -> list[ContactDecision]:
@@ -1792,7 +1835,7 @@ class SqliteBusinessStore:
             "ORDER BY created_at, decision_id",
             (job_id,),
         ).fetchall()
-        return [self._decision_from_row(row) for row in rows]
+        return [self.repositories.history.decision(row) for row in rows]
 
     @_translate_errors
     def find_recent_contact_decision(
@@ -1822,7 +1865,7 @@ class SqliteBusinessStore:
             params.extend(reason_codes)
         sql += " ORDER BY created_at DESC, decision_id DESC LIMIT 1"
         row = self._connect().execute(sql, params).fetchone()
-        return None if row is None else self._decision_from_row(row)
+        return None if row is None else self.repositories.history.decision(row)
 
     def list_recent_contact_decisions(
         self,
@@ -1850,7 +1893,7 @@ class SqliteBusinessStore:
         sql += " ORDER BY created_at DESC, decision_id DESC LIMIT ?"
         params.append(size)
         rows = self._connect().execute(sql, params).fetchall()
-        return [self._decision_from_row(row) for row in rows]
+        return [self.repositories.history.decision(row) for row in rows]
 
     # ── 消推配置与暂缓 ──────────────────────────────────────────────
 

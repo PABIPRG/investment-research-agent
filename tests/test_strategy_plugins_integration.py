@@ -608,7 +608,8 @@ class PluginHttpTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.client = build_opener(ProxyHandler({}))
-        seed_securities()
+        from source_fixtures import directory
+        directory(self.server)
 
     def tearDown(self):
         self.server.shutdown()
@@ -731,12 +732,20 @@ class PluginHttpTests(unittest.TestCase):
 
     def test_install_create_and_backtest_through_http(self):
         self.call('/strategies/plugins/install', {'zip_base64': self.b64()})
-        # 用合成行情替换真实历史来源；HTTP 层仍然走完整认证与工作流。
-        def history(instrument, start, end):
-            rows = [x for x in bars(count=400) if start <= x['date'] <= end]
-            return response(instrument, rows) if isinstance(instrument, dict) else \
-                {'records': rows, 'source': 'synthetic:plugin-http', 'adjustment': 'qfq'}
-        self.server.strategies.history = history
+        # Keep the real gateway, calendar, proof and workflow. Only supply synthetic inputs.
+        from huohuo.data_plane import DataResponse
+        from source_fixtures import calendar, grant
+        registry = self.server.data_plane_registry
+        class SyntheticBars:
+            meta=registry.get_meta("baostock")
+            def fetch(self, req, config):
+                rows=[x for x in bars() if req.start_date <= x["date"] <= req.end_date]
+                return DataResponse("baostock","L1",req.capability,rows,symbol=req.symbol,asset_class=req.asset_class,
+                                    adjustment=req.adjustment,volume_verified=True,volume_unit="shares",
+                                    volume_unit_evidence="fixture contract")
+        calendar(registry,[x["date"] for x in bars()])
+        grant(registry,"baostock")
+        registry.register(SyntheticBars())
         _, preview = self.call('/strategies/prepare', {'session_id': 'chat', 'request_key': 'http-plugin-1',
             'action': 'create', 'payload': http_create_payload()})
         self.assertEqual(preview['status'], 'pending')

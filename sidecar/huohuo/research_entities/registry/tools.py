@@ -44,7 +44,7 @@ _TOOLS: list[ToolDefinition] = [
     _tool(
         "security_lookup", "证券名称/代码查询", "证券", "configured",
         "toolbox.local.security_lookup + research_entities.repository",
-        "本地实体库精确查询证券；返回实体状态，未核验数据会显式标注。",
+        "按名称或代码查证券，含科创板简称、北交所与港股身份候选。重名或同码时返回候选，须核对类型和市场。多对象研究用 resolve_research_scope 和 confirm_research_entities 逐项确认。",
         supported_entity_types=["ENTITY_01_01", "ENTITY_01_02", "ENTITY_01_04"],
     ),
     _tool(
@@ -113,21 +113,26 @@ _TOOLS: list[ToolDefinition] = [
     ),
     # ── 行情 / 财务 / 公司 / 事件 ───────────────────────────────────
     _tool(
+        "research_batch", "多股分项查询", "行情", "configured",
+        "toolbox.handlers.equity.research_batch + data_plane",
+        "一次核对 1 至 10 只已确认的沪深、北交所或港股股票，按证券和市场返回近期行情、公告或财务摘要及待查原因。只填本会话已确认的回执，按需选择资料种类。一次调用占一个会话工具名额。",
+    ),
+    _tool(
         "quote_history", "历史行情", "行情", "configured",
-        "toolbox.handlers.equity.quote_history + akshare.stock_zh_a_daily",
-        "A 股前复权日线行情；新浪不可用时回退东方财富。",
+        "toolbox.handlers.equity.quote_history + data_plane.daily_ohlcv",
+        "按确认的证券或柜台查日线。沪深默认前复权，北交所和港股仅不复权，可用 include_reference 一并查带时间的参考价。未核实全日范围或成交量时不得当作完整行情。",
         supported_entity_types=["ENTITY_01_01"],
     ),
     _tool(
         "financials_lookup", "财务数据", "财务", "configured",
-        "toolbox.handlers.equity.financials_lookup + akshare.stock_financial_abstract",
-        "A 股财务摘要指标，按报告期返回最近若干期。",
+        "toolbox.handlers.equity.financials_lookup + data_plane.financial_summary",
+        "查沪深京或港股财务摘要，列明报告期和缺期。公司研究可按本轮原话和来源范围联读 A+H 合并利润表，使用报告列报币种，逐期说明准则及差异。若有 next_query，将其中参数和同一 confirmation_id 一起提交以接续读取指标，版本变化时重新核对。",
         supported_entity_types=["ENTITY_01_01", "ENTITY_02_01"],
     ),
     _tool(
         "announcement_search", "公告检索", "披露", "configured",
-        "toolbox.handlers.equity.announcement_search + akshare.stock_notice_report",
-        "按公司代码/名称在最近 N 天公告列表中检索；不抓取公告正文。",
+        "toolbox.handlers.equity.announcement_search + data_plane.announcements",
+        "按指定区间检索沪深京和港股公告。按用户原话核对 A+H 公司披露、事件和更正，保留出处。未读取公告正文。",
         supported_entity_types=["ENTITY_01_01", "ENTITY_02_01", "ENTITY_04_03"],
     ),
     _tool(
@@ -340,8 +345,9 @@ _TOOLS: list[ToolDefinition] = [
     ),
     _tool(
         "announcement_document_lookup", "公告正文链接", "公告", "configured",
-        "toolbox.handlers.coverage.announcement_document_lookup + akshare.stock_zh_a_disclosure_report_cninfo",
-        "巨潮公告清单与原文链接，可按日期与关键词过滤；不解析 PDF 正文。",
+        "toolbox.handlers.coverage.announcement_document_lookup + data_plane.announcements",
+        "按日期和关键词查询沪深京和港股公告清单及原文链接，遵守本轮指定市场。与公告检索共用数据源，未读取 PDF 正文。",
+        supported_entity_types=["ENTITY_01_01","ENTITY_02_01"],
     ),
     _tool(
         "performance_express_lookup", "业绩快报", "业绩", "configured",
@@ -351,7 +357,7 @@ _TOOLS: list[ToolDefinition] = [
     _tool(
         "overseas_quote_lookup", "港美股行情", "行情", "configured",
         "toolbox.handlers.coverage.overseas_quote_lookup + akshare.stock_hk_daily/stock_us_daily",
-        "港股与美股的历史日线行情与区间摘要，当地货币计价。",
+        "查询港股或美股历史日线与区间摘要。港股只接受本对话已确认的同一港币柜台，须传五位代码和 confirmation_id。美股传交易代码。",
     ),
     _tool(
         "forex_rate_lookup", "人民币汇率", "宏观", "configured",

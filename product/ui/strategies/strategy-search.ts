@@ -41,3 +41,17 @@ export function filterStrategyInventory(
   const matches = query ? searchStrategyInventory(items, query).items : items
   return band === 'all' ? matches : matches.filter((item) => item.band === band)
 }
+
+const bandRank: Record<StrategyWorkflowBand, number> = {
+  pending: 2,
+  tracking: 2,
+  candidate: 3,
+  unknown: 4,
+  rejected: 5,
+  stopped: 5,
+}
+const itemRank = (item: StrategyInventoryItem) =>
+  item.actionCount > 0 ? 0 : item.riskWarning ? 1 : bandRank[item.band]
+export function sortStrategyInventory(items: readonly StrategyInventoryItem[]) {
+  return [...items].sort((a, b) => itemRank(a) - itemRank(b))
+}

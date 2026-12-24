@@ -1,3 +1,4 @@
+import { DirectoryNotice } from './DirectoryNotice.js'
 import { useText } from '../i18n/useText.js'
 import { productFetch } from '../transport.js'
 import { primeDraftReferences } from '../references/context.js'
@@ -219,6 +220,7 @@ export function Conversation(props: ChatRuntime & Actions) {
               )}
             </header>
           )}
+          {view === 'chat' && pending && <DirectoryNotice pending={status?.pendingInteraction} />}
           <div className={css.chatBody} data-huohuo-chat-body>
             {entry === 'error' && (
               <div role="alert">

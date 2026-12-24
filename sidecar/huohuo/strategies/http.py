@@ -1,6 +1,7 @@
 """与页面/DSH 共用的实例认证接口；不接受浏览器身份或任意路径。"""
 import base64
 import binascii
+from contextlib import nullcontext
 
 from ..contracts import Invalid
 from .validation import exact
@@ -54,6 +55,23 @@ def _handle_plugins(handler, api, principal, parts):
     raise Invalid('未知策略操作')
 
 
+def _selectors(body):
+    sector = universe = None
+    if 'sector_index_code' in body or 'sector_as_of' in body:
+        if 'sector_index_code' not in body or 'sector_as_of' not in body:
+            raise Invalid('历史成分查询须同时提供指数代码和日期')
+        sector = {'index_code':body['sector_index_code'],'as_of':body['sector_as_of']}
+    if 'universe_name' in body or 'universe_as_of' in body:
+        if 'universe_name' not in body:
+            raise Invalid('查询板块时须提供板块名称')
+        if sector is not None:
+            raise Invalid('历史成分查询不能同时使用两套参数')
+        universe = {'name':body['universe_name']}
+        if 'universe_as_of' in body:
+            universe['as_of'] = body['universe_as_of']
+    return sector, universe
+
+
 def handle(handler, parts):
     api = handler.server.strategies; principal = handler.server.config['principal']
     if handler.command == 'GET' and parts == ['strategies']:
@@ -71,26 +89,51 @@ def handle(handler, parts):
             return handler.reply(400, {'detail': exc.message, 'code': exc.code})
     body = handler.body()
     if parts == ['strategies', 'query']:
-        if isinstance(body, dict) and 'evolution_page' in body:
-            from .evolution_records import read_evolution_page
-            return handler.reply(200, read_evolution_page(api, principal, body))
-        exact(body, (), ('strategy_id', 'request_key', 'sector_index_code', 'sector_as_of', 'universe_name', 'universe_as_of'))
-        sector=None
-        if 'sector_index_code' in body or 'sector_as_of' in body:
-            if 'sector_index_code' not in body or 'sector_as_of' not in body:raise Invalid('历史成分查询须同时提供指数代码和日期')
-            sector={'index_code':body['sector_index_code'],'as_of':body['sector_as_of']}
-        universe=None
-        if 'universe_name' in body or 'universe_as_of' in body:
-            if 'universe_name' not in body:raise Invalid('查询板块时须提供 universe_name')
-            if sector is not None:raise Invalid('历史成分查询不能同时使用两套参数')
-            universe={'name':body['universe_name']}
-            if 'universe_as_of' in body:universe['as_of']=body['universe_as_of']
-        return handler.reply(200, api.read(principal, body.get('strategy_id'), body.get('request_key'), sector, universe))
+        from .sources import project
+        session = body.pop("chat_session_id", None) if isinstance(body, dict) else None
+        membership, sources = {}, []
+        evolution = isinstance(body,dict) and 'evolution_page' in body
+        if not evolution:
+            exact(body, (), ('strategy_id','request_key','sector_index_code','sector_as_of',
+                             'universe_name','universe_as_of'))
+            sector, universe = _selectors(body)
+            if sector or universe:
+                from ..research_entities.toolbox.context import ToolUnavailable
+                from .sources import membership_actions
+                gateway = getattr(api.store,"source_gateway",None)
+                actions = membership_actions(session is not None)
+                try:
+                    with gateway.execution(actions=actions,budget=45) if gateway else nullcontext() as run:
+                        membership = api.read_membership(sector,universe)
+                        if run:
+                            sources=list(run.sources)
+                            if not sources:raise Invalid("板块成分缺少可核实的来源")
+                except ToolUnavailable as exc:
+                    raise Invalid(str(exc)) from None
+        # Network reads finish before the transaction. Bind the same records and
+        # source revisions that are about to leave the local instance.
+        with api.store.transaction() if session is not None or sources else nullcontext():
+            if sources:
+                gateway.ledger.authorize(principal,sources,actions)
+            if evolution:
+                from .evolution_records import read_evolution_page
+                result = read_evolution_page(api, principal, body)
+            else:
+                result = api.read(principal, body.get('strategy_id'), body.get('request_key'))
+                result.update(membership)
+            result = project(api.store,principal,session,result,sources)
+        return handler.reply(200, result)
     if parts == ['strategies', 'cancel']:
         return handler.reply(200, api.cancel(principal, body))
     if parts in (['strategies', 'prepare'], ['strategies', 'commit']):
         if not isinstance(body, dict) or 'session_id' not in body: raise Invalid('缺少会话绑定')
         session = body.pop('session_id')
-        method = api.prepare if parts[-1] == 'prepare' else api.commit
-        return handler.reply(200, method(principal, session, body))
+        chat = body.pop('chat_session_id', None)
+        if chat is not None and chat != session:
+            raise Invalid("会话不匹配")
+        if parts[-1] == 'prepare':
+            return handler.reply(200,api.prepare(principal,session,body,chat=chat is not None))
+        result = api.commit(principal, session, body)
+        from .sources import project
+        return handler.reply(200, project(api.store,principal,chat,result))
     raise Invalid('未知策略操作')

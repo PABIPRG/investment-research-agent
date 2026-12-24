@@ -89,7 +89,8 @@ export function recentEvolution(
   event: EvolutionEvent | undefined,
   scheduled: boolean,
 ) {
-  if (item.band === 'candidate') return '先完成回测，才能开始跟踪。'
+  if (item.band === 'candidate')
+    return item.strategy.universe ? item.statusText : '先完成回测，才能开始跟踪。'
   if (item.band === 'stopped') {
     const reason = strategyStopFact(item.strategy)
     return reason === 'manual'

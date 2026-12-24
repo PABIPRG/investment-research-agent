@@ -13,6 +13,25 @@ MEDIA = {'csv': 'text/csv; charset=utf-8', 'json': 'application/json; charset=ut
          'svg': 'image/svg+xml; charset=utf-8',
          'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
 
+# Labels and units are deliberately independent of tool-call prose. Currency
+# and instrument-specific units must not be guessed from a column's name.
+_LABELS = {
+    "code":"证券代码","name":"证券名称","date":"日期","as_of":"数据时点","currency":"币种",
+    "close":"收盘价","price":"价格","period":"报告期","metric":"指标","published_at":"发布时间",
+    "title":"标题","cost":"成本","rate":"变动比例","note":"备注","open":"开盘价","high":"最高价",
+    "low":"最低价","volume":"成交量","amount":"成交额","value":"数值","unit":"单位",
+    "change_percent":"涨跌幅","previous_close":"前收盘价","instrument_key":"证券标识","adjustment":"复权口径",
+}
+
+
+def evidence_column(column):
+    key = column["key"]
+    if key not in _LABELS:
+        raise Invalid("此明细字段尚无可核实的导出定义")
+    result = {"key":key,"label":_LABELS[key],"type":column["type"]}
+    if column["type"]=="percent":
+        result["unit"] = "小数比例"
+    return result
 
 def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
@@ -104,7 +123,7 @@ def render_file(fmt, tables, metadata):
     for key, value in [('标题', metadata['title']), ('内容性质', metadata['content_kind']),
                        ('生成时间', metadata['created_at']), ('来源证据', ', '.join(metadata['evidence_ids'])),
                        ('限制', metadata['limitations']), ('未知值', '空单元格表示未知或未提供，不是零'),
-                       ('说明', '来源原始记录及字段单位见配套交付说明 JSON；此文件为生成时快照')]:
+                       ('说明', '来源依据及字段单位见配套交付说明 JSON。此文件为生成时快照。')]:
         notes.append([key, value])
         notes.cell(notes.max_row, 2).data_type = 's'
     notes.column_dimensions['A'].width = 16

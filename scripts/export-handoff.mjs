@@ -8,7 +8,8 @@ import {promisify} from 'node:util'
 import {assertPristineExport,assertExportModuleDependencies,privateSourcePattern} from './export-handoff-guard.mjs'
 import {resolvePython} from '../runtime/python.mjs'
 const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url))
-const out=join(root,'artifacts/handoff'),dest=join(out,'investment-research-agent')
+const fresh=process.argv[2]==='--fresh-out'
+const out=fresh?resolve(process.argv[3]):join(root,'artifacts/handoff'),dest=join(out,'investment-research-agent')
 const roots=['distribution','product','runtime','sidecar','tests','third-party','design/huohuo','.github']
 const publicDocs=['README.en.md','docs/老用户切换指南.md','docs/老用户切换指南.en.md','docs/对外介绍与投稿清单.md','docs/运行验证状态.md','docs/依赖安全修复验证.md','docs/单插件升级准备优化.md','docs/releases/current.md']
 const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','LICENSE','LICENSES/PolyForm-Noncommercial-1.0.0.md','LICENSES/Huohuo-Personal-Investment-1.0.0.md','LICENSING.md','CONTRIBUTING.md','SECURITY.md','DESIGN.md','scripts/license-files.mjs','scripts/pack-dsh-plugin.mjs','scripts/plugin-package-boundary.mjs','scripts/retired-distribution.mjs','scripts/verify-plugin-phase6.mjs','scripts/verify-plugin-upgrade-matrix.mjs','scripts/verify-plugin-risk-paths.mjs','scripts/verify-plugin-stability.mjs','scripts/verify-plugin-upgrade-series.mjs','scripts/observe-plugin-storage.mjs','scripts/plugin-storage-snapshot.mjs','scripts/measure-plugin-storage.mjs','scripts/verify-plugin-storage.mjs','scripts/prepare-public-repo.mjs','scripts/verify-npm-release.mjs','scripts/create-github-release.mjs',
@@ -35,7 +36,12 @@ async function walk(rel){for(const item of await readdir(join(root,rel),{withFil
 }}
 for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
 files.push(...publicDocs)
+files.push('scripts/run-ci-tests.py', 'scripts/verify-plugin-stock-list.mjs')
+files.push('scripts/uat-source-controls.mjs', 'scripts/uat-source-scope.mjs', 'scripts/uat-source-interactions.mjs')
+files.push('scripts/uat-stock-list.mjs', 'scripts/uat-listed-markets.mjs', 'scripts/uat-listed-chat.mjs', 'scripts/uat-source-connections.mjs', 'scripts/uat-source-agreements.mjs', 'scripts/uat-revision-impact.mjs', 'scripts/uat-watch-sources.mjs', 'scripts/uat-lifecycle.mjs')
 files.push('scripts/generate-entity-presentation.mjs', 'scripts/strategy-downloads.mjs', 'scripts/build-strategy-kit.py')
+files.push('docs/动态资产池示例.md', 'scripts/find-asset-pool-examples.py')
+files.push('docs/策略数据源与覆盖.md', 'scripts/verify-strategies.mjs', 'scripts/strategy-verification-report.mjs', 'scripts/strategy-verification-source.mjs', 'scripts/uat-composable.mjs')
 const manifest=[]
 const fixedReplayTimePattern=/Date\.parse\(['"]20[0-9]{2}-/i
 for(const path of [...new Set(files)].sort()){
@@ -45,7 +51,7 @@ for(const path of [...new Set(files)].sort()){
  manifest.push({path,sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length})
 }
 await assertExportModuleDependencies(root,manifest.map(item=>item.path))
-await mkdir(out,{recursive:true})
+await mkdir(out,{recursive:!fresh})
 let exists=true;try{await lstat(dest)}catch(e){if(e.code!=='ENOENT')throw e;exists=false}
 if(exists){await assertPristineExport(dest);await rm(dest,{recursive:true})}
 await mkdir(dest)

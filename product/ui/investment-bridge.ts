@@ -55,11 +55,24 @@ export function createInvestmentBridge(address: string, token: string) {
           'collection',
           'bind-collection',
           'inspect-preview',
+          'save-valuation',
         ].includes(input.action)
       )
         return reply(400, { detail: '不支持的投资操作' })
       const { action, ...payload } = input
-      if (action === 'inspect-preview') {
+      if (action === 'save-valuation') {
+        if (
+          Object.keys(payload).length !== 2 ||
+          typeof payload.request_id !== 'string' ||
+          !payload.ticket ||
+          typeof payload.ticket !== 'object' ||
+          Array.isArray(payload.ticket)
+        )
+          return reply(400, { detail: '估值保存凭证无效' })
+        path = '/investment/valuation/save'
+        body = payload
+        method = 'POST'
+      } else if (action === 'inspect-preview') {
         if (
           Object.keys(payload).length !== 1 ||
           typeof payload.preview_id !== 'string' ||

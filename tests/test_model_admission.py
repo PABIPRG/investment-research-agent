@@ -232,6 +232,9 @@ class AdmissionApiTests(unittest.TestCase):
         header = {'X-Attempt-Token': job['lease_token']}
         self.assertEqual(self.call(path, {'phase': 'prepare'}, headers=header)[0], 403)
         self.assertEqual(self.call(path, {'phase': 'prepare'}, 'worker-secret', {'X-Attempt-Token': 'forged'})[0], 409)
+        self.assertEqual(self.call(path, {'phase':'prepare'},'worker-secret',header)[1]["reason"],"source_binding_required")
+        from source_fixtures import quotes
+        quotes(self.service)
         status, decision = self.call(path, {'phase': 'prepare'}, 'worker-secret', header)
         self.assertEqual(status, 200)
         self.assertEqual(decision['mode'], 'model')

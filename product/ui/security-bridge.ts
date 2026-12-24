@@ -44,10 +44,15 @@ export function createSecurityBridge(address: string, token: string) {
     try {
       const r = await fetch(new URL('/entities/search', base), {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'X-Huohuo-Directory-Mode': 'suggest',
+        },
         body: JSON.stringify({ query: input.query.trim() }),
         redirect: 'error',
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+        // A cold, paginated exchange directory has its own bounded network budget.
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(45000)]),
       })
       return reply(r.status, await r.json())
     } catch {

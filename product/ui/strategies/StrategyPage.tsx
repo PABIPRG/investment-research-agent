@@ -1,7 +1,9 @@
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useState } from 'react'
+import { AgreementPanel } from '../data-sources/AgreementPanel.js'
 import { useStrategyReturn } from './useStrategyReturn.js'
 import { request, errorText } from '../shared/api.js'
 import {
@@ -27,6 +29,7 @@ import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 export function StrategyPage() {
+  const [sources, setSources] = useState(false)
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
@@ -41,7 +44,7 @@ export function StrategyPage() {
       pollMs: (data) =>
         data.runs.some((r) => r.status === 'running')
           ? 3000
-          : data.automation?.enabled
+          : data.automation?.enabled && !data.automation.source_status
             ? 60000
             : undefined,
     },
@@ -50,7 +53,8 @@ export function StrategyPage() {
     loading = snapshot.loading
   const navigation = useStrategyReturn(view?.strategies)
   const hasStrategies = !!view?.strategies.length
-  const active = view?.strategies.filter((s) => s.status === 'active').length ?? 0
+  const waiting = view?.automation?.source_status === 'waiting_for_binding'
+  const active = waiting ? 0 : (view?.strategies.filter((s) => s.status === 'active').length ?? 0)
   const running = view?.runs.filter((run) => run.status === 'running') ?? []
   const backgroundJobs = view?.background_jobs?.length ?? 0
   const pool = view?.preview
@@ -106,11 +110,13 @@ export function StrategyPage() {
             <section className={`${panel.panel} ${local.proposal}`}>
               <h2>全部策略的调整建议</h2>
               <p>
-                {pendingPool
-                  ? '以下调整会一起生效，是否采纳由你决定。'
-                  : outdatedPool
-                    ? previewState(pool.preview_status)
-                    : '暂时无法确认这份建议是否有效'}
+                {waiting
+                  ? '资料源待绑定，暂时只能查看原有建议。'
+                  : pendingPool
+                    ? '以下调整会一起生效，是否采纳由你决定。'
+                    : outdatedPool
+                      ? previewState(pool.preview_status)
+                      : '暂时无法确认这份建议是否有效'}
               </p>
               {view.preview.actions.map((a: any, i: number) => (
                 <p key={i}>
@@ -127,7 +133,7 @@ export function StrategyPage() {
                   重新生成全池预案
                 </button>
               )}
-              {pendingPool && (
+              {!waiting && pendingPool && (
                 <button
                   onClick={() =>
                     setEdit({
@@ -180,16 +186,32 @@ export function StrategyPage() {
               <span>
                 <strong>系统运行与记录</strong>
                 <small>
-                  {view.automation?.enabled
-                    ? `后台验证已开启${
-                        view.automation.next_at ? ` · 下次 ${instant(view.automation.next_at)}` : ''
-                      }`
-                    : '后台验证已关闭'}
+                  {view.automation?.enabled && waiting
+                    ? '后台验证 · 资料源待绑定'
+                    : view.automation?.enabled
+                      ? `后台验证已开启${
+                          view.automation.next_at
+                            ? ` · 下次 ${instant(view.automation.next_at)}`
+                            : ''
+                        }`
+                      : '后台验证已关闭'}
                 </small>
               </span>
               <b>{backgroundJobs} 项后台记录</b>
             </summary>
             <StrategySummary view={view} />
+            {!!view.automation?.strategy_ids.length && (
+              <Button variant="outline" size="sm" onClick={() => setSources(true)}>
+                管理回测资料源
+              </Button>
+            )}
+            {sources && (
+              <AgreementPanel
+                kind="strategy"
+                close={() => setSources(false)}
+                saved={() => refresh((n) => n + 1)}
+              />
+            )}
             <BackgroundPanel view={view} edit={openEdit} embedded />
             <RunHistory view={view} open={openStrategy} embedded />
           </details>

@@ -1,7 +1,7 @@
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import { DatePicker } from '../shared/DatePicker.js'
-import type { InvestmentDraft } from './editor-model.js'
+import { isLocalClear, type InvestmentDraft } from './editor-model.js'
 import { SecurityPicker } from './SecurityPicker.js'
 import { quantityUnit } from './types.js'
 import type { EditTarget } from './types.js'
@@ -17,11 +17,19 @@ export function InvestmentFields({
   disabled: boolean
 }) {
   const trade = target.kind === 'trade' || target.kind === 'revision'
+  const clear = isLocalClear(target, d.quantity)
   return (
     <>
       <FieldGroup title="证券">
         <SecurityPicker
           value={d.security}
+          purpose={
+            target.kind === 'watchlist' || target.kind === 'remove'
+              ? 'watchlist'
+              : trade
+                ? 'trade'
+                : 'holding'
+          }
           onChange={(security) => change({ security })}
           locked={!!target.position || !!target.trade || target.kind === 'remove'}
           disabled={disabled}
@@ -43,7 +51,14 @@ export function InvestmentFields({
         </fieldset>
       )}
       {target.kind !== 'watchlist' && d.revisionOp !== 'void' && (
-        <FieldGroup title={trade ? '成交信息' : '持仓信息'}>
+        <FieldGroup
+          title={trade ? '成交信息' : '持仓信息'}
+          hint={
+            target.kind === 'holding' && target.position?.exchange === 'BSE'
+              ? '数量填 0 可在本地清零。需要记录卖出价格和费用时，请改用「录入成交」。'
+              : undefined
+          }
+        >
           <div className={css.grid}>
             <label>
               数量（{quantityUnit(d.security)}）
@@ -67,7 +82,9 @@ export function InvestmentFields({
                 min="0"
                 max="1000000000000"
                 step="any"
-                value={d.price}
+                disabled={clear}
+                placeholder={clear ? '清零无需填写' : undefined}
+                value={clear ? '' : d.price}
                 onChange={(e) => change({ price: e.target.value })}
               />
             </label>

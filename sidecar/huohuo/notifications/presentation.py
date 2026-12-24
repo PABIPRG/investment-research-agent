@@ -110,15 +110,18 @@ def name_for(revision):
 
 
 def decision_message(store, decision_id, *, research_only=False):
-    db = store._connect()
-    d = db.execute('SELECT * FROM contact_decisions WHERE decision_id=?', (decision_id,)).fetchone()
+    db = store.repositories
+    d = db.notifications.decision(decision_id)
     revision = store.get_revision(d['mandate_id'], d['mandate_revision'])
     name = name_for(revision)
+    from ..data_plane.mandate_reads import allowed, UNAVAILABLE
+    if not allowed(store,d["job_id"]):
+        return {"title":name,"body":UNAVAILABLE}
     condition = revision.contact_policy.get('condition') or {}
     if not isinstance(condition,dict):condition={}
     results = [
         (row, json.loads(row['structured_result_json']))
-        for row in db.execute('SELECT * FROM research_job_results WHERE job_id=?', (d['job_id'],))
+        for row in db.jobs.results(d['job_id'])
     ]
     results = [(row, value) for row, value in results if isinstance(value, dict)]
     if d['evidence_ref']:
@@ -151,7 +154,10 @@ def decision_message(store, decision_id, *, research_only=False):
         if condition.get('operator') in {'<','<='} and '首次建仓' in revision.goal and '回落' in revision.goal:
             message['body']+='\n你之前想等回落后再考虑首次建仓，现在可以重新看看是否合适。'
         if isinstance(marker, dict) and marker.get('kind') == 'low_buy' and marker.get('enabled') is True:
-            message['body'] += '\n如果随后快速拉升，我会按你设定的幅度再提醒一次做T观察；只提醒，不交易。'
+            if getattr(store,'source_gateway',None):
+                message['body'] += '\n做T观察需要单独确认报价来源。请在低吸委托详情中为本次观察选择资料源，未确认前不会检查后续价格。'
+            else:
+                message['body'] += '\n如果随后快速拉升，我会按你设定的幅度再提醒一次做T观察；只提醒，不交易。'
         return None if research_only else message
     if d['reason_code'] == 'due_reminder' or (saved and saved['run_id'] == 'reminder:' + d['job_id']):
         return None if research_only else {'title': f'{name}：到约好的提醒时间了', 'body': text(revision.goal, 160)}
@@ -186,11 +192,7 @@ def decision_message(store, decision_id, *, research_only=False):
 
 
 def execution_conclusion(store, execution_id):
-    row = store._connect().execute(
-        'SELECT d.decision_id FROM execution_jobs x JOIN contact_decisions d USING(job_id) '
-        'WHERE x.execution_id=? AND d.mandate_id=x.mandate_id AND d.mandate_revision=x.revision',
-        (execution_id,),
-    ).fetchone()
+    row = store.repositories.notifications.execution_decision(execution_id)
     return decision_message(store, row['decision_id'], research_only=True) if row else None
 
 

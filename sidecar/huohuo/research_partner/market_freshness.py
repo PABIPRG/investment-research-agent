@@ -15,12 +15,20 @@ def fresh_for_contact(document, scope, now, calendar=None):
             parsed = datetime.fromisoformat(stamp)
             return parsed.tzinfo is not None and -60 <= now-parsed.timestamp() <= seconds
         except (ValueError, TypeError): return False
+    if operation=='announcements':
+        from ..data_plane.filings import validate
+        try:
+            validate(document,scope)
+            return age(document.get("observed_at"),1800)
+        except (ValueError,TypeError,KeyError,OverflowError):
+            return False
     if operation=='quote_snapshot':
         return age(document.get('data_as_of'),900) and age(document.get('observed_at'),900) and data.get('currency')=='CNY' and data.get('price_unit')=='CNY/share'
     if operation == 'market_brief':
         return age(document.get('observed_at'),300) and calendar is not None and validate_brief_basis(raw, scope['period'], calendar, now=at)['status']=='ok'
     if operation == 'market_quote':
-        from .market_sources import quote_price_usable
+        from .market_sources import market_input, quote_price_usable
+        raw = market_input(document)
         rows = data.get('items', [])
         if not quote_price_usable(raw, scope) or data != raw.get('data') or not age(rows[0].get('as_of'),180):
             return False
@@ -44,27 +52,37 @@ def fresh_for_contact(document, scope, now, calendar=None):
     return False
 
 
+def fresh_for_execution(db, execution_id, document, scope, now, calendar):
+    if is_index(scope):
+        binding = db.jobs.execution_binding(execution_id)
+        if binding and binding['scope_key']:
+            # 只认可这项委托当前约定下的开市检查。证据的格式版本不能证明开市。
+            from .intraday import approved_state
+            check = db.discovery.check(binding['principal'], binding['scope_key'])
+            if approved_state(check, scope['operation'], now) != 'open':
+                return False
+            calendar = None
+        elif calendar is None:
+            return False
+    return fresh_for_contact(document, scope, now, calendar)
+
+
 def evidence_is_current(db, attempt_id, result, scope, now, calendar=None):
     import json
     ids=result.get('evidence_ids',[])
-    if not ids or (is_index(scope) and calendar is None):return False
+    if not ids:return False
     for ref in ids:
-        row=db.execute('SELECT document FROM evidence WHERE id=? AND attempt_id=?',(ref,attempt_id)).fetchone()
+        row=db.executions.document(ref, attempt_id)
         if not row:return False
         document = json.loads(row[0])
-        if not fresh_for_contact(document, scope, now, calendar):return False
         if is_index(scope):
             from ..execution import digest
             # 只有领取前已绑定的资料才有 initial_quote_event。独立初查也要在
             # 接收结果及真正发送前核对当前点位，避免并发新价到达后旧价仍获权。
-            head = db.execute("""SELECT json_extract(v.document, '$.values.items[0].price')
-                FROM attempts a JOIN executions e ON e.id=a.execution_id
-                JOIN source_heads h ON h.principal=e.principal
-                JOIN source_versions v ON v.event_id=h.event_id
-                LEFT JOIN source_checks c ON c.principal=h.principal AND c.scope_key=h.scope_key
-                WHERE a.id=? AND h.scope_key=? AND h.source=?
-                  AND (c.status IS NULL OR c.status IN ('ok', 'collecting'))""",
-                (attempt_id, digest(scope), document.get('source'))).fetchone()
-            if not head or head[0] != document['values']['items'][0]['price']:
+            head = db.market.current_index_price(attempt_id, digest(scope), document.get('source'))
+            if (not head or not fresh_for_execution(db, head['execution_id'], document, scope, now, calendar)
+                    or head[0] != document['values']['items'][0]['price']):
                 return False
+        elif not fresh_for_contact(document, scope, now, calendar):
+            return False
     return True

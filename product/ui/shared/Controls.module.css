@@ -149,6 +149,22 @@ button.toggle[aria-pressed='true'] {
 .select .selectTrigger[data-placeholder='true'] {
   color: var(--hh-muted);
 }
+.select[data-appearance='setting'] .selectTrigger {
+  min-height: 36px;
+  padding: 6px 38px 6px 14px;
+  border: 0;
+  background: var(--dsw-alias-bg-module-platform);
+}
+.select[data-appearance='setting'] .selectTrigger:enabled:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.select[data-appearance='setting'] .selectLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.select[data-appearance='setting'] .selectOption {
+  overflow-wrap: anywhere;
+}
 .selectLabel {
   min-width: 0;
   overflow: hidden;

@@ -2,6 +2,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -38,22 +39,27 @@ class InstallerMigrationTests(unittest.TestCase):
                     with patch.object(sqlite_store.sqlite3, 'connect', failed_connect):
                         with self.assertRaises(StorageUnavailable):
                             sqlite_store.SqliteBusinessStore(database)
+                    # A failed upgrade must not keep a handle to the database or its backup.
+                    self.assertTrue(connections)
+                    for handle in connections:
+                        with self.assertRaises(sqlite3.ProgrammingError):
+                            handle.execute('SELECT 1')
                 finally:
                     for value in connections:
                         value.close()
-                with connect(database) as db:
+                with closing(connect(database)) as db, db:
                     self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name='installer_append_fixture'").fetchone())
                     self.assertIsNone(db.execute("SELECT version FROM schema_migrations WHERE version='023_installer_fixture'").fetchone())
                 self.assertEqual('queued', repo.get('owner', item['execution_id'])['status'])
                 sqlite_store.SqliteBusinessStore(database).close()
                 sqlite_store.SqliteBusinessStore(database).close()
-                with connect(database) as db:
+                with closing(connect(database)) as db, db:
                     self.assertEqual([(42,)], db.execute('SELECT value FROM installer_append_fixture').fetchall())
                     self.assertEqual(1, db.execute("SELECT count(*) FROM schema_migrations WHERE version='023_installer_fixture'").fetchone()[0])
             # An old program cannot silently reopen the new schema or restore its prior backup.
             with self.assertRaises(StorageUnavailable):
                 sqlite_store.SqliteBusinessStore(database)
-            with connect(database) as db:
+            with closing(connect(database)) as db, db:
                 self.assertEqual([(42,)], db.execute('SELECT value FROM installer_append_fixture').fetchall())
 
 
@@ -68,14 +74,14 @@ class FutureMigrationBackupTests(unittest.TestCase):
                 sqlite_store.SqliteBusinessStore(database).close()
                 (migrations / '900_fixture_a.sql').write_text('CREATE TABLE fixture_a(value INTEGER); INSERT INTO fixture_a VALUES(1);')
                 sqlite_store.SqliteBusinessStore(database).close()
-                with sqlite3.connect(database) as db:
+                with closing(sqlite3.connect(database)) as db, db:
                     db.execute('INSERT INTO fixture_a VALUES(2)')
                 (migrations / '901_fixture_b.sql').write_text('CREATE TABLE fixture_b(value INTEGER);')
                 sqlite_store.SqliteBusinessStore(database).close()
             candidates = list(root.glob('business.sqlite3.before-*'))
             latest = []
             for path in candidates:
-                with sqlite3.connect(path) as db:
+                with closing(sqlite3.connect(path)) as db, db:
                     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                     if 'fixture_a' in tables and 'fixture_b' not in tables:
                         latest.append(db.execute('SELECT value FROM fixture_a ORDER BY value').fetchall())
@@ -132,7 +138,7 @@ class BackupPublicationTests(unittest.TestCase):
                 self.assertEqual(original.read_bytes(), original_bytes, '重试不能覆盖最初升级前的完整备份')
                 snapshots = []
                 for path in root.glob('business.sqlite3.before-*'):
-                    with sqlite3.connect(path) as db:
+                    with closing(sqlite3.connect(path)) as db, db:
                         self.assertEqual(db.execute('PRAGMA quick_check').fetchone()[0], 'ok')
                         snapshots.append(bool(db.execute("SELECT name FROM sqlite_master WHERE name='first_hop'").fetchone()))
                 self.assertIn(False, snapshots)
@@ -163,7 +169,7 @@ class BackupPublicationTests(unittest.TestCase):
                 self.assertEqual(list(root.glob('business.sqlite3.before-*')), [])
                 sqlite_store.SqliteBusinessStore(database).close()
                 for backup in root.glob('business.sqlite3.before-*'):
-                    with connect(backup) as db:
+                    with closing(connect(backup)) as db, db:
                         self.assertEqual(db.execute('PRAGMA quick_check').fetchone()[0], 'ok')
                         self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name IN ('partial_backup','future_fixture')").fetchone())
 

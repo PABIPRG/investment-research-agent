@@ -2,26 +2,41 @@
 from copy import deepcopy
 import json
 
-from ..execution import Conflict
+from ..execution import Conflict, digest
 from .legacy import shadow
+
+
+def deletion_scope(docs, strategy_id):
+    """Expose counts and a conflict check, never the personal simulation contents."""
+    db = docs.store.repositories
+    dependent = {
+        "strategy_positions": [dict(r) for r in db.signals.position_snapshot(docs.principal, strategy_id)],
+        "strategy_signals": [dict(r) for r in db.signals.signal_snapshot(docs.principal, strategy_id)],
+    }
+    for collection in ("shadows","shadow_equity","strategy_backtests","gene_archive","events_ledger","evolution_previews"):
+        dependent[collection] = {k:v for k,v in docs.all(collection).items()
+                                 if strategy_id in k or strategy_id in json.dumps(v,ensure_ascii=False)}
+    return {**{k:len(v) for k,v in dependent.items()},"version":digest(dependent)}
+
+
+def retire_strategy(docs, strategy, stamp):
+    from .legacy import gene_archive
+    strategy = {**strategy,"status":"retired","revision":strategy["revision"]+1,"updated_at":stamp}
+    docs.set("strategies",strategy["id"],strategy)
+    gene_archive.archive_record(docs,strategy,reason="user_confirmed_retirement")
+    return strategy
 
 
 def delete_strategy(service, docs, strategy_id, at):
     strategy = docs.get('strategies', strategy_id)
     if not isinstance(strategy, dict):
         raise Conflict('策略已被删除或不存在')
-    db = service.store._connect()
+    db = service.store.repositories
     positions = [
-        dict(row) for row in db.execute(
-            'SELECT * FROM strategy_positions WHERE principal=? AND strategy_id=?',
-            (docs.principal, strategy_id),
-        )
+        dict(row) for row in db.signals.positions_for_deletion(docs.principal, strategy_id)
     ]
     signals = [
-        dict(row) for row in db.execute(
-            'SELECT * FROM strategy_signals WHERE principal=? AND strategy_id=?',
-            (docs.principal, strategy_id),
-        )
+        dict(row) for row in db.signals.signals_for_deletion(docs.principal, strategy_id)
     ]
     docs.set('deleted_strategies', strategy_id, {
         'strategy': deepcopy(strategy),
@@ -32,28 +47,10 @@ def delete_strategy(service, docs, strategy_id, at):
 
     signal_ids = [row['id'] for row in signals]
     if signal_ids:
-        placeholders = ','.join('?' for _ in signal_ids)
-        db.execute(
-            f"UPDATE notification_queue SET status='cancelled',detail='策略已删除',updated_at=? "
-            f"WHERE principal=? AND source_kind='strategy_signal' AND source_id IN ({placeholders}) "
-            "AND status IN ('queued','deferred','retry','in_flight')",
-            (service.clock(), docs.principal, *signal_ids),
-        )
-    db.execute(
-        "UPDATE notification_queue SET status='cancelled',detail='策略已删除',updated_at=? "
-        "WHERE principal=? AND source_kind IN ('evolution_preview','evolution_applied') "
-        "AND json_extract(priority_detail,'$.strategy_id')=? "
-        "AND status IN ('queued','deferred','retry','in_flight')",
-        (service.clock(), docs.principal, strategy_id),
-    )
-    db.execute(
-        'DELETE FROM strategy_positions WHERE principal=? AND strategy_id=?',
-        (docs.principal, strategy_id),
-    )
-    db.execute(
-        'DELETE FROM strategy_signals WHERE principal=? AND strategy_id=?',
-        (docs.principal, strategy_id),
-    )
+        db.notifications.cancel_signals(docs.principal, signal_ids, service.clock())
+    db.notifications.cancel_strategy_notifications(service.clock(), docs.principal, strategy_id)
+    db.signals.remove_positions(docs.principal, strategy_id)
+    db.signals.remove_signals(docs.principal, strategy_id)
 
     removed_previews = set()
     for key, preview in docs.all('evolution_previews').items():
@@ -70,7 +67,7 @@ def delete_strategy(service, docs, strategy_id, at):
             docs.delete('evolution_previews', key)
 
     for key in list(docs.all('shadows')):
-        for prefix in ('meta:', 'checkpoint:', 'trades:', 'snapshot:', 'pos:'):
+        for prefix in ('meta:', 'checkpoint:', 'trades:', 'snapshot:', 'pos:', 'archive:'):
             if not key.startswith(prefix):
                 continue
             source = key[len(prefix):].split(':', 1)[0]

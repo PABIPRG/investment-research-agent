@@ -68,7 +68,8 @@ test('聊天查询与页面使用同一进化记录接口，保留分页和筛�
     assert.equal(tool.parameters.properties.changes_only.type, 'boolean')
     assert.deepEqual(await tool.execute(query, exec), response)
     await assert.rejects(tool.execute({ ...query, principal: 'other' }, exec))
-    assert.deepEqual(seen, [['http://127.0.0.1:18840/strategies/query', query]])
+    await assert.rejects(tool.execute({ ...query, chat_session_id: 'forged' }, exec))
+    assert.deepEqual(seen, [['http://127.0.0.1:18840/strategies/query', { ...query, chat_session_id: 'chat' }]])
   } finally {
     globalThis.fetch = previous
   }
@@ -174,6 +175,7 @@ test('策略工具先预览再等原生回答；取消不commit，可信身份�
     await ok.execute({ action: 'create', payload: {} }, exec)
     assert.equal(seen.length, 3)
     assert.ok(seen[2].url.endsWith('/commit'))
+    assert.equal(seen[2].body.chat_session_id, seen[2].body.session_id)
     assert.equal(seen[1].body.request_key, seen[2].body.request_key)
     await assert.rejects(ok.execute({ action: 'create', payload: {}, session_id: 'forged' }, exec))
     assert.equal(seen.length, 3)

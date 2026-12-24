@@ -107,6 +107,7 @@ class FundDirectoryTests(unittest.TestCase):
         import sqlite3
         from contextlib import contextmanager
         from huohuo.research_entities.instrument_discovery import compose
+        from storage_fixtures import repositories_for
         db = sqlite3.connect(':memory:')
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
@@ -114,8 +115,8 @@ class FundDirectoryTests(unittest.TestCase):
         class Repo:
             clock = staticmethod(lambda: 1000)
             @contextmanager
-            def connection(self):
-                yield db
+            def session(self):
+                yield repositories_for(db)
         for provider in (directory.PROVIDER, 'akshare.fund_name_em'):
             db.execute('DELETE FROM research_tool_calls')
             result = {'status':'ok', 'source':provider, 'data':{'records':directory.parse_catalog(self.payload())}}

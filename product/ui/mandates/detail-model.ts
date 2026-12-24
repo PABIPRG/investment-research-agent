@@ -14,6 +14,7 @@ export function recoveryCommand(item: MandateView): RecoveryCommand | undefined 
   const failure = item.failure_handling
   if (
     item.mandate.status !== 'tracking' ||
+    item.monitoring?.status ||
     !failure?.recovery_action ||
     failure.recovering ||
     !failure.execution_id ||
@@ -55,6 +56,7 @@ export function detailScope(item: MandateView) {
         quote_snapshot: '证券报价',
         market_technical: '日线技术指标',
         news: '公司新闻',
+        announcements: '公司公告',
         financial_summary: '财务摘要',
         company_profile: '公司资料',
       } as Record<string, string>
@@ -105,10 +107,14 @@ export function detailProgress(item: MandateView) {
     latest?.status === 'succeeded' && item.execution_mode === 'program_price' && priceDecision
       ? priceLabels[priceDecision.condition_result]
       : undefined
-  const monitoring = intradayProgress(item)
-  const [title, detail] = monitoring
-    ? [monitoring.title, monitoring.detail]
-    : price || [baseTitle, baseDetail]
+  const waiting = item.monitoring?.status
+  const monitoring = waiting ? undefined : intradayProgress(item)
+  const [title, detail] =
+    waiting && (!latest || ['queued', 'running'].includes(latest.status))
+      ? ['尚未开始取数', item.monitoring.detail]
+      : monitoring
+        ? [monitoring.title, monitoring.detail]
+        : price || [baseTitle, baseDetail]
   return {
     risk: item.position_risk && !monitoring ? arrivalStatus(item) : undefined,
     monitoring,
@@ -116,8 +122,9 @@ export function detailProgress(item: MandateView) {
     previous,
     title,
     detail,
-    retryBaseline:
-      item.retryable_execution === undefined
+    retryBaseline: waiting
+      ? false
+      : item.retryable_execution === undefined
         ? canRetryBaseline({ ...item, executions })
         : item.retryable_execution &&
           item.requires_comparison_baseline !== false &&

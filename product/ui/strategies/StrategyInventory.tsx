@@ -69,7 +69,7 @@ export function StrategyInventory({
     [inventory, query],
   )
   const visible = sortStrategyInventory(filterStrategyInventory(items, band))
-  const otherBands = (['rejected', 'unknown'] as const).filter(
+  const otherBands = (['pending', 'rejected', 'unknown'] as const).filter(
     (value) => value === band || items.some((item) => item.band === value),
   )
   const pending = items.filter((item) => item.actionCount > 0)

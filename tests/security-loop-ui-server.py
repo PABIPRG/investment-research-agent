@@ -36,6 +36,7 @@ def funds():
 search.suggest = suggest
 search.load_fund_catalog = funds
 search.load_catalog = fail
+search.load_exchange_catalog = lambda _market: fail()
 search.SUGGEST_SOURCE = {'provider':'合成腾讯格式夹具'}
 real_search = search.search
 

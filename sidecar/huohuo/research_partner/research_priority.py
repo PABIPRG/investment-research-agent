@@ -27,17 +27,12 @@ WEIGHTS = {"action": 0.6, "scope": 0.4}
 
 
 def _subject_tickers(store, mandate_id: str, revision: int) -> set[str]:
-    rows = store._connect().execute(
-        "SELECT entity_id FROM mandate_subjects WHERE mandate_id = ? AND revision = ? AND entity_id NOT LIKE 'INDEX:%'",
-        (mandate_id, revision),
-    ).fetchall()
-    return {str(row[0]).rsplit(":", 1)[-1] for row in rows if row and row[0]}
+    rows = store.repositories.mandates.subjects(mandate_id, revision)
+    return {str(row[0]).rsplit(":", 1)[-1] for row in rows if row and row[0] and not str(row[0]).startswith("INDEX:")}
 
 
 def _investment_tickers(store, principal: str, collection: str) -> set[str]:
-    row = store._connect().execute(
-        "SELECT document FROM investment_facts WHERE principal = ?", (principal,)
-    ).fetchone()
+    row = store.repositories.investment.document(principal)
     if not row:
         return set()
     try:

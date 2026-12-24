@@ -41,6 +41,17 @@ function sourceLink(...values: unknown[]) {
   }
 }
 
+// Only link the exact, saved issuer and publication from a normalized filing receipt.
+function filingLink(data?: RecordValue, row?: RecordValue) {
+  const code = firstText(data?.code)
+  const issuer = firstText(data?.issuer)
+  const id = firstText(row?.announcement_id)
+  if (!code || !issuer || !id) return
+  const query = new URLSearchParams({ stockCode: code, orgId: issuer, announcementId: id })
+  const expected = 'https://www.cninfo.com.cn/new/disclosure/detail?' + query
+  return row?.url === expected ? expected : undefined
+}
+
 function evidenceKind(
   tool: string | undefined,
   operation: string | undefined,
@@ -56,6 +67,7 @@ function evidenceKind(
   if (operation === 'quotes' || operation === 'market_quote')
     return path.startsWith('/items/') ? 'quote' : 'generic'
   if (operation === 'news') return path.startsWith('/items/') ? 'news' : 'generic'
+  if (operation === 'announcements') return /^\/items\/\d+$/.test(path) ? 'announcement' : 'generic'
   if (tool === 'research_report_document_lookup' || tool === 'research_report_lookup')
     return 'report'
   if (!path.startsWith('/records/')) return 'generic'
@@ -111,7 +123,7 @@ export function evidenceRecords(receipt: RecordValue, context?: EvidenceContext)
     const original = news
       ? sourceLink(row?.url, row?.['链接'])
       : announcement
-        ? sourceLink(row?.['公告链接'])
+        ? operation === 'announcements' ? filingLink(data, row) : sourceLink(row?.['公告链接'])
         : official
           ? sourceLink(row?.['链接'])
           : report

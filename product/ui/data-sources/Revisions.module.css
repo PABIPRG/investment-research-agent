@@ -1,0 +1,33 @@
+.body,
+.fields {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.body {
+  padding-top: 12px;
+}
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+}
+.last {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.last label {
+  display: grid;
+  gap: 5px;
+}
+.count {
+  color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 86%, var(--hh-ink));
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .last > button {
+    flex: 1 1 auto;
+  }
+}

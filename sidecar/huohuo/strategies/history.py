@@ -95,22 +95,29 @@ class History:
         from ..data_plane import DataPlaneError,DataRequest,ProviderUnavailableError
         from ..research_entities.toolbox.trading_calendar import CalendarUnavailable,calendar_for
         if asset not in ('stock','fund'):raise ToolUnavailable('指数及非股票ETF不能使用证券策略历史')
-        # 日历先行：窗口交易日随请求透传给缓存规划；日历不可用只降级为 unknown，不崩溃。
+        # Runtime windows must be complete. The calendar carries its own source reference.
         calendar_status='unknown';expected_sessions=None
-        try:
-            cal=calendar_for(self.ctx)
-            covered=bool(cal.min_date and cal.min_date<=date.fromisoformat(start) and cal.max_date>=date.fromisoformat(end))
-        except (CalendarUnavailable,ValueError):
-            cal=None;covered=False
-        if covered:
-            expected_sessions=sorted(item.isoformat() for item in cal.dates if start<=item.isoformat()<=end)
-            calendar_status='verified' if not cal.degraded else 'unknown'
+        from ..data_plane import DataGateway
+        managed = isinstance(self.gateway,DataGateway)
+        if managed:
+            expected_sessions = self._sessions(start,end)
+            calendar_status = "verified"
+        else:
+            try:
+                cal=calendar_for(self.ctx)
+                covered=bool(cal.min_date and cal.min_date<=date.fromisoformat(start) and cal.max_date>=date.fromisoformat(end))
+            except (CalendarUnavailable,ValueError):
+                cal=None;covered=False
+            if covered:
+                expected_sessions=sorted(item.isoformat() for item in cal.dates if start<=item.isoformat()<=end)
+                calendar_status='verified' if not cal.degraded else 'unknown'
         req=DataRequest(capability='daily_ohlcv',symbol=code,
                         asset_class=('a_share' if asset=='stock' else 'etf'),
                         start_date=start,end_date=end,
                         adjustment=('qfq' if asset=='stock' else 'none'),
                         requires_volume_verified=bool(requires_volume),
-                        principal=self.principal,
+                        principal=self.principal,strict_window=managed,
+                        actions=("query","local","backtest","compute"),
                         params=({'expected_sessions':expected_sessions} if expected_sessions else {}))
         try:
             res=self.gateway.fetch(req)
@@ -130,10 +137,27 @@ class History:
                 'calendar':exchange,'data_contract_version':'exchange-daily-v2',
                 'normalization_version':'ohlcv-native-v2','data_mode':'real',
                 'calendar_status':calendar_status,'expected_sessions':expected_sessions}
+    def _sessions(self,start,end):
+        from ..data_plane import DataRequest,ProviderUnavailableError
+        try:
+            response=self.gateway.fetch(DataRequest("trading_calendar",principal=self.principal,
+                                                     actions=("query","local","compute","backtest")))
+            days=sorted({date.fromisoformat(r["trade_date"]).isoformat() for r in response.records})
+            if (not days or start<days[0] or end>days[-1] or
+                    not (selected:=[d for d in days if start<=d<=end])):
+                raise ValueError()
+            return selected
+        except (ValueError,TypeError,KeyError,ProviderUnavailableError):
+            raise ToolUnavailable("交易日历不完整或回测范围待确认，未缩短区间") from None
+
     def index(self,start,end):
         if self.gateway is not None and self.principal:
             from ..data_plane import DataPlaneError,DataRequest,ProviderUnavailableError
+            from ..data_plane import DataGateway
+            managed=isinstance(self.gateway,DataGateway)
             req=DataRequest(capability='index_daily',symbol='000300',asset_class='index',
+                            actions=("query","local","backtest","compute"),strict_window=managed,
+                            expected_sessions=tuple(self._sessions(start,end)) if managed else None,
                             start_date=start,end_date=end,adjustment='none',principal=self.principal)
             try:
                 res=self.gateway.fetch(req)
@@ -146,6 +170,9 @@ class History:
     def intraday(self,code,start,end,timeframe):
         periods={'1m':'1','5m':'5','15m':'15','30m':'30','60m':'60'}
         if timeframe not in periods:raise ToolUnavailable('不支持的盘中 K 线周期')
+        if self.gateway is not None:
+            from .data import intraday_response
+            return intraday_response(self,code,start,end,timeframe)
         # 近期45个自然日直接走快速近期源；更长历史才调用可能限频的 BaoStock。
         recent=(datetime.now(timezone.utc).date()-timedelta(days=45)).isoformat()
         if timeframe=='30m' and '2020-01-02'<=start<recent:
@@ -159,7 +186,23 @@ class History:
         frame=self.ctx.call_akshare('stock_zh_a_minute',symbol=symbol,period=periods[timeframe],adjust='',timeout=30)
         return {'records':records_from_frame(frame,limit=20000,latest_first=False),
                 'source':'akshare.stock_zh_a_minute','adjustment':'none'}
+    def _members(self,upstream,params):
+        from ..contracts import Invalid
+        from ..data_plane import DataPlaneError,DataRequest,ProviderUnavailableError
+        day=params.get("as_of")
+        try:
+            response=self.gateway.fetch(DataRequest("sector_membership",principal=self.principal,
+                actions=("query","local","compute","batch"), upstream=upstream,
+                start_date=day,end_date=day,params=params))
+        except (DataPlaneError,ProviderUnavailableError):
+            raise Invalid("板块成分暂不可用，请在资料源中核对板块成分的来源和使用范围，或稍后重试") from None
+        if not response.records or not response.raw_meta.get("as_of"):
+            raise Invalid("板块成分缺少完整名单或时点")
+        return {**response.raw_meta,"members":response.records}
+
     def constituents(self,index_code='970035',as_of=None):
+        if self.gateway is not None:
+            return self._members("cnindex",dict(index_code=index_code,as_of=as_of))
         from ..market.sector_membership import members_as_of
         return members_as_of(index_code,as_of,clock=lambda:self.ctx._now().timestamp())
     def universe(self,name,as_of=None):
@@ -177,9 +220,10 @@ class History:
             except ValueError: raise ToolUnavailable('板块日期无效') from None
         code=official_index_for(name);clock=lambda:self.ctx._now().timestamp()
         if code is not None:
-            if as_of is None:result=current_members(code,clock=clock)
-            else:
-                result=members_as_of(code,as_of,clock=clock)
+            if self.gateway is not None:result=self._members("cnindex",dict(name=name,index_code=code,as_of=as_of))
+            elif as_of is None:result=current_members(code,clock=clock)
+            else:result=members_as_of(code,as_of,clock=clock)
+            if as_of is not None:
                 result.update(canonical_name=result['index_name'],snapshot_kind='historical_adjustment_reconstruction',
                     historical_backtest=True,future_shadow=False,
                     notice='成分由国证官方历史调样区间重建；历史回测可使用该时点，后续影子应改用相应时点的快照。')
@@ -187,6 +231,8 @@ class History:
         today=self.ctx._now().astimezone(ZoneInfo('Asia/Shanghai')).date().isoformat()
         if as_of is not None and as_of!=today:
             raise ToolUnavailable(f'“{name}”没有已接入的历史成分来源；公开同花顺页面只有当前名单，未用当前名单回填 {as_of}')
+        if self.gateway is not None:
+            return self._members("ths",dict(name=name,as_of=as_of))
         return current_snapshot(self.ctx,name,clock)
     def data_sources(self):
         from ..market.sector_membership import sources

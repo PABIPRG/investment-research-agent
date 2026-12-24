@@ -1,5 +1,6 @@
 import { citationLinks } from '../source-evidence.js'
 import { optionalProductOrigin } from '../chat/public-url.js'
+import { directoryHeaders, researchHeaders } from '../chat/research-turn.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { researchToolCatalog } from './research-tools.generated.js'
 // 私有台账统一经投资事实工具读取，撤下无法完成授权的旧入口。
@@ -27,7 +28,7 @@ export function createResearchTools(address: string, token: string, webOrigin?: 
           || schema.required.some(k => !(k in input))) throw new Error('参数缺失或包含未允许字段')
       try {
         const response = await fetch(new URL('/research-tools/run', base), {
-          method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          method: 'POST', redirect: 'error', headers: { ...(spec.name === 'security_lookup' ? directoryHeaders(exec.agent) : researchHeaders(exec.agent)), Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ session_id: session, call_id: exec.callId, tool_id: spec.name, arguments: input }),
           signal: AbortSignal.any([exec.signal, AbortSignal.timeout(115_000)]),
         })

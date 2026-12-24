@@ -38,15 +38,59 @@ class RuntimeCapabilitiesApiTests(unittest.TestCase):
     def test_market_route_and_role_validation(self):
         body={'session_id':'test','call_id':'test','arguments':{'operation':'scan','kind':'gainers'}}
         self.assertEqual(self.call('/market/query',body,'worker')[0],403)
-        self.service.market.query=lambda args:{'status':'ok','data':{'items':[]},'request':args}
+        self.service.market.query=lambda args:{'status':'ok','data':{'items':[{"raw":"unbound"}]},'request':args}
         status,result=self.call('/market/query',body)
-        self.assertEqual(status,200);self.assertEqual(result['request']['kind'],'gainers')
-        self.assertFalse(result['monitoring_created'])
+        self.assertEqual(status,200);self.assertEqual(result['status'],'unavailable')
+        self.assertNotIn('unbound',json.dumps(result))
 
     def test_calendar_outage_does_not_block_discovery_and_claim(self):
         self.service.calendar.refresh=lambda: (_ for _ in ()).throw(RuntimeError('calendar down'))
-        self.assertEqual(self.call('/worker/discover',{},'worker'),(200,{'checked':False,'calendar':'unavailable'}))
+        self.assertEqual(self.call('/worker/discover',{},'worker')[1]['calendar'],'not_requested')
         self.assertEqual(self.call('/worker/claim',{'worker_id':'fixture','admission_policy':'hook-model-gate-v1'},'worker'),(200,None))
+
+    def test_universe_requires_both_markets_and_stops_between_pages(self):
+        from unittest.mock import patch
+        from test_industry_chain_fixtures import Response
+        catalog = self.service.data_plane_registry.connections
+        def preview(key):
+            return self.call("/industry-chain/prepare",dict(session_id="chat",request_key=key,
+                             action="refresh_universe",payload={}))
+        def refresh(key):
+            status, data = preview(key)
+            self.assertEqual(status, 200, data)
+            return self.call("/industry-chain/commit",dict(session_id="chat",request_key=key,
+                        preview_id=data["preview_id"]))[1]
+        def switch(enabled, revision):
+            catalog.command("alice",dict(action="upstream",upstream="eastmoney",enabled=enabled,
+                                         expected_revision=revision,request_id="upstream-"+str(revision)))
+        with patch("huohuo.industry_chain.universe_source.requests.get") as get:
+            self.assertEqual(preview("no-grant")[0],400)
+            rights = dict.fromkeys(("local","query","batch","retain","evidence"), "allow")
+            for markets in (["CN"], ["CN","BSE"]):
+                catalog.command("alice",dict(action="update",request_id="scope-"+markets[-1],
+                    connection_id="directory",expected_revision=catalog.get("alice","directory").revision,
+                    scope={"rules":[{"market":m,"capability":"company_universe","rights":rights} for m in markets]}))
+                if len(markets) == 1:
+                    self.assertEqual(preview("no-bse")[0],400)
+            self.assertFalse(get.called)
+            def fetch(url, **kwargs):
+                bse = "m:0+t:81" in kwargs["params"]["fs"]
+                return Response({"data":{"total":1, "diff":[{"f12":"920001" if bse else "600001",
+                    "f14":"合成公司","f20":100000000,"f100":"工业"}]}})
+            get.side_effect = fetch
+            self.assertEqual(refresh("first")["data"]["universe_companies"],2)
+            self.assertEqual(get.call_count,2)
+            def revoke(url, **kwargs):
+                switch(False,0)
+                return Response({"data":{"total":2,"diff":[{"f12":"600001","f14":"公司"}]}})
+            get.side_effect = revoke
+            self.assertEqual(refresh("interrupted")["status"],"failed")
+            self.assertEqual(get.call_count,3)
+            self.assertEqual(preview("disabled")[0],400)
+            self.assertEqual(self.service.industry_chain.status("alice")["universe_companies"],0)
+            switch(True,1)
+            self.assertEqual(self.service.industry_chain.status("alice")["universe_companies"],0)
+            self.assertEqual(get.call_count,3)
 
     def test_research_tool_reuses_instance_chain_and_keeps_session_evidence(self):
         core=self.service.mandates
@@ -68,6 +112,8 @@ class RuntimeCapabilitiesApiTests(unittest.TestCase):
 
     def test_transfer_upload_preview_commit_and_identity(self):
         from test_transfer_fixtures import package,mandate_entry
+        from source_fixtures import directory
+        directory(self.service)
         body={'session_id':'ui-transfer-owner','request_key':'fixture-upload','filename':'synthetic.json','content':json.dumps(package(mandates=[mandate_entry()]))}
         self.assertEqual(self.call('/transfer/upload',body,'worker')[0],403)
         status,upload=self.call('/transfer/upload',body);self.assertEqual(status,200)

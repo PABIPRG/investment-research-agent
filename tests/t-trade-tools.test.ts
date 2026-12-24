@@ -24,6 +24,7 @@ test('取消只发观察、停止结束来源；非低吸委托拒绝操作',asy
  const original=globalThis.fetch;let asked=0,calls:string[]=[]
  try{
   globalThis.fetch=async(url,init)=>{
+   assert.equal(new Headers(init?.headers).get('X-Huohuo-Chat-Session'),'chat')
    calls.push(String(url)+' '+(init?.method||'GET'))
    if(String(url).includes('/mandates/'))return Response.json({t_trade:{kind:'low_buy',ticker:'600519',watches:[{watch_id:watch,status:'armed',window_end:'2026-11-05T15:00:00+08:00'}]}})
    return Response.json({status:'cancelled'})

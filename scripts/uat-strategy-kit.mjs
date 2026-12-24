@@ -31,6 +31,70 @@ async function editExample(out, zip) {
   return { name: rule.display_name, file: join(cwd, 'my-rule.hhstrat.zip') }
 }
 
+// Exercise the scope transition with a controlled watchlist. The stock lookup
+// still uses the real fixture directory. Hold its response until after the switch.
+async function quickSelection(page, button, shot) {
+  const path = '**/api/huohuo/investment'
+  const sample = (route) =>
+    route.fulfill({
+      json: {
+        holdings: [],
+        trades: [],
+        watchlist: [
+          { ticker: '688775', name: '影石创新', asset_type: 'stock' },
+          { ticker: '513180', name: '恒生科技ETF华夏', asset_type: 'fund' },
+        ],
+      },
+    })
+  await page.route(path, sample)
+  const pending = Promise.withResolvers()
+  try {
+    await button('新增策略').click()
+    const dlg = page.locator('dialog[open]').last()
+    const etf = dlg.getByRole('button', { name: /恒生科技ETF华夏/ })
+    const stock = dlg.getByRole('button', { name: /影石创新/ })
+    await etf.waitFor()
+    assert.ok(await etf.isEnabled())
+    const search = '**/api/huohuo/security-search'
+    await page.route(
+      search,
+      async (route) => {
+        const response = await route.fetch()
+        await pending.promise
+        await route.fulfill({ response })
+      },
+      { times: 1 },
+    )
+    const started = page.waitForRequest(search)
+    await stock.click()
+    const request = await started
+    const cancelled = page.waitForEvent('requestfailed', (r) => r === request)
+    const pool = dlg.getByLabel(/启用动态资产池/)
+    await pool.check()
+    pending.resolve()
+    await cancelled
+    assert.ok(await etf.isDisabled())
+    assert.equal(await etf.getAttribute('title'), '动态资产池仅支持沪深 A 股')
+    assert.equal(await dlg.getByRole('button', { name: '移除影石创新' }).count(), 0)
+    await pool.uncheck()
+    assert.ok(await etf.isEnabled())
+    await dlg.getByRole('combobox', { name: /验证规则/ }).click()
+    await dlg.getByRole('option', { name: '组合条件' }).click()
+    await etf.waitFor()
+    assert.ok(await etf.isDisabled())
+    assert.equal(await etf.getAttribute('title'), '组合条件仅支持沪深 A 股')
+    await stock.click()
+    await dlg.getByRole('button', { name: '移除影石创新' }).waitFor()
+    await shot('strategy-quick-pick')
+    await page.keyboard.press('Escape')
+    await dlg.waitFor({ state: 'hidden' })
+    console.log('通过 快捷选择按规则限制 ETF，切换范围会取消旧查询，重新选股仍能加入')
+  } finally {
+    pending.resolve()
+    await page.unroute(path, sample)
+  }
+}
+
 export async function verifyStrategyKit(out) {
   const downloads = join(out, 'downloads')
   await mkdir(downloads, { recursive: true })
@@ -64,6 +128,34 @@ export async function verifyStrategyKit(out) {
   try {
     await enter()
     await openPage()
+    {
+      const inventory = page.locator('section[aria-label="我的策略"]')
+      const rows = inventory.locator('tbody tr')
+      await inventory.getByRole('button', { name: '待处理（5）' }).click()
+      assert.equal(await rows.count(), 5)
+      assert.equal(await rows.filter({ hasText: '资料源待绑定' }).count(), 5)
+      assert.equal(await inventory.locator('[data-pending-shortcut]').count(), 0)
+      await shot('awaiting-source')
+      await button('银行短期动量').click()
+      const detail = page.locator('dialog[open]').last()
+      await detail
+        .getByText(/资料源待绑定/)
+        .first()
+        .waitFor()
+      await detail.getByRole('button', { name: '更多操作' }).click()
+      const menu = detail.locator('[data-menu-panel]:visible')
+      for (const name of ['更新模拟跟踪', '评估策略']) {
+        assert.ok(await menu.getByRole('button', { name, exact: true }).isDisabled())
+      }
+      await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
+      await page.keyboard.press('Escape')
+      await detail.waitFor({ state: 'hidden' })
+      await inventory.getByRole('button', { name: /^全部（/ }).click()
+      assert.equal(await rows.count(), 9)
+      console.log('通过 旧记录仍可查看，未确认资料源的 5 条策略归入待处理，不能直接跟踪或评估')
+    }
+    await quickSelection(page, button, shot)
     await button('策略包').click()
     await packages.getByText('导出 .hhstrat.zip').first().waitFor()
     await button('下载示例').click()

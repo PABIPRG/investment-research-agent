@@ -51,11 +51,18 @@ def prepare(service, docs, payload):
         if eligible_strategy_ids(docs): raise Invalid('请选择要验证的策略')
         if payload['event_candidates'] or payload['archive_recall']: raise Invalid('请先选择策略，再开启候选建议')
     for sid in payload['strategy_ids']: service.owned(docs, sid)
+    if (payload['enabled'] and getattr(service.store,'source_gateway',None)
+            and set(payload['strategy_ids']) - set(eligible_strategy_ids(docs))):
+        raise Invalid('请移除已停止跟踪或已拒绝的策略')
     if payload['enabled'] and payload['event_candidates']:
         from .event_sources import scope
         scope(docs,payload)
     names = '、'.join(docs.get('strategies', sid)['name'] for sid in payload['strategy_ids']) or '以后保存的策略'
     if not payload['enabled']: return '停止策略后台计划；取消未开始的任务，已在途结果不会写入。保留既有验证记录。'
+    if getattr(service.store,"source_gateway",None):
+        shadow = "只更新已单独确认起点的模拟记录。" if "shadow" in payload["actions"] else "不自动更新模拟。"
+        return (f"按北京时间 {payload['daily_time']} 定期回测 {names}，间隔 {payload['retest_days']} 天，"
+                f"每次核对 {payload['lookback_days']} 天。新增或改变范围的成员要确认资料源后才能运行。" + shadow)
     features = '、'.join({'backtest': '定期回测', 'shadow': '收盘后影子验证', 'evolve': '生成并执行演进结果'}[a] for a in payload['actions'])
     return (f"启用策略后台计划：{names}；工作日北京时间 {payload['daily_time']}，{features}；"
             f"回测间隔 {payload['retest_days']} 天、样本 {payload['lookback_days']} 天。"

@@ -1,34 +1,31 @@
 """隔离策略 UI 验收：真实业务 API/SQLite，显式合成行情；不连接真实模型。"""
-import json,math,sys,threading
-from datetime import date,datetime,timedelta,timezone
+import json,sys,threading
+from contextlib import ExitStack
+from unittest.mock import patch
+from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from huohuo.server import Service
-from huohuo.research_entities.security_search import search
-from huohuo.strategies.service import Strategies
+from composable_fixture import assemble
+from source_fixtures import listed_directory
 from huohuo.strategies.storage import Documents
-import huohuo.server as api
 
 config=json.loads(Path(sys.argv[1]).read_text())
-api.search_securities=lambda query:search(query,loader=lambda:[{'code':'600519','name':'贵州茅台'},{'code':'000001','name':'平安银行'}])
+assert config['provider']=='huohuo-test' and config['host']=='127.0.0.1'
 clock_file=Path(config['database']).parent/'strategy-ui-clock.json'
 clock=[json.loads(clock_file.read_text()) if clock_file.exists() else datetime.now(timezone.utc).replace(microsecond=0).timestamp()]
-def history(code,start,end):
-    rows=[]
-    origin=date(2020,1,1)
-    for i in range((datetime.fromtimestamp(clock[0],timezone.utc).date()-origin).days+1):
-        day=(origin+timedelta(days=i)).isoformat()
-        if not start<=day<=end:continue
-        price=20+4*math.sin(i/7) if i<260 else 20+(i-260)*2
-        rows.append({'date':day,'open':price,'close':price+.2,'high':price+1,'low':price-1,'volume':100000+i})
-    result={'records':rows,'source':'synthetic:strategy-ui-uat','adjustment':'qfq'}
-    if isinstance(code,dict):
-        from test_security_strategy import response
-        result=response(code,rows,adjustment='qfq')
-    return result
-with Service(config) as service:
-    strategies=Strategies(service.mandates.store,history=history,clock=lambda:clock[0])
-    service.strategies=strategies;service.research_tools.strategies=strategies
-    docs=Documents(service.mandates.store,config['principal'])
+with ExitStack() as stack:
+    stack.enter_context(patch("requests.sessions.Session.send",side_effect=AssertionError("unexpected external call")))
+    listed_directory(stack,extra=(('sh','600519','贵州茅台','GP-A'),('sz','000001','平安银行','GP-A')))
+    service=stack.enter_context(Service(config))
+    strategies=service.strategies
+    strategies.clock=lambda:clock[0]
+    assemble(service,clock_file.parent,stack)
+    legacy = "--legacy-layout" in sys.argv
+    if legacy:
+        from strategy_layout_fixture import layout_model
+        strategies = service.strategies = layout_model(config,clock,stack)
+    repo=strategies.store.repositories.strategies
+    docs=Documents(strategies.store,config['principal'])
     def seed_strategy(identifier,name,status,verification,kind,params,code,stock_name):
         if docs.get('strategies',identifier):return
         docs.set('strategies',identifier,{
@@ -62,7 +59,7 @@ with Service(config) as service:
     watch=docs.get('strategies','STR_eeeeeeeeeeeeeeeeeeeeeeee');
     if fresh:
         manual=docs.get('strategies','STR_222222222222222222222222');manual['evolve']['state']='active';docs.set('strategies',manual['id'],manual)
-        watch['evolve']['state']='active';docs.set('strategies',watch['id'],watch)
+        watch['evolve']['state']='watch';docs.set('strategies',watch['id'],watch)
         recovering=docs.get('strategies','STR_cccccccccccccccccccccccc');recovering['evolve'].update(state='watch',tier=2);docs.set('strategies',recovering['id'],recovering)
     upgraded=docs.get('strategies','STR_ffffffffffffffffffffffff');
     if fresh:
@@ -98,11 +95,11 @@ with Service(config) as service:
             at=clock[0]-(101-number)*3600
             result={'evolution':{'actions':actions,'applied':bool(actions),'preview_token':run_id}}
             if actions:result['evolution_auto_apply']={'applied':True}
-            db=service.mandates.store._connect()
-            db.execute('INSERT INTO strategy_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                       (run_id,docs.principal,sid,run_id,'evolve','completed',at,at,'fixture',json.dumps(result),None,None))
-            db.execute('INSERT INTO strategy_run_subjects VALUES(?,?,?)',(run_id,docs.principal,sid))
-        with service.mandates.store.transaction():
+            repo.create_run(identifier=run_id,principal=docs.principal,strategy_id=sid,request_key=run_id,
+                            action="evolve",status="completed",created_at=at,updated_at=at,
+                            source_version="fixture",result=json.dumps(result),error=None)
+            repo.add_subject(run_id,docs.principal,sid)
+        with strategies.store.transaction():
             past_evaluation(upgraded['id'],100,[
                 {'type':'promote','sid':upgraded['id'],'from':'tier1','to':'tier2','fitness':{'nav':1.12}},
                 {'type':'mutate','parent':upgraded['id'],'sid':child['id'],'name':child['name']}])
@@ -117,14 +114,15 @@ with Service(config) as service:
                     kind,before,after,nav=transitions[number]
                     actions.append({'type':kind,'sid':many['id'],'from':before,'to':after,'fitness':{'nav':nav}})
                 past_evaluation(many['id'],number,actions)
-        watch_id='STR_eeeeeeeeeeeeeeeeeeeeeeee'
-        assessment=strategies.prepare(config['principal'],'fixture',{'request_key':'fixture-watch-assessment','action':'evolve','payload':{'strategy_id':watch_id,'revision':docs.get('strategies',watch_id)['revision']}})
-        assessed=strategies.commit(config['principal'],'fixture',{'preview_id':assessment['preview_id'],'request_key':assessment['request_key']})
-        application=strategies.prepare(config['principal'],'fixture',{'request_key':'fixture-watch-application','action':'apply','payload':{'strategy_id':watch_id,'revision':docs.get('strategies',watch_id)['revision'],'preview_token':assessed['evolution']['preview_token']}})
-        strategies.commit(config['principal'],'fixture',{'preview_id':application['preview_id'],'request_key':application['request_key']})
-        preview=strategies.prepare(config['principal'],'fixture',{'request_key':'fixture-evolution','action':'evolve','payload':{'strategy_id':'STR_cccccccccccccccccccccccc','revision':1}})
-        strategies.commit(config['principal'],'fixture',{'preview_id':preview['preview_id'],'request_key':preview['request_key']})
-    seen={r[0] for r in service.mandates.store._connect().execute("SELECT id FROM strategy_runs")}
+            if not legacy:
+                # Archived decisions before the new source agreement, never a live evaluation.
+                past_evaluation(watch['id'],100,[
+                    {'type':'demote','sid':watch['id'],'from':'active','to':'watch','fitness':{'nav':.94}}])
+                past_evaluation(recovering['id'],100,[])
+        if legacy:
+            from strategy_layout_fixture import legacy_decisions
+            legacy_decisions(strategies,config["principal"],watch,recovering)
+    seen={row["id"] for row in repo.runs(docs.principal,None,None)}
     commit=strategies.commit
     def controlled_commit(principal,session,body):
         result=commit(principal,session,body)

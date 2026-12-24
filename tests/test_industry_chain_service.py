@@ -1,3 +1,4 @@
+from storage_fixtures import raw_connection
 import tempfile
 import unittest
 from pathlib import Path
@@ -114,7 +115,7 @@ class IndustryChainServiceTests(unittest.TestCase):
 
     def test_recovery_uses_published_operation_and_never_retries_network(self):
         preview = self.f.preview()
-        with self.f.repo.connection(True) as db:
+        with raw_connection(self.f.repo, write=True) as db:
             db.execute("UPDATE industry_chain_previews SET status='running' WHERE id=?", (preview['preview_id'],))
         self.service.seed.download(preview['preview_id'])
         self.service.recovery()
@@ -122,7 +123,7 @@ class IndustryChainServiceTests(unittest.TestCase):
         self.assertEqual(receipt['status'], 'committed')
         self.assertEqual(len(self.f.source.calls), 5)
         second = self.f.preview('refresh')
-        with self.f.repo.connection(True) as db:
+        with raw_connection(self.f.repo, write=True) as db:
             db.execute("UPDATE industry_chain_previews SET status='running' WHERE id=?", (second['preview_id'],))
         self.service.recovery()
         self.assertEqual(self.f.commit(second)['status'], 'interrupted')

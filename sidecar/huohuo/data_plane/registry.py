@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 
 from ..contracts import Invalid, canonical
-from ..research_partner.adapters.sqlite_store import SqliteBusinessStore
+from ..research_partner.ports import BusinessStore
+from .connections import ConnectionCatalog
 from .config import (
     is_configured,
     merge_config,
@@ -38,8 +39,8 @@ BUILTIN_PROVIDER_SPECS: tuple[ProviderMeta, ...] = (
         display_name="巨潮资讯",
         tier="L0",
         provider_kind="builtin",
-        capabilities=("announcements", "company_profile"),
-        asset_classes=("a_share",),
+        capabilities=("announcements", "company_profile", "issuer_directory"),
+        asset_classes=("a_share", "hk_stock"),
         default_enabled=True,
         default_priority=10,
         rate_limit_domain="cninfo",
@@ -51,13 +52,13 @@ BUILTIN_PROVIDER_SPECS: tuple[ProviderMeta, ...] = (
         display_name="BaoStock",
         tier="L1",
         provider_kind="builtin",
-        capabilities=("daily_ohlcv", "index_daily"),
+        capabilities=("daily_ohlcv", "index_daily", "intraday_ohlcv"),
         asset_classes=("a_share", "index"),
         adjustments=("none", "qfq"),
         default_enabled=True,
         default_priority=20,
         rate_limit_domain="baostock",
-        description="BaoStock 公开免费证券数据（日线与指数）。",
+        description="BaoStock 公开免费证券数据（日线、30 分钟线与指数）。",
         docs_url="http://www.baostock.com/",
     ),
     ProviderMeta(
@@ -65,8 +66,8 @@ BUILTIN_PROVIDER_SPECS: tuple[ProviderMeta, ...] = (
         display_name="新浪/腾讯公开行情",
         tier="L1",
         provider_kind="builtin",
-        capabilities=("quote_snapshot", "daily_ohlcv", "trading_calendar"),
-        asset_classes=("a_share", "etf", "index"),
+        capabilities=("quote_snapshot", "daily_ohlcv", "trading_calendar","market_scan","news"),
+        asset_classes=("a_share", "etf", "index", "hk_stock"),
         adjustments=("none",),
         default_enabled=True,
         default_priority=30,
@@ -85,9 +86,14 @@ BUILTIN_PROVIDER_SPECS: tuple[ProviderMeta, ...] = (
             "announcements",
             "company_profile",
             "index_daily",
+            "market_scan",
             "news",
+            "research_table",
+            "intraday_ohlcv",
+            "sector_membership",
+            "hk_quote",
         ),
-        asset_classes=("a_share", "etf", "index"),
+        asset_classes=("a_share", "etf", "index", "hk_stock"),
         adjustments=("none", "qfq", "hfq"),
         default_enabled=True,
         default_priority=40,
@@ -150,20 +156,20 @@ _HEALTH_DEFAULTS: dict[str, Any] = {
 
 
 class DataProviderRegistry:
-    """数据源注册表；一个实例对应一个业务 SQLite 库。"""
+    """注册表与账户、偏好、来源约定共用实例业务存储。"""
 
     def __init__(
         self,
-        store: SqliteBusinessStore,
+        store: BusinessStore,
         *,
         providers: Iterable[DataProvider] = (),
         clock: Callable[[], float] | None = None,
     ) -> None:
         self.store = store
-        if store.path.exists():
-            # 与 Notifications 一致：业务库文件收紧为仅属主可读写。
-            store.path.chmod(0o600)
+        from .recovery import open_checkpoint
+        self.epoch = open_checkpoint(store)
         self._clock = clock or time.time
+        self.connections = ConnectionCatalog(self)
         self._metas: dict[str, ProviderMeta] = {
             meta.provider_id: meta for meta in BUILTIN_PROVIDER_SPECS
         }
@@ -199,7 +205,8 @@ class DataProviderRegistry:
         result = {}
         if principal is not None:
             for row in self._preference_rows(principal).values():
-                if row["provider_kind"] == "http_custom" and row["status"] == "active":
+                if (row["provider_kind"] == "http_custom" and row["status"] in ("active","definition")
+                        and not row["provider_id"].startswith("conn_")):
                     spec = json.loads(row["custom_spec_json"])
                     description = spec.pop("_description", "")
                     meta = build_http_custom_meta(row["provider_id"], row["display_name"], row["endpoint_url"], spec, priority=row["priority"], description=description)
@@ -212,11 +219,16 @@ class DataProviderRegistry:
     def get_meta(self, provider_id: str, principal=None) -> ProviderMeta | None:
         if provider_id in self._metas:
             return self._metas[provider_id]
+        if principal and provider_id.startswith("conn_"):
+            alias = self.connections.alias_meta(principal, provider_id)
+            if alias is not None:
+                return alias
         provider = self._custom(principal).get(provider_id)
         return provider.meta if provider else None
 
     def metas(self, principal=None) -> list[ProviderMeta]:
-        return list(self._metas.values()) + [p.meta for p in self._custom(principal).values()]
+        return list(self._metas.values()) + [p.meta for p in self._custom(principal).values()
+            if not ((row:=self.connections._row(principal,p.meta.provider_id)) and row["removed"])]
 
     # ── 存储读取 ────────────────────────────────────────────────────
 
@@ -224,17 +236,11 @@ class DataProviderRegistry:
         return datetime.fromtimestamp(self._clock(), timezone.utc).isoformat()
 
     def _preference_rows(self, principal: str) -> dict[str, dict[str, Any]]:
-        rows = self.store._connect().execute(
-            "SELECT * FROM data_source_providers WHERE principal = ?", (principal,)
-        ).fetchall()
+        rows = self.store.repositories.sources.preferences(principal)
         return {row["provider_id"]: dict(row) for row in rows}
 
     def _stored_config(self, principal: str, provider_id: str) -> tuple[dict[str, Any], int]:
-        row = self.store._connect().execute(
-            "SELECT config, revision FROM data_source_configs "
-            "WHERE principal = ? AND provider_id = ?",
-            (principal, provider_id),
-        ).fetchone()
+        row = self.store.repositories.sources.config(principal, provider_id)
         if row is None:
             return {}, 0
         try:
@@ -246,12 +252,7 @@ class DataProviderRegistry:
         return config, int(row["revision"])
 
     def _health(self, principal: str, provider_id: str) -> dict[str, Any]:
-        row = self.store._connect().execute(
-            "SELECT status, consecutive_failures, circuit_open_until, last_error_code, "
-            "last_error_message, last_checked_at FROM data_source_health "
-            "WHERE principal = ? AND provider_id = ?",
-            (principal, provider_id),
-        ).fetchone()
+        row = self.store.repositories.sources.health(principal, provider_id)
         if row is None:
             return dict(_HEALTH_DEFAULTS)
         return {
@@ -272,13 +273,12 @@ class DataProviderRegistry:
         body: str,
     ) -> None:
         # 调用方必须已持有 store.transaction()；body 只能是脱敏后的内容。
-        self.store._connect().execute(
-            "INSERT INTO data_source_audit(principal, action, provider_id, revision, body, created_at) "
-            "VALUES(?, ?, ?, ?, ?, ?)",
-            (principal, action, provider_id, revision, body, self._now_iso()),
-        )
+        self.store.repositories.sources.audit(principal, action, provider_id, revision, body, self._now_iso())
 
     # ── 视图 ────────────────────────────────────────────────────────
+
+    def default_enabled(self, meta):
+        return meta.default_enabled and not self.epoch
 
     def preferences(self, principal: str) -> dict[str, dict[str, Any]]:
         """每个已注册数据源对该 principal 的启用状态与优先级（含默认值）。"""
@@ -289,7 +289,7 @@ class DataProviderRegistry:
             provider_id = meta.provider_id
             row = rows.get(provider_id)
             result[provider_id] = {
-                "enabled": bool(row["enabled"]) if row else meta.default_enabled,
+                "enabled": bool(row["enabled"]) if row else self.default_enabled(meta),
                 "priority": int(row["priority"]) if row else meta.default_priority,
             }
         return result
@@ -297,15 +297,20 @@ class DataProviderRegistry:
     def _provider_view(self, principal: str, meta: ProviderMeta) -> dict[str, Any]:
         row = self._preference_rows(principal).get(meta.provider_id)
         config, _config_revision = self._stored_config(principal, meta.provider_id)
+        endpoint = (row["endpoint_url"] if row else None) or meta.endpoint_url
+        if meta.provider_kind == "http_custom":
+            from .transport import custom_endpoint_allowed
+            if not custom_endpoint_allowed(endpoint):
+                endpoint = None
         return {
             "provider_id": meta.provider_id,
             "provider_kind": meta.provider_kind,
             "display_name": meta.display_name,
             "tier": meta.tier,
             "tier_label": TIER_LABELS.get(meta.tier, meta.tier),
-            "enabled": bool(row["enabled"]) if row else meta.default_enabled,
+            "enabled": bool(row["enabled"]) if row else self.default_enabled(meta),
             "priority": int(row["priority"]) if row else meta.default_priority,
-            "endpoint_url": (row["endpoint_url"] if row else None) or meta.endpoint_url,
+            "endpoint_url": endpoint,
             "capabilities": list(meta.capabilities),
             "asset_classes": list(meta.asset_classes),
             "adjustments": list(meta.adjustments),
@@ -346,7 +351,7 @@ class DataProviderRegistry:
                     raise Invalid("偏好更新项必须为对象")
                 provider_id = update.get("provider_id")
                 meta = self.get_meta(provider_id, principal) if isinstance(provider_id, str) else None
-                if meta is None:
+                if meta is None or ((saved:=self.connections._row(principal,provider_id)) and saved["removed"]):
                     raise Invalid("数据源不存在")
                 if provider_id in seen:
                     raise Invalid("单次更新不能重复包含同一数据源")
@@ -354,7 +359,7 @@ class DataProviderRegistry:
                 if set(update) - {"provider_id", "enabled", "priority"}:
                     raise Invalid("偏好更新包含未知字段")
                 row = prefs.get(provider_id)
-                enabled = bool(row["enabled"]) if row else meta.default_enabled
+                enabled = bool(row["enabled"]) if row else self.default_enabled(meta)
                 priority = int(row["priority"]) if row else meta.default_priority
                 if "enabled" in update:
                     value = update["enabled"]
@@ -367,6 +372,8 @@ class DataProviderRegistry:
                     ):
                         raise Invalid(f"{meta.display_name} 尚未完成配置，不能启用")
                     enabled = value
+                    if self.epoch and enabled:
+                        self.store.repositories.sources.confirm_review(principal, provider_id)
                 if "priority" in update:
                     value = update["priority"]
                     if type(value) is not int or not 1 <= value <= 1000:
@@ -374,28 +381,19 @@ class DataProviderRegistry:
                     priority = value
                 revision = revisions.get(provider_id, (int(row["revision"]) + 1) if row else 1)
                 revisions[provider_id] = revision
-                self.store._connect().execute(
-                    "INSERT INTO data_source_providers("
-                    "principal, provider_id, provider_kind, display_name, tier, enabled, "
-                    "priority, endpoint_url, custom_spec_json, status, revision, updated_at"
-                    ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?) "
-                    "ON CONFLICT(principal, provider_id) DO UPDATE SET "
-                    "enabled=excluded.enabled, priority=excluded.priority, "
-                    "revision=excluded.revision, updated_at=excluded.updated_at",
-                    (
-                        principal,
-                        provider_id,
-                        meta.provider_kind,
-                        meta.display_name,
-                        meta.tier,
-                        int(enabled),
-                        priority,
-                        meta.endpoint_url,
-                        "{}",
-                        "active",
-                        revision,
-                        self._now_iso(),
-                    ),
+                self.store.repositories.sources.save_preference(
+                    principal=principal,
+                    provider_id=provider_id,
+                    provider_kind=meta.provider_kind,
+                    display_name=meta.display_name,
+                    tier=meta.tier,
+                    enabled=int(enabled),
+                    priority=priority,
+                    endpoint_url=meta.endpoint_url,
+                    custom_spec_json="{}",
+                    status="active",
+                    revision=revision,
+                    updated_at=self._now_iso(),
                 )
                 self._audit(
                     principal,
@@ -404,6 +402,8 @@ class DataProviderRegistry:
                     revision,
                     canonical({"enabled": enabled, "priority": priority}),
                 )
+                if not row or enabled != bool(row['enabled']) or priority != int(row['priority']):
+                    self.connections.bump(principal, provider_id)
                 changed.append(provider_id)
         views = [self._provider_view(principal, self.get_meta(pid, principal)) for pid in dict.fromkeys(changed)]
         views.sort(key=lambda item: (item["priority"], item["provider_id"]))
@@ -419,15 +419,15 @@ class DataProviderRegistry:
             raise Invalid("数据源不存在")
         validate_provider_kind(meta.provider_kind)
         with self.store.transaction():
+            if (saved:=self.connections._row(principal,provider_id)) and saved["removed"]:
+                raise Invalid("此连接已移除")
             config, revision = self._stored_config(principal, provider_id)
             merged = merge_config(meta, config, patch)
+            if merged == config and not patch.get("clear"):
+                return self._provider_view(principal,meta)
             new_revision = revision + 1
-            self.store._connect().execute(
-                "INSERT INTO data_source_configs(principal, provider_id, config, revision, updated_at) "
-                "VALUES(?,?,?,?,?) "
-                "ON CONFLICT(principal, provider_id) DO UPDATE SET "
-                "config=excluded.config, revision=excluded.revision, updated_at=excluded.updated_at",
-                (principal, provider_id, canonical(merged), new_revision, self._now_iso()),
+            self.store.repositories.sources.save_config(
+                principal, provider_id, canonical(merged), new_revision, self._now_iso(),
             )
             self._audit(
                 principal,
@@ -436,24 +436,14 @@ class DataProviderRegistry:
                 new_revision,
                 canonical(public_config(meta, merged)),
             )
+            if merged != config or patch.get("clear"):
+                self.connections.bump(principal, provider_id, credentials=True)
             if meta.requires_config and not is_configured(meta, merged):
-                self.store._connect().execute(
-                    "INSERT INTO data_source_health("
-                    "principal, provider_id, status, consecutive_failures, circuit_open_until, "
-                    "last_error_code, last_error_message) VALUES(?,?, 'unknown',0,0.0,NULL,NULL) "
-                    "ON CONFLICT(principal, provider_id) DO UPDATE SET "
-                    "status='unknown', consecutive_failures=0, circuit_open_until=0.0, "
-                    "last_error_code=NULL, last_error_message=NULL",
-                    (principal, provider_id),
-                )
+                self.store.repositories.sources.reset_health(principal, provider_id)
                 pref_row = self._preference_rows(principal).get(provider_id)
                 if pref_row and bool(pref_row["enabled"]):
                     next_pref_rev = int(pref_row["revision"]) + 1
-                    self.store._connect().execute(
-                        "UPDATE data_source_providers SET enabled=0, revision=?, updated_at=? "
-                        "WHERE principal=? AND provider_id=?",
-                        (next_pref_rev, self._now_iso(), principal, provider_id),
-                    )
+                    self.store.repositories.sources.disable_provider(next_pref_rev, self._now_iso(), principal, provider_id)
         return self._provider_view(principal, meta)
 
     def get_runtime_config(self, principal: str, provider_id: str) -> dict[str, Any]:
@@ -487,27 +477,15 @@ class DataProviderRegistry:
         ]
         message = redact_message(last_error_message, secrets) if last_error_message else None
         with self.store.transaction():
-            self.store._connect().execute(
-                "INSERT INTO data_source_health("
-                "principal, provider_id, status, consecutive_failures, circuit_open_until, "
-                "last_error_code, last_error_message, last_checked_at"
-                ") VALUES(?,?,?,?,?,?,?,?) "
-                "ON CONFLICT(principal, provider_id) DO UPDATE SET "
-                "status=excluded.status, consecutive_failures=excluded.consecutive_failures, "
-                "circuit_open_until=excluded.circuit_open_until, "
-                "last_error_code=excluded.last_error_code, "
-                "last_error_message=excluded.last_error_message, "
-                "last_checked_at=excluded.last_checked_at",
-                (
-                    principal,
-                    provider_id,
-                    status,
-                    int(consecutive_failures),
-                    float(circuit_open_until),
-                    last_error_code,
-                    message,
-                    self._now_iso(),
-                ),
+            self.store.repositories.sources.record_health(
+                principal=principal,
+                provider_id=provider_id,
+                status=status,
+                consecutive_failures=int(consecutive_failures),
+                circuit_open_until=float(circuit_open_until),
+                last_error_code=last_error_code,
+                last_error_message=message,
+                last_checked_at=self._now_iso(),
             )
         return self._health(principal, provider_id)
 
@@ -527,20 +505,40 @@ class DataProviderRegistry:
         if set(spec) - {"provider_kind", "provider_id", "display_name", "endpoint_url", "custom_spec", "priority", "description"}:
             raise Invalid("自定义数据源包含未知字段")
         pid, name = spec.get("provider_id"), spec.get("display_name")
-        if not isinstance(pid, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", pid) or self.get_meta(pid, principal):
+        from .policy import UPSTREAMS
+        from .transport import custom_endpoint_allowed
+        if (not isinstance(pid, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", pid)
+                or pid.startswith("conn_") or pid in UPSTREAMS or self.get_meta(pid, principal)):
             raise Invalid("数据源 ID 无效或已存在")
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
             raise Invalid("展示名称应为 1..60 字")
         custom = normalize_custom_http_spec(spec.get("custom_spec"))
-        endpoint = validate_custom_endpoint_url(spec.get("endpoint_url"), allow_local_network=custom["transport"]["allow_local_network"])
+        endpoint = validate_custom_endpoint_url(spec.get("endpoint_url"), resolver=None,
+                                                allow_local_network=custom["transport"]["allow_local_network"])
+        if not custom_endpoint_allowed(endpoint):
+            raise Invalid("请改用内置来源或去掉地址所带的参数，密钥请填在凭据栏")
         priority, description = spec.get("priority", 60), spec.get("description", "")
         if type(priority) is not int or not 1 <= priority <= 1000 or not isinstance(description, str) or len(description)>200:
             raise Invalid("优先级或描述无效")
         meta = build_http_custom_meta(pid, name.strip(), endpoint, custom, priority=priority, description=description)
         with self.store.transaction():
-            self.store._connect().execute(
-                "INSERT INTO data_source_providers(principal, provider_id, provider_kind, display_name, tier, enabled, priority, endpoint_url, custom_spec_json, status, revision, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (principal, pid, kind, meta.display_name, "L2", int(meta.default_enabled), priority, endpoint, canonical({**custom, "_description": description}), "active", 1, self._now_iso()))
+            if self.connections._row(principal, pid) or self.get_meta(pid, principal):
+                raise Invalid("该连接编号已被使用，请换一个编号")
+            self.store.repositories.sources.register(
+                principal=principal,
+                provider_id=pid,
+                provider_kind=kind,
+                display_name=meta.display_name,
+                tier="L2",
+                enabled=int(meta.default_enabled),
+                priority=priority,
+                endpoint_url=endpoint,
+                custom_spec_json=canonical({**custom, "_description": description}),
+                status="active",
+                revision=1,
+                updated_at=self._now_iso(),
+            )
+            self.connections.bump(principal, pid)
             self._audit(principal, "provider_register", pid, 1, canonical({"provider_id": pid, "provider_kind": kind}))
         return self._provider_view(principal, meta)
 
@@ -553,13 +551,12 @@ class DataProviderRegistry:
         if meta.provider_kind == "builtin":
             raise Invalid("内置数据源不能删除")
         with self.store.transaction():
-            deleted = False
-            for table in ("data_source_providers", "data_source_configs", "data_source_health"):
-                cursor = self.store._connect().execute(
-                    f"DELETE FROM {table} WHERE principal = ? AND provider_id = ?",
-                    (principal, provider_id),
-                )
-                deleted = deleted or cursor.rowcount > 0
+            self.connections.check_removal(principal,provider_id)
+            if provider_id.startswith("conn_") or self.connections.shared(principal,provider_id):
+                from ..execution import Conflict
+                raise Conflict("其他账户仍在使用该自定义接口，请在资料源中移除相应连接")
+            deleted = self.store.repositories.sources.remove_account(principal, provider_id)
+            self.connections.bump(principal, provider_id, removed=True)
             if not deleted:
                 raise Invalid("自定义数据源记录不存在")
             self._audit(

@@ -2,6 +2,7 @@
 from ..contracts import Invalid, text
 from ..research_entities.security_search import cached_name
 from .instruments import annotate
+from .listed import display_trade
 
 
 def usable_name(value, code):
@@ -53,7 +54,7 @@ def display_rows(rows, names, bindings=None):
         binding = (bindings or {}).get(row['ticker'])
         projected = annotate(row, binding)
         public = cached_name(row['ticker'], entity_id=projected['entity_id']) if not stored else None
-        result.append({**projected,
+        result.append({**display_trade(projected),
                        'display_name': stored or (public['name'] if public else None),
                        'name_source': 'recorded' if stored else 'security_directory' if public else 'unavailable'})
     return result

@@ -56,6 +56,8 @@ export function MandateDetail({ model }: { model: MandateController }) {
       model.locateReturn()
   }, [section, model.returnExecution, model.returnDecision, model.locateReturn])
   if (!current) return null
+  const needsSource =
+    !!current.source_agreement?.version && current.source_agreement.status !== 'ready'
   const recovering = typeof confirm === 'object'
   const changed = recovering && !sameRecovery(current, confirm)
   const name = mandateName(current),
@@ -142,8 +144,11 @@ export function MandateDetail({ model }: { model: MandateController }) {
             </div>
             <div className={detail.management}>
               {current.mandate.status === 'paused' ? (
-                <button disabled={disabled || !!confirm} onClick={() => void command('resume')}>
-                  恢复委托
+                <button
+                  disabled={disabled || !!confirm || needsSource}
+                  onClick={() => void command('resume')}
+                >
+                  {needsSource ? '需先确认资料源' : '恢复委托'}
                 </button>
               ) : (
                 <button disabled={disabled || !!confirm} onClick={() => setConfirm('pause')}>

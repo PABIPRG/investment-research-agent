@@ -46,7 +46,9 @@ def query(service, principal, path, params=None):
         basic = path == '/companies' or path.startswith(('/companies/','/graph/entity/'))
         if not state['available'] and (not basic or not (document.get('universe') or document.get('companies'))):
             raise ToolUnavailable('产业链数据尚未就绪；请到设置 → 资料源确认下载，完成后重试')
-        service.graph.configure((principal, revision, state['generation'],state['available']), document)
+        service.graph.configure((principal, revision, state['generation'],state['available'],
+                                 document.get("universe_id"), bool(document.get("companies")),
+                                 bool(document.get("inferred_links"))), document)
         service.graph.seed_available = state['available']
         graph = service.graph
         if path == '/stats':

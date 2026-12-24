@@ -95,7 +95,7 @@ class AnnouncementTests(unittest.TestCase):
                 "代码": ["600519", "600519"],
                 "简称": ["贵州茅台", "贵州茅台"],
                 "公告标题": ["半年报", "分红公告"],
-                "公告时间": ["2026-08-15", "2026-05-10"],
+                "公告时间": ["2026-10-15", "2026-05-10"],
                 "公告链接": ["l1", "l2"],
             }
         )
@@ -107,10 +107,12 @@ class AnnouncementTests(unittest.TestCase):
             )
         )
         self.assertEqual(result.status, "ok")
-        # 日期过滤由数据源完成，这里校验请求参数与链接透传。
-        self.assertRegex(calls_ctx().calls[-1][1]["start_date"], r"^\d{8}$")
+        self.assertEqual(calls_ctx().calls[-1][1]["start_date"], "20260927")
+        self.assertEqual(calls_ctx().calls[-1][1]["end_date"], "20261027")
         self.assertEqual(result.data["stock_code"], "600519")
-        self.assertEqual(result.data["count"], 2)
+        self.assertEqual(result.data["count"], 1)
+        self.assertEqual(result.data["records"][0]["公告链接"], "l1")
+        self.assertEqual(result.data["rejected_count"], 1)
 
 
 class OverseasQuoteTests(unittest.TestCase):

@@ -1,4 +1,5 @@
-// Run against the controlled --serve --strategy instance. No credentials or notifications are sent.
+// Use --serve --strategy for the full suite or --serve --stock-list for --sources-only.
+// No credentials or notifications are sent.
 import assert from 'node:assert/strict'
 import { controlBrowser } from './uat-dsh-browser.mjs'
 
@@ -204,12 +205,12 @@ async function checkSources() {
   await button('资料源', settings).click()
   const provider = settings
     .getByRole('listitem')
-    .filter({ hasText: '尚未配置凭据，启用前需先填写。' })
+    .filter({ hasText: '待配置凭据' })
     .filter({ has: button('配置凭据') })
     .first()
   for (const [entry, title] of [
     [button('配置凭据', provider), /^配置凭据/],
-    [button('启用', provider), /^配置凭据/],
+    [button('添加数据源', settings), '新增连接'],
     [button(/添加自定义/, settings), '添加自定义 HTTP 数据源'],
   ]) {
     for (const escape of [true, false]) {
@@ -245,9 +246,10 @@ async function checkPush() {
 
 try {
   await enter()
-  await checkStrategies()
+  const sourcesOnly = process.argv.includes('--sources-only')
+  if (!sourcesOnly) await checkStrategies()
   await checkSources()
-  await checkPush()
+  if (!sourcesOnly) await checkPush()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

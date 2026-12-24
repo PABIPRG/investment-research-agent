@@ -2,15 +2,17 @@
 """研究委托核心的持久化端口。
 
 命令层只依赖这里的接口；SQLite 之外的适配器必须通过同一组契约测试。
-所有返回对象都是领域模型，不暴露 sqlite3.Row 或连接。
+返回领域模型、只读记录或写入结果。业务不接触驱动行对象和连接。
 """
 
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from datetime import datetime
-from typing import Protocol, Sequence, runtime_checkable
+from pathlib import Path
+from typing import Callable, Protocol, Sequence, runtime_checkable
 
+from .repositories import Repositories
 from .models import (
     ConditionState,
     ContactDecision,
@@ -174,7 +176,7 @@ class ScheduleRepository(Protocol):
     def get_schedule(self, schedule_id: str) -> MandateSchedule | None: ...
 
     def list_due_schedules(
-        self, *, now: datetime, limit: int = 50
+        self, *, now: datetime, limit: int = 50, trading_days_only: bool | None = None
     ) -> list[MandateSchedule]:
         """只返回当前仍处于 tracking 的委托日程。"""
 
@@ -354,7 +356,34 @@ class IdempotencyRepository(Protocol):
 
 
 @runtime_checkable
+class StorageSession(Protocol):
+    """领域仓储共享一个事务。独立执行台账可在同一存储上启用完整业务。"""
+
+    @property
+    def repositories(self) -> Repositories: ...
+
+    @property
+    def in_transaction(self) -> bool: ...
+
+    @property
+    def in_write_transaction(self) -> bool: ...
+
+    def transaction(self) -> AbstractContextManager[None]: ...
+    def read_snapshot(self) -> AbstractContextManager[None]: ...
+    def close_current_connection(self) -> None: ...
+    def close(self) -> None: ...
+
+
+class ExecutionStore(StorageSession, Protocol):
+    def activate(self) -> BusinessStore: ...
+
+
+StorageFactory = Callable[[Path], ExecutionStore]
+
+
+@runtime_checkable
 class BusinessStore(
+    StorageSession,
     MandateRepository,
     DependencyRepository,
     ScheduleRepository,
@@ -367,3 +396,10 @@ class BusinessStore(
     Protocol,
 ):
     """首期由 SQLite 实现；外部数据库适配器按同一契约扩展。"""
+
+    @property
+    def instance_dir(self) -> Path | None: ...
+
+    def before_commit(self, key: str, callback: Callable[[], None]) -> None: ...
+    def read_source_stamp(self) -> bytes | None: ...
+    def stage_source_stamp(self, stamp: str) -> None: ...

@@ -186,3 +186,13 @@
   background: transparent;
   accent-color: var(--hh-action);
 }
+
+.valuationActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--hh-muted);
+  font-size: 0.9em;
+}

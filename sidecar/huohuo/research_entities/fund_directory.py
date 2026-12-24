@@ -6,7 +6,15 @@ deadline without importing the complete research or AKShare package.
 import json
 import re
 import sys
-from urllib.request import Request, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
+
+
+class _RejectRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urlopen = build_opener(_RejectRedirect()).open
 
 URL = 'https://fund.eastmoney.com/js/fundcode_search.js'
 PROVIDER = 'eastmoney.fund_directory'

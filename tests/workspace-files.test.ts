@@ -14,12 +14,54 @@ import type {
 import { WorkspaceFiles, apply, legacyPresent } from '../product/chat/workspace-files.js'
 import { downloadWorkspaceFile } from '../product/ui/deliverables/workspace-download.js'
 import { createDeliverableDownload } from '../product/ui/deliverables/bridge.js'
+import { checkFixtureWorkspace } from './native-file-fixture.js'
 
 const forbidden = { code: 'FS_SANDBOX_DENIED' }
 const ok = async () => ({ isError: false, content: [] }) as unknown as ToolExecutionResult
 
+test('文件回放必须核对 DSH 当前会话所在的实际目录，拒绝默认目录偏移和会话错配', async t => {
+  const { rm } = await import('node:fs/promises')
+  const dir = await mkdtemp(join(await realpath(tmpdir()), 'skills-'))
+  t.after(() => rm(dir, { recursive:true, force:true }))
+  const root = join(dir, 'deepseek-harness', 'default-workspace')
+  const storage = join(dir, 'dsh/storages')
+  await mkdir(root, {recursive:true})
+  await mkdir(storage, {recursive:true})
+  const save = (path: string) => writeFile(join(storage,'workspace.json'), JSON.stringify({
+    global: { defaultWorkspaceId:'only' },
+    tables: { workspaces:{ only:{ path, sessionIds:['current'] } } },
+  }))
+  await save(dir)
+  await assert.rejects(checkFixtureWorkspace(dir, 'current'), /超出本次/)
+  await save(root)
+  await assert.rejects(checkFixtureWorkspace(dir, 'stale'), /会话/)
+  await checkFixtureWorkspace(dir, 'current')
+})
+
+test('插件回放只写入临时 Profile 的当前会话目录，兼容 DSH 环境目录', async (t) => {
+  const { rm } = await import('node:fs/promises')
+  const base = await mkdtemp(join(await realpath(tmpdir()), 'huohuo-dsh-'))
+  t.after(() => rm(base, { recursive: true, force: true }))
+  const home = join(base, 'dsh')
+  const path = join(home, 'profiles', 'huohuo', 'huohuo-data', 'conversation-workspace')
+  await mkdir(path, { recursive: true })
+  const workspace = { path, sessionIds: ['current'] }
+  const direct = { list: () => [workspace] }
+  await checkFixtureWorkspace(home, 'current', direct)
+  await assert.rejects(checkFixtureWorkspace(home, 'stale', direct), /会话/)
+  await assert.rejects(checkFixtureWorkspace(home, 'current', { list: () => [workspace, workspace] }), /会话/)
+  const shifted = { list: () => [{ ...workspace, defaultEnvironmentId: 'active' }] }
+  await assert.rejects(checkFixtureWorkspace(home, 'current', shifted), /目录/)
+  const active = (location: string) => ({
+    ...shifted,
+    environments: { mainDirectory: (id: string) => id === 'active' ? location : undefined },
+  })
+  await assert.rejects(checkFixtureWorkspace(home, 'current', active(base)), /超出本次/)
+  await checkFixtureWorkspace(home, 'current', active(path))
+})
+
 async function setup(t: TestContext) {
-  const temp = await mkdtemp(join(tmpdir(), 'huohuo-scope-'))
+  const temp = await mkdtemp(join(await realpath(tmpdir()), 'huohuo-scope-'))
   const root = join(temp, 'workspace'),
     other = join(temp, 'other'),
     outside = join(temp, '外部资料.txt')
