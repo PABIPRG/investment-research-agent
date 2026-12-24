@@ -82,7 +82,12 @@ def validate(request):
         codes = request.get("codes")
         if not isinstance(codes, list) or not 1 <= len(codes) <= 20:
             raise Invalid("codes 需包含 1–20 只明确证券；不会默认读取自选或扫描全市场")
-        if request.get("asset_scope") is not None:
+        if op == "quotes" and request.get("asset_scope") == "index":
+            from ..index_quotes import BY_CODE
+            if any(not isinstance(c, str) or c not in BY_CODE for c in codes):
+                raise Invalid("没有对应的盘中指数行情路由")
+            out.update(asset_scope="index", codes=list(dict.fromkeys(codes)))
+        elif request.get("asset_scope") is not None:
             if op!="quotes" or request["asset_scope"]!="investment":raise Invalid("行情身份范围无效")
             from ..investment.instruments import instrument
             for c in codes:instrument(c)

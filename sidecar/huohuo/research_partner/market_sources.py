@@ -4,6 +4,7 @@ import math
 from datetime import datetime, timezone
 from ..contracts import Invalid, canonical, scope as validate_scope
 from ..execution import digest
+from ..index_quotes import index_for, is_index
 from .contact_rules import METRICS
 from ..market.contracts import UNITS
 
@@ -154,10 +155,23 @@ def quote_price_usable(raw, scope):
         when = datetime.fromisoformat(row.get('as_of'))
     except (ValueError, TypeError):
         return False
-    return (row.get('code') == scope['entity_id'].split(':')[-1] and row.get('time_known') is True
+    index = index_for(scope)
+    if is_index(scope):
+        if not index or row.get('index_id') != index.entity_id or raw.get('delayed') is True:
+            return False
+        source = row.get('source')
+        if (source not in ('eastmoney', 'sina') or raw.get('source') != source
+                or row.get('source_symbol') != (index.secid if source == 'eastmoney' else index.symbol)
+                or raw.get('as_of') != row.get('as_of')):
+            return False
+    elif (row.get('index_id') or ('instrument_key' in row and
+            row['instrument_key'] != scope['exchange'] + ':' + scope['entity_id'].split(':')[-1])):
+        return False
+    code = index.code if index else scope['entity_id'].split(':')[-1]
+    return (row.get('code') == code and row.get('time_known') is True
             and when.tzinfo is not None and row.get('stale') is not True and row.get('delayed') is not True
             and type(value) in (int, float) and math.isfinite(value) and value > 0
-            and isinstance(row.get('units'), dict) and row['units'].get('price') == 'CNY/share')
+            and isinstance(row.get('units'), dict) and row['units'].get('price') == ('point' if index else 'CNY/share'))
 
 
 def collect_market(scope, market, calendar=None, *, execution_at=None):
@@ -172,6 +186,9 @@ def collect_market(scope, market, calendar=None, *, execution_at=None):
     if operation not in requests:
         raise Invalid('不支持的市场资料范围')
     query = requests[operation]
+    index = index_for(sc)
+    if index:
+        query.update(asset_scope='index', codes=[index.code])
     if operation == 'market_brief' and execution_at is not None:
         response = market.query(query, execution_at=execution_at)
     else:
@@ -223,6 +240,9 @@ def validate_market_document(document, scope):
         basis = document.get('basis', {})
         if basis.get('status') != 'ok' or basis.get('basis') != 'closing_reference' or basis.get('period') != scope['period'] or not basis.get('reference_date') or basis.get('as_of') != document.get('data_as_of'):
             raise Invalid('简报缺少程序核验的收盘口径')
+    if is_index(scope) and (document.get('source') != 'market:market_quote'
+                            or document.get('data_as_of') != raw.get('as_of')):
+        raise Invalid('指数行情来源或时间不一致')
     if document.get('values') != raw.get('data'):
         raise Invalid('行情来源值不一致')
     data = raw.get('data', {})
@@ -272,7 +292,8 @@ def bound_metrics(db, attempt_id, result, scope):
             values = values['items'][0]
             stamp = values.get('as_of')
             # 每个指标单独核验单位；缺字段或错误单位不阻断其他合格指标。
-            values = {k: v for k, v in values.items() if k in UNITS and values.get('units', {}).get(k) == UNITS[k]}
+            units = {'price': 'point'} if is_index(scope) else UNITS
+            values = {k: v for k, v in values.items() if k in units and values.get('units', {}).get(k) == units[k]}
         elif scope['operation'] == 'market_technical':
             stamp = values.get('through')
             indicators = values.get('indicators', {})
@@ -290,6 +311,8 @@ def bound_metrics(db, attempt_id, result, scope):
     selected = [(ref, values) for stamp,ref,values in candidates if stamp==latest]
     # 引用顺序不能改变条件值；同时间不同来源值冲突时保留未知。
     for metric, (_, unit) in METRICS.items():
+        if metric == 'price' and is_index(scope):
+            unit = 'point'
         numbers = [values.get(metric) for _,values in selected]
         if all(type(v) in (int,float) and math.isfinite(v) for v in numbers) and len(set(numbers))==1:
             output[metric] = {'value':numbers[0], 'unit':unit, 'method_version':'quote_snapshot_v1' if scope['operation']=='quote_snapshot' else 'market_v1',

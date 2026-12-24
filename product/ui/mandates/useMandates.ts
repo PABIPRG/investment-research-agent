@@ -1,4 +1,5 @@
 import { productFetch } from '../transport.js'
+import { isIndexScope, pointRuleReady } from '../../index-alert.js'
 import { request } from '../shared/api.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from '../shared/useSnapshot.js'
@@ -116,9 +117,10 @@ export function useMandates() {
     }
   })()
   const current = items.find((x) => x.mandate.mandate_id === selected)
-  const ruleReady =
-    current?.rule_read_only ||
-    (canSaveCondition(contactRule.condition, operation) && contactRule.cooldown_minutes !== '')
+  const ruleReady = isIndexScope(current?.revision.scope)
+    ? operation === 'market_quote' && pointRuleReady(contactRule)
+    : current?.rule_read_only ||
+      (canSaveCondition(contactRule.condition, operation) && contactRule.cooldown_minutes !== '')
   const locateReturn = useCallback(() => {
     const key = `${selected}:${returnDecision}:${returnExecution}`
     if (current && (returnDecision || returnExecution) && located.current !== key) {

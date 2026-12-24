@@ -16,6 +16,8 @@ import { createDataSourceBridge, dataSourcePaths } from './data-sources/bridge.j
 import { createStrategyBridge, strategyPaths } from './strategies/bridge.js'
 import { installCapabilityCatalog } from './capabilities/host.js'
 import { createDeliverableDownload, deliverableDownloadPath } from './deliverables/bridge.js'
+import { downloadWorkspaceFile } from './deliverables/workspace-download.js'
+import { isResearchPath } from '../chat/workspace-files.js'
 import '@deepseek-ai/dsh-session-query'
 import { SESSION_QUERY_READ_WINDOW_MAX } from '@deepseek-ai/dsh-session-query'
 import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
@@ -34,7 +36,7 @@ import { installAttentionHost } from './attention-host.js'
 
 import { createSecurityBridge, securityPath } from './security-bridge.js'
 
-export const inject = ['connection', 'sessionQuery', 'webServer']
+export const inject = ['connection', 'sessionQuery', 'webServer', 'huohuoFiles']
 /** Business routes stay owner-authenticated; the notification entry contains no business data. */
 export function apply(ctx: Context): void {
   installProductHost(ctx, async () => ({
@@ -116,14 +118,17 @@ export function installProductHost(
         value.api,
         value.token,
         async (sessionId, seq, index, signal) => {
-          const { target } = await ctx.sessionQuery.readEvent(
+          const { target, session } = await ctx.sessionQuery.readEvent(
             { sessionId: SessionId(sessionId), seq: SessionSeq(seq), before: 0, after: 0 },
             signal,
           )
           if (target.type !== 'deliverables/presented') return undefined
           const data = target.data as { files?: { path?: unknown }[] }
           const path = data.files?.[index]?.path
-          return typeof path === 'string' ? path : undefined
+          if (typeof path !== 'string' || !path) return undefined
+          if (isResearchPath(path)) return path
+          if (!session.cwd) return undefined
+          return downloadWorkspaceFile(ctx.huohuoFiles, session.cwd, path, signal)
         },
         value.scope,
       ),

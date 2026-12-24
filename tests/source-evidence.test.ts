@@ -73,6 +73,37 @@ test('出处页只读取同一会话的留存记录，拒绝越界位置并转�
   assert.equal(stub.mock.callCount(), 3)
 })
 
+test('从执行记录直接打开唯一且身份一致的指数报价，多条、错配和缺少单位时保留目录', async (t) => {
+  const execution = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  const quote = { index_id: 'INDEX:SSE:000001', name: '上证指数', price: 3490, units: { price: 'point' } }
+  const saved = {
+    evidence_id: id, scope: { operation: 'market_quote', entity_id: quote.index_id },
+    values: { items: [quote], warnings: ['受控数据'] },
+  }
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    assert.equal(url.pathname, '/executions/' + execution + '/evidence')
+    return Response.json([saved])
+  })
+  const view = createEvidenceView(origin, 'token')
+  const open = async (path = '') => {
+    const page = await view(new Request(origin + evidenceHref({ execution }, id, path)))
+    assert.equal(page.status, 200)
+    return (await page.text()).split('<details>')[0]
+  }
+  assert.match(await open(), /3490 <span class="unit">点/)
+  assert.doesNotMatch(await open(), /元\/股/)
+  for (const items of [
+    [quote, { ...quote, price: 3501 }],
+    [{ ...quote, index_id: 'INDEX:CSI300' }],
+    [{ ...quote, units: { price: '' } }],
+  ]) {
+    saved.values.items = items
+    assert.match(await open(), /本次留存资料/)
+    assert.doesNotMatch(await open(), /3490 <span/)
+  }
+  assert.match(await open('/items/0'), /单位待核对/)
+})
+
 test('出处页区分站内留存的外部资料、内部记录和实际火火工具', async (t) => {
   const external = {
     evidence_id: id, status: 'ok',

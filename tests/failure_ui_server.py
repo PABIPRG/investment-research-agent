@@ -68,6 +68,7 @@ api.Handler.do_GET, api.Handler.do_POST = controlled_get, controlled_post
 
 def seed(service):
     core, p = service.mandates, config['principal']
+    core.sources.quote_window = lambda now: 'open'  # 失败与重试场景使用确定的开市条件。
     core.entities.directory = lambda: {'status': 'ok', 'rows': [{'code': '600519', 'name': '贵州茅台'}], 'source': {'provider': '合成目录'}}
     if (root / 'failure-seed.json').exists():
         saved = json.loads((root / 'failure-seed.json').read_text())

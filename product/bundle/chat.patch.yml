@@ -1,3 +1,30 @@
+# DSH's full Git snapshot includes siblings if the workspace is a subdirectory.
+# Use its native file-tool diffs, scoped to this recorder only.
+- id: workspace-changes
+  isolate: { subprocess: huohuo-changes }
+- id: workspace-files
+  isolate: { fs: huohuo-preview }
+- id: session-controller
+  isolate: { fs: huohuo-media }
+- insert:
+    - id: huohuo-file-changes
+      name: '@huohuo/research-agent/files'
+      isolate: { subprocess: huohuo-changes }
+      config: { surface: changes }
+    - id: huohuo-file-access
+      name: '@huohuo/research-agent/files'
+      inject: [fs]
+      config: { surface: source }
+    - id: huohuo-file-preview
+      name: '@huohuo/research-agent/files'
+      isolate: { fs: huohuo-preview }
+      inject: [huohuoFiles]
+      config: { surface: preview }
+    - id: huohuo-file-media
+      name: '@huohuo/research-agent/files'
+      isolate: { fs: huohuo-media }
+      inject: [huohuoFiles]
+      config: { surface: media }
 - id: agent-preset-registry
   config:
     default: huohuo
@@ -18,6 +45,26 @@
         id: huohuo
         name: 火火
         plugins:
+          - id: huohuo-file-tools
+            name: cordis:group
+            group: true
+            isolate: { fs: true }
+            config:
+              - id: huohuo-file-scope
+                name: '@huohuo/research-agent/files'
+                inject: [huohuoFiles, tools, workingDirectory, sandboxPolicy, approval]
+                config: { surface: tools }
+              - id: fs-observation-policy
+                name: '@deepseek-ai/dsh-fs-observation-policy'
+              - id: tool-fs
+                name: '@deepseek-ai/dsh-tool-fs'
+                config: { readImage: false }
+              - id: huohuo-file-images
+                name: '@huohuo/research-agent/files'
+                inject: [fs, workingDirectory, systemPrompt, tools]
+                config: { surface: images }
+              - id: present
+                name: '@deepseek-ai/dsh-tool-present'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: tool-ask-user
@@ -38,8 +85,6 @@
 - id: ui-sidebar-terminal
   disabled: true
 - id: terminal-controller
-  disabled: true
-- id: ui-sidebar-files
   disabled: true
 - id: ui-plugin-manager
   disabled: true

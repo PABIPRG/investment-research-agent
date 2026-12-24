@@ -16,6 +16,12 @@ from huohuo.research_partner.models import EventEnvelope
 SCOPE={'entity_id':'SEC:CN:A:600519','exchange':'SSE','operation':'financial_summary','period':'20260630','metric':'营业总收入','basis':'source_abstract'}
 QUOTE_SCOPE={'entity_id':'SEC:CN:A:600519','exchange':'SSE','operation':'quote_snapshot'}
 PROFILE_SCOPE={'entity_id':'SEC:CN:A:600519','exchange':'SSE','operation':'company_profile'}
+
+def open_quotes(fixture):
+    fixture.scope = QUOTE_SCOPE
+    fixture.core.sources.quote_window = lambda now: 'open'
+
+
 class FollowupTests(unittest.TestCase):
     def setUp(self):
         self.scope=SCOPE
@@ -27,7 +33,8 @@ class FollowupTests(unittest.TestCase):
         return self.core.create(principal,{'session_id':'test','confirmation_id':c['confirmations'][0]['confirmation_id'],'request_key':key,'goal':'合成验收：跟进已确认范围变化','scope':self.scope,'contact_note':'仅应用内',**extra})
     def document(self,value=100):
         if self.scope['operation']=='quote_snapshot':
-            return snapshot(self.scope,lambda _: ({'data':{'diff':[{'f12':'600519','f2':value,'f18':99,'f124':int(self.repo.clock())}]}},'https://example.invalid/quote'))
+            doc = snapshot(self.scope,lambda _: ({'data':{'diff':[{'f12':'600519','f2':value,'f18':99,'f124':int(self.repo.clock())}]}},'https://example.invalid/quote'))
+            return dict(doc, observed_at=datetime.fromtimestamp(self.repo.clock(), timezone.utc).isoformat())
         if self.scope['operation']=='company_profile':
             return collect(PROFILE_SCOPE,lambda _: {'code':'600519','records':[{'公司名称':'贵州茅台','主营业务':'白酒'}]})
         return collect(SCOPE,lambda _: {'code':'600519','records':[{'指标':'营业总收入','20260630':value}]})
@@ -85,7 +92,7 @@ class FollowupTests(unittest.TestCase):
         self.core.tick();self.assertEqual(len(self.jobs()),before)
     def test_true_false_unknown_failure_distinct_and_no_default_auto_cost(self):
         # 条件/投递机制用单位明确的报价；未知财务口径的拒绝另由准入回归覆盖。
-        self.scope=QUOTE_SCOPE;self.enable();views=[]
+        open_quotes(self);self.enable();views=[]
         for index,verdict in enumerate(['met','unmet','unknown','failed']):
             m=self.create(key='condition-'+str(index));self.core.tick()
             self.result(verdict,fail=verdict=='failed')
@@ -95,7 +102,7 @@ class FollowupTests(unittest.TestCase):
         notifications=[n for v in views for n in v['notifications']]
         self.assertEqual(len(notifications),1);self.assertEqual(notifications[0]['status'],'delivered')
     def prepare_queue(self):
-        self.scope=QUOTE_SCOPE;self.enable();m=self.create();self.core.tick()
+        open_quotes(self);self.enable();m=self.create();self.core.tick()
         tick=self.core.notifications.tick;self.core.notifications.tick=lambda:None
         self.result();self.core.notifications.tick=tick
         return m,self.core.notifications.list('alice')['items'][0]
@@ -120,7 +127,7 @@ class FollowupTests(unittest.TestCase):
         _,q=self.prepare_queue();permit=self.core.notifications.reserve(q['decision_id']);self.core.notifications.settle(permit,'unknown','失去回执');self.core.notifications.tick()
         self.assertIsNone(self.core.notifications.reserve(q['decision_id']));self.assertEqual(self.core.notifications.list('alice')['items'][0]['status'],'unknown')
     def test_decision_and_queue_atomic_rollback(self):
-        self.scope=QUOTE_SCOPE;self.enable();self.create();self.core.tick();job=self.repo.claim('test');ev=self.repo.save_evidence(job['attempt_id'],job['lease_token'],self.document())
+        open_quotes(self);self.enable();self.create();self.core.tick();job=self.repo.claim('test');ev=self.repo.save_evidence(job['attempt_id'],job['lease_token'],self.document())
         self.repo.finish(job['attempt_id'],job['lease_token'],{'status':'succeeded','execution_id':job['execution_id'],'scope':self.scope,'summary':'test','evidence_ids':[ev['evidence_id']],'judgements':{'notable_change':{'judgement':'met','evidence_refs':[ev['evidence_id']]}}})
         with self.core.store.transaction():self.core.store._connect().execute("CREATE TRIGGER fail_queue BEFORE INSERT ON notification_queue BEGIN SELECT RAISE(ABORT,'test'); END")
         with self.assertRaises(Exception):self.core.tick()
@@ -223,7 +230,7 @@ class FollowupTests(unittest.TestCase):
 
     def test_adaptive_enforce_suppresses_low_score(self):
         self.adaptive(mode='enforce',threshold=100)
-        self.scope=QUOTE_SCOPE;self.enable();self.create();self.core.tick();self.result('met')
+        open_quotes(self);self.enable();self.create();self.core.tick();self.result('met')
         db=self.core.store._connect()
         row=db.execute("SELECT reason_code,adaptive_action,adaptive_score FROM contact_decisions WHERE decision='suppress' AND reason_code='adaptive_low_priority'").fetchone()
         self.assertIsNotNone(row)
@@ -233,7 +240,7 @@ class FollowupTests(unittest.TestCase):
 
     def test_adaptive_never_folds_unknown_or_contract_modes(self):
         self.adaptive(mode='enforce',threshold=100)
-        self.scope=QUOTE_SCOPE;self.enable();self.create();self.core.tick();self.result('unknown')
+        open_quotes(self);self.enable();self.create();self.core.tick();self.result('unknown')
         db=self.core.store._connect()
         row=db.execute("SELECT reason_code,condition_result,adaptive_action FROM contact_decisions WHERE reason_code='condition_unknown'").fetchone()
         self.assertIsNotNone(row);self.assertEqual(row['condition_result'],'unknown');self.assertEqual(row['adaptive_action'],'')
@@ -247,7 +254,7 @@ class FollowupTests(unittest.TestCase):
         self.assertEqual(row['decision'],'send');self.assertEqual(row['adaptive_action'],'bypass')
 
     def test_adaptive_daily_quota_is_bounded_and_explainable(self):
-        self.scope=QUOTE_SCOPE;self.enable();self.adaptive(mode='enforce',threshold=0,daily_cap=1,weekly_cap=1)
+        open_quotes(self);self.enable();self.adaptive(mode='enforce',threshold=0,daily_cap=1,weekly_cap=1)
         self.create(key='adaptive-cap-1');self.core.tick();self.result('met')
         self.create(key='adaptive-cap-2');self.core.tick();self.result('met')
         db=self.core.store._connect()
@@ -349,7 +356,7 @@ class FollowupTests(unittest.TestCase):
         self.assertFalse(self.core.sources.discover(lambda _: self.document(100)).get('checked'))
         self.assertEqual(self.core.store._connect().execute('SELECT COUNT(*) FROM source_versions').fetchone()[0],0)
     def test_numeric_quote_condition_uses_program_metrics(self):
-        self.scope=QUOTE_SCOPE
+        open_quotes(self)
         view=self.create(key='quote-numeric',contact_condition={'type':'numeric','metric':'price','operator':'<=','threshold':98})
         mid=view['mandate']['mandate_id']
         self.core.tick();self.result()

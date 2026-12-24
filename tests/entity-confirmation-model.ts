@@ -18,10 +18,29 @@ export function apply(ctx: Context) {
         const query = ['公司','委托公司'].includes(mode) ? '科士达的公司资料' : mode === '多类型' ? '平安' : mode === '未知' ? '未知公司' : mode === '分类' ? '图标证券组；图标公司组；图标产业组；图标主题组；图标资金组；图标宏观组' : '我想关注下科士达的股票，现在它算是处于历史低位吧？'
         const results = options.messages.slice(start + 1).filter(m => m.role === 'tool')
         const value = (i: number) => JSON.parse(results[i].content.filter(b => b.type === 'text').map(b => b.text).join(''))
-        if (!results.length) { name = 'resolve_research_scope'; args = { query } }
+        if (!results.length) { name = 'resolve_research_scope'; args = { query: mode === '保存指数' ? '上证指数不高于3500点提醒我' : mode === '保存未支持指数' ? '中证500' : query } }
         else if (results.length <= 2 && (results.length === 1 || value(1).confirmations?.length)) {
           const snapshot = value(0).data
           name = 'confirm_research_entities'; args = { snapshot_id: snapshot.snapshot_id, version: snapshot.version, ...(results.length === 2 ? { reconfirm: true } : {}) }
+        } else if (mode.startsWith('保存') && results.length >= 3 && results.length < 5) {
+          const c = value(2).confirmations[0]
+          name = 'create_mandate'
+          args = {
+            confirmation_id: c.confirmation_id, goal: mode === '保存指数' ? '上证指数不高于3500点时提醒我' : '受控回放：跟进报价', contact_note: '仅本地查看',
+            scope: {entity_id: c.execution_entity_id ?? c.entity_id, exchange: c.exchange ?? 'SSE', operation: 'market_quote'},
+            contact_rule: {mode: 'condition', condition: {type: 'numeric', metric: 'price',
+              operator: '<=', threshold: mode === '保存指数' ? 3500 : 10}},
+          }
+        } else if (mode.startsWith('保存') && results.length === 5) {
+          const a = value(3), b = value(4)
+          const outcome = mode === '保存取消' ? a.saved === false && b.saved === false
+            : mode === '保存未支持指数' ? a.http_status === 400 && b.http_status === 400 && a.detail?.includes('盘中点位')
+            : a.ok && b.reused && a.request_key === b.request_key &&
+              a.data?.mandate?.mandate_id === b.data?.mandate?.mandate_id
+          const detail = mode === '保存取消' ? '已取消，未创建委托。'
+            : mode === '保存未支持指数' ? a.detail : '已保存一项报价委托。重复请求已核对原记录。'
+          text = outcome ? `回执验证通过（${mode}）${detail}` : '回执验证未通过'
+          await appendFile(process.env.HUOHUO_SKILLS_PROOF!, JSON.stringify({mode, outcome, a, b}) + '\n')
         } else if (mode.startsWith('委托') && results.length === 3) {
           const c=value(2).confirmations[0]
           name='create_mandate';args={confirmation_id:c.confirmation_id,goal:'受控图标验收：查看对象资料',scope:{entity_id:c.execution_entity_id,exchange:c.exchange,operation:'company_profile'},contact_note:'仅本地合成验收，不运行研究或外部提醒'}

@@ -8,6 +8,7 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from ..research_partner.model_admission import rule_kind
+from ..index_quotes import POINT_DIRECTIONS, index_for, point_text
 from ..strategies.confirmation import evolution_action_label
 from .brief_conclusion import brief_message
 
@@ -128,6 +129,15 @@ def decision_message(store, decision_id, *, research_only=False):
     entry = metrics.get('price') if isinstance(metrics,dict) else None
     if not isinstance(entry,dict):entry={}
     value, threshold = entry.get('value'), condition.get('threshold')
+    index = index_for(revision.scope)
+    if (index and d['condition_result'] == 'met' and entry.get('unit') == 'point'
+            and condition.get('unit') == 'point' and condition.get('metric') == 'price'
+            and type(value) in (int, float) and type(threshold) in (int, float)
+            and math.isfinite(value) and math.isfinite(threshold)):
+        direction = POINT_DIRECTIONS[condition['operator']]
+        return None if research_only else {
+            'title': f'{index.name}达到提醒点位',
+            'body': f'{index.name}报 {point_text(value)} 点，已满足“{direction} {point_text(threshold)} 点”的提醒条件。'}
     marker = revision.basis.get('t_trade') if isinstance(revision.basis, dict) else None
     if (isinstance(marker, dict) and marker.get('kind') == 't_watch'
             and d['condition_result'] == 'met'

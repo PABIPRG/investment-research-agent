@@ -2,12 +2,13 @@
 import tempfile
 import unittest
 from unittest.mock import patch
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
 from huohuo.contracts import Invalid
+from huohuo.deliverables.service import Deliverables
 from huohuo.execution import Repository
 from huohuo.mandates import Mandates
 from huohuo.research_entities.confirmation import EntityConfirmation
@@ -81,6 +82,68 @@ class InstrumentConfirmationTests(unittest.TestCase):
         self.assertIn('INDEX:CSI300', ids)
         self.assertIn('SEC:CN:A:000300', ids)
         self.assertTrue(result['requires_confirmation'])
+
+    def test_index_confirmation_to_offline_chart_uses_bound_daily_evidence(self):
+        confirmed = self.choose('沪深300', 'INDEX:CSI300')
+        provider = self.provider
+
+        def daily(name, **args):
+            if name == 'stock_zh_index_daily':
+                self.assertEqual(args, {'symbol': 'sh000300'})
+                return pd.DataFrame([{'date': '2026-10-23', 'close': 9999},
+                                     {'date': '2026-10-26', 'close': 4010},
+                                     {'date': '2026-10-27', 'close': 4020}])
+            return provider(name, **args)
+
+        self.provider = daily
+        source = self.bridge.run('alice', 'chat', 'daily', 'index_performance_lookup',
+                                 {'confirmation_id': confirmed['confirmation_id'],
+                                  'start_date': '2026-10-26', 'end_date': '2026-10-27'})
+        self.assertEqual(source['status'], 'ok', source)
+        files = Deliverables(Path(self.tmp.name) / 'workspace', self.bridge.delivery_evidence)
+        spec = {'format': 'html', 'title': '指数走势', 'content_kind': 'evidence',
+                'evidence_ids': [source['evidence_id']], 'limitations': '合成行情'}
+        for user, session in (('bob', 'chat'), ('alice', 'another-chat')):
+            with self.assertRaises(Invalid):
+                files.create(user, session, 'report', spec)
+        saved = files.create('alice', 'chat', 'report', spec)
+        html = files.download('alice', saved['id'])[1].decode()
+        self.assertIn('沪深300', html)
+        self.assertNotIn('2026-10-23', html)
+        self.assertLess(html.index('<td>4010</td>'), html.index('<td>4020</td>'))
+
+    def test_index_report_preserves_missing_closes_after_provider_fallback(self):
+        confirmed = self.choose('沪深300', 'INDEX:CSI300')
+        provider = self.provider
+        attempts = []
+
+        def daily(name, **args):
+            if name == 'stock_zh_index_daily':
+                attempts.append(name)
+                return pd.DataFrame()
+            if name == 'stock_zh_index_hist_csindex':
+                attempts.append(name)
+                self.assertEqual(args, {'symbol': '000300', 'start_date': '20261022', 'end_date': '20261027'})
+                return pd.DataFrame([{'日期': date(2026, 10, day), '指数代码': '000300', '收盘': value}
+                                     for day, value in [(22, 4010.5), (23, None), (26, 4030.25), (27, None)]])
+            return provider(name, **args)
+
+        self.provider = daily
+        source = self.bridge.run('alice', 'chat', 'fallback', 'index_performance_lookup',
+                                 {'confirmation_id': confirmed['confirmation_id'],
+                                  'start_date': '2026-10-22', 'end_date': '2026-10-27'})
+        self.assertEqual(source['status'], 'ok', source)
+        self.assertEqual(attempts, ['stock_zh_index_daily', 'stock_zh_index_hist_csindex'])
+        files = Deliverables(Path(self.tmp.name) / 'workspace', self.bridge.delivery_evidence)
+        saved = files.create('alice', 'chat', 'report', {
+            'format': 'html', 'title': '备用来源', 'content_kind': 'evidence',
+            'evidence_ids': [source['evidence_id']], 'limitations': '合成行情'})
+        html = files.download('alice', saved['id'])[1].decode()
+        self.assertIn('来源 · 中证指数', html)
+        self.assertIn('期末收盘（点）</dt><dd>缺失</dd>', html)
+        self.assertIn('<td>2026-10-23</td><td>缺失</td>', html)
+        self.assertIn('<td>2026-10-26</td><td>4030.25</td>', html)
+        self.assertEqual(html.count('<polyline '), 2)
 
     def test_fund_discovery_result_becomes_candidate_without_auto_confirmation(self):
         result = self.bridge.run('alice', 'chat', 'find-fund', 'fund_lookup', {'code': '513130'})

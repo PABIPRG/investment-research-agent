@@ -111,6 +111,11 @@
 .sessions li + li {
   margin-top: 2px;
 }
+@media (hover: hover) and (pointer: fine) {
+  .sessions li:not(:hover, :focus-within) .session:not([aria-current]) + button {
+    opacity: 0;
+  }
+}
 .sessions p {
   color: var(--hh-muted);
   font-size: 13px;

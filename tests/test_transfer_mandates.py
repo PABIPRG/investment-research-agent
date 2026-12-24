@@ -29,7 +29,9 @@ class TransferMandateTests(unittest.TestCase):
                 'contact_channels': ['app']}
 
     def test_incompatible_scope_blocks_before_formal_commit(self):
-        for scope in ({}, {'entity_id': 'old-company'}, {'entity_id': 'SEC:CN:A:600519', 'exchange': 'SSE', 'operation': 'unknown'}):
+        for scope in ({}, {'entity_id': 'old-company'},
+                      {'entity_id': 'INDEX:SSE:000001', 'exchange': 'SSE', 'operation': 'market_quote'},
+                      {'entity_id': 'SEC:CN:A:600519', 'exchange': 'SSE', 'operation': 'unknown'}):
             entry = mandate_entry(); entry['revisions'][0]['revision']['scope'] = scope
             preview = self.f.preview(self.f.upload(package(mandates=[entry])))
             self.assertFalse(preview['can_commit'])
@@ -53,6 +55,7 @@ class TransferMandateTests(unittest.TestCase):
         self.assertEqual(self.f.core.get('owner', view['mandate']['mandate_id'])['mandate']['current_revision'], 1)
 
     def test_review_then_resume_is_consistent_and_preserves_old_revision(self):
+        self.f.core.sources.quote_window = lambda now: 'open'
         view = self.imported(); mid = view['mandate']['mandate_id']
         revised = self.command(view, 'revise', **self.definition(view))
         self.assertEqual(revised['mandate']['status'], 'paused')

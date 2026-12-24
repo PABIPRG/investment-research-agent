@@ -31,7 +31,7 @@ class IntegratedPartnerTests(unittest.TestCase):
         return self.core.investment_binding.bind('alice',{'mandate_id':mid,'collection':'holdings','mode':'dynamic','expected_revision':v['mandate']['current_revision'],'expected_generation':v['generation'],'expected_fact_version':self.core.investment.read('alice')['version'],'request_key':'bind-integrated'})
 
     def test_investment_change_reaches_review_and_delivery_without_duplicate(self):
-        self.scope=fixtures.QUOTE_SCOPE
+        fixtures.open_quotes(self)
         self.enable();self.holding(100);m=self.create();mid=m['mandate']['mandate_id'];self.core.tick();self.result('unmet');self.bind(mid);self.core.tick()
         self.holding(200);self.core.tick()
         db=self.core.store._connect()

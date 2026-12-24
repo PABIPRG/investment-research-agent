@@ -7,6 +7,7 @@ import { EntityTypeMark } from '../entities/EntityTypeMark.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import css from '../Query.module.css'
 import { mandateName } from '../business-model.js'
+import { mandateCode } from './model.js'
 import { sameRecovery, type RecoveryCommand } from './detail-model.js'
 import { MandateOverview } from './MandateOverview.js'
 import { MandateDetailSections } from './MandateDetailSections.js'
@@ -58,7 +59,7 @@ export function MandateDetail({ model }: { model: MandateController }) {
   const recovering = typeof confirm === 'object'
   const changed = recovering && !sameRecovery(current, confirm)
   const name = mandateName(current),
-    code = current.revision.scope.entity_id.split(':').at(-1)
+    code = mandateCode(current)
   const subject = code && /^\d{6}$/.test(code) && name !== code ? `${name}（${code}）` : name
   const edit = () => {
     setSection('overview')

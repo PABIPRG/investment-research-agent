@@ -80,7 +80,8 @@ export function useInvestment() {
     refreshing,
     refresh: () => {
       setRefreshing(true)
-      void refresh()
+      // The same invalidation refreshes both the facts and the mounted account snapshot once.
+      window.dispatchEvent(new Event('huohuo-investment-changed'))
     },
   }
 }

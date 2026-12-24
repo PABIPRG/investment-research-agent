@@ -2,6 +2,7 @@
 import json
 from ..contracts import Invalid,canonical,text
 from ..execution import Conflict,digest
+from ..index_quotes import is_index
 from ..research_partner.commands import MandateReviseRequest
 from ..research_partner.models import EventEnvelope
 from .collections import CollectionProvider
@@ -23,6 +24,8 @@ class InvestmentBinding:
                 if old['fingerprint']!=fingerprint:raise Conflict('请求标识冲突')
                 return json.loads(old['receipt'])
             view=self.core.get(principal,mid)
+            if is_index(view['revision']['scope']):
+                raise Invalid('指数点位提醒仅核对该指数，不能关联持仓或自选。')
             if view['mandate']['status']=='ended':raise Invalid('已结束委托不能绑定集合')
             if body['expected_revision']!=view['mandate']['current_revision'] or body['expected_generation']!=view['generation']:raise Conflict('委托版本已变化，请刷新')
             snap=CollectionProvider(self.investment,principal).read_snapshot(body['collection'])

@@ -5,7 +5,7 @@ type DeliveryReader = (
   seq: number,
   index: number,
   signal: AbortSignal,
-) => Promise<string | undefined>
+) => Promise<string | Response | undefined>
 export function createDeliverableDownload(
   address: string,
   token: string,
@@ -63,10 +63,12 @@ export function createDeliverableDownload(
           !/^\d+$/.test(seq) ||
           !/^\d+$/.test(index) ||
           !Number.isSafeInteger(Number(seq)) ||
-          Number(index) > 1
+          !Number.isSafeInteger(Number(index))
         )
           return fail(400, '下载链接无效')
         const path = await readDelivery(session, Number(seq), Number(index), request.signal)
+        if (path instanceof Response) return path
+        if (Number(index) > 1) return fail(404, '没有这份研究成果')
         const match = path?.match(/[/\\]\.huohuo-deliverables[/\\]([0-9a-f]{64})[/\\]([^/\\]+)$/)
         if (!match) return fail(404, '这条交付记录没有可下载的研究成果')
         id = match[1]
@@ -95,12 +97,19 @@ export function createDeliverableDownload(
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
       })
-      for (const name of ['Content-Type', 'Content-Disposition', 'X-Content-SHA256']) {
+      for (const name of [
+        'Content-Type',
+        'Content-Disposition',
+        'Content-Security-Policy',
+        'X-Content-SHA256',
+      ]) {
         const value = response.headers.get(name)
         if (value) headers.set(name, value)
       }
       return new Response(bytes, { headers })
-    } catch {
+    } catch (error) {
+      if ((error as { code?: string } | null)?.code === 'FS_SANDBOX_DENIED')
+        return fail(403, '本次访问需要工作区外文件授权')
       return fail(503, '下载未完成，请重试。')
     }
   }

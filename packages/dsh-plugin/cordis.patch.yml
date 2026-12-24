@@ -9,6 +9,33 @@
     compression: gzip
     compressionLevel: 1
     compressionThresholdBytes: 1024
+# DSH's full Git snapshot includes siblings if the workspace is a subdirectory.
+# Use its native file-tool diffs, scoped to this recorder only.
+- id: workspace-changes
+  isolate: { subprocess: huohuo-changes }
+- id: workspace-files
+  isolate: { fs: huohuo-preview }
+- id: session-controller
+  isolate: { fs: huohuo-media }
+- insert:
+    - id: huohuo-file-changes
+      name: '@pab-iprg/huohuo-dsh/files'
+      isolate: { subprocess: huohuo-changes }
+      config: { surface: changes }
+    - id: huohuo-file-access
+      name: '@pab-iprg/huohuo-dsh/files'
+      inject: [fs]
+      config: { surface: source }
+    - id: huohuo-file-preview
+      name: '@pab-iprg/huohuo-dsh/files'
+      isolate: { fs: huohuo-preview }
+      inject: [huohuoFiles]
+      config: { surface: preview }
+    - id: huohuo-file-media
+      name: '@pab-iprg/huohuo-dsh/files'
+      isolate: { fs: huohuo-media }
+      inject: [huohuoFiles]
+      config: { surface: media }
 - id: agent-preset-registry
   config:
     default: huohuo-dsh
@@ -24,7 +51,12 @@
   disabled: true
 - id: ui-open-in-app
   disabled: true
-# Huohuo chat guard blocks arbitrary FS read/grep; disable disk spill hints and rely on preset tool-result-pruner + compaction.
+# Restoring the document dock does not add a terminal to research sessions.
+- id: ui-sidebar-terminal
+  disabled: true
+- id: terminal-controller
+  disabled: true
+# The preset uses the tool-result pruner rather than model-visible spill paths.
 - id: spill-policy
   disabled: true
 - insert:
@@ -39,6 +71,26 @@
         name: 火火
         description: 在当前 DSH 的火火工作空间中使用研究、持仓与委托。
         plugins:
+          - id: huohuo-file-tools
+            name: cordis:group
+            group: true
+            isolate: { fs: true }
+            config:
+              - id: huohuo-file-scope
+                name: '@pab-iprg/huohuo-dsh/files'
+                inject: [huohuoFiles, tools, workingDirectory, sandboxPolicy, approval]
+                config: { surface: tools }
+              - id: fs-observation-policy
+                name: '@deepseek-ai/dsh-fs-observation-policy'
+              - id: tool-fs
+                name: '@deepseek-ai/dsh-tool-fs'
+                config: { readImage: false }
+              - id: huohuo-file-images
+                name: '@pab-iprg/huohuo-dsh/files'
+                inject: [fs, workingDirectory, systemPrompt, tools]
+                config: { surface: images }
+              - id: present
+                name: '@deepseek-ai/dsh-tool-present'
           - id: huohuo-dsh-agent
             name: '@pab-iprg/huohuo-dsh/agent'
           - id: huohuo-dsh-skill

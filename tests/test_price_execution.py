@@ -131,6 +131,7 @@ class PriceExecutionTests(unittest.TestCase):
         self.core.tick()
         self.assertEqual(self.core.notifications.list('alice')['items'], [])
         mid = m['mandate']['mandate_id']
+        self.assertEqual(self.core.get('alice', mid, summary=True)['monitoring']['state'], 'awaiting_quote')
         snapshot = self.core.get('alice', mid)['results'][0]['structured_result']['price_snapshot']
         self.assertEqual(snapshot['state'], 'unknown')
         self.assertIsNone(snapshot['price'])

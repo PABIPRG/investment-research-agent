@@ -1,3 +1,4 @@
+import { isIndexScope } from '../../index-alert.js'
 import { sourceName } from '../shared/evidence-display.js'
 import { time } from '../model.js'
 import { HistoryPage } from './HistoryPage.js'
@@ -89,16 +90,21 @@ export function MandateDetailSections({
             {(data) => <MandateEvidence current={data} />}
           </HistoryPage>
         </section>
-        <details className={detail.disclosureCard}>
-          <summary>研究时参考的持仓与自选</summary>
-          <div className={detail.disclosureBody}>
-            <HistoryPage current={current} section="facts">
-              {(data) => (
-                <InvestmentContext current={data} updated={() => model.setRefresh((n) => n + 1)} />
-              )}
-            </HistoryPage>
-          </div>
-        </details>
+        {!isIndexScope(current.revision.scope) && (
+          <details className={detail.disclosureCard}>
+            <summary>研究时参考的持仓与自选</summary>
+            <div className={detail.disclosureBody}>
+              <HistoryPage current={current} section="facts">
+                {(data) => (
+                  <InvestmentContext
+                    current={data}
+                    updated={() => model.setRefresh((n) => n + 1)}
+                  />
+                )}
+              </HistoryPage>
+            </div>
+          </details>
+        )}
       </div>
     )
   }

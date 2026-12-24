@@ -228,6 +228,8 @@ def dispatch(request):
     request = validate(request)
     op = request["operation"]
     if op == "quotes":
+        if request.get("asset_scope") == "index":
+            return fetch_quotes(request["codes"], indices=True)
         return fetch_quotes(request["codes"])
     if op == "scan":
         return fetch_scan(request)

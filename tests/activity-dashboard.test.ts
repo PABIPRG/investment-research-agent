@@ -39,6 +39,24 @@ test('等待确认与运行放主路径，未运行/完成进历史，未知状�
  assert.equal(grouped.attention.length,1);assert.equal(grouped.running.length,1)
  assert.equal(grouped.uncertain.length,1);assert.equal(grouped.history.length,2)
 })
+test('同一委托换指数后，动态中的旧执行和旧提醒不借用新指数的名称及目标', () => {
+  const changed = item({
+    mandate: { mandate_id: 'm', current_revision: 2, status: 'tracking' },
+    display_name: '创业板指',
+    revision: { goal: '创业板指跌至2800点', basis: {},
+      scope: { entity_id: 'INDEX:CHINEXT', exchange: 'SZSE', operation: 'market_quote' } },
+    activity_executions: [{ execution_id: 'x', mandate_revision: 1, status: 'succeeded', subject_label: '上证指数',
+      created_at: now, updated_at: now, result: { summary: '上证指数 3490 点' } }],
+  })
+  const events = dashboardEvents([changed], [{ ...notice, revision: 1, message_body: '上证指数 3490 点' }])
+  assert.equal(events.length, 2)
+  assert.equal(events.find((event) => event.kind === 'research')?.name, '上证指数')
+  for (const event of events) {
+    assert.doesNotMatch(event.name + event.title + event.source, /创业板指|2800/)
+    assert.match(event.source, /第 1 版/)
+    assert.match(event.summary, /上证指数/)
+  }
+})
 test('没有匹配委托仍保留提醒和回访标识，不补造研究摘要',()=>{
  const row=dashboardEvents([], [notice])[0]
  assert.equal(row.mandateId,'m');assert.equal(row.decisionId,'d')

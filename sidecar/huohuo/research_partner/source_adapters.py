@@ -67,9 +67,13 @@ def validate_profile_document(document, binding):
         raise Invalid('profile evidence observation time missing') from None
 
 
-def quote_session(now, calendar):
+def quote_session_date(now):
     from zoneinfo import ZoneInfo
     local=datetime.fromtimestamp(now,timezone.utc).astimezone(ZoneInfo('Asia/Shanghai'))
     minute=local.hour*60+local.minute
-    if local.weekday()>=5 or not (570<=minute<690 or 780<=minute<900):return False
-    return calendar.is_trading_day(local.date())
+    return local.date() if local.weekday()<5 and (570<=minute<690 or 780<=minute<900) else None
+
+
+def quote_session(now, calendar):
+    day = quote_session_date(now)
+    return calendar.is_trading_day(day) if day else False

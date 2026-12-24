@@ -36,7 +36,7 @@ export function apply(ctx: Context): void {
       assert.equal((await ctx.tools.execute({ name: sentinel.name, callId: ToolCallId('root'), arguments: {}, signal: new AbortController().signal })).isError, true)
       remove(); remove = a.ctx.tools.register(sentinel)
       assert.equal((await execute(a, sentinel.name, {})).isError, true); remove(); assert.equal(entered, false)
-      for (const name of ['bash', 'write', 'web_fetch', 'subagent', 'run_code']) assert.equal((await execute(a, name, {})).isError, true)
+      for (const name of ['bash', 'pwsh', 'web_fetch', 'subagent', 'run_code']) assert.equal((await execute(a, name, {})).isError, true)
       const data = (result: any) => { assert.equal(result.isError, false); return JSON.parse(result.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('')) }
       const args = { code: '600519', question: '无模型装配测试，不采集行情' }
       const first = data(await execute(a, 'submit_quote_research', args, 'same-call')).data

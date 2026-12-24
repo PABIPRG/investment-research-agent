@@ -17,6 +17,18 @@ test('纯价格委托无比较基准也显示继续检查，不提示重建基�
   assert.match(arrivalStatus(item).title, /未到价/)
   assert.equal(canRetryBaseline(item), false)
 })
+test('换指数或证券后，新版首页不沿用旧版命中和研究失败', () => {
+  for (const entity_id of ['INDEX:SSE:000001', 'SEC:CN:A:000001']) {
+    const item = view({
+      mandate: { status: 'tracking', current_revision: 2 },
+      revision: { scope: { operation: 'market_quote', entity_id } },
+      decisions: [{ condition_result: 'met', mandate_revision: 1 }],
+      executions: [{ status: 'failed', mandate_revision: 1, result: { error: '旧数据' } }],
+    })
+    assert.match(arrivalStatus(item).title, /等待核对/)
+    assert.doesNotMatch(arrivalStatus(item).detail, /旧数据/)
+  }
+})
 test('失败展示实际原因与历史成功保留，来源故障不冒充到价判断', () => {
   const failed = { status: 'failed', result: { error: '模型输出不符合研究结果 JSON 契约' } }
   const item = view({ executions: [failed, { status: 'succeeded' }] })

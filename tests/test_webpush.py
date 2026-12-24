@@ -31,7 +31,7 @@ class WebPushTests(unittest.TestCase):
                              'keys': {'p256dh': enc(key), 'auth': enc(b'fixture-auth-123')}}})
 
     def queue(self):
-        self.scope = fixtures.QUOTE_SCOPE
+        fixtures.open_quotes(self)
         n = self.core.notifications
         n.save('alice', {'expected_revision': 0, 'enabled': True, 'channels': ['app', 'webpush'],
                          'timezone': 'Asia/Shanghai', 'quiet_hours': None})

@@ -263,6 +263,7 @@ export function ProductRoot(props: ChatRuntime & Actions) {
       {mode === 'top' && showHistory && (
         <History history={history} close={() => setShowHistory(false)} />
       )}
+      {history.renameDialog}
     </div>
   )
 }

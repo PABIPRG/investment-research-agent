@@ -88,6 +88,8 @@ export const eventNames: Record<string, string> = {
   'execution.interrupted': '超时未完成，已标记中断',
   'execution.cancel': '你已取消',
   'execution.cancelled': '研究已取消',
+  'execution.intraday_deferred': '休市期间等待开盘',
+  'execution.quote_superseded': '原报价已过期，后续按新报价核对',
   'execution.retry': '你已要求重试，重新排队',
 }
 export const internalEvents = new Set(['model.admission'])

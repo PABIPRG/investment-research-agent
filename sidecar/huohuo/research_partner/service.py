@@ -161,9 +161,13 @@ class MandateService:
 
     # ── 内部实现 ────────────────────────────────────────────────────
 
+    def validate_create(self, ctx: RequestContext, request: MandateCreateRequest) -> ContactPolicy:
+        ctx.require("mandate:write")
+        return _validate_contact_policy(request.contact_policy)
+
     def _create(self, ctx: RequestContext, request: MandateCreateRequest) -> dict:
         at = self._now()
-        policy = _validate_contact_policy(request.contact_policy)
+        policy = self.validate_create(ctx, request)
         mandate_id = f"MND_{secrets.token_hex(16)}"
         triggers = [
             item.model_dump(mode="json", exclude_none=True) for item in request.triggers

@@ -13,9 +13,9 @@ from huohuo.research_partner.market_sources import quote_price_usable
 QUOTE = 'https://push2.eastmoney.com/api/qt/ulist.np/get'
 DELAY = 'https://push2delay.eastmoney.com/api/qt/ulist.np/get'
 PARAMS = {'secids': '1.600879', 'fltt': '2', 'invt': '2',
-          'fields': 'f2,f3,f5,f6,f8,f10,f12,f14,f18,f124'}
+          'fields': 'f2,f3,f5,f6,f8,f10,f12,f13,f14,f18,f124'}
 LOCATION = requests.Request('GET', DELAY, params=PARAMS).prepare().url
-ROW = {'f12': '600879', 'f14': '航天电子', 'f2': 13.56, 'f18': 13,
+ROW = {'f12': '600879', 'f13': 1, 'f14': '航天电子', 'f2': 13.56, 'f18': 13,
        'f3': 4.3077, 'f5': 1499936, 'f6': 2071514217, 'f8': 5.5, 'f10': 1.2,
        'f124': 1794209699}
 
@@ -41,6 +41,11 @@ class Response:
 
 
 class SourceDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        # 诊断断言扫描整份返回值。固定采集时间，避免随机微秒包含 429 或 302。
+        for module in ('quotes', 'contracts'):
+            self.enterContext(patch(f'huohuo.market.{module}.utc_now', return_value='2026-11-09T08:00:00+00:00'))
+
     def test_quote_fallback_hides_transport_failures_from_user_result(self):
         from huohuo.market.quotes import parse_eastmoney
         row = dict(parse_eastmoney(ROW), source='sina', volume_ratio=None, turnover=None)
@@ -70,6 +75,7 @@ class SourceDiagnosticsTests(unittest.TestCase):
         self.assertEqual(get.call_args.kwargs['params'], PARAMS)
         self.assertFalse(get.call_args.kwargs['allow_redirects'])
         self.assertTrue(rows[0]['delayed'])
+        self.assertEqual(rows[0]['instrument_key'], 'SSE:600879')
         self.assertEqual(rows[0]['source'], 'eastmoney_delayed')
         self.assertEqual(rows[0]['source_url'], DELAY)
         self.assertEqual(rows[0]['price'], 13.56)

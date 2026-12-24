@@ -2,6 +2,7 @@ export interface ActivityRecord {
   kind?: 'mandate' | 'strategy_signal' | 'evolution_preview' | 'evolution_applied'
   decision_id: string
   mandate_id: string
+  revision?: number
   signal_id?: string
   strategy_id?: string
   preview_token?: string

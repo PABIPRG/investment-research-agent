@@ -65,6 +65,19 @@ const toolTitles: Record<string, string> = {
   confirm_research_entities: '确认研究对象',
 }
 const nativeTools = [
+  { name: 'read', title: '读取文件', description: '读取工作区文本，支持按行查看。' },
+  { name: 'read_image', title: '查看图片', description: '使用支持图片的模型查看本地图片。' },
+  {
+    name: 'write',
+    title: '写入文件',
+    description: '在工作区生成或更新文本文件，可自定义 HTML、SVG 等格式。',
+  },
+  { name: 'edit', title: '编辑文件', description: '在已读取的文本中精确替换指定内容。' },
+  {
+    name: 'present',
+    title: '交付文件',
+    description: '把已有文件显示为可下载的文件卡片，支持 DSH 原生预览。',
+  },
   {
     name: 'skill',
     title: '加载 Skill',

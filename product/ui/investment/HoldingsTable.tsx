@@ -6,7 +6,8 @@ import panel from '../shared/Panel.module.css'
 import css from '../Investment.module.css'
 import { holdingCost, money, recordedName, securityName } from '../business-model.js'
 import type { MandateView } from '../mandates/model.js'
-import { accountAmount } from './account-model.js'
+import { accountAmount, holdingQuote } from './account-model.js'
+import { useText } from '../i18n/useText.js'
 import { EyeToggle } from './EyeToggle.js'
 import { useAccount } from './useAccount.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
@@ -27,22 +28,12 @@ import {
 const holdingCols: ColKind[] = [
   'medium',
   'compact',
-  'narrow',
+  'metric',
   'narrow',
   'status',
   'metric',
   'wide',
   'actions',
-]
-const holdingsFields = [
-  '证券',
-  '数量 / 成本',
-  '现价 / 涨跌',
-  '市值 / 占比',
-  '浮盈 / 收益率',
-  '来源 / 确认时间',
-  '研究关联',
-  '操作',
 ]
 export function HoldingsTable({
   facts,
@@ -63,6 +54,17 @@ export function HoldingsTable({
   visit?: (mandate: string) => void
   toolbar?: ReactNode
 }) {
+  const t = useText()
+  const holdingsFields = [
+    '证券',
+    '数量 / 成本',
+    t('quote.heading'),
+    '市值 / 占比',
+    '浮盈 / 收益率',
+    '来源 / 确认时间',
+    '研究关联',
+    '操作',
+  ]
   const search = (x: { ticker: string; name?: string; display_name?: string | null }) =>
     `${x.ticker} ${x.display_name || x.name || ''}`
       .toLowerCase()
@@ -77,8 +79,25 @@ export function HoldingsTable({
     trades = facts.trades.filter((t) => search({ ...t, name: recordedName(facts, t.ticker) }))
   const begin = (kind: 'holding' | 'trade' | 'revision', position?: Position, trade?: Trade) =>
     edit({ kind, position, trade })
-  const { account, error: accountError, loading: accountLoading } = useAccount()
+  const { account: snapshot, error: accountError, loading: accountLoading } = useAccount()
+  const account = snapshot?.fact_version === facts.version && !accountError ? snapshot : undefined
   const [hidden] = useHideAmount()
+  const quoteCell = (position: Position) => {
+    const quote = holdingQuote(position, facts.version, snapshot, accountError, t)
+    return (
+      <td data-label={holdingsFields[2]}>
+        {hidden ? (
+          MASK
+        ) : (
+          <span className={css.quote}>
+            <span>{quote.price}</span>
+            {quote.change && <span data-direction={quote.direction}>{quote.change}</span>}
+          </span>
+        )}
+        <small data-stale={quote.stale || undefined}>{quote.status}</small>
+      </td>
+    )
+  }
   const amount = (key: 'market_value' | 'daily_pnl') =>
     hidden ? (
       MASK
@@ -197,9 +216,7 @@ export function HoldingsTable({
                     {hidden ? MASK : `${fmt(p.quantity)} ${quantityUnit(p)}`}
                     <small>{hidden ? MASK : `${money(p.cost_price)} 元/${quantityUnit(p)}`}</small>
                   </td>
-                  <td data-label={holdingsFields[2]}>
-                    —<small>暂无报价</small>
-                  </td>
+                  {quoteCell(p)}
                   <td data-label={holdingsFields[3]}>
                     —<small>—</small>
                   </td>

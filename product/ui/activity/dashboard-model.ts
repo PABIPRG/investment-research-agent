@@ -39,8 +39,12 @@ export function dashboardEvents(
 ) {
   const events: Change[] = []
   for (const item of mandates) {
-    const name = mandateName(item)
     for (const execution of item.activity_executions ?? item.executions) {
+      const revision = execution.mandate_revision
+      const name =
+        revision && revision !== item.mandate.current_revision
+          ? ('subject_label' in execution && execution.subject_label) || `第 ${revision} 版约定`
+          : mandateName(item)
       const succeeded = execution.status === 'succeeded' && !!execution.result?.summary
       const failed = ['failed', 'interrupted'].includes(execution.status)
       if (!succeeded && !failed) continue
@@ -123,7 +127,11 @@ export function dashboardEvents(
   for (const rows of grouped.values()) {
     const row = rows[0]
     const item = mandates.find((m) => m.mandate.mandate_id === row.mandate_id)
-    const name = item ? mandateName(item) : '相关委托暂未读取'
+    const previous =
+      item && row.revision && row.revision !== item.mandate.current_revision
+        ? `第 ${row.revision} 版约定`
+        : undefined
+    const name = previous || (item ? mandateName(item) : '相关委托暂未读取')
     const times = rows
       .map((r) => savedTime(r.updated_at ?? r.created_at))
       .filter((n): n is number => n !== undefined)
@@ -131,7 +139,7 @@ export function dashboardEvents(
       id: `decision:${row.mandate_id}:${row.decision_id}`,
       kind: 'reminder',
       name,
-      source: item?.revision.goal || name,
+      source: previous || item?.revision.goal || name,
       title:
         row.message_title ||
         `${name}：${row.reason_code === 'due_reminder' ? '按约到期提醒' : '已保存提醒记录'}`,
@@ -167,6 +175,12 @@ export function mandateAttention(items: readonly MandateView[]): Attention[] {
       if (!['tracking', 'pending_requirements'].includes(item.mandate.status)) return []
       const pending = item.mandate.status === 'pending_requirements'
       const execution = item.executions[0]
+      if (
+        !pending &&
+        execution?.mandate_revision &&
+        execution.mandate_revision !== item.mandate.current_revision
+      )
+        return []
       if (!pending && !['failed', 'interrupted'].includes(execution?.status ?? '')) return []
       return [
         {

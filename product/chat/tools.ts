@@ -33,7 +33,7 @@ import { deliveryRecorder } from './deliverable-events.js'
 
 export const chatToolNames = ['submit_quote_research', 'list_research', 'get_research', 'research_events',
   'research_evidence', 'cancel_research', 'retry_research', ...mandateToolNames, ...tTradeToolNames, ...researchToolNames, ...researchReviewToolNames, ...investmentToolNames, ...riskToolNames, ...personalizationToolNames, ...positionRiskToolNames, ...notificationToolNames, ...navigationToolNames, ...strategyToolNames, ...marketToolNames, ...dataSourceToolNames, ...industryChainToolNames, ...transferToolNames, ...deliverableToolNames]
-export const nativeChatToolNames = ['ask_user_question', 'skill']
+export const nativeChatToolNames = ['ask_user_question', 'skill', 'read', 'read_image', 'write', 'edit', 'present']
 export const allowedChatToolNames = [...chatToolNames, ...nativeChatToolNames, entityToolName]
 export const inject = ['tools', 'skills', 'systemPrompt', 'sessionProjections']
 const idSchema = { type: 'string', description: 'API 返回的 execution_id' }

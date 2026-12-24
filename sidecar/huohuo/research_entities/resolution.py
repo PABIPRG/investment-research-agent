@@ -80,13 +80,30 @@ def resolve(query, catalog=None, prior=(), mention_texts=None):
     for m in mentions:
         local=context
         # 同一句显式区分公司和股票时，按提及后的类型词保留两个身份。
-        qualifier=re.match(r'^\s*(?:的\s*)?(股票|证券|公司)',query[m.end_offset:])
+        qualifier=re.match(r'^\s*(?:的\s*)?(股票|股价|证券|公司|指数基金|基金|ETF)',query[m.end_offset:], re.I)
         suffix=qualifier.group(1) if qualifier else None
-        if suffix in ('股票','证券'):
+        if suffix in ('股票','股价','证券'):
             local=Context(['QUOTE_CHECK'],['ENTITY_01_01'],context.portfolio_members)
         elif suffix=='公司':
             local=Context([],['ENTITY_02_01'],context.portfolio_members)
-        resolved.append(disambiguator.resolve(m,retriever.retrieve(m),local))
+        elif suffix:
+            local=Context([],['ENTITY_01_02'],context.portfolio_members)
+        candidates = retriever.retrieve(m)
+        # 同码股票的旧确认不能替代这次明确的指数请求。普通代码查询仍由用户消歧。
+        numeric_code = re.fullmatch(r'\d{6}(?:\.(?:SH|SZ))?', m.raw_text, re.I)
+        if numeric_code or (suffix and any(c.entity_type_code == 'ENTITY_01_03' for c in candidates)):
+            after = query[m.end_offset:]
+            explicit_index = not suffix and (re.match(r'^\s*(?:的\s*)?(?:指数(?!基金)|点位)', after)
+                              or re.search(r'指数\s*$', query[:m.start_offset])
+                              or (len(mentions) == 1 and not re.search(r'股票|证券|公司|基金|ETF|股价', query, re.I)
+                                  and re.search(r'\d{3,}(?:\.\d+)?\s*点(?!钟)', after)))
+            if explicit_index or suffix:
+                allowed = ('ENTITY_01_03',) if explicit_index else (
+                    ('ENTITY_01_01', 'ENTITY_02_01') if suffix in ('股票','股价','证券','公司')
+                    else ('ENTITY_01_02',))
+                candidates = [c for c in candidates if c.entity_type_code in allowed]
+                m = m.model_copy(update={'candidate_entity_ids':[c.entity_id for c in candidates]})
+        resolved.append(disambiguator.resolve(m,candidates,local))
     mentions=resolved
     for m in mentions:
         if m.resolution_status!='ambiguous' or any(w in query for w in ('公司','股票','证券','指数','基金')):continue

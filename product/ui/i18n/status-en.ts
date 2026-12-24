@@ -1,10 +1,25 @@
 export default {
+  'arrival.marketClosed': 'Waiting for market open',
+  'arrival.marketClosedDetail':
+    'Quote checks pause outside trading hours and resume when the market opens.',
+  'arrival.calendarUnavailable': 'Trading hours unconfirmed',
+  'arrival.calendarUnavailableDetail':
+    'Your task is saved. Huohuo will check whether the market is open when the trading calendar is available.',
+  'arrival.awaitingQuote': 'Waiting for a fresh quote',
+  'arrival.awaitingQuoteDetail':
+    'The latest quote is missing or out of date. Huohuo will check the alert condition again during trading hours.',
   'arrival.needsScope': 'This task needs more details',
   'arrival.needsScopeDetail': 'Review the saved agreement for missing details.',
   'arrival.scopeAction': 'View missing details',
   'arrival.riskTriggered': 'Position risk target reached',
   'arrival.riskCheck': 'Review the position risk plan',
   'arrival.priceTracking': 'Tracking the agreed price condition',
+  'arrival.indexUnmet': 'Index level not yet reached',
+  'arrival.indexMet': 'Index level reached',
+  'arrival.indexUnknown': 'Waiting to verify the index level',
+  'arrival.indexDetail':
+    'Checks use valid market-hours quotes. The first match triggers an alert. A continuing match does not repeat it.',
+  'arrival.indexAction': 'View index evidence and alert history',
   'arrival.riskDone':
     'This target has triggered and will not notify again. Check delivery records, or re-enable monitoring to continue.',
   'arrival.riskReview':
@@ -70,6 +85,15 @@ export default {
   'account.estimated': 'Estimated from recorded holdings and latest quotes',
   'account.noHoldings': 'No holdings',
   'account.adjusted': 'Holdings adjusted today; daily P&L resumes tomorrow',
+  'quote.heading': 'Price / Change',
+  'quote.loading': 'Loading quote',
+  'quote.failed': 'Quote failed',
+  'quote.sync': 'Holdings out of sync',
+  'quote.limit': 'Quote limit exceeded',
+  'quote.missing': 'No quote',
+  'quote.unmatched': 'Security mismatch',
+  'quote.noClose': 'No prior close',
+  'quote.stale': 'Stale · {time}',
   'failure.noStart': 'This response could not start',
   'failure.noCredential':
     'No model API key was available. Check the provider under Settings → Models, then resend your question.',

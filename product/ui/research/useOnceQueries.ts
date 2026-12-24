@@ -25,7 +25,10 @@ export function useOnceQueries(enabled: boolean, headingRef: RefObject<HTMLHeadi
         ])
           if (x.name && x.name !== x.ticker) result[x.ticker] = x.name
         for (const x of m?.items || [])
-          if (x.revision.basis?.entity_confirmation?.label)
+          if (
+            x.revision.basis?.entity_confirmation?.label &&
+            !x.revision.scope.entity_id.startsWith('INDEX:')
+          )
             result[x.revision.scope.entity_id.split(':').at(-1)] = mandateName(x)
         setNames(result)
       })
@@ -36,7 +39,11 @@ export function useOnceQueries(enabled: boolean, headingRef: RefObject<HTMLHeadi
   const [filter, setFilter] = useState('all')
   const [cursors, setCursors] = useState<string[]>([])
   const before = cursors.at(-1)
-  const query = { ...(filter === 'all' ? {} : { status: filter }), ...(before ? { before } : {}) }
+  const query = {
+    category: 'once' as const,
+    ...(filter === 'all' ? {} : { status: filter }),
+    ...(before ? { before } : {}),
+  }
   const key = JSON.stringify(query)
   const snapshot = useSnapshot(
     `once:${key}`,

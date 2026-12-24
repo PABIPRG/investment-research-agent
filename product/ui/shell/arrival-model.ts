@@ -1,7 +1,8 @@
 import { text, type UiText } from '../i18n/runtime.js'
-import { nextTrigger } from '../mandates/triggers.js'
+import { intradayProgress, nextTrigger } from '../mandates/triggers.js'
 import type { MandateView } from '../mandates/model.js'
-import { sourceReason } from '../mandates/model.js'
+import { sourceProblem } from '../mandates/model.js'
+import { isIndexScope } from '../../index-alert.js'
 export function canRetryBaseline(item: MandateView) {
   return (
     item.requires_comparison_baseline !== false &&
@@ -18,6 +19,14 @@ export function arrivalStatus(item: MandateView, t: UiText = text) {
       title: t('arrival.needsScope'),
       detail: t('arrival.needsScopeDetail'),
       action: t('arrival.scopeAction'),
+    }
+  const monitoring = intradayProgress(item, t)
+  if (monitoring)
+    return {
+      priority: monitoring.attention ? 2 : 5,
+      title: monitoring.title,
+      detail: monitoring.detail,
+      action: t('arrival.progressAction'),
     }
   if (item.position_risk) {
     const p = item.position_risk
@@ -38,7 +47,12 @@ export function arrivalStatus(item: MandateView, t: UiText = text) {
       action: t('arrival.riskAction'),
     }
   }
-  if (item.executions[0]?.status === 'failed')
+  const latest = item.executions[0]
+  if (
+    latest?.status === 'failed' &&
+    (item.execution_mode !== 'program_price' ||
+      latest.mandate_revision === item.mandate.current_revision)
+  )
     return {
       priority: 1,
       title: t('arrival.failed'),
@@ -49,15 +63,32 @@ export function arrivalStatus(item: MandateView, t: UiText = text) {
           : t('arrival.recordsKept')),
       action: t('arrival.researchAction'),
     }
-  if (item.source_check && item.source_check.status !== 'ok')
+  const problem = sourceProblem(item)
+  if (problem)
     return {
       priority: 2,
       title: t('arrival.sourceFailed'),
-      detail: sourceReason(item.source_check.detail),
+      detail: problem,
       action: t('arrival.sourceAction'),
     }
   if (item.execution_mode === 'program_price') {
-    const condition = item.decisions?.[0]?.condition_result
+    const last = item.decisions?.[0]
+    const condition =
+      last?.mandate_revision === item.mandate.current_revision ? last?.condition_result : undefined
+    if (isIndexScope(item.revision?.scope)) {
+      const state = condition
+      return {
+        priority: state === 'met' ? 1 : 4,
+        title:
+          state === 'met'
+            ? t('arrival.indexMet')
+            : state === 'unmet'
+              ? t('arrival.indexUnmet')
+              : t('arrival.indexUnknown'),
+        detail: t('arrival.indexDetail'),
+        action: t('arrival.indexAction'),
+      }
+    }
     return {
       priority: condition === 'met' ? 1 : 4,
       title:

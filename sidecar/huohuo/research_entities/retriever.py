@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from .models import EntityCandidate, EntityMention
+from ..index_quotes import BY_ENTITY
 from .normalizer import is_six_digit_code, normalize_name, qualified_security_code, infer_exchange
 
 
@@ -76,6 +77,9 @@ class CandidateRetriever:
                 entity = self.repository.get(candidate.entity_id)
                 if entity is None:return False
                 exchange=entity.identifiers.get('exchange') or entity.attributes.get('exchange')
+                index = BY_ENTITY.get(candidate.entity_id)
+                if index and entity.identifiers.get('index_code') == index.code:
+                    exchange = index.exchange
                 if not exchange and candidate.entity_type_code in {'ENTITY_01_01','ENTITY_02_01'}:
                     exchange=infer_exchange(entity.identifiers.get('security_code',''))
                 return {'SSE':'SH','SZSE':'SZ','BSE':'BJ'}.get(exchange,exchange)==qualified[1]

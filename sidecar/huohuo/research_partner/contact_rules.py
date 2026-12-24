@@ -1,7 +1,9 @@
 """将用户确认的有界条件编译成正式联系策略；备注不参与执行。"""
 import math
 import re
+import sys
 from ..contracts import Invalid
+from ..index_quotes import POINT_DIRECTIONS, index_for, is_index, point_text
 
 METRICS = {
     'price': ('价格', 'CNY/share'), 'pct_change': ('涨跌幅', '%'),
@@ -11,6 +13,22 @@ METRICS = {
     'rsi_14': ('RSI(14)', 'index'), 'macd_hist': ('MACD 柱', 'CNY/share'),
 }
 OPERATIONS = {'condition', 'scheduled_delivery', 'periodic_check', 'due_reminder'}
+
+
+def is_point_rule(mode, notify, condition):
+    if mode != 'condition' or notify != 'transition' or not isinstance(condition, dict):
+        return False
+    value = condition.get('threshold')
+    return (condition.get('type') == 'numeric' and condition.get('metric') == 'price'
+            and condition.get('operator') in ('>', '>=', '<', '<=')
+            and type(value) in (int, float) and 0 < value <= sys.float_info.max)
+
+
+def index_policy_valid(scope, policy):
+    condition = policy.get('condition')
+    return (index_for(scope) is not None and not policy.get('schedule')
+            and is_point_rule(policy.get('mode'), policy.get('notify_on'), condition)
+            and condition.get('unit') == 'point' and condition.get('method_version') == 'market_v1')
 
 
 def compile_rule(rule, scope, channels):
@@ -23,6 +41,8 @@ def compile_rule(rule, scope, channels):
         raise Invalid('请选择条件联系、定时交付、周期检查或到期提醒')
     policy = {'mode': mode, 'channels': channels, 'max_retries': 0}
     notify = rule.get('notify_on', 'transition')
+    if is_index(scope) and (not index_for(scope) or not is_point_rule(mode, notify, rule.get('condition'))):
+        raise Invalid('指数点位提醒只支持一个正数点位和高于、不低于、低于或不高于条件。首次满足时提醒，持续满足不重复。')
     if notify not in {'transition', 'first_entry', 'reentry', 'level'}:
         raise Invalid('提醒时机无效')
     minutes = rule.get('cooldown_minutes', 60)
@@ -59,6 +79,8 @@ def compile_condition(value, scope, depth=0, budget=None):
     if depth > 4 or budget[0] < 0 or not isinstance(value, dict):
         raise Invalid('条件过于复杂或缺少条件')
     kind = value.get('type')
+    if is_index(scope) and (not index_for(scope) or not is_point_rule('condition', 'transition', value)):
+        raise Invalid('指数点位只能设置单个正数点位及比较方向')
     if kind in {'all', 'any'}:
         children = value.get('conditions')
         if set(value) != {'type', 'conditions'} or not isinstance(children, list) or not 1 <= len(children) <= 8:
@@ -88,11 +110,15 @@ def compile_condition(value, scope, depth=0, budget=None):
     threshold = value['threshold']
     if type(threshold) not in (int, float) or not math.isfinite(threshold):
         raise Invalid('阈值必须是有限数值')
+    if is_index(scope):
+        # 条件摘要含指数身份。换指数时重新判断，改备注仍沿用原状态和冷却。
+        return dict(value, unit='point', method_version='market_v1',
+                    basis_ref='user_confirmed_contact_rule:' + scope['entity_id'])
     return dict(value, unit=METRICS[metric][1], method_version='quote_snapshot_v1' if scope['operation']=='quote_snapshot' else 'market_v1',
                 basis_ref='用户明确约定' if scope['operation']=='quote_snapshot' else 'user_confirmed_contact_rule')
 
 
-def readable_rule(rule):
+def readable_rule(rule, scope=None):
     """供详情直接读；原始条件仍在正式 revision 中可审计。"""
     if not rule:
         return '有证据的重要变化时联系'
@@ -108,6 +134,9 @@ def readable_rule(rule):
             return '不满足（' + describe(c['condition']) + '）'
         if c.get('type') != 'numeric' or c.get('metric') not in METRICS:
             return '已保存的高级条件（' + str(c.get('type', '未知')) + '）'
+        if c['metric'] == 'price' and (c.get('unit') == 'point' or is_index(scope)):
+            direction = POINT_DIRECTIONS.get(c['operator'], c['operator'])
+            return f"指数点位{direction} {point_text(c['threshold'])} 点"
         return f"{METRICS[c['metric']][0]} {c['operator']} {c['threshold']} {METRICS[c['metric']][1]}"
     condition = ' · '+describe(rule['condition']) if rule.get('condition') else ''
     frequency = '每个交易日' if rule.get('trading_days_only') else '每日'
@@ -123,7 +152,8 @@ def normalize_contact_input(body):
     if not isinstance(value,dict):raise Invalid('联系条件须为对象')
     condition={'type':'semantic',**value}
     unit=condition.pop('unit',None)
-    if unit is not None and (condition.get('metric') not in METRICS or unit!=METRICS[condition['metric']][1]):raise Invalid('条件单位与指标不一致')
+    expected = 'point' if is_index(body.get('scope')) else METRICS.get(condition.get('metric'), (None, None))[1]
+    if unit is not None and unit != expected:raise Invalid('条件单位与指标不一致')
     compatible={k:v for k,v in body.items() if k!='contact_condition'}
     if compatible.get('reminder_time','absent') is None:compatible.pop('reminder_time')
     return {**compatible,'contact_rule':{'mode':'condition','condition':condition}}

@@ -8,6 +8,9 @@ import {
   sameRecovery,
 } from '../product/ui/mandates/detail-model.js'
 import type { MandateView } from '../product/ui/mandates/model.js'
+import { followupProgress } from '../product/ui/activity/followup.js'
+import { arrivalStatus } from '../product/ui/shell/arrival-model.js'
+import { uiDictionaries } from '../product/ui/i18n/runtime.js'
 const base = {
   mandate: { mandate_id: 'MND_fixture', status: 'tracking', current_revision: 2 },
   revision: {
@@ -39,6 +42,60 @@ const execution = (revision?: number, status = 'failed') => ({
   current_attempt: null,
   result: { error: '原始长错误：不确定任务是否创建。' },
 })
+function intradayView(state: string): MandateView {
+  return {
+    ...base,
+    revision: {
+      ...base.revision,
+      scope: { ...base.revision.scope, operation: 'market_quote' },
+      contact_policy: { mode: 'condition' },
+    },
+    monitoring: { enabled: true, state, detail: '开市后每分钟检查行情' },
+    executions: [execution(2, 'queued')],
+  } as MandateView
+}
+
+test('等待开盘和行情异常优先于排队，委托详情、首页和动态保留同一真实状态', () => {
+  for (const [state, title, kind] of [
+    ['waiting_open', '等待开盘', 'waiting'],
+    ['calendar_unavailable', '暂无法确认交易时段', 'attention'],
+    ['awaiting_quote', '行情待更新', 'attention'],
+  ]) {
+    const item = intradayView(state)
+    assert.equal(detailProgress(item).title, title)
+    assert.equal(detailProgress(item).latest?.execution_id, 'fixture')
+    assert.equal(arrivalStatus(item).title, title)
+    const [activity] = followupProgress([item])
+    assert.equal(activity.kind, kind)
+    assert.ok(activity.detail.includes(title))
+  }
+  const item = intradayView('waiting_open')
+  assert.equal(
+    arrivalStatus(item, (key) => uiDictionaries.en[key]).title,
+    'Waiting for market open',
+  )
+  item.executions = [execution(2, 'failed')]
+  assert.equal(detailProgress(item).title, '等待开盘')
+  assert.equal(detailProgress(item).latest?.result?.error, execution().result.error)
+})
+
+test('恢复、暂停和实际在途状态不会沿用等待提示，正在采集也不报错', () => {
+  const item = intradayView('waiting_open')
+  item.executions = [execution(2, 'running')]
+  assert.equal(detailProgress(item).title, '正在处理这次委托')
+  assert.equal(followupProgress([item])[0].kind, 'running')
+  item.mandate = { ...item.mandate, status: 'paused' }
+  item.executions = []
+  assert.notEqual(detailProgress(item).title, '等待开盘')
+  const open = intradayView('open')
+  open.source_check = { status: 'collecting', detail: '正在采集' }
+  assert.equal(detailProgress(open).title, '正在等待处理')
+  assert.equal(followupProgress([open])[0].kind, 'queued')
+  open.executions = []
+  assert.equal(followupProgress([open])[0].kind, 'waiting')
+  assert.notEqual(arrivalStatus(open).title, uiDictionaries.zh['arrival.sourceFailed'])
+})
+
 test('旧约定的失败不能充当当前约定的进展，也不能开放重试入口', () => {
   const progress = detailProgress({ ...base, executions: [execution(1)] })
   assert.equal(progress.latest, undefined)

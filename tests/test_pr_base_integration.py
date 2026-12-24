@@ -62,14 +62,16 @@ class BaseIntegrationTests(unittest.TestCase):
         from zoneinfo import ZoneInfo
         self.scope=fixtures.QUOTE_SCOPE
         self.repo.clock=lambda:datetime(2026,10,26,10,tzinfo=ZoneInfo('Asia/Shanghai')).timestamp()
-        self.create()
+        mid = self.create()['mandate']['mandate_id']
         def forbidden(_):raise AssertionError('不得在假日或日历未知时采集')
         self.core.service.calendar=SimpleNamespace(is_trading_day=lambda _:False)
         self.assertFalse(self.core.sources.discover(forbidden)['checked'])
+        self.assertEqual(self.core.get('alice', mid)['monitoring']['state'], 'waiting_open')
         self.core.service.calendar=None
         self.assertFalse(self.core.sources.discover(forbidden)['checked'])
-        row=self.core.store._connect().execute('SELECT status FROM source_checks').fetchone()
-        self.assertEqual(row[0],'unavailable')
+        self.assertEqual(self.core.get('alice', mid)['monitoring']['state'], 'calendar_unavailable')
+        # 没有发起报价，不占用日历恢复后的 15 分钟检查间隔。
+        self.assertIsNone(self.core.store._connect().execute('SELECT status FROM source_checks').fetchone())
 
     def test_legacy_null_resets_condition_and_can_cancel_old_reminder(self):
         self.scope=fixtures.QUOTE_SCOPE

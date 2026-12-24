@@ -141,7 +141,7 @@ export function renderEvidence(
   let body: string
   if (quote) {
     body = price
-      ? `<p class="quote">${escape(price)} <span class="unit">${priceUnit === 'CNY/share' ? '元/股' : '单位待核对'}</span></p>`
+      ? `<p class="quote">${escape(price)} <span class="unit">${priceUnit === 'point' ? '点' : priceUnit === 'CNY/share' ? '元/股' : '单位待核对'}</span></p>`
       : '<p>当次没有留存可用报价。</p>'
     body += `<p class="quiet">${row.stale === true ? '该报价当时已过期。' : '这是当次留存的报价。'}${collectedAt ? `采集于 ${escape(collectedAt)}。` : ''}</p>`
   } else if (excerpt && excerpt !== record.label) {

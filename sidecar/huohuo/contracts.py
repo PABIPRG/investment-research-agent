@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import re
 
+from .index_quotes import index_for, is_index
+
 
 class Invalid(ValueError):
     pass
@@ -25,6 +27,10 @@ def scope(value):
     if not isinstance(value, dict) or set(value) != keys:
         raise Invalid("scope requires entity_id, exchange and operation")
     entity = value["entity_id"]
+    if is_index(value):
+        if not index_for(value):
+            raise Invalid("请核对指数和市场。盘中点位提醒目前支持上证指数、深证成指、创业板指和沪深300，未替换为其他标的。")
+        return dict(value)
     if not isinstance(entity, str) or not re.fullmatch(r"(SEC:CN:A|FUND:CN):[0-9]{6}", entity):
         raise Invalid("unsupported entity_id")
     code = entity.rsplit(":", 1)[1]

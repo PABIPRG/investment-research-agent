@@ -75,6 +75,20 @@
   font-size: 0.8571rem;
   font-variant-numeric: tabular-nums;
 }
+.quote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.quote [data-direction='rise'] {
+  color: var(--hh-rise);
+}
+.quote [data-direction='fall'] {
+  color: var(--hh-fall);
+}
+.page small[data-stale] {
+  color: var(--hh-warning);
+}
 .searchBox {
   display: flex;
   align-items: center;
