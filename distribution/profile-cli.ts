@@ -31,22 +31,17 @@ async function main([command, ...args]: string[]) {
   const json = (file: string) => JSON.parse(readFileSync(join(import.meta.dirname, file), 'utf8'))
   const pkg = json('package.json')
   const component = json('component-release.json')
-  if (
-    pkg.name !== name ||
-    pkg.version !== component.version ||
-    typeof pkg.engines?.dsh !== 'string' ||
-    !pkg.engines.dsh.trim()
-  )
+  if (pkg.name !== name || pkg.version !== component.version)
     throw Error('火火安装包不完整，请重新获取安装包。')
   const options = {
     home: resolveDshHome(),
-    release: { version: pkg.version, dsh: pkg.engines.dsh, id: component.id },
+    release: { version: pkg.version, dsh: pkg.engines?.dsh, id: component.id },
     tarball,
+    report: (message: string) => console.log(message),
   }
   if (command === 'migrate') {
     const result = await migrateProfile({
       ...options,
-      report: (message) => console.log(message),
       confirm: async (version) => {
         console.log('检测到 web 中的火火 ' + version + '。请先停止使用此 DSH_HOME 的所有进程。')
         console.log('本次 DSH 数据目录为 ' + JSON.stringify(options.home))

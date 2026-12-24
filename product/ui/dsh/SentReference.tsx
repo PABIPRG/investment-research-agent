@@ -4,9 +4,12 @@ import type { DshUiContext } from '../dsh-face.js'
 import css from '../references/References.module.css'
 import { previewSelection } from '../references/selection-context.js'
 export function installSentReferences(ctx: DshUiContext) {
+  // Older hosts display sent references as ordinary message text.
+  const { userText } = ctx.uiConversation
+  if (typeof userText?.register !== 'function') return
   ctx.effect(
     () =>
-      ctx.uiConversation.userText.register({
+      userText.register({
         id: 'huohuo-mandate',
         order: 5,
         match: (text: string, from: number) => {
@@ -25,7 +28,7 @@ export function installSentReferences(ctx: DshUiContext) {
   )
   ctx.effect(
     () =>
-      ctx.uiConversation.userText.register({
+      userText.register({
         id: 'huohuo-selection',
         order: 6,
         match: (text: string, from: number) => {

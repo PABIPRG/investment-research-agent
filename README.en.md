@@ -126,7 +126,9 @@ No. The `setup` command creates a dedicated `huohuo` profile. Your Web configura
 
 ### Version compatibility
 
-Check your versions with `dsh --version` and `node --version`. Huohuo `0.1.0-preview.50` supports these combinations.
+**The current source build (unreleased) sets no minimum or maximum DSH version.** Installation accepts stable releases and prereleases. Huohuo warns and continues if it cannot read a version, encounters an untested DSH release or detects a Node.js version outside the declared range. It reports failures to load Web components and missing required interfaces. Some older DSH versions display references to mandates and excerpts in sent messages as plain text without clickable links. See [validation status (Chinese)](docs/运行验证状态.md) for tested versions.
+
+**Published versions `0.1.0-preview.50` and `0.1.0-preview.51` still require one of the combinations below.** Check your local versions with `dsh --version` and `node --version`. Run `npm view @pab-iprg/huohuo-dsh@latest version engines` to check the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh).
 
 | DSH | Supported Node.js |
 | --- | --- |
@@ -134,7 +136,7 @@ Check your versions with `dsh --version` and `node --version`. Huohuo `0.1.0-pre
 | `0.2.2-rc.1` through `0.2.2-rc.5` | 24.x ≥ 24.9.0 or 26.x |
 | `0.3.0-rc.1` through `0.3.0-rc.4` | 24.x ≥ 24.22.3 or 26.x ≥ 26.13.1 |
 
-If you see a compatibility error, keep your existing DSH installation and choose a matching Node.js or Huohuo version. To check the requirements of the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh), run `npm view @pab-iprg/huohuo-dsh@latest version engines`.
+If an older plugin cannot load because of its DSH version limit, keep your DSH installation and [update Huohuo](#updates) with a compatible package. Running `setup` again keeps the existing plugin.
 
 ### What if a reminder link returns HTTP 403?
 
@@ -148,7 +150,7 @@ On December 23, 2026, the source build upgraded the research report parser `pypd
 
 ## For developers
 
-Choose a Node.js version for your DSH installation from the [compatibility table](#version-compatibility) and use npm 11.x. Build from the repository root. The source pins DSH `0.2.1-rc.2` for reproducible builds. Run the installation outside the repository so npx can find your own DSH first.
+Build from the repository root using Node.js 24.x (≥ 24.8.0) or 26.x and npm 11.x. At runtime, we recommend a Node.js version supported by your installed DSH. The source pins DSH `0.2.1-rc.2` for reproducible builds. Run the installation outside the repository so npx can find your own DSH first.
 
 ```sh
 npm ci --ignore-scripts
@@ -170,7 +172,7 @@ To test an upgrade of an existing dedicated Huohuo profile, append a test versio
 
 The following technical documents are currently in Chinese:
 
-- [Development guide](docs/开发指引.md): local checks, Python test environment and packaging.
+- Run `npm run test:dsh-matrix` to check fresh and repeat installations across DSH versions. Add `-- --full` for browser, controlled research and restart checks. See the [development guide](docs/开发指引.md#dsh-版本兼容验证) for setup and version selection.
 - [Manual npm preview publishing with GitHub Actions](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版).
 - [Current architecture](docs/当前架构与装配.md) and [Skill and Tool catalog](docs/Skill与Tool能力目录.md): ownership, chat entry points and capability registration.
 - [Dedicated profile installation](docs/实现记录/火火独立Profile安装.md) and [migration and recovery](docs/实现记录/火火独立Profile迁移.md) cover safeguards, retries and restarts.

@@ -20,8 +20,7 @@ test('huohuo-dsh preset 补齐上下文压缩、工具结果裁剪与时钟，�
     '@pab-iprg/huohuo-dsh/agent',
     '@deepseek-ai/dsh-tool-skill',
     '@deepseek-ai/dsh-tool-ask-user',
-    '@deepseek-ai/dsh-tool-fs',
-    '@deepseek-ai/dsh-tool-present',
+    '@pab-iprg/huohuo-dsh/files',
     '@deepseek-ai/dsh-time-context',
     '@deepseek-ai/dsh-compaction-basic',
     '@deepseek-ai/dsh-command-compact',
@@ -52,10 +51,14 @@ test('产品预设与浏览器回放都要保留原生预览，按入口隔离�
       assert.ok(patch.includes('config: { surface: ' + mode + ' }'))
     }
     assert.ok(patch.includes('config: { surface: tools }'))
-    assert.ok(patch.includes('config: { surface: images }'))
+    assert.equal(patch.match(/config: \{ surface: native \}/g)?.length, 1)
+    assert.ok(patch.includes('inject: [huohuoFiles, workspaceRegistry]'))
     assert.ok(patch.includes("name: '@deepseek-ai/dsh-fs-observation-policy'"))
-    assert.ok(patch.includes("name: '@deepseek-ai/dsh-tool-fs'"))
-    assert.ok(patch.includes("name: '@deepseek-ai/dsh-tool-present'"))
+    assert.doesNotMatch(
+      patch,
+      /name: '@deepseek-ai\/dsh-tool-fs'|surface: images|, workingDirectory/,
+    )
+    assert.doesNotMatch(patch, /name: '@deepseek-ai\/dsh-tool-present'/)
     assert.doesNotMatch(patch, /- id: ui-sidebar-(?:files|documentpreview)\s+disabled: true/)
   }
 })

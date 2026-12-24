@@ -8,6 +8,19 @@ import '@deepseek-ai/dsh-settings'
 export const name = 'huohuo-dsh'
 export const inject = ['connection', 'credentials', 'settings', 'sessionQuery', 'webServer', 'profileContext', 'llm', 'agentDefaultModel', 'workspaceRegistry', 'huohuoFiles']
 export async function apply(ctx: Context) {
+  // Report API differences without invoking the model or blocking other features.
+  const required = {
+    'connection.fetch.register': ctx.connection?.fetch?.register,
+    'workspaceRegistry.initializeDefault': ctx.workspaceRegistry?.initializeDefault,
+    'workspaceRegistry.list': ctx.workspaceRegistry?.list,
+    'agentDefaultModel.currentSelection': ctx.agentDefaultModel?.currentSelection,
+    'llm.resolveModelInfo': ctx.llm?.resolveModelInfo,
+    'llm.prepareCall': ctx.llm?.prepareCall,
+  }
+  for (const [method, value] of Object.entries(required)) {
+    if (typeof value !== 'function')
+      console.warn(`[兼容性提示] 当前 DSH 未提供 ${method}，相关功能可能不可用。`)
+  }
   const { runtime, release } = await acquireRuntime(ctx)
   ctx.effect(() => release)
   installProductHost(ctx, () => runtime.binding(), {

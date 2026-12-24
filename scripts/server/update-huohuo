@@ -121,7 +121,7 @@ old_version=$(as_instance node -e '
   } catch { process.exit(1) }
 ' "$profile" "$profile_name" "$package") || fail "无法确认 $profile_name Profile 中的火火安装，未停服。"
 old_spec=$(as_instance node -p 'require(process.argv[1]).dependencies[process.argv[2]]' "$profile/package.json" "$package")
-host_version=$(as_instance dsh --version)
+host_version=$(as_instance dsh --version 2>/dev/null) || host_version=""
 metadata=$(as_instance npm view "$package@$requested" name version engines --json --fetch-retries=1 --fetch-timeout=20000)
 resolved=$(as_instance node -e '
   const { createRequire } = require("node:module")
@@ -136,20 +136,20 @@ resolved=$(as_instance node -e '
   if (name !== packageName || !semver.valid(version) || !semver.valid(oldVersion)) {
     fail("无法核对 npm 包身份或版本。")
   }
-  if (typeof engines?.dsh !== "string" || !engines.dsh.trim() ||
-      !semver.satisfies(hostVersion, engines.dsh, { includePrerelease: true })) {
-    fail("目标包与当前 DSH " + hostVersion + " 不兼容。要求 " + (engines?.dsh ?? "未声明"))
-  }
-  if (!engines?.node || !semver.satisfies(process.version, engines.node)) {
-    fail("目标包与当前 Node.js " + process.version + " 不兼容。")
-  }
-  // Check the installed host before stopping the unit. A newer DSH may
-  // require a higher Node release than the plugin itself.
+  // Version declarations are advisory. Keep diagnostics off the result stream.
   const host = JSON.parse(readFileSync(hostFile, "utf8"))
-  if (host.name !== "@deepseek-ai/dsh" || host.version !== hostVersion)
-    fail("DSH 命令与部署目录中的宿主版本不一致。")
+  if (host.name !== "@deepseek-ai/dsh") fail("无法确认宿主包身份。")
+  const warn = message => console.error("[版本提示] " + message + " 将继续更新并检查实际启动结果。")
+  const actual = semver.valid(hostVersion)
+  if (!actual) warn("无法读取 DSH 版本。")
+  else if (host.version !== actual) warn("DSH 命令与安装目录报告的版本不一致。")
+  if (actual && (typeof engines?.dsh !== "string" || !engines.dsh.trim() ||
+      !semver.satisfies(actual, engines.dsh, { includePrerelease: true })))
+    warn("目标插件未声明兼容 DSH " + actual + "。")
+  if (!engines?.node || !semver.satisfies(process.version, engines.node))
+    warn("当前 Node.js " + process.version + " 不在目标插件声明的范围内。")
   if (host.engines?.node != null && !semver.satisfies(process.version, host.engines.node))
-    fail("当前 Node.js " + process.version + " 不满足 DSH " + hostVersion + " 的要求。")
+    warn("当前 Node.js " + process.version + " 不在 DSH 声明的范围内。")
   if (semver.lt(version, oldVersion)) fail("目标版本低于已安装版本。请按回退说明处理。")
   const registrySpec = oldSpec === "latest" || oldSpec === "preview" || semver.validRange(oldSpec)
   console.log(version, version === oldVersion && oldSpec && registrySpec ? "reuse" : "install")

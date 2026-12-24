@@ -16,7 +16,7 @@
   "engines": {
     "node": "^24.8.0 || ^26.0.0",
     "npm": "^11.0.0",
-    "dsh": ">=0.2.1-rc.2 <=0.2.1-rc.5 || >=0.2.2-rc.1 <=0.2.2-rc.5 || >=0.3.0-rc.1 <=0.3.0-rc.4"
+    "dsh": "*"
   },
   "dsh": {
     "bundle": {
@@ -53,6 +53,7 @@
     "test:python": "PYTHONPATH=sidecar python3 -m unittest discover -s tests -p 'test_*.py' -v",
     "test:assembly": "node lib/tests/assembly.js",
     "test:node": "node --test lib/tests/*.test.js",
+    "test:dsh-matrix": "node scripts/verify-dsh-matrix.mjs",
     "smoke": "node scripts/verify-single-plugin.mjs",
     "smoke:legacy": "node scripts/smoke.mjs",
     "dsh:demo": "node scripts/verify-single-plugin.mjs",

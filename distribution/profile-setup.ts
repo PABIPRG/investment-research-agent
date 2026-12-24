@@ -1,15 +1,23 @@
 import { spawnSync } from 'node:child_process'
 import {
+  accessSync,
   chmodSync,
+  constants,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
 } from 'node:fs'
-import { join } from 'node:path'
-import { assertDshHost, isPluginUpgrade, supportsDsh } from '../runtime/dsh-compatibility.mjs'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import {
+  dshVersion,
+  dshWarnings,
+  isPluginUpgrade,
+  supportsDsh,
+} from '../runtime/dsh-compatibility.mjs'
 import { componentRelease } from './plugin-environment.js'
 
 export const name = '@pab-iprg/huohuo-dsh'
@@ -19,8 +27,54 @@ const conflict =
   '已有同名 huohuo Profile，无法确认安装完整。为保护配置和数据，已停止，请检查该 Profile。'
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false })
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
-export type Release = { version: string; dsh: string; id: string }
+export type Release = { version: string; dsh?: string; id: string }
 export type Run = (args: string[], home: string) => string
+
+// Only trust the manifest owning the actual npm executable. Wrappers (including
+// dsh.cmd) can hide its location. Startup checks the loaded host in all cases.
+function cliNodeRange(version: string) {
+  if (process.platform === 'win32') return
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    const command = join(dir, 'dsh')
+    try {
+      accessSync(command, constants.X_OK)
+    } catch {
+      continue
+    }
+    try {
+      const bin = realpathSync(command)
+      const root = dirname(dirname(bin))
+      const pkg = json(join(root, 'package.json'))
+      if (
+        pkg.name === '@deepseek-ai/dsh' &&
+        pkg.version === version &&
+        typeof pkg.bin?.dsh === 'string' &&
+        resolve(root, pkg.bin.dsh) === bin
+      )
+        return pkg.engines?.node
+    } catch {
+      // Never take the requirements of a different DSH later on PATH.
+    }
+    return
+  }
+}
+
+export function checkProfileHost(
+  home: string,
+  range: string | undefined,
+  run: Run,
+  report?: (message: string) => void,
+) {
+  let host: string | null = null
+  try {
+    host = dshVersion(run(['--version'], home).trim())
+  } catch {
+    // Some wrappers do not implement --version. Try the actual commands below.
+  }
+  const required = host && run === dsh ? cliNodeRange(host) : undefined
+  for (const warning of dshWarnings(host, range, process.versions.node, required)) report?.(warning)
+  return host
+}
 
 function upgradeHint(tarball: string | undefined, version: string) {
   const source = tarball ? '将 pkg 设为本次 .tgz 的绝对路径，' : ''
@@ -45,7 +99,7 @@ export function dsh(args: string[], home: string) {
   )
   // DSH output can include configuration or registry credentials. Never echo it.
   if (result.error || result.status !== 0) {
-    if (args[0] === '--version')
+    if ((result.error as NodeJS.ErrnoException)?.code === 'ENOENT' || args[0] === '--version')
       throw Error('未找到可用的 DSH。请先安装 DSH 和 pnpm，确认 dsh --version 可用。')
     if (result.stderr?.includes('pnpm was not found'))
       throw Error('未找到 pnpm。请先安装 pnpm@10.20.0，确认 pnpm --version 可用后重试。')
@@ -103,13 +157,15 @@ export async function setupProfile({
   release,
   tarball,
   run = dsh,
+  report,
 }: {
   home: string
   release: Release
   tarball?: string
   run?: Run
+  report?: (message: string) => void
 }) {
-  const host = assertDshHost(run(['--version'], home).trim(), release.dsh)
+  const host = checkProfileHost(home, release.dsh, run, report)
   const profiles = join(home, 'profiles'),
     target = join(profiles, profile)
   mkdirSync(profiles, { recursive: true, mode: 0o700 })
@@ -134,12 +190,10 @@ export async function setupProfile({
     const update = isPluginUpgrade(installed.version, release.version)
       ? upgradeHint(tarball, release.version)
       : undefined
-    if (!supportsDsh(host, installed.dsh)) {
-      throw Error(
-        `已安装的火火 ${installed.version} 未声明兼容当前 DSH ${host}。已保留原插件、配置与数据。` +
-          (update ?? '请先确认有兼容当前 DSH 的新版火火。'),
+    if (host && !supportsDsh(host, installed.dsh))
+      report?.(
+        `[版本提示] 已安装的火火 ${installed.version} 未声明兼容 DSH ${host}。宿主可能无法加载该插件。`,
       )
-    }
     return { created: false, version: installed.version, legacyWeb, update }
   }
 
@@ -154,12 +208,10 @@ export async function setupProfile({
     run(['plugin', '--profile', profile, 'add', '--ignore-scripts', '--save-exact', ...spec], stage)
     const fresh = join(stage, 'profiles', profile)
     const installed = await inspect(fresh)
-    if (
-      installed?.version !== release.version ||
-      installed.id !== release.id ||
-      !supportsDsh(host, installed.dsh)
-    )
+    if (installed?.version !== release.version || installed.id !== release.id)
       throw Error('火火安装包校验失败，未启用新 Profile。请用同一版本的完整安装包重试。')
+    if (host && installed.dsh !== release.dsh && !supportsDsh(host, installed.dsh))
+      report?.(`[版本提示] 目标插件未声明兼容 DSH ${host}，将继续检查实际组件。`)
     const output = run([profile, '--dump-default-config'], stage)
     if (!/^- id: webserver\s*$/m.test(output) || !/^- id: huohuo-dsh-connection\s*$/m.test(output))
       throw Error('Web 或火火组件未加载，未启用新 Profile。请检查 DSH 版本后重试。')

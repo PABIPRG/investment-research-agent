@@ -126,7 +126,9 @@ dsh huohuo
 
 ### 版本兼容性
 
-用 `dsh --version` 和 `node --version` 查看本机版本。火火 `0.1.0-preview.50` 支持以下组合。
+**当前源码（未发布）不按 DSH 版本号设上下限。** 正式版和预发布版都可以使用安装命令。无法读取版本、遇到未验证的 DSH 或 Node.js 超出声明范围时，火火只提示并继续。若 Web 组件无法加载或必需接口缺失，会报告具体问题。部分旧版 DSH 将已发送的委托和摘录引用显示为普通文本，无法点击跳转。已测版本见[运行验证状态](docs/运行验证状态.md)。
+
+**已发布的 `0.1.0-preview.50` 和 `0.1.0-preview.51` 仍限于下表。** 用 `dsh --version` 和 `node --version` 查看本机版本。用 `npm view @pab-iprg/huohuo-dsh@latest version engines` 查看 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)的实际要求。
 
 | DSH | 可用的 Node.js |
 | --- | --- |
@@ -134,7 +136,7 @@ dsh huohuo
 | `0.2.2-rc.1` 至 `0.2.2-rc.5` | 24.x ≥ 24.9.0 或 26.x |
 | `0.3.0-rc.1` 至 `0.3.0-rc.4` | 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1 |
 
-如果提示版本不兼容，请保留现有 DSH，按表选择 Node.js 或改用兼容的火火版本。要核对 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)的要求，可运行 `npm view @pab-iprg/huohuo-dsh@latest version engines`。
+如果旧插件因 DSH 版本号无法加载，请保留现有 DSH，选择兼容的插件包并[更新火火](#更新)。重复运行 `setup` 会保留原插件。
 
 ### 点击提醒链接遇到 403 怎么办？
 
@@ -148,7 +150,7 @@ dsh huohuo
 
 ## 开发者指导
 
-按[兼容表](#版本兼容性)选择与 DSH 匹配的 Node.js，使用 npm 11.x 在仓库根目录构建。源码依赖固定在 DSH `0.2.1-rc.2`，用于复现构建。安装时离开仓库目录，避免 npx 优先找到仓库自带的 DSH。
+使用 Node.js 24.x（≥ 24.8.0）或 26.x 和 npm 11.x 在仓库根目录构建。运行时建议选择所装 DSH 支持的 Node.js。源码依赖固定在 DSH `0.2.1-rc.2`，用于复现构建。安装时离开仓库目录，避免 npx 优先找到仓库自带的 DSH。
 
 ```sh
 npm ci --ignore-scripts
@@ -168,7 +170,7 @@ dsh huohuo
 
 若要测试已有独立火火的升级，请在打包命令末尾追加高于已安装版本的测试版本号。默认打包版本号来自源码模板。停止火火后，把上面的 `npx` 安装步骤换成 `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`，更新成功后再启动。
 
-- 本地检查、Python 测试环境与打包流程见[开发指引](docs/开发指引.md)。
+- 运行 `npm run test:dsh-matrix` 自动验证多个 DSH 版本的首次和重复安装。加 `-- --full` 可验证浏览器、受控研究和重启。环境准备与自选版本见[开发指引](docs/开发指引.md#dsh-版本兼容验证)。
 - npm 预览版打包与发布见[GitHub Actions 手动发布说明](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版)。
 - 了解组件分工、聊天入口与能力注册，见[当前架构与装配](docs/当前架构与装配.md)和[Skill 与 Tool 能力目录](docs/Skill与Tool能力目录.md)。
 - 独立 Profile 的安装保护、失败重试和重启验证见[安装与验收记录](docs/实现记录/火火独立Profile安装.md)和[迁移与恢复记录](docs/实现记录/火火独立Profile迁移.md)。

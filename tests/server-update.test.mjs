@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import { join, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import plugin from '../packages/dsh-plugin/package.json' with { type: 'json' }
 
 const scriptContent = fs.readFileSync(new URL('../scripts/server/update-huohuo', import.meta.url), 'utf8')
 const pkg = '@pab-iprg/huohuo-dsh'
@@ -58,8 +59,9 @@ if(cmd==='systemctl'){
   if(args[0]==='npm'){
     log('view',args[2])
     if(f.mode==='registry-fail')process.exit(1)
-    output(JSON.stringify({name:f.pkg,version:f.target,engines:{dsh:f.range,node:'^24.8.0 || ^26.0.0'}}))
+    output(JSON.stringify({name:f.pkg,version:f.target,engines:{dsh:f.range,node:f.mode==='plugin-node'?'>=99.0.0':'^24.8.0 || ^26.0.0'}}))
   }else if(args[0]==='dsh'&&args[1]==='--version'){
+    if(f.mode==='version-unavailable')process.exit(1)
     output(f.host)
   }else if(args[0]==='dsh'){
     log('install',...args.slice(1))
@@ -152,6 +154,9 @@ checked('prerelease-host', {host:'0.2.2-rc.5',range:'>=0.2.1-rc.2 <0.3.0-0',prof
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.events[3].at(-3), pkg+'@0.1.0-preview.15')
 })
+checked('new-untested-host', {host:'9.0.0-beta.1',range:plugin.engines.dsh,profileName:'huohuo'}, ['view','stop','backup','install','start'], result => {
+  assert.equal(result.status, 0, result.stderr)
+})
 checked('default-xx', {}, ['view','stop','backup','install','start'], result => {
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /火火 xx 已就绪，插件版本 0\.1\.0-preview\.15/)
@@ -194,11 +199,20 @@ checked('another-instance',{instance:'xsj',requested:'preview'},['view','stop','
   assert.equal(r.events[1][1],'huohuo-trial@xsj.service')
   assert.equal(r.status,0)
 })
+for(const [label,settings] of [
+  ['incompatible',{mode:'incompatible'}],
+  ['blank-range',{range:'  '}],
+  ['invalid-host',{host:'unknown',range:'*'}],
+  ['missing-version',{mode:'version-unavailable'}],
+  ['plugin-node',{mode:'plugin-node'}],
+  ['new-host-node',{host:'9.0.0-beta.1',range:'*',hostNode:'>=99.0.0'}],
+  ['host-node',{host:'0.3.0-rc.4',range:'>=0.3.0-rc.1 <=0.3.0-rc.4',hostNode:'>=99.0.0'}],
+  ['different-host',{installedHost:'0.3.0-rc.4'}],
+]) checked(label,settings,['view','stop','backup','install','start'],result=>{
+  assert.equal(result.status,0,result.stderr)
+  assert.match(result.stderr,/提示/)
+})
 for(const [mode,settings,events] of [
-  ['incompatible',{mode:'incompatible'},['view']],
-  ['blank-range',{range:'  '},['view']],
-  ['host-node',{host:'0.3.0-rc.4',range:'>=0.3.0-rc.1 <=0.3.0-rc.4',hostNode:'>=99.0.0'},['view']],
-  ['different-host',{installedHost:'0.3.0-rc.4'},['view']],
   ['downgrade',{old:'0.1.0-preview.16'},['view']],
   ['wrong-unit',{mode:'bad-unit'},[]],
   ['lock-held',{mode:'locked'},[]],

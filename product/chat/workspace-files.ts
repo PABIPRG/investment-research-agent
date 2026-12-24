@@ -1,12 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isAbsolute, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError, type FileSystem, type FsTarget, type FsVersion } from '@deepseek-ai/dsh-fs'
 import { approveEscalation, type SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import * as nativeFileTools from '@deepseek-ai/dsh-tool-fs'
+import * as nativePresent from '@deepseek-ai/dsh-tool-present'
 import { SubprocessRuntime, SubprocessExecutableNotFoundError } from '@deepseek-ai/dsh-subprocess'
-import type { ToolDispatchExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import type {
+  ToolDefinition,
+  ToolDispatchExecution,
+  ToolExecutionResult,
+} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-working-directory'
+import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-user-approval'
 
 declare module '@deepseek-ai/cordis' {
@@ -28,6 +35,22 @@ const operations = new Map([
   ['edit', '编辑'],
   ['present', '交付'],
 ])
+
+// DSH may store a workspace's main directory on its default environment.
+// Follow the same source as session creation, including environment changes.
+function registeredRoot(
+  registry: {
+    list(): readonly { path?: string; defaultEnvironmentId?: string }[]
+    environments?: { mainDirectory(id: string): string | undefined }
+  },
+  path: string,
+) {
+  if (typeof registry.list !== 'function') return false
+  return registry.list().some((workspace) => {
+    const id = workspace.defaultEnvironmentId
+    return (id === undefined ? workspace.path : registry.environments?.mainDirectory?.(id)) === path
+  })
+}
 
 export const isResearchPath = (path: string) =>
   /(?:^|[/\\])\.huohuo-deliverables(?:[/\\]|$)/i.test(path)
@@ -57,10 +80,11 @@ function pathsOf(exec: ToolDispatchExecution) {
 
 /** Adapt only the filesystem used by the named Cordis consumers. The host
  * retains file formats, observation/version checks, writes and event handling. */
-function filesystemView(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
+function filesystemView(fs: FileSystem | undefined, overrides: Partial<FileSystem>): FileSystem {
   return new Proxy({} as FileSystem, {
     get(_target, key) {
       if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key)
+      if (!fs) return undefined
       const value = Reflect.get(fs, key)
       return typeof value === 'function' ? value.bind(fs) : value
     },
@@ -94,8 +118,14 @@ export class WorkspaceFiles {
     const { agent, signal } = exec
     if (!agent) denied('文件操作需要当前会话')
     const policy = ctx.sandboxPolicy.resolve({ session: agent.session })
-    const cwd = await ctx.workingDirectory.ensure(agent, signal)
+    // Earlier hosts resolve file tools against the immutable session header.
+    // Never substitute the process directory or a different sandbox root.
+    const directory = ctx.get('workingDirectory')
+    const cwd = directory ? await directory.ensure(agent, signal) : agent.session.header.cwd
+    if (!cwd || !isAbsolute(cwd)) denied('无法确认会话工作目录')
     const root = await this.fs.resolve(policy.workspaceRoot, { signal })
+    if (!directory && (await this.fs.resolve(cwd, { signal })).targetKey !== root.targetKey)
+      denied('会话工作目录与沙箱不一致')
     const targets = await Promise.all(
       pathsOf(exec).map(async (path) =>
         this.ordinary(await this.fs.resolve(path, { cwd, signal })),
@@ -276,10 +306,35 @@ export class WorkspaceFiles {
     })
   }
 
-  /** The legacy /api/file route has no Session or workspace identity.
-   * A successful tool call in another workspace cannot authorize this route. */
-  inlineMedia(): FileSystem {
-    return filesystemView(this.fs, { resolve: async () => denied('请从所属对话的文件卡片预览') })
+  /** DSH also uses the session controller's fs to canonicalize cwd when
+   * creating a session. Only a registered directory can supply that identity.
+   * The controller's /api/file route still has no grant to inspect or read files. */
+  inlineMedia(registered: (path: string) => boolean = () => false): FileSystem {
+    const block = async () => denied('请从所属对话的文件卡片预览')
+    // No fallback to host methods, including operations added by newer DSH versions.
+    return filesystemView(undefined, {
+      processPath: (target) => this.fs.processPath(target),
+      resolve: async (path, opts) => {
+        if (opts?.cwd || !registered(path)) return block()
+        const target = await this.fs.resolve(path, opts)
+        if (
+          this.fs.processPath(target) !== path ||
+          (await this.fs.stat(target, opts?.signal))?.type !== 'directory'
+        )
+          return block()
+        return target
+      },
+      stat: block,
+      lstat: block,
+      listDir: block,
+      watch: block,
+      readText: block,
+      streamText: block,
+      readBytes: block,
+      readByteRange: block,
+      writeText: block,
+      editText: block,
+    })
   }
 }
 
@@ -300,29 +355,54 @@ class FileToolChanges extends SubprocessRuntime {
   }
 }
 
+// Earlier present implementations persist their literal argument. A relative
+// "../" cannot identify a file in DSH's sidebar. Keep other spellings intact
+// so native inline mentions still match the original write or edit.
+export function legacyPresent(tool: ToolDefinition): ToolDefinition {
+  return {
+    ...tool,
+    async execute(input, exec) {
+      const cwd = exec.agent?.session.header.cwd
+      if (!cwd || !isAbsolute(cwd)) denied('无法确认交付时的会话目录')
+      const args = input as { files: { path: string }[] }
+      const files = args.files.map((file) =>
+        !isAbsolute(file.path) && file.path.split(/[/\\]/).includes('..')
+          ? { ...file, path: resolve(cwd, file.path) }
+          : file,
+      )
+      return tool.execute({ ...args, files }, exec)
+    },
+  }
+}
+
 /** Each view lives in a separate Cordis scope. No global replacement. */
 export function apply(
   ctx: Context,
-  config: { surface: 'source' | 'tools' | 'preview' | 'media' | 'changes' | 'images' },
+  config: { surface: 'source' | 'tools' | 'preview' | 'media' | 'changes' | 'native' },
 ) {
-  if (config.surface === 'images') {
-    // rc.2 registers read_image in an attachments-only child. Explicitly
-    // retain the preset's scoped fs and cwd in that child. The model gate,
-    // attachment encoding and tool schema still belong to DSH.
-    const inject: Context['inject'] = (needs, install) =>
-      ctx.inject(
-        Array.isArray(needs)
-          ? [...new Set([...needs, ...nativeFileTools.inject])]
-          : { ...Object.fromEntries(nativeFileTools.inject.map((key) => [key, true])), ...needs },
-        install,
-      )
-    const images = nativeFileTools.Config({
-      read: false,
-      write: false,
-      edit: false,
-      readImage: true,
+  if (config.surface === 'native') {
+    // Some hosts register all file tools together. Install once, preserving
+    // the host's own dependencies and scoped fs in the read_image child.
+    ctx.inject(nativeFileTools.inject, (scope) => {
+      const inject: Context['inject'] = (needs, install) =>
+        scope.inject(
+          Array.isArray(needs)
+            ? [...new Set([...needs, ...nativeFileTools.inject])]
+            : { ...Object.fromEntries(nativeFileTools.inject.map((key) => [key, true])), ...needs },
+          install,
+        )
+      nativeFileTools.apply(scope.extend({ inject }), nativeFileTools.Config({}))
     })
-    nativeFileTools.apply(ctx.extend({ inject }), images)
+    ctx.inject(nativePresent.inject, (scope) => {
+      const tools = {
+        register: (tool: ToolDefinition) =>
+          scope.tools.register(tool.name === 'present' ? legacyPresent(tool) : tool),
+      }
+      const host = nativePresent.inject.includes('workingDirectory')
+        ? scope
+        : scope.extend({ tools })
+      nativePresent.apply(host, nativePresent.Config())
+    })
     return
   }
   if (config.surface === 'changes') {
@@ -339,7 +419,10 @@ export function apply(
       ctx.provide('fs', access.preview())
       break
     case 'media':
-      ctx.provide('fs', access.inlineMedia())
+      ctx.provide(
+        'fs',
+        access.inlineMedia((path) => registeredRoot(ctx.workspaceRegistry, path)),
+      )
       break
     case 'tools':
       ctx.on('tools/execute', (exec, next) => access.dispatch(ctx, exec, next))

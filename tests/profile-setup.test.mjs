@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setupProfile } from '../lib/distribution/profile-setup.js'
-import { assertDshHost, supportsDsh } from '../runtime/dsh-compatibility.mjs'
+import { dshWarnings, supportsDsh } from '../runtime/dsh-compatibility.mjs'
 import plugin from '../packages/dsh-plugin/package.json' with { type: 'json' }
 
 const name = '@pab-iprg/huohuo-dsh'
@@ -72,19 +72,31 @@ function fixture(t) {
   return { home, target, profiles, run, calls, setup }
 }
 
-test('published host range admits supported RCs without changing the exact plugin spec', async (t) => {
+test('setup accepts older, stable and prerelease hosts without changing the exact plugin spec', async (t) => {
   t.mock.property(process.versions, 'node', '24.22.3')
   for (const host of [
+    '0.1.7-rc.2',
+    '0.2.1-rc.1',
     '0.2.1-rc.2',
     '0.2.1-rc.5',
+    '0.2.2-alpha.3',
     '0.2.2-rc.1',
     '0.2.2-rc.5',
+    '0.2.3-alpha.4',
+    '0.3.0-alpha.1',
     '0.3.0-rc.1',
     '0.3.0-rc.4',
+    '0.3.0-rc.5',
+    '0.3.0',
+    '0.4.0-alpha.1',
+    '1.0.0',
+    '9.0.0-next.1',
   ]) {
     const { setup, run, calls, target } = fixture(t)
+    const messages = []
     const result = await setup({
       release: { ...release, dsh: plugin.engines.dsh },
+      report: (message) => messages.push(message),
       run(args, stage) {
         if (args[0] === '--version') return host + '\n'
         const output = run(args, stage)
@@ -100,86 +112,124 @@ test('published host range admits supported RCs without changing the exact plugi
     assert.equal(result.created, true, host)
     assert.equal(calls[1].at(-1), name + '@' + release.version)
     assert.ok(existsSync(target))
+    if (host === '9.0.0-next.1') {
+      assert.equal(messages.length, 1)
+      assert.match(messages[0], /9\.0\.0-next\.1.*未验证/)
+    }
+    if (['0.1.7-rc.2', '0.2.1-rc.1', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1'].includes(host))
+      assert.deepEqual(messages, [])
   }
 })
 
-test('DSH admission uses prerelease semver and the intersection of the host and plugin Node requirements', () => {
-  const host = (version, node) => assertDshHost(version, plugin.engines.dsh, node)
-  assert.equal(host('0.2.1-rc.2', '24.8.0'), '0.2.1-rc.2')
-  assert.equal(host('0.2.2-rc.1', '24.9.0'), '0.2.2-rc.1')
-  assert.equal(host('0.3.0-rc.4', '26.13.1'), '0.3.0-rc.4')
-  assert.throws(() => host('0.2.2-rc.5', '24.8.9'), /24\.9/)
-  for (const version of ['24.22.2', '25.0.0', '26.13.0', '27.0.0', '24.22.3-rc.1'])
-    assert.throws(() => host('0.3.0-rc.4', version), /Node.js/)
+test('DSH and Node declarations provide advisories only, including unknown future versions', () => {
+  const warnings = (version, node, required) =>
+    dshWarnings(version, plugin.engines.dsh, node, required).join(' ')
+  assert.equal(warnings('0.2.1-rc.2', '24.8.0'), '')
+  assert.equal(warnings('0.2.2-rc.1', '24.9.0'), '')
+  assert.equal(warnings('0.3.0-rc.4', '26.13.1'), '')
+  assert.match(warnings('0.2.2-rc.5', '24.8.9'), /24\.9/)
+  for (const node of ['24.22.2', '25.0.0', '26.13.0', '27.0.0', '24.22.3-rc.1'])
+    assert.match(warnings('0.3.0-rc.4', node), /Node.js/)
+  assert.match(warnings('9.0.0-beta.1', '24.23.0', '>=26.13.1'), /Node\.js.*26\.13\.1/)
+  assert.doesNotMatch(warnings('0.3.0-rc.6', '24.8.1'), /Node\.js/)
+  assert.equal(warnings('0.3.0-rc.5', '24.8.1', '^24.8.0'), '')
+  assert.match(warnings('0.3.0-rc.5', '24.8.1'), /24\.22\.3/)
+  const invalid = warnings('9.0.0-beta.1', '24.23.0', 'invalid\nprivate-output')
+  assert.match(invalid, /Node\.js/)
+  assert.doesNotMatch(invalid, /private-output/)
   assert.equal(supportsDsh('0.2.2-rc.3', '>=0.2.1-rc.2 <0.3.0-0'), true)
-  for (const range of [null, {}, '', '   ', 'invalid', '0.2.1-rc.2'])
+  for (const range of [null, {}, '', '   ', 'invalid', '0.2.1-rc.2']) {
     assert.equal(supportsDsh('0.3.0-rc.4', range), false)
-})
-
-test('unsupported hosts and malformed version output stop before creating profiles', async (t) => {
-  for (const host of [
-    '0.2.1-rc.1',
-    '0.2.2-alpha.3',
-    '0.2.3-alpha.4',
-    '0.3.0-alpha.1',
-    '0.3.0-rc.5',
-    '0.3.0',
-    '0.4.0-rc.1',
-    '',
-    '0.3.0-rc.4\nprivate-output',
-    'unknown',
-  ]) {
-    const { setup, profiles } = fixture(t)
-    await assert.rejects(
-      setup({
-        release: { ...release, dsh: plugin.engines.dsh },
-        run(args) {
-          assert.deepEqual(args, ['--version'])
-          return host
-        },
-      }),
-      (error) => /DSH/.test(error.message) && !error.message.includes('private-output'),
-    )
-    assert.equal(existsSync(profiles), false, host)
+    assert.match(dshWarnings('0.3.0-rc.4', range).join(' '), /DSH/)
   }
 })
 
-test('an installed plugin incompatible with the current DSH needs an explicit update, never a host replacement', async (t) => {
-  t.mock.property(process.versions, 'node', '24.22.3')
-  const { setup, target, calls } = fixture(t)
+test('unavailable or malformed version output never blocks real setup, even on a newer Node', async (t) => {
+  t.mock.property(process.versions, 'node', '27.0.0')
+  for (const host of ['', '0.3.0-rc.4\nprivate-output', 'unknown', '*', null, '0.2.0']) {
+    const { setup, run, target } = fixture(t)
+    const messages = []
+    const result = await setup({
+      report: (message) => messages.push(message),
+      run(args, stage) {
+        if (args[0] !== '--version') return run(args, stage)
+        if (host === null) throw Error('private-output')
+        return host
+      },
+    })
+    assert.equal(result.created, true)
+    assert.ok(existsSync(target))
+    assert.match(messages.join(' '), /DSH/)
+    assert.match(messages.join(' '), /Node\.js/)
+    assert.doesNotMatch(messages.join(' '), /private-output/)
+  }
+})
+
+test(
+  'the actual DSH executable can declare a higher Node requirement without blocking setup',
+  {
+    skip: process.platform === 'win32',
+  },
+  async (t) => {
+    const { home, setup } = fixture(t)
+    await setup()
+    const cli = join(home, 'cli')
+    mkdirSync(join(cli, 'lib'), { recursive: true })
+    writeFileSync(join(cli, 'lib/bin.js'), '#!/usr/bin/env node\nconsole.log("9.0.0-beta.1")\n', {
+      mode: 0o755,
+    })
+    write(join(cli, 'package.json'), {
+      name: '@deepseek-ai/dsh',
+      version: '9.0.0-beta.1',
+      bin: { dsh: 'lib/bin.js' },
+      engines: { node: '>=99' },
+    })
+    symlinkSync(join(cli, 'lib/bin.js'), join(cli, 'dsh'))
+    const before = process.env.PATH
+    t.after(() => {
+      process.env.PATH = before
+    })
+    process.env.PATH = cli + ':' + before
+    const messages = []
+    const result = await setupProfile({
+      home,
+      release,
+      report: (message) => messages.push(message),
+    })
+    assert.equal(result.created, false)
+    assert.match(messages.join(' '), /Node\.js.*99/)
+  },
+)
+
+test('an older installed plugin triggers a warning and an explicit upgrade hint, without changing the host', async (t) => {
+  const { setup, target } = fixture(t)
   await setup()
   const path = join(target, 'node_modules', name, 'package.json')
   const before = read(path)
-  calls.length = 0
-  await assert.rejects(
-    setup({
-      release: { ...release, version: '0.1.0-preview.58', dsh: plugin.engines.dsh },
+  for (const [version, tarball] of [
+    ['0.1.0-preview.58', undefined],
+    ['0.1.0-preview.56', '/tmp/this package.tgz'],
+    ['0.1.0-preview.58', '/tmp/this package.tgz'],
+  ]) {
+    const messages = []
+    const result = await setup({
+      release: { ...release, version, dsh: plugin.engines.dsh },
+      tarball,
+      report: (message) => messages.push(message),
       run(args) {
-        calls.push(args)
+        assert.deepEqual(args, ['--version'])
         return '0.3.0-rc.4'
       },
-    }),
-    /已安装.*0\.1\.0-preview\.57.*0\.3\.0-rc\.4.*dsh plugin --profile huohuo add/s,
-  )
-  assert.deepEqual(calls, [['--version']])
-  // A local build must never redirect to another npm release or suggest downgrading.
-  for (const version of ['0.1.0-preview.56', '0.1.0-preview.58']) {
-    await assert.rejects(
-      setup({
-        release: { ...release, version, dsh: plugin.engines.dsh },
-        tarball: '/tmp/this package.tgz',
-        run(args) {
-          assert.deepEqual(args, ['--version'])
-          return '0.3.0-rc.4'
-        },
-      }),
-      (error) => {
-        assert.doesNotMatch(error.message, /@latest|<本次|\/tmp\//)
-        if (version.endsWith('58')) assert.match(error.message, /dsh plugin .*"\$pkg"/)
-        else assert.doesNotMatch(error.message, /plugin .* add/)
-        return true
-      },
-    )
+    })
+    assert.equal(result.created, false)
+    assert.match(messages.join(' '), /已安装.*0\.1\.0-preview\.57.*0\.3\.0-rc\.4/)
+    if (version.endsWith('56')) assert.equal(result.update, undefined)
+    else
+      assert.match(
+        result.update,
+        tarball ? /dsh plugin .*"\$pkg"/ : /dsh plugin .*@0\.1\.0-preview\.58/,
+      )
+    assert.doesNotMatch(result.update ?? '', /@latest|<本次|\/tmp\//)
   }
   assert.equal(read(path), before)
 })
@@ -261,19 +311,9 @@ test('never claims an unrelated, partial or linked profile', async (t) => {
   await assert.rejects(() => redirected.setup(), /profiles/)
 })
 
-test('incompatible host, failed add or incomplete composition leaves no target and can be retried', async (t) => {
+test('failed add or incomplete composition leaves no target and can be retried', async (t) => {
   const { profiles, target, run, setup } = fixture(t)
-  await assert.rejects(() => setup({ run: () => '0.2.0' }), /0\.2\.1-rc\.2/)
-  for (const failure of [
-    'install',
-    'web',
-    'plugin',
-    'id',
-    'version',
-    'host',
-    'bundles',
-    'tampered',
-  ]) {
+  for (const failure of ['install', 'web', 'plugin', 'id', 'version', 'bundles', 'tampered']) {
     await assert.rejects(
       () =>
         setup({
@@ -291,12 +331,6 @@ test('incompatible host, failed add or incomplete composition leaves no target a
                 })
               if (failure === 'version')
                 write(join(plugin, 'package.json'), { name, version: '0.0.1' })
-              if (failure === 'host')
-                write(join(plugin, 'package.json'), {
-                  name,
-                  version: release.version,
-                  engines: { dsh: '0.3.0-rc.4' },
-                })
               if (failure === 'bundles')
                 write(join(profile, 'package.json'), {
                   dsh: { profile: { bundles: bundles.slice(1) } },
