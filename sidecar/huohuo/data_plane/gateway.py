@@ -231,10 +231,10 @@ class DataGateway:
                     response.provenance.update(agreement=target.scope_key, target=target.key)
                     if target.key.startswith("mandate/"):
                         response.provenance["mandate_revision"] = target.revision
-                        # The approved price path deliberately discards the remainder
-                        # of a quote before it enters research, comparison or contact.
                         if target.scope.get("operation") == "market_quote" and req.capability == "quote_snapshot":
-                            response.provenance["program_fields"] = ["price"]
+                            from ..research_partner.market_sources import quote_evidence_fields
+                            response.provenance["program_fields"] = quote_evidence_fields(
+                                response.records[0], target.quote_fields)
                         elif target.scope.get("operation") == "quote_snapshot" and req.capability == "quote_snapshot":
                             response.provenance["program_fields"] = ["price","previous_close"]
                         elif target.scope.get("operation") == "market_technical" and req.capability == "daily_ohlcv":

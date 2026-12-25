@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ..contracts import Invalid
 from ..execution import Conflict, digest
+from ..research_partner.contact_rules import quote_fields
 from ..research_partner.price_execution import eligible
 from .contracts import DataRequest
 from .tasks import RESEARCH, STRATEGY, _CAPABILITIES
@@ -79,6 +80,7 @@ class Target:
     bindings: list = field(default_factory=list)
     current: bool = False
     reference_id: str | None = None
+    quote_fields: tuple[str, ...] = ("price",)
 
     @property
     def key(self):
@@ -130,7 +132,9 @@ def mandates(registry, principal, mid=None):
                      row["generation"],needs,actions,business,scope,{"mode":mode,"trading_days_only":trading,
                       "subject":scope.get("entity_id","").rsplit(":",1)[-1],"exchange":scope.get("exchange"),
                       **({"requires_low_quote":True} if watch else {})},
-                     reference_id=(marker.get("source_decision_id") or "") if watch else None).load(registry)
+                     reference_id=(marker.get("source_decision_id") or "") if watch else None,
+                     quote_fields=quote_fields(policy.get("condition")) if scope.get("operation") == "market_quote"
+                     else ("price",)).load(registry)
 
 
 def strategies(registry, principal, sid=None):
