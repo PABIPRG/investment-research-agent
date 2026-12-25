@@ -50,9 +50,13 @@ def _reserve(core, registry, principal, now):
 def _version(scope, document):
     op = scope["operation"]
     if op == "market_quote":
-        # A change of relay, connection id or observation time is not a price move.
+        # Only admitted rule inputs can change a quote. Preserve existing price-only versions.
         item = document["values"]["items"][0]
-        return digest([scope,float(item["price"]),item["units"]["price"]])
+        inputs = [scope, float(item["price"]), item["units"]["price"]]
+        for key, unit in sorted(item["units"].items()):
+            if key != "price":
+                inputs.append([key, float(item[key]), unit])
+        return digest(inputs)
     if op in MARKET_OPERATIONS:
         return content_version(document)
     return digest(document["values"])

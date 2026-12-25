@@ -13,6 +13,26 @@ METRICS = {
     'rsi_14': ('RSI(14)', 'index'), 'macd_hist': ('MACD 柱', 'CNY/share'),
 }
 OPERATIONS = {'condition', 'scheduled_delivery', 'periodic_check', 'due_reminder'}
+QUOTE_METRICS = {'price', 'pct_change', 'volume_ratio', 'turnover', 'amount_yi'}
+
+
+def quote_fields(condition):
+    """从已确认的条件提取行情依据。价格用于报价准入，昨收用于核对涨跌幅。"""
+    fields = {'price'}
+
+    def visit(node):
+        if not isinstance(node, dict):
+            return
+        if node.get('type') in ('all', 'any'):
+            for child in node.get('conditions', []):
+                visit(child)
+        elif node.get('type') == 'numeric' and node.get('metric') in QUOTE_METRICS:
+            fields.add(node['metric'])
+
+    visit(condition)
+    if 'pct_change' in fields:
+        fields.add('previous_close')
+    return tuple(sorted(fields))
 
 
 def is_point_rule(mode, notify, condition):
@@ -101,7 +121,7 @@ def compile_condition(value, scope, depth=0, budget=None):
     if kind != 'numeric' or set(value) != {'type', 'metric', 'operator', 'threshold'}:
         raise Invalid('数值条件需要指标、比较方式和阈值')
     metric = value['metric']
-    allowed = {'quote_snapshot': {'price','change','change_percent'}, 'market_quote': {'price', 'pct_change', 'volume_ratio', 'turnover', 'amount_yi'},
+    allowed = {'quote_snapshot': {'price','change','change_percent'}, 'market_quote': QUOTE_METRICS,
                'market_technical': {'rsi_14', 'macd_hist'}}.get(scope['operation'], set())
     if metric not in allowed:
         raise Invalid('当前研究范围不能提供所选指标，请先切换相应行情或技术范围')

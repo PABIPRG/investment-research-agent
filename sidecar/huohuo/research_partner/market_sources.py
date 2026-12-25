@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from ..contracts import Invalid, canonical, scope as validate_scope
 from ..execution import digest
 from ..index_quotes import index_for, is_index
-from .contact_rules import METRICS
+from .contact_rules import METRICS, QUOTE_METRICS
 from ..market.contracts import UNITS
 
 MARKET_OPERATIONS = {'market_quote', 'market_technical', 'news', 'announcements', 'market_brief'}
@@ -225,15 +225,31 @@ def collect_market(scope, market, calendar=None, *, execution_at=None):
     return document
 
 
-def price_evidence(document):
+def quote_evidence_fields(row, requested):
+    """Keep the receipt and the compact quote on the same unit-checked projection."""
+    fields = ["price"]
+    units = row.get("units", {})
+    if units.get("price") == "point":
+        return fields
+    for key in requested:
+        if key == "price" or (key not in QUOTE_METRICS and key != "previous_close"):
+            continue
+        value = row.get(key)
+        if type(value) in (int, float) and math.isfinite(value) and units.get(key) == UNITS[key]:
+            fields.append(key)
+    return fields
+
+
+def price_evidence(document, requested=("price",)):
     """Keep the verified threshold inputs, never a provider response or its extra fields."""
     validate_market_document(document,document["scope"])
     row = document["values"]["items"][0]
-    fields = ("name","code","price","time_known","as_of","delayed","source")
+    metrics = quote_evidence_fields(row, requested)
+    fields = ("name","code","time_known","as_of","delayed","source", *metrics)
     if is_index(document["scope"]):
         fields += ("index_id", "source_symbol")
     quote = {k:row[k] for k in fields if k in row}
-    quote["units"] = {"price":row["units"]["price"]}
+    quote["units"] = {key:row["units"][key] for key in metrics}
     values = {"items":[quote]}
     return {k:v for k,v in document.items() if k not in ("raw","limitations")} | {
         "schema_version":2, "values":values, "source_hash":digest([document["scope"],values])}

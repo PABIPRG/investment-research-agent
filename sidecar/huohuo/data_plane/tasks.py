@@ -154,7 +154,7 @@ def collect_document(run, scope, principal, market, calendar, execution_at=None)
     run.check()
     if operation == "market_quote" and run.approved:
         from ..research_partner.market_sources import price_evidence
-        return price_evidence(document)
+        return price_evidence(document, run.approved.target.quote_fields)
     return document
 
 
