@@ -37,6 +37,11 @@
 .goal {
   width: 100%;
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .task button,
 .quick button {
   display: inline-flex;
@@ -70,12 +75,13 @@
 }
 @media (hover: hover) {
   .quick button:enabled:hover,
-  .task > button:hover {
+  .task > button:hover,
+  .actions button:hover {
     color: var(--hh-ink);
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
-.task > button[data-variant='primary'] {
+.task button[data-variant='primary'] {
   background: var(--hh-action);
   color: var(--hh-on-action);
 }

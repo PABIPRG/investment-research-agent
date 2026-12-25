@@ -30,6 +30,15 @@ def quotes(codes, indices):
 
 with Service(config) as service, patch("requests.sessions.Session.send", side_effect=AssertionError("external access")):
     registry = service.data_plane_registry
+    if "--feedback" in sys.argv:
+        def capture_email(job):
+            assert job["destination"] == "fixture@example.invalid"
+            with (root / "emails.jsonl").open("a") as out:
+                out.write(json.dumps({"title": job["title"], "body": job["content"]}) + "\n")
+            return "accepted", "受控邮箱已接收"
+        service.mandates.notifications.adapters["email"] = SimpleNamespace(send=capture_email)
+        (root / "emails.jsonl").touch(exist_ok=False)
+
     def calendar():
         today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         return SimpleNamespace(refresh=lambda: {"trading_days":[
@@ -77,7 +86,8 @@ with Service(config) as service, patch("requests.sessions.Session.send", side_ef
             from seed_source_agreements import seed
             from huohuo.research_entities.security_search import identity_context
             with identity_context(service.data_plane_gateway, owner):
-                seed(service,watch_receipt=confirmed["confirmations"][0]["confirmation_id"] if watch else None)
+                seed(service,watch_receipt=confirmed["confirmations"][0]["confirmation_id"] if watch else None,
+                     accounts_only="--feedback" in sys.argv)
             seeded.touch(exist_ok=False)
 
     def shutdown():

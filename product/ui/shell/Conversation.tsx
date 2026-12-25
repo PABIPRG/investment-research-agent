@@ -1,6 +1,7 @@
 import { DirectoryNotice } from './DirectoryNotice.js'
 import { useText } from '../i18n/useText.js'
-import { productFetch } from '../transport.js'
+import { request } from '../shared/api.js'
+import { useSnapshot } from '../shared/useSnapshot.js'
 import { primeDraftReferences } from '../references/context.js'
 import { primeSelectionReferences } from '../references/selection-context.js'
 import page from '../shared/Page.module.css'
@@ -34,7 +35,9 @@ import { useCompanionDock } from './useCompanionDock.js'
 import { useQuiet } from './useQuiet.js'
 import { isConversationIntroSuppressed } from './welcome-transition.js'
 import { conversationActivity } from './companion-feedback.js'
+import { conversationFeedback } from './conversation-feedback.js'
 import { useQuestionShortcut } from './useQuestionShortcut.js'
+import { useInteractionEnd } from '../reminders/store.js'
 import { useDeliverableProseGuard } from '../deliverables/useDeliverableProseGuard.js'
 const View = createContext<'chat' | 'trajectory'>('chat')
 function NativeViews(props: ChatRuntime) {
@@ -79,8 +82,8 @@ export function Conversation(props: ChatRuntime & Actions) {
   useEffect(() => {
     if (!hasTrajectory) setView('chat')
   }, [hasTrajectory, props.sessionId])
-  const blank = session?.blank === true || (!session && !props.sessionId),
-    pending = !!status?.pendingInteraction
+  const { blank, phase } = conversationFeedback(session ?? { blank: !props.sessionId }, status)
+  const pending = !!status?.pendingInteraction
   const historyLoading =
     isHistoryTransition(props.sessionId) && (!session || session.openState === 'loading')
   useEffect(() => {
@@ -131,40 +134,26 @@ export function Conversation(props: ChatRuntime & Actions) {
     }
     if (!blank) setIntro(false)
   }, [entry, blank, quiet, view, props.sessionId, session?.openState, session?.blank, input?.draft])
-  const [activity, setActivity] = useState<MandateView[]>([]),
-    [loadError, setLoadError] = useState(false)
   const arrival = !needsWorkspace && blank && view === 'chat'
-  const current = arrival && !loadError ? arrivalItem(activity, t) : undefined
+  const summary = useSnapshot<{ items: MandateView[] }>(
+    'arrival:' + props.sessionId,
+    (signal) => request('mandate-summaries', undefined, signal),
+    { paused: !arrival },
+  )
+  const current = arrival && !summary.error ? arrivalItem(summary.data?.items ?? [], t) : undefined
   const root = useRef<HTMLDivElement>(null)
   useEffect(
     () => (root.current ? props.mountComposer(root.current) : undefined),
     [props.mountComposer],
   )
   useQuestionShortcut(root, status?.pendingInteraction)
+  useInteractionEnd(status?.pendingInteraction)
   useDeliverableProseGuard(root, props.sessionId)
   const { failed } = useConversationFeedback(
     root,
     props.sessionId,
     Boolean(input?.draft?.trim() || pending),
   )
-  useEffect(() => {
-    const abort = new AbortController()
-    productFetch('api/huohuo/mandate-summaries', { signal: abort.signal, cache: 'no-store' })
-      .then((r) => {
-        if (!r.ok) throw Error()
-        return r.json()
-      })
-      .then((data) => {
-        if (!abort.signal.aborted) {
-          setActivity(data.items)
-          setLoadError(false)
-        }
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setLoadError(true)
-      })
-    return () => abort.abort()
-  }, [props.sessionId])
   useCompanionDock(root, {
     sessionId: props.sessionId,
     blank,
@@ -175,8 +164,8 @@ export function Conversation(props: ChatRuntime & Actions) {
   })
   const motion = companionMotion({
     pending,
-    running: status?.running,
-    streaming: Boolean(status?.running && activityPhase === 'speaking'),
+    running: !!phase,
+    streaming: phase === 'running' && activityPhase === 'speaking',
     working: activityPhase === 'working',
     failed,
     draft: input?.draft,
@@ -213,9 +202,9 @@ export function Conversation(props: ChatRuntime & Actions) {
                 <h1 title={sessionTitle}>{sessionTitle || t('chat.title')}</h1>
                 {hasTrajectory && <ViewTabs view={view} select={setView} />}
               </div>
-              {status?.running && (
-                <span className={css.muted} role="status">
-                  {t('chat.running')}
+              {phase && (
+                <span className={css.muted} role="status" data-huohuo-progress={phase}>
+                  {t(`chat.${phase}`)}
                 </span>
               )}
             </header>
@@ -279,7 +268,17 @@ export function Conversation(props: ChatRuntime & Actions) {
                 {t('chat.opening')}
               </p>
             )}
-            {arrival && <Arrival select={props.select} current={current} error={loadError} />}
+            {arrival && (
+              <Arrival
+                select={props.select}
+                current={current}
+                error={!!summary.error}
+                refresh={() => {
+                  summary.invalidate()
+                  summary.refresh()
+                }}
+              />
+            )}
             {!needsWorkspace && (
               <div className={`${css.native} ${questionsCss.questions}`}>
                 {props.renderFactorySlot(

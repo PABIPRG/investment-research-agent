@@ -12,8 +12,9 @@ from ..contracts import Invalid, canonical
 from ..execution import Conflict
 from ..research_partner.models import NotificationPreferences
 from ..research_partner.contact_policy import parse_quiet_hours, quiet_hours_until, parse_contact_policy
-from .attention import Attention
-from .presentation import decision_message, evolution_preview_message, external_message, strategy_signal_message
+from .attention import Attention, SESSION_EMAIL_WAIT
+from .presentation import (decision_message, evolution_preview_message, external_message,
+                           session_email_message, strategy_signal_message)
 from ..data_plane.mandate_reads import hide_notification, visible_notification
 
 class Notifications:
@@ -56,7 +57,10 @@ class Notifications:
         prefs=self.store.get_notification_preferences(principal,self.core.instance)
         return {'revision':row['revision'] if row else 0,'enabled':bool(row['enabled']) if row else False,
                 'channels':prefs.channels if prefs else ['app'],'timezone':prefs.timezone if prefs else 'Asia/Shanghai',
-                'quiet_hours':prefs.quiet_hours if prefs else None,'external':{**{c:public_config(c,self.channel_config(principal,c)) for c in FIELDS},'webpush':self.webpush.config(principal)},'external_status':'所有提醒统一使用这里启用的渠道；保存后对现有和新委托生效，不发送测试消息'}
+                'quiet_hours':prefs.quiet_hours if prefs else None,'external':{**{c:public_config(c,self.channel_config(principal,c)) for c in FIELDS},'webpush':self.webpush.config(principal)},
+                'external_status':('所有提醒统一使用这里启用的渠道，保存后对现有和新委托生效，不发送测试消息。'
+                                   f'对话中的提问和确认等待 {SESSION_EMAIL_WAIT // 60} 分钟仍未处理时，'
+                                   '按对话合并发送一封邮件。委托提醒按原计划发送。')}
 
     def save(self, principal, body):
         if not isinstance(body,dict) or set(body)-{'external'}!={'expected_revision','enabled','timezone','quiet_hours','channels'}:raise Invalid('配置字段不完整')
@@ -351,7 +355,11 @@ class Notifications:
                     r['id'], f'attention:{r["id"]}:{r["round"]}',
                 )
                 if delivered:
-                    items.append({'id':f'attention:{r["id"]}:{r["round"]}','kind':'attention','persistent':True,'attention_id':r['id'],'title':r['title'],'body':r['body'],'mandate_id':r['mandate_id'],'execution_id':r['execution_id'],'session_id':r['session_id'],'created_at':r['created_at']})
+                    items.append({'id':f'attention:{r["id"]}:{r["round"]}','kind':'attention','persistent':True,
+                                  'attention_id':r['id'],'title':r['title'],'body':r['body'],
+                                  'mandate_id':r['mandate_id'],'execution_id':r['execution_id'],
+                                  'session_id':r['session_id'],'interaction_id':r['interaction_id'],
+                                  'created_at':r['created_at']})
             for row in self.store.repositories.notifications.app_queue(principal):
                 ident = row['decision_id']
                 if not visible_notification(self.store,row):
@@ -493,12 +501,29 @@ class Notifications:
                 reason='渠道配置已清除'
             if reason:
                 db.notifications.cancel(reason, now, decision_id, channel);return None
+            session_email = channel == 'email' and attention and attention['source_kind'] == 'session'
+            if session_email:
+                # Also guard rows queued before the waiting period was introduced.
+                due = attention['created_at'] + SESSION_EMAIL_WAIT
+                if now < due:
+                    db.notifications.defer_attention(due, decision_id, channel)
+                    return None
             quiet=cfg['quiet_hours']
             until=quiet_hours_until(quiet,datetime.fromtimestamp(now,timezone.utc),cfg['timezone']) if quiet else None
             if until:
                 db.notifications.defer(until.timestamp(), now, decision_id, channel);return None
             permit=recheck_permit or uuid.uuid4().hex
-            if recheck_permit is None:
+            if session_email:
+                # One atomic claim and one transport call. Each member keeps its own
+                # queue identity, snooze round and durable delivery history.
+                batch = self.attention.session_email_batch(q, attention['session_id'], now)
+                if not any(row['decision_id'] == decision_id for row in batch):
+                    db.notifications.cancel('待回答事项已变化', now, decision_id, channel)
+                    return None
+                message = session_email_message(batch)
+                for row in batch:
+                    db.notifications.reserve(permit, now, row['decision_id'], channel)
+            elif recheck_permit is None:
                 db.notifications.reserve(permit, now, decision_id, channel)
             else:
                 db.notifications.touch(now, decision_id, channel, permit)
@@ -523,9 +548,14 @@ class Notifications:
             db=self.store.repositories;now=self.core.repo.clock()
             q=db.notifications.by_permit(permit['decision_id'], permit['permit_id'], permit['channel'])
             if not q or q['status'] not in {'in_flight','unknown','accepted'}:return
-            if status=='retry' and q['attempts']>=3:status='failed'
-            db.notifications.settle(status, detail, now+60*q['attempts'], now, q['decision_id'], q['channel'])
-            db.notifications.save_receipt(q['decision_id'], q['permit_id'], status, detail, now, q['channel'])
+            rows = [q]
+            if q['channel'] == 'email' and q['source_kind'] == 'attention':
+                rows = db.notifications.email_permit_rows(q['principal'], q['permit_id'])
+            for row in rows:
+                if row['status'] not in {'in_flight','unknown','accepted'}: continue
+                outcome = 'failed' if status == 'retry' and row['attempts'] >= 3 else status
+                db.notifications.settle(outcome, detail, now+60*row['attempts'], now, row['decision_id'], row['channel'])
+                db.notifications.save_receipt(row['decision_id'], row['permit_id'], outcome, detail, now, row['channel'])
 
     def sync_research_channels(self):
         # 只补仍在等待的有效联系决定；历史终态与 unknown 不因配置变化重放。

@@ -1,6 +1,7 @@
 import type { ProductConnection, ProductConnectionResolver } from './product-connection.js'
 /** DSH owns questions/approvals. This adapter only observes their public Host APIs. */
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import '@deepseek-ai/dsh-user-questions'
 import '@deepseek-ai/dsh-user-approval'
 import { randomUUID } from 'node:crypto'
@@ -38,12 +39,54 @@ export function installAttentionHost(
     })
     if (!response.ok) throw Error('待处理事项同步暂不可用')
   }
-  const poll = async () => {
+  const changed = new Set<SessionId>()
+  const watching = new Set<SessionId>()
+  const sync = async (connection: ProductConnection, sessions: SessionId[]) => {
+    const items = new Map<string, Pending>()
+    const observed: string[] = []
+    for (const id of sessions) {
+      try {
+        using snapshot = await ctx.sessionQuery.observeSession(id, {
+          projectionMode: 'all',
+          signal: AbortSignal.timeout(5000),
+        })
+        const questions = snapshot.projections?.values.userQuestions
+        if (!questions) continue
+        const rows = questions.active.map((q) => {
+          const plan = q.questions.some((x) => x.intent?.kind === 'plan-review')
+          return {
+            session_id: id,
+            interaction_id: String(q.callId),
+            kind: plan ? 'plan-review' : 'question',
+            title: plan ? '有个研究方案等你确认' : '火火有个问题等你回答',
+            body: questionBrief(q.questions),
+          }
+        })
+        if (rows.length) watching.add(id)
+        else watching.delete(id)
+        observed.push(id)
+        for (const row of rows) items.set(id + ':' + row.interaction_id, row)
+      } catch {
+        /* Partial reads never resolve existing attention. */
+      }
+    }
+    for (const [key, row] of live) if (observed.includes(row.session_id)) items.set(key, row)
+    if (observed.length) await send(connection, [...items.values()], observed)
+  }
+  const poll = async (id?: SessionId) => {
+    if (id) changed.add(id)
     if (busy) return
     busy = true
+    const requested = [...changed]
+    changed.clear()
     try {
       const connection = resolve ? await resolve() : { api: base!, token: token! }
       if (!connection) return
+      if (requested.length) {
+        for (let start = 0; start < requested.length; start += 100)
+          await sync(connection, requested.slice(start, start + 100))
+        return
+      }
       const records = await ctx.sessionQuery.listSessions(AbortSignal.timeout(8000))
       const response = await fetch(new URL('/notifications/attention', connection.api), {
         headers: { Authorization: `Bearer ${connection.token}` },
@@ -63,54 +106,43 @@ export function installAttentionHost(
         for (let start = 0; start < removed.length; start += 100)
           await send(connection, [], removed.slice(start, start + 100))
       }
-      for (let start = 0; start < records.length; start += 100) {
-        const items: Pending[] = [],
-          observed: string[] = []
-        for (const record of records.slice(start, start + 100)) {
-          if (record.formatStatus === 'migration-required') continue
-          const id = record.header.id
-          try {
-            using snapshot = await ctx.sessionQuery.observeSession(id, {
-              projectionMode: 'all',
-              signal: AbortSignal.timeout(5000),
-            })
-            const questions = snapshot.projections?.values.userQuestions
-            if (!questions) continue // Missing capability is not an empty authoritative snapshot.
-            observed.push(id)
-            for (const q of questions.active) {
-              const plan = q.questions.some((x) => x.intent?.kind === 'plan-review')
-              items.push({
-                session_id: id,
-                interaction_id: String(q.callId),
-                kind: plan ? 'plan-review' : 'question',
-                title: plan ? '有个研究方案等你确认' : '火火有个问题等你回答',
-                body: questionBrief(q.questions),
-              })
-            }
-          } catch {
-            /* Partial reads never resolve existing attention. */
-          }
+      const ids = records
+        .filter((r) => r.formatStatus !== 'migration-required')
+        .map((r) => r.header.id)
+      for (const id of watching) if (!ids.includes(id)) watching.delete(id)
+      for (let start = 0; start < ids.length; start += 100) {
+        await sync(connection, ids.slice(start, start + 100))
+        if (changed.size) {
+          const urgent = [...changed].slice(0, 100)
+          for (const id of urgent) changed.delete(id)
+          await sync(connection, urgent)
         }
-        const merged = new Map(items.map((r) => [r.session_id + ':' + r.interaction_id, r]))
-        for (const row of live.values())
-          if (records.slice(start, start + 100).some((r) => r.header.id === row.session_id)) {
-            merged.set(row.session_id + ':' + row.interaction_id, row)
-            if (!observed.includes(row.session_id)) observed.push(row.session_id)
-          }
-        await send(connection, [...merged.values()], observed)
       }
       if (!records.length) await send(connection, [], [])
     } catch {
       /* Keep durable pending state. No model calls or transport retries are created here. */
     } finally {
       busy = false
+      if (changed.size) void poll()
     }
   }
+  // A live request can finish just before DSH records its durable answer.
+  ctx.on(
+    'session/event',
+    (session, event) => {
+      if (
+        (event.type === 'tool/result' && watching.has(session.id)) ||
+        (event.type === 'user/message' && event.data.source.kind === 'user-question-reply')
+      )
+        void poll(session.id)
+    },
+    { global: true },
+  )
   ctx.on(
     'user-questions/request',
     async (req, next) => {
       if (!req.agent) return next()
-      const id = String(req.agent.id),
+      const id = req.agent.id,
         call = String(req.wait?.callId || randomUUID()),
         key = id + ':' + call
       const plan = req.questions.some((q) => q.intent?.kind === 'plan-review')
@@ -121,12 +153,12 @@ export function installAttentionHost(
         title: plan ? '有个研究方案等你确认' : '火火有个问题等你回答',
         body: questionBrief(req.questions),
       })
-      void poll()
+      void poll(id)
       try {
         return await next()
       } finally {
         live.delete(key)
-        void poll()
+        void poll(id)
       }
     },
     true,
@@ -134,7 +166,7 @@ export function installAttentionHost(
   ctx.on(
     'approval/request',
     async (req, next) => {
-      const id = String(req.agent.id),
+      const id = req.agent.id,
         call = String(req.callId || randomUUID()),
         key = id + ':' + call
       live.set(key, {
@@ -144,12 +176,12 @@ export function installAttentionHost(
         title: '有项操作需要你确认',
         body: '火火正在等待你的批准，请回到原对话核对操作内容。',
       })
-      void poll()
+      void poll(id)
       try {
         return await next()
       } finally {
         live.delete(key)
-        void poll()
+        void poll(id)
       }
     },
     true,

@@ -8,6 +8,8 @@ from ..execution import Missing, Conflict
 from .configuration import CHANNELS
 from .presentation import execution_conclusion, name_for, text
 
+SESSION_EMAIL_WAIT = 5 * 60
+
 
 class Attention:
     def __init__(self, notifications):
@@ -90,7 +92,9 @@ class Attention:
                                        session_id=row['session_id'], interaction_id=row['interaction_id']))
             for row in self.store.repositories.attention.unresolved_sessions(principal):
                 if row['session_id'] in observed and row['id'] not in active:
-                    self.store.repositories.attention.resolve(self.core.repo.clock(), row['id'])
+                    now = self.core.repo.clock()
+                    self.store.repositories.attention.resolve(now, row['id'])
+                    self.store.repositories.notifications.cancel_attention(now, row['id'])
         return {'ok': True}
 
     def list(self, principal):
@@ -131,6 +135,13 @@ class Attention:
         now = self.core.repo.clock()
         return not (row['source_kind'] == 'session' and now - row['source_checked_at'] > 30)
 
+    def session_email_batch(self, queue, session_id, now):
+        # 静默时段已按当前设置核对。首次等待的事项随最早一项合并，重试仍须等到退避期满。
+        rows = self.store.repositories.notifications.session_email_candidates(
+            queue['principal'], session_id, queue['config_revision'], now,
+        )
+        return [row for row in rows if self.live(row) and not row['snooze_until']]
+
     def enqueue(self):
         db, now = self.store.repositories, self.core.repo.clock()
         for r in db.attention.due():
@@ -146,6 +157,9 @@ class Attention:
                 if channel not in CHANNELS: continue
                 # unknown 和在途属于同一事实，稍后提醒或渠道变更也不能把它们当作失败重发。
                 if db.notifications.attention_queued(r['id'], channel): continue
+                eligible = now
+                if channel == 'email' and r['source_kind'] == 'session':
+                    eligible = max(now, r['created_at'] + SESSION_EMAIL_WAIT)
                 db.notifications.enqueue_attention(
                     decision_id=key,
                     principal=r['principal'],
@@ -154,7 +168,7 @@ class Attention:
                     revision=r['revision'] or 0,
                     generation=r['generation'] or 0,
                     channel=channel,
-                    eligible_at=now,
+                    eligible_at=eligible,
                     expires_at=now + 315360000,
                     updated_at=now,
                     created_at=now,

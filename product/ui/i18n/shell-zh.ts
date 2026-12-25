@@ -65,6 +65,8 @@ export default {
   'chat.recent': '最近对话',
   'chat.history': '历史对话',
   'chat.running': '正在处理',
+  'chat.sending': '正在发送…',
+  'chat.waiting': '已发送，等待回复',
   'chat.opening': '正在打开对话…',
   'chat.workspace': '准备对话工作区',
   'chat.folderHint': '选择一个用于保存对话资料的本机文件夹，即可开始。',

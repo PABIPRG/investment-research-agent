@@ -211,6 +211,15 @@ def product_link(target, origin=None):
         return None
 
 
+def session_email_message(rows):
+    if len(rows) == 1:
+        return {'title': text(rows[0]['title'], 80), 'body': text(rows[0]['body'], 240)}
+    lines = [f"{i}. {text(r['body'] or r['title'], 180)}" for i, r in enumerate(rows[:8], 1)]
+    if len(rows) > 8:
+        lines.append(f'还有 {len(rows) - 8} 项，请回到对话查看。')
+    return {'title': f'火火有 {len(rows)} 项提问或确认等你处理', 'body': '\n'.join(lines)}
+
+
 def external_message(message, target, channel, origin=None):
     link = product_link(target,origin)
     # 防止研究文本或用户标题被当作渠道 Markdown 指令。

@@ -78,7 +78,10 @@ export function GlobalCompanion({
     // Only a reminder that arrived after the user folded the stack opens the card again.
     if (expanded === 'closed' && item && !dismissed.current.has(item.id)) setExpanded('auto')
   }, [item?.id])
-  useEffect(() => setExpanded((value) => (value === 'open' ? 'auto' : value)), [panel])
+  useLayoutEffect(
+    () => setExpanded((value) => (value === 'open' ? 'auto' : value)),
+    [panel, item?.id],
+  )
   const compact = useCompactReminder()
   const collapsed =
     expanded === 'closed' ||

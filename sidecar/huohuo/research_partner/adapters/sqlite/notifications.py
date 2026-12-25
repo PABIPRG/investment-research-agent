@@ -40,7 +40,7 @@ class Notifications(SQLiteQueries):
         return self._write(
             """
             UPDATE notification_queue
-            SET status='cancelled', detail='用户已调整提醒安排', updated_at=?
+            SET status='cancelled', detail='事项已解决或提醒安排已变化', updated_at=?
             WHERE attention_id=? AND status IN ('queued','deferred','retry')
             """,
             (updated_at, attention_id),
@@ -54,6 +54,31 @@ class Notifications(SQLiteQueries):
             WHERE attention_id=? AND channel=? AND status IN ('unknown','in_flight')
             """,
             (attention_id, channel),
+        )
+
+    def session_email_candidates(self, principal, session_id, config_revision, now) -> list[Record]:
+        return self._all(
+            """
+            SELECT a.*, q.decision_id
+            FROM notification_queue q
+            JOIN notification_attention a ON a.id=q.attention_id AND a.principal=q.principal
+            WHERE q.principal=? AND a.session_id=? AND a.source_kind='session' AND a.status='pending'
+              AND q.source_kind='attention' AND q.channel='email' AND q.config_revision=? AND q.expires_at>?
+              AND q.decision_id='attention:'||a.id||':'||a.round
+              AND q.status IN ('queued','deferred','retry')
+              AND (q.eligible_at<=? OR (q.attempts=0 AND q.status!='retry'))
+            ORDER BY a.created_at, a.rowid
+            """,
+            (principal, session_id, config_revision, now, now),
+        )
+
+    def email_permit_rows(self, principal, permit_id) -> list[Record]:
+        return self._all(
+            """
+            SELECT * FROM notification_queue
+            WHERE principal=? AND channel='email' AND source_kind='attention' AND permit_id=?
+            """,
+            (principal, permit_id),
         )
 
     def enqueue_attention(

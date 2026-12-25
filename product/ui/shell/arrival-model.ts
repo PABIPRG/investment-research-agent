@@ -22,11 +22,16 @@ export function arrivalStatus(item: MandateView, t: UiText = text) {
       action: t('arrival.scopeAction'),
     }
   if (item.monitoring?.status) {
+    const blocked = item.monitoring.status === 'blocked'
+    const sourceTarget = item.source_agreement?.key
     return {
       priority: 2,
-      title: item.monitoring.status === 'blocked' ? '资料源不可用' : '资料源待绑定',
+      title: t(blocked ? 'arrival.sourceBlocked' : 'arrival.sourceMissing'),
       detail: item.monitoring.detail,
-      action: '查看委托',
+      sourceTarget,
+      action: sourceTarget
+        ? t(blocked ? 'arrival.changeSource' : 'arrival.chooseSource')
+        : t('arrival.viewMandate'),
     }
   }
   const monitoring = intradayProgress(item, t)
