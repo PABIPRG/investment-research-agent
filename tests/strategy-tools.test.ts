@@ -28,6 +28,22 @@ test('策略工具回执规范化为无损 JSON', () => {
     { zero: 0, missing: null, infinite: null, rows: [{ value: 0 }] },
   )
 })
+test('组合回测缺少可选版本或费用字段时，提交与查询回执仍能被 DSH 原样接收', () => {
+  const backtest = { reason: '样本外成交不足', extended_backtest: { engine_version: 'composable-v1' } }
+  const strategy = { id: 'STR_1', status: 'active', backtest }
+  const run = { id: 'RUN_1', action: 'backtest', status: 'completed', result: { backtest } }
+  for (const view of [
+    strategyChatView({ strategy, run, backtest }),
+    boundedStrategyChatView({ strategies: [strategy], runs: [run] }),
+    boundedStrategyChatView({ strategies: [strategy], runs: [run], note: 'x'.repeat(19000) }),
+  ]) {
+    const result = losslessJson(view)
+    assert.deepEqual(result, JSON.parse(JSON.stringify(result)))
+  }
+  assert.deepEqual(losslessJson({ rows: [undefined, null, 0, false], optional: undefined }), {
+    rows: [null, null, 0, false],
+  })
+})
 test('聊天精简策略列表仍区分跟踪、风险警示与等级，不附带进化长文', () => {
   const strategies = [
     { id: 'A', status: 'active', evolve: { state: 'watch', tier: 2, note: 'x'.repeat(19000) } },
@@ -105,6 +121,108 @@ test('策略工具暴露模拟持仓、买卖通知和自进化通知的明确�
   assert.match(conditional, /volume_breakout/)
   assert.match(conditional, /vol_mult/)
   assert.match(manage.description, /不修改真实持仓/)
+})
+test('可组合规则参数列出六项必填、退出和执行格式，内置与已安装策略包仍独立', () => {
+  const tool = createStrategyTools('http://127.0.0.1:18840', 'fixture').find(
+    (x) => x.name === 'manage_strategy',
+  ) as any
+  const payload = tool.parameters.properties.payload
+  const rule = payload.properties.rule
+  assert.deepEqual(rule.required, [
+    'version',
+    'timeframe',
+    'parameters',
+    'signal',
+    'exits',
+    'execution',
+  ])
+  assert.equal(rule.additionalProperties, false)
+  assert.deepEqual(rule.properties.timeframe.enum, ['1m', '5m', '15m', '30m', '60m', '1d'])
+  assert.deepEqual(rule.properties.parameters.additionalProperties.required, [
+    'default',
+    'min',
+    'max',
+    'step',
+  ])
+  assert.ok(rule.properties.signal.properties.op.enum.includes('cross_above'))
+  assert.deepEqual(rule.properties.exits.items.required, ['id', 'when', 'fill'])
+  assert.deepEqual(rule.properties.execution.required, [
+    'entry_fill',
+    'allow_fractional',
+    'commission_bps',
+    'sell_tax_bps',
+    'slippage_bps',
+  ])
+  const conditional = payload.allOf.find(
+    (part: any) => part.if.properties.kind?.const === 'composable',
+  )
+  assert.ok(conditional.then.required.includes('rule'))
+  assert.ok(!payload.required?.includes('rule'))
+  assert.deepEqual(payload.properties.plugin.required, ['package_id'])
+})
+
+test('预览校验失败给出具体字段，只有提交结果未知才要求查回执，任何错误都不重放', async (t) => {
+  const previous = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = previous
+  })
+  const exec = {
+    agent: { session: { id: 'chat' } },
+    callId: 'one',
+    signal: new AbortController().signal,
+  }
+  const input = { action: 'create', payload: { kind: 'composable' } }
+  const cases = [
+    ['prepare', 400, 'invalid_request'],
+    ['prepare', 409, 'conflict'],
+    ['prepare', 403, 'forbidden'],
+    ['prepare', 404, 'not_found'],
+    ['prepare', 500, 'unavailable'],
+    ['prepare', 0, 'unavailable'],
+    ['prepare', 200, 'unavailable'],
+    ['prepare', -1, 'unavailable'],
+    ['commit', 400, 'invalid_request'],
+    ['commit', 409, 'conflict'],
+    ['commit', 500, 'unconfirmed'],
+    ['commit', 0, 'unconfirmed'],
+    ['commit', -1, 'unconfirmed'],
+    ['commit', 200, 'unconfirmed'],
+  ] as const
+  for (const [phase, code, status] of cases) {
+    const seen: string[] = []
+    globalThis.fetch = async (url: any) => {
+      const step = new URL(url).pathname.split('/').at(-1)!
+      seen.push(step)
+      if (step !== phase) return Response.json({ preview_id: 'id', summary: '预览' })
+      if (code === 0) throw Error('network')
+      if (code === -1) return new Response('bad json')
+      return Response.json(
+        { error: status, detail: '缺少必填字段 rule.exits[0].fill' },
+        { status: code },
+      )
+    }
+    const tool = createStrategyTools('http://127.0.0.1:18840', 'fixture', async () => {
+      seen.push('ask')
+      return approved
+    }).find((x) => x.name === 'manage_strategy') as any
+    const result = await tool.execute(input, exec)
+    assert.equal(result.status, status, phase + ' ' + code)
+    assert.equal(result.phase, phase)
+    const checkReceipt = status === 'unconfirmed' || (status === 'conflict' && phase === 'commit')
+    assert.equal('request_key' in result, checkReceipt)
+    if (checkReceipt) assert.match(result.guidance, /read_strategy_records/)
+    if (code === 400) {
+      assert.match(result.error, /rule\.exits\[0\]\.fill/)
+      assert.doesNotMatch(result.guidance, /查.*回执/)
+    }
+    assert.deepEqual(seen, phase === 'prepare' ? ['prepare'] : ['prepare', 'ask', 'commit'])
+  }
+  const absent = createStrategyTools('http://127.0.0.1:18840', 'fixture').find(
+    (x) => x.name === 'manage_strategy',
+  ) as any
+  const result = await absent.execute(input, exec)
+  assert.equal(result.status, 'unavailable')
+  assert.equal('request_key' in result, false)
 })
 test('任意板块名称经同一聊天入口解析，保留来源且失败不伪装成提交未知', async () => {
   const previous = globalThis.fetch

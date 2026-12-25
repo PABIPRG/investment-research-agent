@@ -1,5 +1,6 @@
 """策略输入边界；模型不提供身份、收益、验证结论或正式状态。"""
 from datetime import date
+import re
 from ..contracts import Invalid, text
 from ..investment.service import ticker
 from copy import deepcopy
@@ -19,11 +20,37 @@ RULES = {
  'volume_breakout':{'n':(20,5,120),'vol_mult':(1.5,1.,5.)},
 }
 ACTIONS={'create','backtest','shadow','evolve','apply','retire','delete','schedule','accept_suggestion','signal_policy'}
-def exact(value,required,optional=()):
-    if not isinstance(value,dict) or set(value)-set(required)-set(optional) or set(required)-set(value):
+
+
+def _safe_field(key):
+    # Unrecognized JSON keys may include arbitrary text, secrets or line breaks.
+    if isinstance(key, str) and re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,31}", key):
+        return key
+    return "（非法字段名）"
+
+
+def exact(value, required, optional=(), *, path=None):
+    """Only name fields in user-editable payloads, never echo the submitted values."""
+    if not isinstance(value, dict):
+        if path:
+            raise Invalid(f"{path} 必须是对象")
         raise Invalid('请求缺少字段或包含未允许字段')
+    missing = [key for key in required if key not in value]
+    extra = [key for key in value if key not in required and key not in optional]
+    if not missing and not extra:
+        return
+    if not path:
+        raise Invalid('请求缺少字段或包含未允许字段')
+    problems = []
+    if missing:
+        problems.append("缺少必填字段 " + "、".join(f"{path}.{key}" for key in missing))
+    if extra:
+        names = [f"{path}.{_safe_field(key)}" for key in extra[:3]]
+        problems.append("请移除未允许字段 " + "、".join(names))
+    raise Invalid("；".join(problems))
+
+
 def identifier(value):
-    import re
     if not isinstance(value,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}',value):raise Invalid('策略标识无效')
     return value
 
@@ -43,11 +70,11 @@ RULE_SEMANTICS = {
 
 def security_binding(item, *, saved=None):
     from ..research_entities.security_search import cached_name
-    exact(item,('code','name'),('security',))
+    exact(item,('code','name'),('security',),path='payload.securities[]')
     code=item['code']; text(item['name'],'证券名称',80)
     ref=item.get('security')
     if ref is not None:
-        exact(ref,('entity_id','instrument_key','identity_version'))
+        exact(ref,('entity_id','instrument_key','identity_version'),path='payload.securities[].security')
         row=cached_name(code,entity_id=ref['entity_id'],instrument_key=ref['instrument_key'])
         if not row and saved:
             from ..research_entities.security_identity import binding_version
@@ -124,7 +151,7 @@ def _plugin_definition(payload, plugin_manifest, *, bindings=None):
     if declared is not None and (not isinstance(declared,dict) or declared.get('package_id')!=plugin_manifest['package_id']):
         raise Invalid('所选策略包与解析结果不一致')
     if 'kind' in payload:raise Invalid('插件策略的规则由策略包决定，无需提供 kind')
-    exact(payload,('name','params','securities','rationale','direction'),('source_evidence_ids',))
+    exact(payload,('name','params','securities','rationale','direction'),('source_evidence_ids',),path='payload')
     name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
     if payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的研究方向；本版本只模拟做多')
     try:
@@ -153,10 +180,9 @@ def _plugin_definition(payload, plugin_manifest, *, bindings=None):
 
 def _composable_definition(payload, *, bindings=None):
     """可组合规则沿用有界表达式与原始代码边界，不伪装成六模板或策略插件。"""
-    exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids','rule','universe'))
+    exact(payload,('name','kind','params','securities','rationale','direction','rule'),('source_evidence_ids','universe'),path='payload')
     name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
     if payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的研究方向；本版本只模拟做多')
-    if 'rule' not in payload:raise Invalid('可组合策略缺少结构化规则')
     from .composable import normalize_rule,describe
     rule,normalized=normalize_rule(payload['rule'],payload['params'])
     securities=payload['securities']
@@ -164,8 +190,8 @@ def _composable_definition(payload, *, bindings=None):
     from ..investment.instruments import instrument
     selected=[]
     allowed={b['code'] for b in bindings} if bindings is not None else None
-    for item in securities:
-        exact(item,('code','name'),() if 'universe' in payload else ('security',))
+    for index, item in enumerate(securities):
+        exact(item,('code','name'),() if 'universe' in payload else ('security',),path=f'payload.securities[{index}]')
         text(item['name'],'证券名称',80)
         if instrument(item['code'])['asset_type']!='stock':raise Invalid('组合条件仅支持沪深 A 股，ETF 请使用固定篮子')
         if allowed is not None and item['code'] not in allowed:raise Invalid('派生证券超出已授权范围')
@@ -209,6 +235,34 @@ def _composable_definition(payload, *, bindings=None):
     result['rule_description']=describe(result)
     return result
 
+def _builtin_parameters(payload):
+    """Fixed baskets and dynamic pools share the same six templates."""
+    kind = payload['kind']
+    if not isinstance(kind, str) or kind not in RULES:
+        raise Invalid('payload.kind 不支持该规则，请核对内置规则名或使用 composable')
+    if payload['direction'] not in ('利好', '利空', '其他'):
+        raise Invalid('payload.direction 仅支持利好、利空、其他，本版本只模拟做多')
+    params, rules = payload['params'], RULES[kind]
+    if not isinstance(params, dict):
+        raise Invalid('payload.params 规则参数必须是对象')
+    unsupported = [_safe_field(key) for key in params if key not in rules]
+    if unsupported:
+        names = '、'.join(sorted(unsupported[:3]))
+        raise Invalid(f"{kind} 不支持参数 {names}；可用参数：{'、'.join(rules)}")
+    normalized = {}
+    for key, (default, low, high) in rules.items():
+        value = params.get(key, default)
+        integer = isinstance(default, int)
+        if (type(value) not in (int, float) or not low <= value <= high
+                or (integer and int(value) != value)):
+            unit = "整数" if integer else "数值"
+            raise Invalid(f"payload.params.{key} 须为 {low}–{high} 的{unit}")
+        normalized[key] = int(value) if integer else float(value)
+    if kind == 'ma_cross' and normalized['fast'] >= normalized['slow']:
+        raise Invalid('快均线必须短于慢均线，payload.params.fast 须小于 slow')
+    return normalized
+
+
 def _fixed_definition(payload, *, bindings=None, plugin_manifest=None):
     if plugin_manifest is not None and not plugin_manifest.get('legacy_kind'):
         return _plugin_definition(payload, plugin_manifest, bindings=bindings)
@@ -222,20 +276,10 @@ def _fixed_definition(payload, *, bindings=None, plugin_manifest=None):
                 raise Invalid('所选策略包与解析结果不一致')
             if 'kind' in payload and payload['kind']!=legacy_kind:raise Invalid('所选策略包与规则不一致；请只保留其一')
             payload['kind']=legacy_kind
-    exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids',))
+    exact(payload,('name','kind','params','securities','rationale','direction'),('source_evidence_ids',),path='payload')
     name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
     kind=payload['kind']
-    if kind not in RULES or payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的规则或研究方向；本版本只模拟做多')
-    params=payload['params'];rules=RULES[kind]
-    if not isinstance(params,dict):raise Invalid('规则参数必须是对象')
-    unsupported=set(params)-set(rules)
-    if unsupported:raise Invalid(f'{kind} 不支持参数 {"、".join(sorted(unsupported))}；可用参数：{"、".join(rules)}')
-    normalized={}
-    for key,(default,low,high) in rules.items():
-        v=params.get(key,default)
-        if type(v) not in (int,float) or not low<=v<=high or (isinstance(default,int) and int(v)!=v):raise Invalid('规则参数超出允许范围')
-        normalized[key]=int(v) if isinstance(default,int) else float(v)
-    if kind=='ma_cross' and normalized['fast']>=normalized['slow']:raise Invalid('快均线必须短于慢均线')
+    normalized = _builtin_parameters(payload)
     securities=_resolve_fixed_securities(payload['securities'],bindings=bindings)
     semantic={**VERSIONS,'kind':kind,'params':normalized,'symbols':[s['code'] for s in securities],
               'instruments':[s['instrument_key'] for s in securities],'direction':payload['direction']}
@@ -246,7 +290,8 @@ def _fixed_definition(payload, *, bindings=None, plugin_manifest=None):
             'rule_semantics':RULE_SEMANTICS[kind],'securities':securities,'gene':genome.gene_for(kind,normalized,semantic['symbols'],payload['direction'])}
 
 def validate(action,payload,today,*,plugin_manifest=None):
-    if action not in ACTIONS:raise Invalid('不支持的策略操作')
+    if not isinstance(action,str) or action not in ACTIONS:raise Invalid('不支持的策略操作 action')
+    if not isinstance(payload,dict):raise Invalid('payload 必须是对象')
     if action=='schedule':
         from .schedule import validate_policy
         return validate_policy(payload)
@@ -273,14 +318,22 @@ def validate(action,payload,today,*,plugin_manifest=None):
         text(payload['state_version'],'策略池版本',100)
         if action=='apply':text(payload.get('preview_token'),'预案凭证',200)
         return payload.copy()
-    optional=('start_date','end_date','costs') if action=='backtest' else ('preview_token',) if action=='apply' else ()
-    exact(payload,('strategy_id','revision'),optional)
+    required=('strategy_id','revision')
+    if action=='backtest':required+=('start_date','end_date')
+    if action=='apply':required+=('preview_token',)
+    exact(payload,required,('costs',) if action=='backtest' else (),path='payload')
     identifier(payload['strategy_id'])
     if type(payload['revision']) is not int or payload['revision']<1:raise Invalid('策略版本无效')
     if action=='backtest':
-        try:start,end=date.fromisoformat(payload['start_date']),date.fromisoformat(payload['end_date'])
-        except (ValueError,TypeError,KeyError):raise Invalid('请填写有效的回测起止日期') from None
-        if not 40<=(end-start).days<=1095 or end>today:raise Invalid('回测范围须为 40–1095 天，不能包含未来日期')
+        def parse_date(key):
+            try:
+                return date.fromisoformat(payload[key])
+            except (ValueError, TypeError):
+                raise Invalid(f'payload.{key} 请填写有效日期 YYYY-MM-DD') from None
+
+        start, end = parse_date('start_date'), parse_date('end_date')
+        if not 40<=(end-start).days<=1095 or end>today:
+            raise Invalid('回测范围须为 40–1095 天，按 end_date 减 start_date 的自然日差计算，不能包含未来日期')
     if action=='backtest' and 'costs' in payload:
         from .calculations import cost_assumption
         payload={**payload,'costs':cost_assumption(payload['costs'])}
@@ -320,29 +373,17 @@ POOL_SECURITIES=20
 def _pool_definition(payload):
     exact(payload,('name','kind','params','securities','rationale','direction'),
           ('source_evidence_ids','paper_trade','signal_notifications','evolution_notifications',
-           'auto_apply_evolution','asset_pool'))
+           'auto_apply_evolution','asset_pool'),path='payload')
     name=text(payload['name'],'策略名称',100);text(payload['rationale'],'研究假设',1000)
     kind=payload['kind']
-    if kind not in RULES or payload['direction'] not in ('利好','利空','其他'):raise Invalid('不支持的规则或研究方向；本版本只模拟做多')
-    params=payload['params'];rules=RULES[kind]
-    if not isinstance(params,dict):raise Invalid('规则参数必须是对象')
-    unsupported=set(params)-set(rules)
-    if unsupported:
-        allowed='、'.join(rules)
-        raise Invalid(f'{kind} 不支持参数 {"、".join(sorted(unsupported))}；可用参数：{allowed}')
-    normalized={}
-    for key,(default,low,high) in rules.items():
-        v=params.get(key,default)
-        if type(v) not in (int,float) or not low<=v<=high or (isinstance(default,int) and int(v)!=v):raise Invalid('规则参数超出允许范围')
-        normalized[key]=int(v) if isinstance(default,int) else float(v)
-    if kind=='ma_cross' and normalized['fast']>=normalized['slow']:raise Invalid('快均线必须短于慢均线')
+    normalized = _builtin_parameters(payload)
     asset_pool=payload.get('asset_pool')
     if asset_pool is not None:
-        exact(asset_pool,('top_n','rebalance_days','ranking_days','weighting'))
+        exact(asset_pool,('top_n','rebalance_days','ranking_days','weighting'),path='payload.asset_pool')
         if asset_pool['weighting']!='equal':raise Invalid('动态资产池当前只支持等权')
         for key,low,high in [('top_n',1,10),('rebalance_days',1,60),('ranking_days',2,120)]:
             if type(asset_pool[key]) is not int or not low<=asset_pool[key]<=high:
-                raise Invalid('动态资产池参数超出允许范围')
+                raise Invalid(f'payload.asset_pool.{key} 必须为 {low}–{high} 的整数')
         asset_pool={**asset_pool}
     securities=payload['securities']
     maximum=POOL_SECURITIES if asset_pool is not None else FIXED_SECURITIES
@@ -362,7 +403,7 @@ def _pool_definition(payload):
     if not isinstance(evidence,list) or len(evidence)>5 or len(set(evidence))!=len(evidence):raise Invalid('来源证据最多 5 条，不能重复')
     for value in evidence:text(value,'来源证据',200)
     for key in ('paper_trade','signal_notifications','evolution_notifications','auto_apply_evolution'):
-        if key in payload and type(payload[key]) is not bool:raise Invalid('策略执行开关无效')
+        if key in payload and type(payload[key]) is not bool:raise Invalid(f'payload.{key} 必须为布尔值')
     return {'source_evidence_ids':evidence,**semantic,'id':'STR_'+digest(semantic)[:24],'name':name,'rationale':payload['rationale'],
             'securities':securities,**({'asset_pool':asset_pool} if asset_pool is not None else {}),
             'gene':genome.gene_for(kind,normalized,semantic['symbols'],payload['direction'],asset_pool=asset_pool),
@@ -375,7 +416,7 @@ def _pool_definition(payload):
 def definition(payload, *, bindings=None, plugin_manifest=None):
     policy_keys=('paper_trade','signal_notifications','evolution_notifications','auto_apply_evolution')
     for key in policy_keys:
-        if key in payload and type(payload[key]) is not bool:raise Invalid('策略执行开关无效')
+        if key in payload and type(payload[key]) is not bool:raise Invalid(f'payload.{key} 必须为布尔值')
     if payload.get('kind')=='composable':
         value=_composable_definition({k:v for k,v in payload.items() if k not in policy_keys},bindings=bindings)
         value['execution_policy']={key:payload.get(key,True) is True for key in policy_keys}

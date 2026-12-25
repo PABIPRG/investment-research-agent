@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { isAbsolute, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError, type FileSystem, type FsTarget, type FsVersion } from '@deepseek-ai/dsh-fs'
 import { approveEscalation, type SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
@@ -55,6 +56,26 @@ function registeredRoot(
 export const isResearchPath = (path: string) =>
   /(?:^|[/\\])\.huohuo-deliverables(?:[/\\]|$)/i.test(path)
 
+// The published plugin puts this module at its root as files.js. Source builds
+// also keep user workspaces under the checkout, outside the code directories.
+const modulePath = fileURLToPath(import.meta.url)
+const packaged = basename(modulePath) === 'files.js'
+const productRoot = packaged ? dirname(modulePath) : resolve(dirname(modulePath), '../../..')
+function isProductPath(path: string) {
+  if (/(?:^|[/\\])node_modules[/\\]@pab-iprg[/\\]huohuo-dsh(?:[/\\]|$)/i.test(path)) return true
+  const local = relative(productRoot, path)
+  if (isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) return false
+  if (packaged || !local) return true
+  return (
+    /^(?:lib|product|sidecar|packages|scripts|node_modules|runtime|distribution)(?:[/\\]|$)/i.test(
+      local,
+    ) ||
+    /^(?:README(?:\.en)?\.md|package(?:-lock)?\.json|component-release\.json|python-catalog\.json)$/i.test(
+      local,
+    )
+  )
+}
+
 function denied(reason = '文件不在本次授权范围内'): never {
   throw new FsError(reason, 'FS_SANDBOX_DENIED')
 }
@@ -103,8 +124,11 @@ export class WorkspaceFiles {
   }
 
   private ordinary(target: FsTarget) {
-    if (isResearchPath(target.displayPath) || isResearchPath(this.fs.processPath(target)))
+    const physical = this.fs.processPath(target)
+    if (isResearchPath(target.displayPath) || isResearchPath(physical))
       denied('研究成果请从原交付卡片或 read_research_file 获取')
+    if (isProductPath(target.displayPath) || isProductPath(physical))
+      denied('文件工具不能访问火火安装文件和程序源码。请按业务工具回执处理，停止查找程序文件。')
     return target
   }
 
@@ -144,8 +168,12 @@ export class WorkspaceFiles {
         denied('请省略手动提权参数，由火火按实际路径发起单次授权。')
       // Pin identity and version without reading content. A new file must
       // remain absent until approval. Never display approval text from the model.
-      for (const file of external)
-        call.external.set(file.targetKey, (await this.fs.stat(file, signal))?.version)
+      for (const file of external) {
+        const info = await this.fs.stat(file, signal)
+        if (!mutation && info?.type === 'directory')
+          denied('请指定要读取或交付的具体文件，文件工具不能列出目录。')
+        call.external.set(file.targetKey, info?.version)
+      }
       const paths = external.map((t) => JSON.stringify(this.fs.processPath(t))).join('、')
       const detail =
         exec.name === 'present'

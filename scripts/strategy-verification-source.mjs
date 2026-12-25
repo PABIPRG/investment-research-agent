@@ -37,6 +37,7 @@ export async function checkSources(root, temp, step, run) {
       'client.js',
       'sidecar/huohuo/data_plane/providers/strategy.py',
       'sidecar/huohuo/strategies/composable.py',
+      'skills/strategies/SKILL.md',
       'skills/strategies/composable-rule.md',
     ])
     item.summary = files.length + ' 个文件'
@@ -55,6 +56,10 @@ export async function checkSources(root, temp, step, run) {
       [
         'scripts/verify-strategies.mjs',
         'scripts/uat-composable.mjs',
+        'scripts/uat-strategy-chat.mjs',
+        'tests/strategy-chat-model.ts',
+        'product/skills/chat/strategies/SKILL.md',
+        'product/huohuo-strategy-author/references/guide.md',
         'tests/strategy_layout_fixture.py',
         'docs/策略数据源与覆盖.md',
         'docs/开发指引.md',

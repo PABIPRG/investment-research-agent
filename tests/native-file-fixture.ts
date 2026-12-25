@@ -94,6 +94,7 @@ const samples = {
     present('图标.png', '数据.hhdata', '手记/访谈.huohuo-deliverables.html'),
   ],
   原件覆盖回放: [write('未读取的原稿.txt', '意外覆盖')],
+  安装清单回放: [read('../node_modules/@pab-iprg/huohuo-dsh/component-release.json')],
   外部拒绝回放: [read(outside)],
   外部授权回放: [read(outside)],
   外部编辑回放: [
@@ -113,6 +114,13 @@ export function nativeFixture(input: string, results: { content: unknown }[]) {
     | undefined
   if (!kind) return
   const last = JSON.stringify(results.at(-1)?.content ?? [])
+  if (kind === '安装清单回放' && results.length)
+    return {
+      name: '',
+      args: {},
+      text: /不能访问火火安装文件/.test(last) && !last.includes('合成安装清单')
+        ? '已拒绝访问程序文件。' : '程序文件保护异常。',
+    }
   if (kind === '原件覆盖回放' && results.length)
     return {
       name: '',

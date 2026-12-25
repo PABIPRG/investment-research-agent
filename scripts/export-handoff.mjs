@@ -16,7 +16,7 @@ const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','
   'scripts/serve-dsh-plugin-uat.mjs','packages/dsh-plugin/package.json','packages/dsh-plugin/cordis.patch.yml','packages/dsh-plugin/README.md','docs/DSH插件首版设计与验收.md','scripts/check-runtime-compatibility.mjs','.gitignore','.prettierrc.json','scripts/check-capabilities.mjs','scripts/check-ui-source.mjs','AGENTS.md','README.md','package.json','npm-shrinkwrap.json','tsconfig.json',
  'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
  'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
- 'scripts/uat-notification-recovery.mjs','scripts/uat-ux-recovery.mjs','scripts/uat-runtime-settings.mjs','scripts/uat-strategy-layout.mjs','scripts/uat-strategy-kit.mjs','scripts/uat-dialog-return.mjs','scripts/uat-phone-layout.mjs','scripts/uat-phone-entries.mjs',
+ 'scripts/uat-notification-recovery.mjs','scripts/uat-ux-recovery.mjs','scripts/uat-runtime-settings.mjs','scripts/uat-strategy-layout.mjs','scripts/uat-strategy-kit.mjs','scripts/uat-strategy-chat.mjs','scripts/uat-dialog-return.mjs','scripts/uat-phone-layout.mjs','scripts/uat-phone-entries.mjs',
  'scripts/uat-intraday.mjs','scripts/uat-conversation-feedback.mjs',
  'scripts/prepare-windows-preview.mjs','scripts/pack-npm-preview.mjs','docs/Windows安装与验收.md',
  'scripts/uat-mandate-create.mjs',

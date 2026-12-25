@@ -214,6 +214,15 @@ try {
     await visible('DSH 拒绝覆盖原稿')
     assert.equal(await readFile(join(root, '未读取的原稿.txt'), 'utf8'), '原稿内容')
     pass('DSH 版本检查拒绝直接覆盖尚未读取的原稿')
+    const pluginDir = join(parent, 'node_modules', '@pab-iprg', 'huohuo-dsh')
+    await mkdir(pluginDir, { recursive: true })
+    await writeFile(join(pluginDir, 'component-release.json'), '{"fixture":"合成安装清单"}', {
+      flag: 'wx',
+    })
+    await send('安装清单回放')
+    await visible('已拒绝访问程序文件')
+    assert.equal(await button('允许一次').count(), 0)
+    pass('读取安装清单在请求文件审批前已被拒绝')
     await send('外部拒绝回放')
     await button('拒绝').waitFor()
     await visible('外部合成资料.txt')

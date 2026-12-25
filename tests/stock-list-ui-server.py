@@ -40,7 +40,8 @@ def disclosure(arg):
 
 with ExitStack() as stack:
     stack.enter_context(patch("requests.sessions.Session.send",side_effect=AssertionError("unexpected external call")))
-    listed_directory(stack, trace=trace)
+    extra = [("sh", "600519", "贵州茅台", "GP-A")] if "--composable" in sys.argv else []
+    listed_directory(stack, extra=extra, trace=trace)
     stack.enter_context(patch('huohuo.data_plane.providers.issuer_directory._read', side_effect=issuers))
     stack.enter_context(patch('huohuo.data_plane.providers.issuer_directory.domestic_listing',
                               return_value={"exchange":"SZSE","name":"比亚迪","code":"002594"}))

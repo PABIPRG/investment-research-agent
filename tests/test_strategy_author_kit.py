@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -163,3 +164,58 @@ class StrategyAuthorKitTests(unittest.TestCase):
                 self.assertEqual(runner.run(frame[:cutoff], {}, manifest).signals.tolist(),
                                  signals[:cutoff])
         self.assertEqual(len(ids), 3)
+
+    def test_standalone_guide_manifest_example_validates_and_packs_offline(self):
+        guide = self.downloads['guide']
+        for token in (
+            'ma-cross.hhstrat.zip', 'breakout.hhstrat.zip', 'ma-atr.hhstrat.zip',
+            'manifest_version', 'license', 'tier', 'disclaimer', 'params_schema', 'ir_spec',
+            'list_strategy_plugins', 'manage_strategy',
+        ):
+            self.assertIn(token, guide)
+        blocks = re.findall(r'```json\s*\n(.*?)\n```', guide, flags=re.DOTALL)
+        self.assertEqual(len(blocks), 1, '单独下载的开发指南应提供一份完整可复制的 JSON 清单示例')
+        raw_json = blocks[0].strip()
+        for placeholder in ('TODO', 'FIXME', 'YOUR_', '你的', '占位'):
+            self.assertNotIn(placeholder, raw_json)
+        self.assertIsNone(re.search(r'<[A-Za-z_\u4e00-\u9fff][^>]*>', raw_json))
+        manifest = json.loads(raw_json)
+        self.assertIsInstance(manifest, dict)
+        required_keys = (
+            'manifest_version', 'package_id', 'version', 'display_name', 'summary',
+            'author', 'license', 'tier', 'disclaimer', 'params_schema', 'ir_spec',
+        )
+        for key in required_keys:
+            self.assertIn(key, manifest)
+        self.assertEqual(manifest['manifest_version'], '1.0')
+        self.assertEqual(manifest['tier'], 'tier1_declarative')
+        self.assertFalse(manifest['package_id'].startswith('builtin.'))
+        self.assertNotIn('checksum_sha256', manifest)
+        demo_files = {demo['file'] for demo in self.demos}
+        self.assertEqual(demo_files, {'ma-cross.hhstrat.zip', 'breakout.hhstrat.zip', 'ma-atr.hhstrat.zip'})
+
+        kit = self.unpack()
+        source = kit / 'guide-template.json'
+        source.write_text(raw_json + '\n', encoding='utf-8')
+        validate_json = offline('scripts/strategy.py', 'validate', source, cwd=kit)
+        self.assertEqual(validate_json.returncode, 0, validate_json.stderr)
+        expected_label = f"{manifest['package_id']}@{manifest['version']}"
+        self.assertIn(expected_label, validate_json.stdout)
+
+        output = kit / 'guide-template.hhstrat.zip'
+        pack = offline('scripts/strategy.py', 'pack', source, '-o', output, cwd=kit)
+        self.assertEqual(pack.returncode, 0, pack.stderr)
+        validate_zip = offline('scripts/strategy.py', 'validate', output, cwd=kit)
+        self.assertEqual(validate_zip.returncode, 0, validate_zip.stderr)
+
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.namelist(), ['huohuo-strategy.manifest.json'])
+            packed = json.loads(archive.read('huohuo-strategy.manifest.json').decode('utf-8'))
+        for key in required_keys:
+            self.assertEqual(packed[key], manifest[key])
+        self.assertRegex(packed['checksum_sha256'], r'^[0-9a-f]{64}$')
+        demo_ids = {
+            json.loads(zipfile.ZipFile(io.BytesIO(base64.b64decode(demo['base64']))).read('huohuo-strategy.manifest.json'))['package_id']
+            for demo in self.demos
+        }
+        self.assertNotIn(packed['package_id'], demo_ids)
