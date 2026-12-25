@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+import json
 import math
 from pathlib import Path
+import re
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -87,7 +89,56 @@ def example_bars():
     ]
 
 
+def chat_examples():
+    skill = Path(__file__).resolve().parents[1] / "product/skills/chat/strategies/SKILL.md"
+    return [json.loads(raw) for raw in re.findall(r"```json\n(.*?)\n```", skill.read_text("utf-8"), re.S)]
+
+
 class ComposableValidationTests(unittest.TestCase):
+    def test_chat_example_is_a_complete_request_and_needs_no_extra_files(self):
+        examples = chat_examples()
+        self.assertTrue(examples, "聊天方法正文须携带完整的组合规则请求")
+        for request in examples:
+            self.assertEqual(set(request), {"action", "payload"})
+            self.assertEqual(request["action"], "create")
+            result = definition(request["payload"])
+            self.assertEqual(result["kind"], "composable")
+            self.assertEqual(result["symbols"], ["600519"])
+            self.assertIn("下一根开盘", result["rule_description"])
+
+    def test_invalid_rule_reports_the_exact_field_and_never_echoes_values(self):
+        for key in example_rule():
+            payload = strategy_payload()
+            del payload["rule"][key]
+            with self.subTest(key=key), self.assertRaisesRegex(Invalid, rf"rule\.{key}\b"):
+                definition(payload)
+        for path, mutate in (
+            ("signal.args[1].left.lookback", lambda r: r["signal"]["args"][1]["left"].pop("lookback")),
+            ("signal.args[0].right.name", lambda r: r["signal"]["args"][0]["right"].update(name=[])),
+            ("parameters.max_bars.step", lambda r: r["parameters"]["max_bars"].pop("step")),
+            ("exits[0].when.left.field", lambda r: r["exits"][0]["when"]["left"].update(field="invalid")),
+            ("exits[1].when", lambda r: r["exits"][1].pop("when")),
+            ("exits[2].fill", lambda r: r["exits"][2].update(fill="same_open")),
+            ("execution.entry_fill", lambda r: r["execution"].pop("entry_fill")),
+            ("execution.commission_bps", lambda r: r["execution"].update(commission_bps=1001)),
+            ("version", lambda r: r.update(version=True)),
+        ):
+            rule = example_rule()
+            mutate(rule)
+            with self.subTest(path=path), self.assertRaisesRegex(Invalid, re.escape("rule." + path)):
+                normalize_rule(rule, {})
+        rule = example_rule()
+        rule["entry"] = rule.pop("signal")
+        rule["bad\n" + "sensitive" * 500] = "private-value"
+        with self.assertRaises(Invalid) as result:
+            normalize_rule(rule, {})
+        message = str(result.exception)
+        self.assertIn("rule.signal", message)
+        self.assertIn("rule.entry", message)
+        self.assertNotIn("private-value", message)
+        self.assertNotIn("sensitive", message)
+        self.assertLess(len(message), 300)
+
     def test_definition_builds_auditable_description_and_rejects_unsafe_shapes(self):
         strategy = definition(strategy_payload())
         self.assertEqual(strategy["kind"], "composable")
@@ -325,6 +376,26 @@ class ComposableDomainTests(unittest.TestCase):
         return self.service.commit("alice", "chat", {
             "preview_id": preview["preview_id"], "request_key": preview["request_key"],
         })
+
+    def test_chat_example_confirms_and_backtests_exactly_forty_calendar_days_apart(self):
+        example = chat_examples()[0]
+        preview = self.service.prepare("alice", "chat", {"request_key": "chat", **example}, chat=True)
+        for word in ("贵州茅台", "下一根开盘", "标准差", "佣金 5 基点"):
+            self.assertIn(word, preview["summary"])
+        saved = self.service.commit("alice", "chat", {
+            "preview_id": preview["preview_id"], "request_key": "chat",
+        })["strategy"]
+        self.assertFalse(any(saved["execution_policy"].values()))
+        args = {"strategy_id": saved["id"], "revision": saved["revision"], "start_date": "2025-08-01"}
+        with self.assertRaisesRegex(Invalid, "payload.end_date"):
+            self.command("backtest", args)
+        with self.assertRaisesRegex(Invalid, "40"):
+            self.command("backtest", {**args, "end_date": "2025-09-09"})
+        self.assertEqual(self.calls, [])
+        result = self.command("backtest", {**args, "end_date": "2025-09-10"})
+        self.assertEqual(result["run"]["status"], "completed", result["run"].get("error"))
+        self.assertEqual(result["strategy"]["verification_status"], "insufficient")
+        self.assertEqual(self.calls, [("600519", "2025-08-01", "2025-09-10")])
 
     def test_establish_backtest_shadow_and_generate_child_candidate(self):
         created = self.command("create", {**strategy_payload(), "auto_apply_evolution": False})

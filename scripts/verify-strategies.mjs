@@ -23,7 +23,7 @@ const usage = 'npm run verify:strategies -- [--full] [--out <报告父目录>]'
 if (args.includes('--help')) {
   console.log(
     usage +
-      '\n默认检查、构建、运行策略测试和五组浏览器验收。--full 改跑全部 Node 和 Python 测试，并核对工作区、插件包及源码导出。',
+      '\n默认检查、构建、运行策略测试和六组浏览器验收。--full 改跑全部 Node 和 Python 测试，并核对工作区、插件包及源码导出。',
   )
   process.exit(0)
 }
@@ -238,7 +238,11 @@ async function verify() {
   if (full) await checkSources(root, temp, step, run)
   const files = (await readdir(join(root, 'tests'))).sort()
   const node = files
-    .filter((f) => /^(?:.*strateg.*|listed-investment|ui-editing)\.test\.(ts|mjs)$/.test(f))
+    .filter((f) =>
+      /^(?:.*strateg.*|progressive-skills|workspace-files|listed-investment|ui-editing)\.test\.(ts|mjs)$/.test(
+        f,
+      ),
+    )
     .map((f) => (f.endsWith('.ts') ? 'lib/tests/' + f.replace(/\.ts$/, '.js') : 'tests/' + f))
   const python = files
     .filter((f) =>
@@ -275,6 +279,7 @@ async function verify() {
     ['--serve', '--composable', '--verify-ui'],
     true,
   )
+  await browserSuite('chat', '自然语言回测与文件审批边界', ['--strategy-chat-uat'])
   await browserSuite('kit', '旧记录待绑定与策略包回测', ['--strategy-kit-uat'])
   await browserSuite('layout', '历史策略界面兼容（独立样本）', [
     '--serve',

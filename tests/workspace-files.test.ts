@@ -109,6 +109,38 @@ async function setup(t: TestContext) {
   return { root, outside, other, signal, run, access, prompts, approval, policy, ctx, session }
 }
 
+test('程序安装文件和源码不进入审批，其他位置同名文件仍逐次审批', async (t) => {
+  const { root, other, run, prompts } = await setup(t)
+  const plugin = join(other, 'node_modules', '@pab-iprg', 'huohuo-dsh')
+  await mkdir(plugin, { recursive: true })
+  const manifest = join(plugin, 'component-release.json')
+  const alias = join(root, '清单.json')
+  await writeFile(manifest, '{}')
+  if (process.platform !== 'win32') {
+    await symlink(manifest, alias)
+    await assert.rejects(run('read', alias), forbidden)
+  }
+  const userFile = join(other, 'component-release.json')
+  await writeFile(userFile, '用户自有资料')
+  for (const file of [
+    manifest,
+    join(plugin, 'README.md'),
+    join(plugin, 'python-catalog.json'),
+    join(process.cwd(), 'sidecar/huohuo/strategies/composable.py'),
+  ]) {
+    await assert.rejects(
+      run('read', file, () => assert.fail('不应执行读取')),
+      forbidden,
+    )
+  }
+  await assert.rejects(run('present', [userFile, manifest]), forbidden)
+  await assert.rejects(run('read', other), forbidden)
+  assert.deepEqual(prompts, [])
+  await run('read', userFile)
+  await run('read', userFile)
+  assert.equal(prompts.length, 2)
+})
+
 test('只有会话头提供的目录与沙箱根目录一致时，旧宿主才能使用文件工具', async (t) => {
   const { root, other, outside, access, ctx, session, run, prompts } = await setup(t)
   Reflect.deleteProperty(ctx, 'workingDirectory')

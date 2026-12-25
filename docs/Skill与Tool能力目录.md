@@ -27,7 +27,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | `huohuo-mandates` | 明确交代持续研究，或管理已有委托 | 创建、查询、修改、暂停、恢复、结束。回看已保存的公告和更正记录时优先查委托历史，缺少必要依据时只展示获准摘要 | [持续委托](../product/skills/chat/mandates/SKILL.md) |
 | `huohuo-investment-facts` | 查询或录入持仓、自选、成交和修订 | 读取 → 预览 → 原生确认 → 保存。沪深股票及场内基金、北交所股票可记账，港股可加入自选，未知成本保留未知 | [投资事实](../product/skills/chat/investment-facts/SKILL.md) |
 | `huohuo-notifications` | 查询或调整联系偏好 | 脱敏读取、非密钥设置、清除渠道；密钥仍在安全表单填写 | [通知偏好](../product/skills/chat/notifications/SKILL.md) |
-| `huohuo-strategies` | 建立候选、回测、影子验证、预授权自进化与人工确认接口 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
+| `huohuo-strategies` | 澄清回测规则和日期口径，建立候选、回测、影子验证、预授权自进化与人工确认 | 同一侧车策略状态；按需运行、仅研究模拟，不代表真实交易或框架修订 | [策略方法](../product/skills/chat/strategies/SKILL.md) |
 | `huohuo-deliverables` | 预览和下载任意主题的 HTML 报告、独立 SVG，导出及取回 CSV、JSON、Excel | 可只写文字，也可组合指标、折线、柱图、产业链图谱、关系图、流程图和表格。区分原始数据、用户材料与模型分析。HTML 和 SVG 支持认证预览与下载，离线无脚本 | [成果交付](../product/skills/chat/deliverables/SKILL.md) |
 | `huohuo-bounded-quote` | 后台已接受的固定研究执行 | 根据可信 Scope 执行报价、公司资料或财务摘要；不能自行扩大范围 | [后台研究](../product/skills/bounded-quote/SKILL.md) |
 
@@ -56,7 +56,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 数据源管理（2） | `read_data_sources`、`manage_data_sources` | 按市场、资料和实际来源查看使用范围、验证结果、待绑定委托，追查行情更正影响。原生确认后新增停用连接、调整优先级和取数偏好、批量屏蔽来源或逐项解除、检测指定样本、清除凭据、确认主备来源和切换条件、逐项处理依赖并移除连接。凭据和授权只在设置页填写，浏览不访问供应商 |
 | 页面入口（1） | `open_product_view` | 返回对话、委托、投资、提醒、动态、策略的受控链接，可定位所属委托；设置返回原生菜单路径，当前平台没有公开打开 API |
 | 原生交互（2） | `ask_user_question`、`skill` | 问答与加载包内 Skill；Skill 加载不产生业务授权 |
-| DSH 工作区文件（5） | `read`、`read_image`、`write`、`edit`、`present` | 读写与编辑文本、读取图片、交付文件。火火不按扩展名筛选，工作区外按操作和文件请求确认。图片读取取决于模型，预览类型沿用宿主。旧宿主没有工作目录服务时，须核对会话目录与沙箱根目录一致 |
+| DSH 工作区文件（5） | `read`、`read_image`、`write`、`edit`、`present` | 读写与编辑文本、读取图片、交付文件。聊天工具拒绝访问火火安装文件及程序源码。普通文件不按扩展名筛选，工作区外按操作和实际路径逐次确认。图片读取取决于模型，预览类型沿用宿主。旧宿主没有工作目录服务时，须核对会话目录与沙箱根目录一致 |
 | 研究成果交付（2） | `create_research_file`、`read_research_file` | HTML 按模型给出的顺序排版，SVG 单独绘制一张图。两者使用 `content_kind=report`。原始数据由程序读取，用户摘录与对话原文核对，模型整理值和关系未经独立核实。支持指数日线便捷调用。CSV、JSON、基础 XLSX 都按声明列交付。程序核对来源依赖，分别判断分析、明细和说明的范围。下载时复核当前资格。直接证据限本会话，后台证据限本人成功任务当前尝试且已被结果采纳。DSH 卡片提供认证下载，另附交付说明。见[成果交付记录](研究成果交付设计与实施.md) |
 | 后台研究（另计 1） | `read_security_snapshot` | 只读取本次执行绑定的研究范围；不能理解为后台拥有聊天的全部工具 |
 
@@ -194,7 +194,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 查看、管理和检测连接与实际来源，查看旧日线数量 | `DataPlanePanel.tsx`、`/data-plane/connections`、连接注册表 | 共用同一状态和操作回执 | `read_data_sources`、`manage_data_sources` | 凭据、范围补充和自定义 HTTP 地址只在设置页填写。聊天检测也须原生确认。可在「使用情况」查看主备引用、历史和进行中的任务。 |
 | 首页为当前委托选择或更换资料源 | [首页](../product/ui/shell/Arrival.tsx)打开[来源约定](../product/ui/data-sources/AgreementPanel.tsx) | 复用委托详情的预览、确认与回执 | `read_data_sources` 的 `view=agreements` 和 `manage_data_sources` 的 `action=bind` | 仅操作当前委托，取消不保存。聊天仍须原生确认。 |
 | 查询行情更正影响 | [使用情况](../product/ui/data-sources/RevisionImpact.tsx)、[历史依据](../sidecar/huohuo/data_plane/revisions.py) | 设置按本地权限查询，聊天另查模型和会话权限 | `read_data_sources` 的 `view=revision` | 按原连接、市场、代码、交易日、字段和可选原版本核对。只读，不能自动重算或补发。 |
-| 下载示例、开发指南和开发资料包 | `StrategyDownloads.tsx` 与[策略包开发指南](../product/huohuo-strategy-author/references/guide.md) | 浏览器保存随客户端构建的静态文件，不写业务状态 | `huohuo-strategy-author` 供外部编程 AI 使用，不计入火火内置聊天 Skill，不新增 Tool | 资料包与示例均不自动安装。外部 Skill 不获得运行、安装或确认权限 |
+| 下载示例、开发指南和开发资料包 | `StrategyDownloads.tsx` 与[策略包开发指南](../product/huohuo-strategy-author/references/guide.md) | 独立指南含完整清单示例，资料包另含离线校验和打包脚本。浏览器下载不写业务状态 | `huohuo-strategy-author` 供外部编程 AI 使用，不计入火火内置聊天 Skill，不新增 Tool | 资料包与示例均不自动安装。外部 Skill 不获得运行、安装或确认权限 |
 | 按股票或板块组合条件、查询成分和回测 | `StrategyForm.tsx`、`UniverseFields.tsx`、`ComposableFields.tsx` 与策略侧车 | `read_strategy_records` 查询板块和已存记录，`manage_strategy` 传 `kind=composable`、规则和证券或名单 | 页面与聊天共用解析、身份、权限和确认流程。分钟策略可引用已完成日线。 | 核对名单来源和日期、费用与成交时点。历史名单限制回测区间，当前名单只可正向跟踪。 |
 | 查询已装策略包、选择 Tier 1 策略包建策略；管理策略包（导入/启停/卸载/导出） | `StrategyPage.tsx`、`StrategyForm.tsx`、`StrategyPluginsDialog.tsx`；`GET /strategies/plugins` 与策略包注册表 | 目录查询与策略包建策略已接通；包管理命令保留页面 | `list_strategy_plugins` 只读目录；`manage_strategy` 的 `plugin` + `params` 创建 Tier 1 策略；复用策略 Skill | 参数由程序按 `params_schema` 严格校验；`.hhstrat.zip` 本地导入、启停与卸载留在「验证与演进 → 策略包」安全表单，不向聊天暴露任意文件路径或安装命令 |
 | 收起持久的委托成果、策略信号或演进提醒 | `POST /notifications/in-app/respond` → `Notifications.acknowledge_app` → `notification_app_responses` | **CHAT-GAP-01：尚无等价聊天命令**；现有 `respond_pending_reminder` 仅处理 `ATN_…` 待处理事项 | 页面复用通知领域持久化；不能描述为纯本机展示，也不能借用待处理事项命令伪称完成 | 校验当前主体及真实提醒 ID；重复响应幂等；保存后服务端提醒列表不再返回该项；不改变投递回执、不重发通知 |
@@ -391,6 +391,12 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 业务数据归当前 Profile 的 `huohuo-data`；页面和聊天读取同一运行实例。设置提供“火火运行状态”，用于查看准备状态、取消或重试；不再通过“火火连接”选择另一独立实例，也不以配对凭据连接另一聊天服务。DSH 继续管理 Web 认证、会话与模型凭据；正式业务授权仍由侧车校验。证据链接与页面请求保留实例身份围栏。
 
 当前用户流程见 [插件说明](../packages/dsh-plugin/README.md)，装配契约见 [单插件架构](单插件架构与阶段验收.md)，受控消费者验收见 [本地组合验证](单插件本地组合验证.md)。旧 [完整界面接入](插件完整界面接入.md)记录独立产品加连接插件的历史方案，不作为当前操作步骤。
+
+## 策略对话与文件审批
+
+`huohuo-strategies` 的正文包含可直接校验的布林带组合规则请求。DSH 按需加载该正文，不会随同读取相邻的开发者参考文件。只有证券和时长时先查已有策略，仍缺规则或日期口径就澄清。预览和回测使用当前实例的证券身份、策略编号与版本，创建和回测分别由用户在原生问答中确认。
+
+`manage_strategy` 在预览阶段返回 `invalid_request` 时指出缺失或多余的字段，例如 `rule.exits[0].fill`。意图明确时按提示纠正一次，仍失败就停止。提交结果未知或提交冲突带有 `request_key` 时，先用 `read_strategy_records` 按原标识查证，不重放。业务报错不构成查找安装文件、源码或配置的理由。
 
 ## 策略阶段与风险警示
 

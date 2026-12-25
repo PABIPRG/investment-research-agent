@@ -8,11 +8,18 @@ export const strategyToolNames = [
 export type StrategyQuestion = (questions: unknown[], exec: ToolRunContext) => Promise<any>
 const text = { type: 'string', minLength: 1, maxLength: 1000 }
 export function losslessJson(value: unknown): unknown {
+  // DSH checks the projected value before rendering. A missing optional field
+  // must be absent even when JSON.stringify alone would silently omit it.
+  if (value === undefined) return null
   if (typeof value === 'number')
     return Number.isFinite(value) ? (Object.is(value, -0) ? 0 : value) : null
-  if (Array.isArray(value)) return value.map(losslessJson)
+  if (Array.isArray(value)) return Array.from(value, losslessJson)
   if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, losslessJson(item)]))
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, item]) => item !== undefined)
+        .map(([key, item]) => [key, losslessJson(item)]),
+    )
   return value
 }
 const ruleParams = {
@@ -26,6 +33,106 @@ const ruleParams = {
   },
   bollinger: { n: { type: 'number' }, k: { type: 'number' } },
   volume_breakout: { n: { type: 'number' }, vol_mult: { type: 'number' } },
+}
+// Keep the model schema finite. The sidecar validates each nested expression,
+// including context (entry vs exit), operand types, depth and node limits.
+const ruleName = { type: 'string', pattern: '^[a-z][a-z0-9_]{0,31}$' }
+const expression = { type: 'object', required: ['op'] }
+const operand = {
+  ...expression,
+  description:
+    '数值节点用 field(field)、constant(value)、param(name)、change(field,lookback[,timeframe=1d])、rolling(fn,field,window)、abs/neg(arg)、add/sub/mul/div/max/min(left,right)。仅退出可用 position(field)。每个节点必须有 op。',
+}
+const condition = {
+  type: 'object',
+  properties: {
+    op: {
+      type: 'string',
+      enum: [
+        'gt',
+        'gte',
+        'lt',
+        'lte',
+        'eq',
+        'neq',
+        'cross_above',
+        'cross_below',
+        'all',
+        'any',
+        'not',
+      ],
+    },
+    left: operand,
+    right: operand,
+    args: { type: 'array', minItems: 2, maxItems: 16, items: expression },
+    arg: expression,
+  },
+  required: ['op'],
+  additionalProperties: false,
+  description: '比较和穿越用 left/right 数值节点，all/any 用 args 子条件数组，not 用 arg 子条件。',
+}
+const ruleCost = { type: 'number', minimum: 0, maximum: 1000 }
+const composableRule = {
+  type: 'object',
+  description:
+    '仅 kind=composable 必填。完整调用示例见已加载的 huohuo-strategies 正文，费用只在 execution 填写。',
+  properties: {
+    version: { type: 'integer', enum: [1] },
+    timeframe: { type: 'string', enum: ['1m', '5m', '15m', '30m', '60m', '1d'] },
+    parameters: {
+      type: 'object',
+      maxProperties: 16,
+      propertyNames: ruleName,
+      description: '声明可调参数。无可调项时此处与 payload.params 均填 {}。',
+      additionalProperties: {
+        type: 'object',
+        properties: {
+          default: { type: 'number' },
+          min: { type: 'number' },
+          max: { type: 'number' },
+          step: { type: 'number', exclusiveMinimum: 0 },
+        },
+        required: ['default', 'min', 'max', 'step'],
+        additionalProperties: false,
+      },
+    },
+    signal: condition,
+    exits: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 8,
+      items: {
+        type: 'object',
+        properties: {
+          id: ruleName,
+          when: condition,
+          fill: { type: 'string', enum: ['next_open', 'close'] },
+        },
+        required: ['id', 'when', 'fill'],
+        additionalProperties: false,
+      },
+    },
+    execution: {
+      type: 'object',
+      properties: {
+        entry_fill: { type: 'string', enum: ['next_open'] },
+        allow_fractional: { type: 'boolean' },
+        commission_bps: ruleCost,
+        sell_tax_bps: ruleCost,
+        slippage_bps: ruleCost,
+      },
+      required: [
+        'entry_fill',
+        'allow_fractional',
+        'commission_bps',
+        'sell_tax_bps',
+        'slippage_bps',
+      ],
+      additionalProperties: false,
+    },
+  },
+  required: ['version', 'timeframe', 'parameters', 'signal', 'exits', 'execution'],
+  additionalProperties: false,
 }
 const assetPool = {
   type: 'object',
@@ -52,12 +159,7 @@ const fields = {
       'composable',
     ],
   },
-  rule: {
-    type: 'object',
-    additionalProperties: true,
-    description:
-      '仅 kind=composable：版本化表达式规则，支持逻辑/比较/滚动统计/布林带/穿越、下一根开盘或当根收盘退出、显式费用及 timeframe=1d 的已完成日线叠加。',
-  },
+  rule: composableRule,
   // Tier 1 策略包创建：plugin 指向已启用包，params 交由 sidecar 按 params_schema 严格校验。
   plugin: {
     type: 'object',
@@ -278,11 +380,39 @@ const strategyPayload = {
   type: 'object',
   properties: fields,
   additionalProperties: false,
-  allOf: Object.entries(ruleParams).map(([kind, properties]) => ({
-    if: { properties: { kind: { const: kind } }, required: ['kind'] },
-    then: { properties: { params: { type: 'object', properties, additionalProperties: false } } },
-  })),
+  allOf: [
+    ...Object.entries(ruleParams).map(([kind, properties]) => ({
+      if: { properties: { kind: { const: kind } }, required: ['kind'] },
+      then: { properties: { params: { type: 'object', properties, additionalProperties: false } } },
+    })),
+    {
+      if: { properties: { kind: { const: 'composable' } }, required: ['kind'] },
+      then: {
+        required: ['name', 'params', 'rationale', 'direction', 'rule'],
+        oneOf: [{ required: ['securities'] }, { required: ['universe'] }],
+        properties: { params: { type: 'object', additionalProperties: { type: 'number' } } },
+      },
+    },
+  ],
 }
+class StrategyRejection extends Error {
+  constructor(
+    readonly status: 'invalid_request' | 'conflict' | 'forbidden' | 'not_found',
+    detail: string,
+  ) {
+    super(detail)
+  }
+}
+
+function rejectResponse(status: number, value: any): never {
+  const detail = typeof value?.detail === 'string' ? value.detail.slice(0, 600) : ''
+  if (status === 400) throw new StrategyRejection('invalid_request', detail || '策略请求参数无效')
+  if (status === 409) throw new StrategyRejection('conflict', detail || '策略状态已变化')
+  if (status === 403) throw new StrategyRejection('forbidden', '本次策略操作未获授权')
+  if (status === 404) throw new StrategyRejection('not_found', '策略记录或确认凭证不存在')
+  throw Error('策略服务暂时不可用')
+}
+
 export function strategyConfirmed(answer: any): boolean {
   return (
     Array.isArray(answer?.answers) &&
@@ -401,6 +531,7 @@ export function createStrategyTools(
         createHash('sha256')
           .update(JSON.stringify([session, exec.callId]))
           .digest('hex')
+      let phase: 'prepare' | 'confirm' | 'commit' = 'prepare'
       async function request(path: string, body: any, timeout = 15000) {
         const r = await fetch(new URL('/strategies/' + path, base), {
           method: 'POST',
@@ -410,7 +541,17 @@ export function createStrategyTools(
           signal: AbortSignal.any([exec.signal, AbortSignal.timeout(timeout)]),
         })
         const value = (await r.json()) as any
-        if (!r.ok) throw Error(value.detail || '策略请求未完成，请查询最新记录')
+        if (!r.ok) rejectResponse(r.status, value)
+        if (
+          path === 'prepare' &&
+          (typeof value?.preview_id !== 'string' ||
+            !value.preview_id ||
+            typeof value?.summary !== 'string' ||
+            !value.summary.trim())
+        )
+          throw Error('策略预览不完整')
+        if (path === 'commit' && typeof value?.run?.status !== 'string')
+          throw Error('未收到完整的策略运行回执')
         return value
       }
       try {
@@ -450,14 +591,23 @@ export function createStrategyTools(
                 }),
           })
         }
-        if (read) return losslessJson(boundedStrategyChatView(await request('query', { ...input, chat_session_id: session })))
-        if (!ask) throw Error('原生确认未装配，未执行策略变更')
+        if (read)
+          return losslessJson(
+            boundedStrategyChatView(await request('query', { ...input, chat_session_id: session })),
+          )
+        if (!ask)
+          return {
+            status: 'unavailable',
+            phase: 'confirm',
+            error: '原生确认未装配，未执行策略变更',
+          }
         const preview = await request('prepare', {
           session_id: session,
           ...(input.payload?.universe ? { chat_session_id: session } : {}),
           request_key: key,
           ...input,
         })
+        phase = 'confirm'
         const answer = await ask(
           [
             {
@@ -474,24 +624,54 @@ export function createStrategyTools(
         )
         if (!strategyConfirmed(answer) || exec.signal.aborted)
           return { status: 'cancelled', guidance: '用户未确认，未提交策略操作。' }
+        phase = 'commit'
         return losslessJson(
           strategyChatView(
             await request(
               'commit',
-              { session_id: session, chat_session_id: session, preview_id: preview.preview_id, request_key: key },
+              {
+                session_id: session,
+                chat_session_id: session,
+                preview_id: preview.preview_id,
+                request_key: key,
+              },
               110000,
             ),
           ),
         )
       } catch (e) {
-        if (read)
+        if (read || name === 'list_strategy_plugins')
           return {
             status: 'unavailable',
             error: e instanceof Error ? e.message : '策略记录暂时不可读',
           }
+        if (e instanceof StrategyRejection) {
+          const checkReceipt = phase === 'commit' && e.status === 'conflict'
+          return {
+            status: e.status,
+            phase,
+            error: e.message,
+            ...(checkReceipt ? { request_key: key } : {}),
+            guidance: checkReceipt
+              ? '提交冲突，先用 read_strategy_records 按 request_key 核对运行回执，不得重放。'
+              : e.status === 'conflict'
+                ? '预览冲突，先用 read_strategy_records 核对最新版本，不要重复创建。'
+                : phase === 'prepare' && e.status === 'invalid_request'
+                  ? '未提交。仅在用户意图明确时按字段提示纠正一次，仍失败就停止并澄清。不得查找安装文件或源码。'
+                  : '请求已被拒绝，停止并说明原因，不得自动重试或查找程序文件。',
+          }
+        }
+        if (phase !== 'commit')
+          return {
+            status: 'unavailable',
+            phase,
+            error: phase === 'prepare' ? '策略预览未完成' : '原生确认未完成',
+            guidance: '未提交策略操作，请停止并说明情况，不得自动重试或查找程序文件。',
+          }
         return {
           status: 'unconfirmed',
-          error: e instanceof Error ? e.message : '策略连接中断',
+          phase,
+          error: '未收到完整的策略提交结果',
           request_key: key,
           guidance:
             '提交结果未知时先用 read_strategy_records 查询运行回执，不得自动更换请求标识重放。',

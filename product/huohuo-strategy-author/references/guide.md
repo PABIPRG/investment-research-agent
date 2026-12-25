@@ -1,6 +1,8 @@
 # 火火策略包开发指南
 
-适用于火火 Tier 1 声明式策略。可以先下载一个示例在火火里试用，也可以在「策略包 → 开发指南」下载开发资料包，解压后手工或请编程 AI 改写。校验、打包仅需 Python 3.11+ 标准库，可离线运行。
+在「验证与演进 → 策略包 → 开发指南」可以下载两份材料。单独的 Markdown 指南包含一份可直接复制的完整 JSON 清单。开发资料包另含可编辑模板、可导入示例、给编程 AI 的 `SKILL.md` 和离线脚本。准备打包时请下载并解压开发资料包，使用 Python 3.11 或更高版本即可，无需安装第三方库。
+
+当前支持 Tier 1 声明式策略。每只证券独立计算日线买卖信号，收盘判断、下一根开盘模拟成交。动态排名换仓、跨证券计算、做空和自带程序均超出这一范围。证券、费用、通知和日程在火火里设置。
 
 ## 先试一个示例
 
@@ -35,15 +37,134 @@ python3 scripts/strategy.py validate my-rule.hhstrat.zip
 
 > 参考 assets/breakout.json，把退出均线改成 15 天，保留前 20 日的突破条件。另取包标识，保留原文件，校验后交付 JSON 和策略包。说明最早可能产生信号的是第几根日线。
 
-## 清单与参数
+## 自定义包需要哪些字段
 
-以 `assets/` 下三个可编辑 JSON 为准。清单版本为 `1.0`，执行层为 `tier1_declarative`。根字段名称固定，未知字段会被拒绝。
+当前可导入的自定义包需要下表 10 个通用字段和 `ir_spec`，共 11 个必填字段。只使用本节列出的键，未知字段会被拒绝。注意 JSON 类型，例如 `manifest_version` 要写成字符串 `"1.0"`，布尔值不能替代数值。
 
-- `package_id` 为 2–6 段以点分隔的小写标识，每段用字母开头，可含数字和下划线，合计不超过 80 字符。内置包保留 `builtin.` 和 `legacy_kind`。要改写规则，请从可编辑示例开始。
-- `version` 例如 `1.0.0`。同一包的新内容改用新版本，例如 `1.0.1`。解压并修改已有包时，删除旧 `checksum_sha256` 和 `signature` 后重新打包。已建策略固定引用原版本，升级后需重新建立并验证。指纹可核对内容，不能证明作者身份。
-- `params_schema.properties` 中每项写 `type`、`title` 和可用的 `default`，可选 `minimum`、`maximum` 和 `enum`。类型为 `integer`、`number`、`boolean` 或 `string`。用 `cross_constraints` 校验两个参数，支持 `lt le gt ge eq ne`，参考双均线示例。打包工具会用默认值检查整组参数和表达式中的窗口。
-- 自定义策略用 `universe_mode: fixed_basket`。每只证券独立计算信号。动态选股、跨证券排名、做空、任意 Python 和外部引擎均不在本资料包范围。证券、费用、通知和日程在产品中配置。
-- 用 `data_requirements` 写明日线字段、复权口径和预热根数。频率 `frequency` 填 `1d`。声明不会改变行情来源，股票默认取前复权日线，股票型 ETF 默认取不复权日线，实际口径以回测依据为准。修改窗口后同步核对 `min_warmup_bars` 并预留足够历史数据。使用 `volume` 要将 `requires_volume_verified` 设为 `true`，量单位未经核实时不能用于该规则。数据声明不保证实际来源可用。
+### 通用必填字段
+
+| 字段 | 填写要求 |
+| --- | --- |
+| `manifest_version` | 清单格式版本，固定为 `"1.0"` |
+| `package_id` | 例如 `local.example.dual_ma`。总长不超过 80，分成 2–6 段，用点分隔。每段以小写字母开头，只含小写字母、数字和下划线。`builtin.` 由官方保留 |
+| `version` | 包版本，例如 `"1.0.0"` 或 `"1.0.0-rc.1"`。改动已安装版本的内容后请更新版本号 |
+| `display_name` | 页面展示的名称，1–80 个字符 |
+| `summary` | 1–400 个字符，说明实际入场与退出条件 |
+| `author` | 含有非空 `name` 的对象，例如 `{"name":"本地策略作者"}` |
+| `license` | 非空字符串，按包的实际授权填写。沿用示例时保留其许可和来源说明 |
+| `tier` | 填 `"tier1_declarative"`。当前不支持 Tier 2 Python 沙箱或 Tier 3 外部引擎 |
+| `disclaimer` | 非空字符串，写明研究用途、历史模拟和风险限制，安装预览会展示 |
+| `params_schema` | 声明可调参数、默认值、范围与跨参数约束。无参数也要提供该对象 |
+
+### 交易规则 `ir_spec`
+
+每个自定义包都要有此对象。只允许以下四项。
+
+| 字段 | 填写要求 |
+| --- | --- |
+| `indicators` | 必填对象，可写 `{}`。最多 32 个具名表达式，不能循环引用。名称符合 `[A-Za-z_][A-Za-z0-9_]*`，不能占用行情列、持有期变量、逻辑关键字或函数名 |
+| `entry` | 必填非空表达式字符串，空仓时判断是否入场 |
+| `exit` | 可选表达式字符串，持有时判断是否退出。省略时按 `NOT (entry)` 退出 |
+| `timing` | 必填，固定为 `"evaluate_at_close_execute_next_open"` |
+
+### 参数 `params_schema`
+
+- `type` 填 `"object"`，`properties` 必填，`additionalProperties` 建议显式填 `false`。无可调参数可直接用 `{"type":"object","properties":{},"additionalProperties":false}`。
+- 参数名符合 `[A-Za-z_][A-Za-z0-9_]*`。在表达式中用 `$fast` 引用 `properties.fast`。每项写明 `type`（`integer`、`number`、`boolean` 或 `string`）和匹配的 `default`。可另填 `title`（1–80 字符）、数值的 `minimum` 和 `maximum`、非空同类型的 `enum` 列表。
+- 可选的 `required` 只列已定义参数名。离线脚本会用空参数检查整组默认值，缺少默认值、超出范围、枚举不匹配都会失败。用作周期的参数须为正整数，具体下限见表达式速查。
+- 可选的 `cross_constraints` 是约束列表。每项须有 `left`、`right`（已定义的两个参数名）、`op`（`lt`、`le`、`gt`、`ge`、`eq`、`ne`）和非空的 `message`。下面的示例要求快线周期小于慢线周期。
+
+### 可选字段和行情要求
+
+| 根字段 | 使用条件 |
+| --- | --- |
+| `supported_asset_classes` | 列表，可选 `cn_a_share`（沪深 A 股）与 `cn_equity_etf`（股票型场内 ETF）。只声明前者时不能选 ETF |
+| `universe_mode` | 自定义包使用 `fixed_basket`。每个固定篮子选 1–3 只已核实证券。离线脚本拒绝 `asset_pool` |
+| `data_requirements` | 行情要求。规则用到 `volume` 时必须声明，并将 `requires_volume_verified` 设为 `true`。成交量单位未核实的来源无法运行这种规则 |
+| `risk_tags` | 风险标签字符串列表，例如 `["long_only"]`，在安装预览中展示 |
+| `checksum_sha256`、`signature` | 手写时省略。改写导出清单时先删除旧指纹与签名。打包脚本计算并写入 64 位小写十六进制 SHA-256 指纹，不生成签名。指纹用于核对内容，无法证明作者身份 |
+| `legacy_kind` | 仅供官方内置规则使用，自定义包禁止填写 |
+| `entrypoint`、`runtime_spec`、`execution_model`、`evolution_spec` | 预留字段，自定义包请省略。填写也不会开启其他引擎 |
+
+填写 `data_requirements` 时，下列五项须同时提供。
+
+- `frequency` 填 `"1d"`。`fields` 是非空行情列名列表，须覆盖表达式引用的列。使用持有期最高、最低价时同时声明 `high` 和 `low`。
+- `requires_volume_verified` 为布尔值。`min_warmup_bars` 为非负整数，修改窗口后要同步核对预热长度。
+- `adjustment` 为非空字符串，例如 `"qfq"`。可另填预留的 `fundamental_fields` 字符串列表。数据声明不会更改已选择的行情来源，实际复权口径以回测依据为准。
+
+## 完整可复制 JSON 清单
+
+下面的 JSON 不含占位符，可直接保存为 `my-rule.json`（或目录内的 `huohuo-strategy.manifest.json`），使用开发资料包中的 `scripts/strategy.py` 离线校验并打包。手写阶段省略 `checksum_sha256`，由 `pack` 自动计算写入。用于自己的规则时，可按需修改 `package_id`、`version`、`display_name`、`author.name`、`license`、参数与表达式。
+
+```json
+{
+  "manifest_version": "1.0",
+  "package_id": "local.example.dual_ma",
+  "version": "1.0.0",
+  "display_name": "双均线自定义模板",
+  "summary": "快均线高于慢均线时入场，低于或等于慢均线时退出。",
+  "author": {
+    "name": "本地策略作者"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0 + Huohuo-Personal-Investment-1.0.0",
+  "tier": "tier1_declarative",
+  "disclaimer": "仅用于学习规则写法和历史研究模拟，不构成投资建议或收益承诺。",
+  "supported_asset_classes": [
+    "cn_a_share",
+    "cn_equity_etf"
+  ],
+  "universe_mode": "fixed_basket",
+  "data_requirements": {
+    "frequency": "1d",
+    "fields": [
+      "open",
+      "high",
+      "low",
+      "close"
+    ],
+    "requires_volume_verified": false,
+    "min_warmup_bars": 20,
+    "adjustment": "qfq"
+  },
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "fast": {
+        "type": "integer",
+        "title": "快均线天数",
+        "default": 7,
+        "minimum": 2,
+        "maximum": 30
+      },
+      "slow": {
+        "type": "integer",
+        "title": "慢均线天数",
+        "default": 20,
+        "minimum": 5,
+        "maximum": 120
+      }
+    },
+    "cross_constraints": [
+      {
+        "op": "lt",
+        "left": "fast",
+        "right": "slow",
+        "message": "快均线天数必须小于慢均线天数"
+      }
+    ]
+  },
+  "ir_spec": {
+    "indicators": {
+      "fast_ma": "SMA(close, $fast)",
+      "slow_ma": "SMA(close, $slow)"
+    },
+    "entry": "fast_ma > slow_ma",
+    "exit": "fast_ma <= slow_ma",
+    "timing": "evaluate_at_close_execute_next_open"
+  }
+}
+```
 
 ## 表达式速查
 
@@ -63,13 +184,22 @@ python3 scripts/strategy.py validate my-rule.hhstrat.zip
 
 `timing` 固定为 `evaluate_at_close_execute_next_open`。在第 t 根收盘后判断，在下一根日线开盘模拟成交。通道示例的 `REF(MAX(high, $lookback), 1)` 排除今天，20 日窗口最早在第 21 根触发。若把今天算在内，正常行情的收盘价不可能严格高于该窗口最高价。
 
+## 验证、安装与聊天使用
+
+离线脚本会检查 ZIP 结构、清单、指纹、表达式、默认参数、窗口和行情列要求。归档与解压内容均不得超过 2 MB，最多 32 个条目，主清单位于根目录，文件名为 `huohuo-strategy.manifest.json`。不要使用绝对路径、盘符、上级目录或符号链接。
+
+在「验证与演进 → 策略包」导入单个 `.hhstrat.zip`。核对预览中的作者、许可、标识、版本、参数、指纹和风险提示后再确认安装。安装本身不会新建策略或启动回测。同一标识和版本不能重复安装或覆盖。已建策略继续引用原版本与指纹，更换版本后需要重新建立并验证。官方内置包只读。
+
+想在火火对话中使用已安装的包，可以说“列出可用策略包，用双均线自定义模板为贵州茅台起草一条策略”。火火先用 `list_strategy_plugins` 查已启用版本，再用 `manage_strategy` 的 `create` 操作传 `plugin.package_id`、`plugin.version` 和符合该包定义的 `params`，省略 `kind`。保存仍需你确认。导入、启停、卸载和导出在页面完成。开发资料包中的 `huohuo-strategy-author` 供外部编程助手使用，不提供实例访问或代为确认的权限。
+
 ## 验算和排错
 
 可以先用纸笔核对通道示例。设前 20 根收盘均为 100，每根最高价为收盘价加 1。随后四根依次收于 103、104、98、100。按默认参数，第 21 根应触发入场，第 23 根应触发退出。把第 21 根改成 101 时，当根应保持空仓。
 
 | 提示 | 检查方向 |
 | --- | --- |
-| `MANIFEST_INVALID` 或 `PARAMS_INVALID` | 对照模板检查字段、类型、默认值、上下界和跨字段约束 |
+| `MANIFEST_INVALID` 或 `PARAMS_INVALID` | 对照字段契约与完整模板检查必填字段、允许的字段名、类型、默认值、上下界和跨字段约束 |
+| `UNSUPPORTED_TIER_IN_CURRENT_VERSION` | 当前版本仅支持 `tier1_declarative`，请勿填写 Tier 2/3 执行层级 |
 | `DSL_AUDIT_FAILED` 或 `INDICATOR_CYCLE` | 检查函数名、参数数量、窗口默认值、变量拼写和指标依赖 |
 | `LOOKAHEAD_FORBIDDEN` | 移除对未来日线的引用 |
 | `PACKAGE_INTEGRITY_ERROR` | 核对原始文件来源与指纹，区分损坏下载和自己编辑过的清单 |

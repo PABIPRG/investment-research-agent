@@ -121,6 +121,17 @@ class StrategyDomainTests(unittest.TestCase):
             with self.assertRaises(Invalid):self.prepare('create',bad)
         with self.assertRaisesRegex(Invalid,'breakout 不支持参数 vol_mult；可用参数：n'):
             self.prepare('create',{**base,'kind':'breakout','params':{'n':20,'vol_mult':2}})
+        for changes, field in [
+            ({'kind': []}, r'payload\.kind'),
+            ({'params': {'slow': 200}}, r'payload\.params\.slow'),
+            ({'params': {'fast': 1.5}, 'asset_pool': {}}, r'payload\.params\.fast'),
+            ({'params': {}, 'asset_pool': {}}, r'payload\.asset_pool\.top_n'),
+        ]:
+            with self.subTest(field=field), self.assertRaisesRegex(Invalid, field):
+                self.prepare('create', {**base, **changes})
+        with self.assertRaises(Invalid) as invalid:
+            self.prepare('create', {**base, 'params': {'sensitive' * 500: 2}})
+        self.assertNotIn('sensitive', str(invalid.exception))
         s=self.create()
         for start,end in [('2025-02-30','2025-09-30'),('2024-01-01','2028-01-01')]:
             with self.assertRaises(Invalid):self.prepare('backtest',{'strategy_id':s['id'],'revision':s['revision'],'start_date':start,'end_date':end})

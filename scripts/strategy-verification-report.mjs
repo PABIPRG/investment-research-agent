@@ -46,6 +46,7 @@ const captions = {
   'strategy-history-costs': '历史区间与费用',
   'strategy-history-report': '板块回测报告',
   'strategy-inventory': '重启后的策略列表',
+  'strategy-chat-receipt': '聊天回测与样本外结论',
   'awaiting-source': '旧策略等待绑定来源',
   'strategy-quick-pick': '组合条件与自选中的 ETF',
   'strategy-zoom': '150% 放大输入与操作栏',

@@ -29,38 +29,43 @@ CROSSES = ("cross_above", "cross_below")
 MAX_EXIT_RULES = 8
 
 
-def _number(value, label):
-    if type(value) not in (int, float) or not math.isfinite(float(value)):
-        raise Invalid(f"{label}必须是有限数值")
-    return float(value)
+def _number(value, path):
+    try:
+        if type(value) in (int, float) and math.isfinite(value):
+            return float(value)
+    except OverflowError:
+        pass
+    raise Invalid(f"{path} 必须是有限数值")
 
 
 def _normalized_parameters(raw):
-    if not isinstance(raw, dict) or not 0 <= len(raw) <= 16:
-        raise Invalid("可组合策略可声明 0–16 个可调数值参数")
+    if not isinstance(raw, dict) or len(raw) > 16:
+        raise Invalid("rule.parameters 必须是对象，可声明 0–16 个可调数值参数")
     result = OrderedDict()
     for name, spec in raw.items():
         if not isinstance(name, str) or not PARAMETER_NAME.fullmatch(name):
-            raise Invalid("策略参数名只能使用小写字母、数字和下划线")
-        exact(spec, ("default", "min", "max", "step"))
-        default = _number(spec["default"], "参数默认值")
-        low = _number(spec["min"], "参数下限")
-        high = _number(spec["max"], "参数上限")
-        step = _number(spec["step"], "参数步长")
-        if not (low <= default <= high and step > 0):
-            raise Invalid("策略参数范围或步长无效")
+            raise Invalid("rule.parameters 参数名须为小写字母开头的 1–32 位小写字母、数字或下划线")
+        path = f"rule.parameters.{name}"
+        exact(spec, ("default", "min", "max", "step"), path=path)
+        default = _number(spec["default"], f"{path}.default")
+        low = _number(spec["min"], f"{path}.min")
+        high = _number(spec["max"], f"{path}.max")
+        step = _number(spec["step"], f"{path}.step")
+        if not low <= default <= high:
+            raise Invalid(f"{path}.default 必须在 min 与 max 之间")
+        if step <= 0:
+            raise Invalid(f"{path}.step 必须大于 0")
         result[name] = {"default": default, "min": low, "max": high, "step": step}
     return result
 
 
 def normalized_values(parameters, raw):
-    if not isinstance(raw, dict) or set(raw) - set(parameters):
-        raise Invalid("策略参数包含未声明字段")
+    exact(raw, (), parameters, path="payload.params")
     result = {}
     for name, spec in parameters.items():
-        value = _number(raw.get(name, spec["default"]), f"参数 {name} ")
+        value = _number(raw.get(name, spec["default"]), f"payload.params.{name}")
         if not spec["min"] <= value <= spec["max"]:
-            raise Invalid(f"参数 {name} 超出允许范围")
+            raise Invalid(f"payload.params.{name} 超出 rule.parameters.{name} 允许范围")
         result[name] = value
     return result
 
@@ -71,117 +76,120 @@ class _ExpressionValidator:
         self.allow_position = allow_position
         self.nodes = 0
 
-    def numeric(self, node, depth=0):
-        self._budget(depth)
-        if not isinstance(node, dict):
-            raise Invalid("策略数值表达式必须是对象")
-        op = node.get("op")
-        if op == "field":
-            exact(node, ("op", "field"))
-            if node["field"] not in FIELDS:
-                raise Invalid("策略引用了不支持的行情字段")
-        elif op == "constant":
-            exact(node, ("op", "value"))
-            _number(node["value"], "常量")
-        elif op == "param":
-            exact(node, ("op", "name"))
-            if node["name"] not in self.parameters:
-                raise Invalid("策略引用了未声明参数")
-        elif op == "position":
-            exact(node, ("op", "field"))
-            if not self.allow_position:
-                raise Invalid("入场条件不能引用未来持仓收益或持有时间")
-            if node["field"] not in ("return", "bars", "entry_price", "close"):
-                raise Invalid("持仓字段无效")
-        elif op == "change":
-            exact(node, ("op", "field", "lookback"), ("timeframe",))
-            if node["field"] not in FIELDS or type(node["lookback"]) is not int or not 1 <= node["lookback"] <= 250:
-                raise Invalid("变化率字段或回看根数无效")
-            if "timeframe" in node and node["timeframe"] not in ("1d",):
-                raise Invalid("跨周期变化率目前只支持叠加已完成日线")
-        elif op == "rolling":
-            exact(node, ("op", "fn", "field", "window"))
-            if (node["fn"] not in ROLLING_FUNCTIONS or node["field"] not in FIELDS
-                    or type(node["window"]) is not int or not 2 <= node["window"] <= 500):
-                raise Invalid("滚动指标字段、函数或窗口无效")
-        elif op in NUMERIC_UNARY:
-            exact(node, ("op", "arg"))
-            self.numeric(node["arg"], depth + 1)
-        elif op in NUMERIC_BINARY:
-            exact(node, ("op", "left", "right"))
-            self.numeric(node["left"], depth + 1)
-            self.numeric(node["right"], depth + 1)
-        else:
-            raise Invalid("策略包含不支持的数值表达式")
-
-    def condition(self, node, depth=0):
-        self._budget(depth)
-        if not isinstance(node, dict):
-            raise Invalid("策略条件必须是对象")
-        op = node.get("op")
-        if op in ("all", "any"):
-            exact(node, ("op", "args"))
-            args = node["args"]
-            if not isinstance(args, list) or not 2 <= len(args) <= 16:
-                raise Invalid("组合条件需包含 2–16 个子条件")
-            for arg in args:
-                self.condition(arg, depth + 1)
-        elif op == "not":
-            exact(node, ("op", "arg"))
-            self.condition(node["arg"], depth + 1)
-        elif op in COMPARISONS:
-            exact(node, ("op", "left", "right"))
-            self.numeric(node["left"], depth + 1)
-            self.numeric(node["right"], depth + 1)
-        elif op in CROSSES:
-            exact(node, ("op", "left", "right"))
-            self.numeric(node["left"], depth + 1)
-            self.numeric(node["right"], depth + 1)
-        else:
-            raise Invalid("策略包含不支持的逻辑条件")
-
-    def _budget(self, depth):
+    def _operator(self, node, path, depth):
         if depth > 12:
-            raise Invalid("策略表达式嵌套过深")
+            raise Invalid(f"{path} 策略表达式嵌套过深")
         self.nodes += 1
         if self.nodes > 256:
-            raise Invalid("策略表达式过于复杂")
+            raise Invalid(f"{path} 策略表达式过于复杂")
+        if not isinstance(node, dict):
+            raise Invalid(f"{path} 必须是含 op 的对象")
+        if "op" not in node:
+            raise Invalid(f"缺少必填字段 {path}.op")
+        return node["op"]
+
+    def numeric(self, node, path, depth):
+        op = self._operator(node, path, depth)
+        if op in ("field", "change", "rolling"):
+            if op == "field":
+                exact(node, ("op", "field"), path=path)
+            elif op == "change":
+                exact(node, ("op", "field", "lookback"), ("timeframe",), path=path)
+                if type(node["lookback"]) is not int or not 1 <= node["lookback"] <= 250:
+                    raise Invalid(f"{path}.lookback 必须为 1–250 的整数")
+                if "timeframe" in node and node["timeframe"] != "1d":
+                    raise Invalid(f"{path}.timeframe 仅支持 1d（已完成日线）")
+            else:
+                exact(node, ("op", "fn", "field", "window"), path=path)
+                if node["fn"] not in ROLLING_FUNCTIONS:
+                    raise Invalid(f"{path}.fn 仅支持 {'/'.join(ROLLING_FUNCTIONS)}")
+                if type(node["window"]) is not int or not 2 <= node["window"] <= 500:
+                    raise Invalid(f"{path}.window 必须为 2–500 的整数")
+            if node["field"] not in FIELDS:
+                raise Invalid(f"{path}.field 仅支持 {'/'.join(FIELDS)}")
+        elif op == "constant":
+            exact(node, ("op", "value"), path=path)
+            _number(node["value"], f"{path}.value")
+        elif op == "param":
+            exact(node, ("op", "name"), path=path)
+            if not isinstance(node["name"], str) or node["name"] not in self.parameters:
+                raise Invalid(f"{path}.name 必须引用 rule.parameters 中已声明的参数")
+        elif op == "position":
+            exact(node, ("op", "field"), path=path)
+            if not self.allow_position:
+                raise Invalid(f"{path}.op 仅退出条件可使用 position")
+            if node["field"] not in ("return", "bars", "entry_price", "close"):
+                raise Invalid(f"{path}.field 仅支持 return/bars/entry_price/close")
+        elif op in NUMERIC_UNARY:
+            exact(node, ("op", "arg"), path=path)
+            self.numeric(node["arg"], f"{path}.arg", depth + 1)
+        elif op in NUMERIC_BINARY:
+            self.operands(node, path, depth)
+        else:
+            raise Invalid(f"{path}.op 需为 field/constant/param/change/rolling、算术运算或退出条件的 position")
+
+    def operands(self, node, path, depth):
+        exact(node, ("op", "left", "right"), path=path)
+        self.numeric(node["left"], f"{path}.left", depth + 1)
+        self.numeric(node["right"], f"{path}.right", depth + 1)
+
+    def condition(self, node, path, depth=0):
+        op = self._operator(node, path, depth)
+        if op in ("all", "any"):
+            exact(node, ("op", "args"), path=path)
+            args = node["args"]
+            if not isinstance(args, list) or not 2 <= len(args) <= 16:
+                raise Invalid(f"{path}.args 需包含 2–16 个子条件")
+            for index, arg in enumerate(args):
+                self.condition(arg, f"{path}.args[{index}]", depth + 1)
+        elif op == "not":
+            exact(node, ("op", "arg"), path=path)
+            self.condition(node["arg"], f"{path}.arg", depth + 1)
+        elif op in COMPARISONS + CROSSES:
+            self.operands(node, path, depth)
+        else:
+            raise Invalid(f"{path}.op 仅支持 all/any/not/{'/'.join(COMPARISONS + CROSSES)}")
 
 
 def normalize_rule(rule, raw_params):
     """严格归一化并验证可组合规则；返回值可直接进入确认摘要和持久化记录。"""
-    exact(rule, ("version", "timeframe", "parameters", "signal", "exits", "execution"))
-    if rule["version"] != 1:
-        raise Invalid("暂不支持该策略规则版本")
+    exact(rule, ("version", "timeframe", "parameters", "signal", "exits", "execution"), path="rule")
+    if type(rule["version"]) is not int or rule["version"] != 1:
+        raise Invalid("rule.version 必须为整数 1")
     if rule["timeframe"] not in TIMEFRAMES:
-        raise Invalid("策略周期仅支持 1/5/15/30/60 分钟或日线")
+        raise Invalid(f"rule.timeframe 仅支持 {'/'.join(TIMEFRAMES)}")
     parameters = _normalized_parameters(rule["parameters"])
     values = normalized_values(parameters, raw_params)
     signal_validator = _ExpressionValidator(parameters, allow_position=False)
-    signal_validator.condition(rule["signal"])
+    signal_validator.condition(rule["signal"], "rule.signal")
     exits = rule["exits"]
     if not isinstance(exits, list) or not 1 <= len(exits) <= MAX_EXIT_RULES:
-        raise Invalid("策略需配置 1–8 条退出规则")
+        raise Invalid("rule.exits 需配置 1–8 条退出规则")
     ids = set()
     normalized_exits = []
-    for item in exits:
-        exact(item, ("id", "when", "fill"))
+    for index, item in enumerate(exits):
+        path = f"rule.exits[{index}]"
+        exact(item, ("id", "when", "fill"), path=path)
         identifier = item["id"]
-        if (not isinstance(identifier, str) or not PARAMETER_NAME.fullmatch(identifier)
-                or identifier in ids or item["fill"] not in EXIT_FILLS):
-            raise Invalid("退出规则标识重复或成交方式无效")
+        if not isinstance(identifier, str) or not PARAMETER_NAME.fullmatch(identifier) or identifier in ids:
+            raise Invalid(f"{path}.id 须唯一，为小写字母开头的 1–32 位小写字母、数字或下划线")
+        if item["fill"] not in EXIT_FILLS:
+            raise Invalid(f"{path}.fill 仅支持 next_open/close")
         ids.add(identifier)
         validator = _ExpressionValidator(parameters, allow_position=True)
-        validator.condition(item["when"])
+        validator.condition(item["when"], f"{path}.when")
         normalized_exits.append({"id": identifier, "when": item["when"], "fill": item["fill"]})
-    exact(rule["execution"], ("entry_fill", "allow_fractional", "commission_bps", "sell_tax_bps", "slippage_bps"))
     execution = rule["execution"]
-    if execution["entry_fill"] != "next_open" or type(execution["allow_fractional"]) is not bool:
-        raise Invalid("入场需在信号后的下一根 K 线开盘执行；分数股开关无效")
+    exact(execution, ("entry_fill", "allow_fractional", "commission_bps", "sell_tax_bps", "slippage_bps"),
+          path="rule.execution")
+    if execution["entry_fill"] != "next_open":
+        raise Invalid("rule.execution.entry_fill 仅支持 next_open（下一根开盘）")
+    if type(execution["allow_fractional"]) is not bool:
+        raise Invalid("rule.execution.allow_fractional 必须为布尔值")
     for name in ("commission_bps", "sell_tax_bps", "slippage_bps"):
-        value = _number(execution[name], "交易成本")
+        value = _number(execution[name], f"rule.execution.{name}")
         if not 0 <= value <= 1000:
-            raise Invalid("交易成本必须在 0–1000 基点之间")
+            raise Invalid(f"rule.execution.{name} 必须在 0–1000 基点之间")
     normalized = {
         "version": 1,
         "timeframe": rule["timeframe"],

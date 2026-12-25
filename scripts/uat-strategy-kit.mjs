@@ -9,7 +9,7 @@ import { strategyDownloads } from './strategy-downloads.mjs'
 import { controlBrowser } from './uat-dsh-browser.mjs'
 
 // Run only on the byte-verified kit from this build, in a new folder without site-packages.
-async function editExample(out, zip) {
+async function editExample(out, zip, guide) {
   const folder = await mkdtemp(join(out, 'author-'))
   const cwd = join(folder, 'huohuo-strategy-author')
   const python = await resolvePython()
@@ -28,7 +28,17 @@ async function editExample(out, zip) {
   await run(['scripts/strategy.py', 'validate', 'my-rule.json'])
   await run(['scripts/strategy.py', 'pack', 'my-rule.json', '-o', 'my-rule.hhstrat.zip'])
   await run(['scripts/strategy.py', 'validate', 'my-rule.hhstrat.zip'])
-  return { name: rule.display_name, file: join(cwd, 'my-rule.hhstrat.zip') }
+  const block = (await readFile(guide, 'utf8')).match(/```json\n([\s\S]*?)\n```/)
+  assert.ok(block, '下载指南缺少完整 JSON 清单')
+  const example = JSON.parse(block[1])
+  await writeFile(join(cwd, 'guide.json'), block[1])
+  await run(['scripts/strategy.py', 'validate', 'guide.json'])
+  await run(['scripts/strategy.py', 'pack', 'guide.json', '-o', 'guide.hhstrat.zip'])
+  await run(['scripts/strategy.py', 'validate', 'guide.hhstrat.zip'])
+  return {
+    edited: { name: rule.display_name, file: join(cwd, 'my-rule.hhstrat.zip') },
+    example: { name: example.display_name, file: join(cwd, 'guide.hhstrat.zip') },
+  }
 }
 
 // Exercise the scope transition with a controlled watchlist. The stock lookup
@@ -172,7 +182,11 @@ export async function verifyStrategyKit(out) {
       'huohuo-strategy-author.zip',
       Buffer.from(expected.kit, 'base64'),
     )
-    const edited = await editExample(out, join(downloads, 'huohuo-strategy-author.zip'))
+    const { edited, example } = await editExample(
+      out,
+      join(downloads, 'huohuo-strategy-author.zip'),
+      join(downloads, 'huohuo-strategy-guide.md'),
+    )
     await page.context().setOffline(false)
     await importFile('huohuo-strategy-author.zip')
     await packages.getByText(/请先解压开发资料包/).waitFor()
@@ -219,6 +233,10 @@ export async function verifyStrategyKit(out) {
     await packages.getByText(edited.name, { exact: true }).waitFor()
     await button('确认安装').click()
     await packages.getByText(/^已安装 七日均线验收/).waitFor()
+    await importFile(example.file)
+    await packages.getByText(example.name, { exact: true }).waitFor()
+    await button('确认安装').click()
+    await packages.getByText('已安装 ' + example.name, { exact: false }).waitFor()
     await page.reload()
     await openPage()
     await button('策略包').click()
@@ -230,7 +248,8 @@ export async function verifyStrategyKit(out) {
     await create.getByRole('combobox', { name: '证券名称或代码' }).fill('600519')
     await create.getByRole('option').filter({ hasText: '贵州茅台' }).click()
     await create.getByRole('combobox', { name: /验证规则/ }).click()
-    await create.getByRole('option').filter({ hasText: edited.name }).click()
+    await create.getByRole('option').filter({ hasText: edited.name }).waitFor()
+    await create.getByRole('option').filter({ hasText: example.name }).click()
     assert.equal(await create.getByLabel('快均线天数').inputValue(), '7')
     await create.getByLabel('研究假设').fill('验证快慢均线规则在合成行情上的信号。')
     for (const flag of await create.locator('input[type=checkbox][name]').all())
@@ -254,7 +273,7 @@ export async function verifyStrategyKit(out) {
       .first()
       .waitFor()
     await page
-      .getByText(/七日均线验收.*快均线天数 7.*慢均线天数 20/)
+      .getByText(/双均线自定义模板.*快均线天数 7.*慢均线天数 20/)
       .first()
       .waitFor()
     await shot('backtest')

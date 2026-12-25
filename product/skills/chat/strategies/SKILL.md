@@ -4,53 +4,88 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 ---
 # 策略验证与演进
 
-先看程序回执。遇到 `waiting_for_binding` 时，说明相关跟进等待确认资料来源，不承诺自动重测、模拟或通知。手动回测需要完整区间、日历和回测许可。遇到 `local_only` 时，只报告运行状态，提示用户在本地策略详情查看结果。不能从历史工具、截图、导出或其他账户补读收益和成交。
+## 先确认要测什么
 
-1. 先用 read_strategy_records 查询当前实例已有记录、名称、最新版本与已保存 OOS 聚合先验（样本不足不算通过）；三个 strategy_* 查询可查状态、影子归因和当前已保存预案。空安装说明尚未建立策略，继续帮助用户形成可验证规则，不要求旧服务地址。
-2. 建立假设时澄清证券与来源、规则、参数、研究理由和方向。通过 security_lookup/search_securities 查证券名称，不编造代码；仅为建立策略或讨论参数时不要先把公司主体当作证券执行，策略回测会自行读取所需行情。breakout 只支持 n，volume_breakout 支持 n/vol_mult，bollinger 支持 n/k，不能混用。支持 ma_cross、momentum、rsi_reversal、breakout、bollinger、volume_breakout。固定篮子策略为 1–3 只沪深 A 股；真正资产池需提供 2–20 只候选与 asset_pool:{top_n,rebalance_days,ranking_days,weighting:"equal"}，每个换股日先用同一技术规则过滤，再按 ranking_days 区间动量选前 top_n 只并等权再平衡。不得把固定篮子称为动态资产池。
-3. 用 manage_strategy 的 create 发起程序生成的原生确认。params 只能包含对应规则字段。显式证券传 securities:[{code,name}]，组合条件按板块时改传 universe；明确 name、kind、params、rationale、direction。可按用户要求设置 paper_trade（自动维护策略虚拟持仓）、signal_notifications（买卖信号通知）、evolution_notifications（应用内自进化结果通知）与 auto_apply_evolution（自动应用演进结果），默认开启；只改策略模拟仓位和研究状态，不改真实投资事实。资产池要明确候选范围、最多持仓数、换股周期、排名窗口和等权规则。不以模型文本或自由回答代替确认。
-4. 用户要求回测时先查询 strategy_id/revision，明确 start_date/end_date，使用 backtest。日期为 40–1095 个自然日且不能在未来；固定样本内/外 70/30，不允许反复调参后把样本外当独立检验。资产池按共同可用交易日对齐，换股在下一交易日开盘执行；回测结果要同时说明入选次数、换手和逐证券贡献，不能只看组合正收益。
-5. backtest 回执完成后才讨论结果；按 candidate「待回测」、retired「已停止」说明阶段。active 还要核对 automation.simulation_members，待处理的策略不能称为正在模拟。passed/not_passed/insufficient 是独立的样本外验证结论。不得把 active 说成“已生效”“可跟单”或“已经产生持仓”。全部行情失败不激活候选，不把失败或样本不足说成策略无效。
-6. shadow 按已完成的行情更新模拟。可回测的策略先复核回测截止日，改用其他来源后要重新回测并单独确认新起点。当前板块名单须在快照日之后有已完成的行情，换源后单独确认起点，不回填历史。历史名单不能开启当前跟踪。旧记录保留，新收益分段计算，不继承旧仓位。后台默认规则见第 10 条；单次更新仍使用当前版本确认。
-   - evolve.state=watch 表示有风险警示，查看模拟进度时仍需核对来源和起点。警示生效后，按原计划或手动继续更新同一段模拟记录。降级本身不会重跑或清空影子验证，也不表示证券被 ST。
-   - 解释进化时，用“已升级”“触发风险警示”“解除风险警示”“已被淘汰”说明发生了什么。调整尚未应用时说清楚建议内容和谁来决定。不要用技术等级代替当前阶段。
-   - 查询进化记录时，给 read_strategy_records 同时传 strategy_id 和 evolution_page（从 1 开始，每页 3 条），可选 changes_only=true 只看已生效的变化，不同时传 request_key。只计算该次评估实际生成的新策略。按 mutated_from、gene.meta.parent_a 和 parent_b 解释家族关系，各自独立回测和跟踪。
-   - 区分评估建议与已应用动作。默认评估线为模拟净值 ≤ 0.90 优先淘汰、≤ 0.95 添加警示、≥ 1.03 且通过升级检查可解除警示。以当前实例评估回执为准，不能只凭净值断言已经生效。promote 从 watch 到 active 仅解除警示，保留原等级。tier1 到 tier2 且 clears_warning 为真表示升级并解除警示。
-7. 返回 source_members 的实例只按已确认的来源执行回测和模拟，不发起 evolve、apply 或后台候选采集。支持演进的旧实例累积至少 5 个有效影子日期后，可用 evolve 生成进化结果。全池比较/重组使用 payload:{scope:"pool",state_version:当前查询返回的版本}；这里的“池”是全部策略，不是股票资产池。仅处理指定策略时使用 strategy_id/revision。开启 auto_apply_evolution 的单策略会在程序核验来源版本、时效和动作后原子升级、降级、退休或生成候选；历史策略或关闭该开关时仍生成待确认预案，apply 必须携带当前 strategy_id/revision/preview_token 并等待原生确认。全池预案仍需确认。资产池衍生策略沿用资产池配置，固定策略最多3只、资产池最多20只；变异产生的新候选需要重新回测。
-8. 这些结果是仅做多、分数股的研究模拟，费用和滑点按规则及回执说明，不模拟实盘涨跌停成交限制，与用户真实持仓、已发生成交和实盘可执行收益分开。优先用证券名称呈现，代码作辅助。
-9. 网络失败、过期、未知提交、停止和重启中断分别说明。先查询运行回执，不自动重试，不从其他实例读取记录，不索取密钥，不调用旧服务地址或交易接口。
+- 先用 `read_strategy_records` 查当前实例的已有策略、最新版本和样本外记录。能确定用户指的是哪一项就复用，不重复创建。仅说“帮我测一个贵州茅台最近40天”且没有明确规则时，先问“想用哪条已有策略，还是新建什么买卖规则？40 天按自然日还是交易日算？”首轮只问这两点中仍缺少的部分，别一次列出全部配置。口径明确后自行换算日期并展示范围，其他歧义在选择规则后再问。可提供选项，不默认套用示例，不自行决定阈值、比较符、周期、退出时点或扩大区间。
+- `backtest` 只传最新 `strategy_id`、`revision`、`start_date`、`end_date`（YYYY-MM-DD，固定 v2 篮子可另传完整 `costs`）。结束日不能在未来，结束日减起始日须为 40–1095 个自然日。含首尾共 40 天只相差 39 天。六模板固定篮子还需至少 40 根有效日线，资产池需至少 40 个共同交易日。区间不足先说明并征求调整，不能偷换口径或用其他规则绕过。
+- 新建前用 `search_securities` 核对证券，按候选原样带回 `securities[].security` 的 `entity_id/instrument_key/identity_version`，有歧义先选择，不编造身份。规则讨论无需先做公司研究。明确名称、假设、方向和执行开关。`manage_strategy` 只发起预览，保存候选和回测各等一次原生确认。拒绝后停止，不用普通文本代替确认。
+- `invalid_request` 指明字段。仅在预览失败且原意明确时按回执纠正一次，仍失败或条件不清就停下说明。冲突先查最新版本，提交冲突带 request_key 或提交结果 `unconfirmed` 时用 `read_strategy_records({request_key})` 查回执，禁止重放。业务报错不得使用文件工具翻查安装目录、源码、配置或发布清单，也不需要另读参考文件。
 
-10. 先查询 automation。默认计划可纳入新保存的策略，明确关闭或自定义后不扩大范围。用 manage_strategy 的 action=schedule 调整，payload 包含 revision、enabled、daily_time（北京时间 16:00–23:59）、strategy_ids、actions、retest_days（1–365）、lookback_days（40–1095）、event_candidates、archive_recall。提供 source_members 时，启用须明确选择可回测的策略，actions 必须包含 backtest，用户要求自动更新已确认的模拟记录时可加 shadow，两个候选开关均为 false。原计划中其他动作的设置不能证明它们已在运行。向用户报告下次执行时使用 next_at_local 并注明 timezone，投影字段不要放入 payload。
-   按策略编号查 simulation_members，backtest 表示需按当前约定重跑完整回测，confirm 表示等待用户通过 manage_strategy 的 shadow 操作确认起点，active 才能沿用该段。查询不到成员或 source_members 未就绪时先检查来源与计划。确认时核对日历、行情周期、复权和起点。收到 local_only 时按状态说明，不能推断持仓。
-   用 read_data_sources 的 view=agreements 逐个查看定期回测成员的来源，用 manage_data_sources 的 action=bind 确认。交易日历和所选周期的日线或分钟行情都需要获准。改约后的重新回测以回执为准，排队和已完成分别说明。移出成员会解除该成员的约定，保留其他成员。停用时用当前计划字段与 enabled=false，保留历史。停止跟踪保留模拟记录，删除需单独确认并保留审计快照。
-11. suggestions 是后台事件研究/归档召回提出的建议，尚未成为正式策略。展示证券名称、规则、研究理由、来源和限制，用户明确要保存时使用 accept_suggestion + suggestion_id，等待原生确认。保存后仍为 candidate，需要重新回测；不能把建议、召回、保存或模型输出称作通过验证。
-12. background_jobs/planner_jobs 的 pending、running、completed、skipped、failed、interrupted、cancelled 分别解释。后台回测/影子结果落在同一 runs 与来源证据链；模型只在有界 DSH 中提出事件假设，不取得保存或应用权限。归档召回没有当前有效市场环境时等待，不伪造结果。
+## 选择创建方式
 
-13. event_candidates 仅在来源资格通过且经用户确认后，按 daily_time 独立采集计划内证券的新闻，不依赖用户另建持续委托；最多 20 只证券。来源失败会保留失败记录，不能解释成“没有新闻”。新闻到达后 DSH 只提出建议，仍需用户确认保存。
+1. 六模板按 `kind` 只传对应 `params`。`ma_cross` 用 fast/slow，`momentum`、`breakout` 用 n，`rsi_reversal` 用 n/oversold/overbought，`bollinger` 用 n/k，`volume_breakout` 用 n/vol_mult。固定篮子限 1–3 只沪深 A 股或股票型场内 ETF。动态资产池用 2–20 只 A 股和 `asset_pool:{top_n,rebalance_days,ranking_days,weighting:"equal"}`，同一技术规则过滤后按窗口动量排名，前 top_n 等权再平衡。
+2. 已安装的策略包先用 `list_strategy_plugins` 查已启用版本。固定篮子传 `plugin:{package_id,version}` 和符合 `params_schema` 的 `params`，省略 `kind` 和 `rule`。制作、导入 .hhstrat.zip、启停和卸载请到「验证与演进 → 策略包」，聊天不读本地包。
+3. 多条件、穿越或自定义退出用 `kind:"composable"`。`payload.rule` 六项必填 `version`（整数 1）、`timeframe`（1m/5m/15m/30m/60m/1d）、`parameters`、`signal`、`exits`、`execution`。不要写 `entry` 或另传 `costs`。`parameters` 最多声明 16 项，如 `{"band_k":{"default":2,"min":1,"max":4,"step":0.5}}`。`payload.params` 只覆盖已声明参数，无可调项时两个对象均填 `{}`。
 
-14. 已启用 paper_trade 的策略，在影子验证执行新的确定性模拟成交后，会幂等写入 strategy_positions 与 strategy_signals。signal_notifications 开启时，按用户当前启用的通知渠道生成一次买卖提醒；evolution_notifications 开启时，预授权策略在应用内通知“已自动应用”，未预授权策略在应用内通知“待确认”。自进化通知绝不分发到企微、Server 酱、邮件或其他外部渠道，也不占软消息自适应学习配额。所有来源进入统一通知队列，共用去重、状态、优先级审计、重试与 unknown 规则；策略成交固定高优先级并明确绕过硬性自适应。发送前复核授权状态、预案状态、对应开关和渠道资格；总开关关闭、静默、渠道失效或提交 unknown 仍按通知领域规则处理。用 signal_policy 明确确认后可以调整四项。不得把策略虚拟持仓描述为真实持仓，不得声称已自动交易或修改券商账户。
+### 完整调用示例
 
-回复中引用回测、影子结果、进化预案或策略记录时，在末尾单列「数据来源」：写来源名称（数据接口）、数据时间、运行 ID 或 evidence_id，以及策略 ID/版本；后台建议写「本实例策略记录」并注明尚未验证。模型提出的假设或解释单独标为推断，不写成程序验证结论。
+仅在用户明确指定这套规则时使用。日线收盘上穿 20 根均线减两倍标准差的下轨后买入，上穿中轨后退出，都在下一根开盘成交。示例关闭四个执行开关。代码和名称只示范结构，实际调用先核实并补回当次证券身份。
 
-当前版本口径：六规则six-rules-v1保持既有语义，RSI仅低于超卖线持多、中间区间空仓；布林带ddof=1；突破/放量窗口shift(1)。ETF必须场内OHLCV，净值/IOPV不能兜底；量单位未知明确拒绝放量规则。none只价格回报，qfq供应商快照不代表历史可见或已核总收益，不重复加分红。旧定义/结果按legacy读取，不静默重算。结果带定义/规则/引擎/成本/数据版本、来源/时间/hash/缺口和真实或受控标记。tracking_index、performance_benchmark、regime_reference独立，513180未知基准不得回退沪深300。v2影子沿同一规则/费用引擎、末尾不平仓；新成本/身份/来源版本使用独立轨迹，不拼接legacy净值。ETF环境未知仍运行基础影子，不据此冬眠/召回；ETF事件对象/时间/原文/覆盖与使用边界未核验时明确拒绝该分支，不能成功空跑。演进子策略保留授权亲本完整身份/版本及证据，candidate/insufficient，必须重新回测。真实模型与完整发行另行验收。
+```json
+{
+  "action":"create",
+  "payload":{
+    "name":"贵州茅台布林带上穿回测","kind":"composable","params":{},
+    "securities":[{"code":"600519","name":"贵州茅台"}],
+    "rationale":"验证收盘上穿下轨后能否回到中轨","direction":"其他",
+    "paper_trade":false,"signal_notifications":false,
+    "evolution_notifications":false,"auto_apply_evolution":false,
+    "rule":{
+      "version":1,"timeframe":"1d","parameters":{},
+      "signal":{
+        "op":"cross_above","left":{"op":"field","field":"close"},
+        "right":{"op":"sub","left":{"op":"rolling","fn":"mean","field":"close","window":20},
+          "right":{"op":"mul","left":{"op":"constant","value":2},
+            "right":{"op":"rolling","fn":"std","field":"close","window":20}}}
+      },
+      "exits":[{"id":"mid","when":{"op":"cross_above",
+        "left":{"op":"field","field":"close"},
+        "right":{"op":"rolling","fn":"mean","field":"close","window":20}},"fill":"next_open"}],
+      "execution":{"entry_fill":"next_open","allow_fractional":true,
+        "commission_bps":5,"sell_tax_bps":0,"slippage_bps":0}
+    }
+  }
+}
+```
 
+`execution` 五项必填。入场固定 next_open，允许分数股用 true，false 按 100 股取整。三项成本各为 0–1000 基点。退出按顺序检查 1–8 项，id 唯一，和参数名一样须小写字母开头，只含小写字母、数字和下划线，最长 32 位。退出 fill 可为 next_open 或明确约定的当根收盘 close。新策略省略四个执行开关会默认开启，先说明影响，按用户意图设置。
 
-## 固定 ETF 与动态 A 股资产池的兼容边界
+## 验证与跟踪
 
-固定篮子支持1–3只已确认沪深A股/股票型场内ETF，使用v2身份、单边费用和独立连续影子轨迹。首次默认5/0/0bps；后续手动省略costs与后台重测继承最后成功费用，页面表单同样继承，显式改费须预览确认。正常增量行情和滚动回测不重置轨迹，历史前缀修订仍拒绝重写。
+先看程序回执。`waiting_for_binding` 表示等待来源确认，不承诺自动重测、模拟或通知。手动回测需要完整区间、日历和回测许可。`local_only` 只报告状态，提示在本地策略详情查看，不从历史工具、截图、导出或其他账户补读收益和成交。
 
-动态资产池保留2–20只A股及asset-pool-v1原无费用口径；本轮不支持ETF动态排名换仓，不把历史无费用结果改称v2。固定v2与资产池均沿原执行策略控制研究持仓、信号通知和预授权演进；旧策略缺少授权字段时关闭，不因升级补开。v2实际费用成交通过适配写入原strategy_positions/strategy_signals，不修改真实投资事实；只有当前实际观测日的新成交才具备通知资格，不回放历史成交提醒。新段与旧段净值不拼接，来源/身份门禁保留。真实外发与长期前瞻另行验收。
+- 样本内外固定 70/30，反复调参后的样本外不算独立检验。资产池按共同交易日对齐，下一交易日开盘换股，报告入选次数、换手和逐证券贡献。
+- 回执完成才讨论结果。candidate 待回测，retired 已停止，active 仍须查 automation.simulation_members，不能说可跟单、已持仓或生效。passed/not_passed/insufficient 是独立的样本外结论。行情全失败不激活候选。失败、样本不足和策略无效分开。
+- shadow 只按已完成行情更新。可回测的策略先核对截止日，换源后重测并单独确认起点。当前板块快照只用快照日之后的新行情，换源后重新确认起点，历史名单不能跟踪。旧记录保留，新段不继承旧仓或拼接收益。手动更新仍须确认最新版本。
+- 仅做多研究模拟，不模拟实盘涨跌停成交限制。按回执说明费用、滑点、股数，名称优先、代码辅助。网络失败、过期、停止、重启中断分别说明，先查回执，不自动重试，不跨实例、索取密钥或调用交易接口。引用记录时末尾单列「数据来源」，写真实来源、时间和策略版本，沿用回执提供的链接。后台建议注明“本实例策略记录、尚未验证”。模型推断与程序结论分开。
 
-证券身份、ETF事件、量单位、跨境环境限制及完整证据见[证券闭环记录](../../../../docs/设计基线/证券闭环/README.md)。
+## 计划、来源与通知
+
+- 先查 automation。默认计划可纳入新保存策略，用户关闭或自定义后不扩大。用 schedule 调整，payload 含 revision、enabled、daily_time（北京时间 16:00–23:59）、strategy_ids、actions、retest_days（1–365）、lookback_days（40–1095）、event_candidates、archive_recall。停用沿用当前字段并设 enabled=false，历史保留。用 next_at_local 和 timezone 报告下次时间，投影字段不提交。
+- 若有 source_members，启用须明确选择可回测策略，actions 必含 backtest，可按需另选 shadow。两个候选开关都设 false，不发起 evolve、apply 或后台候选采集。旧计划字段不能证明正在运行。用 read_data_sources 的 view=agreements 逐个查看，manage_data_sources 的 action=bind 确认日历及对应周期行情。改约后区分排队与完成，移出成员只解除该成员约定。
+- 按策略查 simulation_members。backtest 要按当前约定重测，confirm 等待通过 shadow 确认起点，active 才能沿用。未就绪先查来源、计划、日历、周期和复权。停止跟踪保留模拟记录，删除另行确认并保留审计快照。
+- paper_trade 只幂等写入模拟成交与虚拟仓位，不改真实持仓。signal_notifications 仅对当前观测日新成交按启用渠道提醒，不回放历史。策略成交固定高优先级，绕过硬性自适应。evolution_notifications 仅应用内通知已自动应用或待确认，不外发、不占自适应配额。统一队列按去重、审计、重试和 unknown 规则处理，发送前复核授权、预案、开关、静默和渠道资格。四项开关用 signal_policy 确认调整，历史缺失保持关闭。
+
+## 演进与候选
+
+- 按实区分建议、已升级、触发风险警示、解除风险警示和已淘汰，未应用说明由谁决定。evolve.state=watch 是风险警示，不代表证券 ST，不重跑或清空影子，仍核对来源与起点、按计划或手动续更。默认净值 ≤0.90 优先淘汰、≤0.95 警示、≥1.03 且通过升级检查可解除，以实例回执为准。promote 从 watch 到 active 仅解除警示并保留等级，tier1 到 tier2 且 clears_warning 为真则升级并解除。
+- 查进化记录传 strategy_id 和 evolution_page（从 1 起，每页 3 条），可加 changes_only=true 只看生效变化，不传 request_key。只统计本次实际生成的新策略，按 mutated_from、gene.meta.parent_a/parent_b 解释关系，各自独立回测和跟踪。
+- 仅支持演进的旧实例累积至少 5 个有效影子日期后用 evolve。单项传 strategy_id/revision。auto_apply_evolution 开启时，程序核验来源版本、时效和动作后可原子升级、降级、退休或生成候选。关闭或历史未授权则生成待确认预案，apply 须最新 strategy_id/revision/preview_token。全池比较或重组传 `scope:"pool"` 与最新 state_version，应用另传 preview_token，仍需原生确认。全池指全部策略。子策略保留亲本授权范围、身份、版本、证据和资产池配置，candidate/insufficient，必须重测。
+- background_jobs/planner_jobs 按回执区分排队、运行、完成、跳过、失败、中断和取消。后台回测与影子仍查 runs 和来源。event_candidates 仅在资格通过且确认后按 daily_time 独立采集计划内最多 20 只证券的新闻，无需另建委托。失败不等于无新闻，归档召回缺有效市场环境时等待。
+- suggestions 只是有界研究建议。展示证券、规则、假设、来源和限制，明确要求保存才用 accept_suggestion + suggestion_id，经原生确认仍属待回测候选。
+
+## 固定篮子与资产池的费用和数据
+
+六模板 six-rules-v1 中 RSI 仅低于超卖线持多，中间空仓。布林带 ddof=1，突破和放量窗口 shift(1)，量单位未知拒绝放量。ETF 仅场内 OHLCV，不用净值或 IOPV。none 仅价格回报，qfq 供应商快照不代表历史可见或已核总收益，不重复加分红。tracking_index、performance_benchmark、regime_reference 独立，513180 未知基准不回退沪深300。ETF 环境未知只运行基础影子，不据此冬眠或召回。事件对象、时间、原文、覆盖或权限未核实则拒绝该分支。
+
+固定 v2 用单边费用，首次默认佣金/滑点/卖出税 5/0/0 bps，省略 costs 及后台重测继承最后成功费用，显式变更须确认。影子同规则同费用、末尾不平仓，正常增量和滚动回测不重置，历史前缀修订拒绝重写，成本/身份/来源版本变化另开轨迹。动态资产池保持 asset-pool-v1 无费用口径，不支持 ETF 排名换仓。legacy 结果不静默重算。核对定义、规则、引擎、成本、数据版本及来源、时间、指纹、缺口、真实或受控标记。
 
 ## 可组合策略、跨周期与板块范围
 
-除六种内置模板外，`kind:"composable"` 使用有界表达式同时支持多条件、滚动统计、布林带和穿越。固定规则没有可调阈值时 `parameters` 与顶层 `params` 都可为 `{}`，不得捏造无意义参数。主要节点：
-
 - 行情值是 `{"op":"field","field":"close"}`；字段仅 open/high/low/close/volume。常量 `{"op":"constant","value":2}`，参数 `{"op":"param","name":"band_k"}`。没有裸字段或 `value` 节点。
-- 同周期变化率 `{"op":"change","field":"volume","lookback":1}`；分钟线叠加已完成日线用 `{"op":"change","field":"volume","lookback":1,"timeframe":"1d"}`。盘中只使用前一完整交易日，15:00 当期最后 K 线完成后才纳入当日全天量；禁止用固定8根30分钟量合计冒充日量。
-- 滚动指标 `{"op":"rolling","fn":"mean|sum|min|max|std","field":"close","window":20}`；window 必须是2–500整数。布林带由 rolling mean/std 与 `add/sub/mul` 组合，不能造未声明指标。算术节点 `{"op":"add|sub|mul|div|max|min","left":...,"right":...}`。
+- lookback 为 1–250 整数，同周期变化率 `{"op":"change","field":"volume","lookback":1}`；分钟线叠加已完成日线用 `{"op":"change","field":"volume","lookback":1,"timeframe":"1d"}`。盘中只使用前一完整交易日，15:00 当期最后 K 线完成后才纳入当日全天量；禁止用固定8根30分钟量合计冒充日量。
+- 滚动指标 `{"op":"rolling","fn":"mean|sum|min|max|std","field":"close","window":20}`；window 为 2–500 整数。布林带由 rolling mean/std 与 `add/sub/mul` 组合，不能造未声明指标。一元 abs/neg 使用 arg，二元算术节点 `{"op":"add|sub|mul|div|max|min","left":...,"right":...}`。
 - 比较 `{"op":"gt|gte|lt|lte|eq|neq","left":...,"right":...}`；穿越 `{"op":"cross_above|cross_below",...}` 表示上一根尚未穿越且当前完成穿越。逻辑 `{"op":"all|any","args":[...]}`（2–16项）或 `{"op":"not","arg":...}`。任何额外字段会被拒绝。
-- 退出项固定 `{"id":"target","when":...,"fill":"next_open|close"}`；`position.return` 表示相对实际入场价的收益率。“收益率低于5%”是 `<0.05`，不是亏损5%。确认摘要必须完整显示规则、费用、股数和有效范围。
+- 退出项固定 `{"id":"target","when":...,"fill":"next_open|close"}`；仅退出条件可用 `{"op":"position","field":"return"}`（另支持 bars/entry_price/close），return 表示相对实际入场价的收益率。“收益率低于5%”是 `<0.05`，不是亏损5%。确认摘要必须完整显示规则、费用、股数和有效范围。
 
 组合条件只纳入沪深 A 股。研究对象选显式 `securities` 或 `universe:{name, 可选 as_of}`。显式股票沿用核实过的证券身份。先查询可用 `read_strategy_records({universe_name, universe_as_of?})`，名称如“光伏板块”“航天板块”“CPO板块”。国证官方别名走历史调样重建，只有 `historical_backtest=true` 且请求落在成员有效区间内才能回测；同花顺其他主题只读取完整当前名单，`snapshot_kind=current_snapshot` 只能等待快照日之后完成的新 K 线正向跟踪，不能回填历史。项目只支持沪深 A 股/场内基金，其他交易场所会列入 `excluded_members`，例如CPO来源50只时只能如实称纳入49只。固定名单不随调样自动换仓。
