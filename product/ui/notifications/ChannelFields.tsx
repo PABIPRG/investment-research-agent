@@ -79,7 +79,9 @@ export function ChannelFields({
         description={
           section === 'app'
             ? '在火火界面内实时显示提醒，支持直接回访委托与证据。'
-            : '启用后按全局提醒设置同步发送；新增启用可对当前待处理提醒补投一次。'
+            : section === 'email'
+              ? '有提问或确认等满 5 分钟后，火火会把同一对话中仍待处理的事项合并成一封邮件。委托提醒按原计划发送。'
+              : '启用后按全局提醒设置同步发送；新增启用可对当前待处理提醒补投一次。'
         }
         checked={draft.channelEnabled && !clearing}
         disabled={clearing}

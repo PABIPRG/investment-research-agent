@@ -192,6 +192,7 @@ Skill 负责方法、澄清和解释；Tool 提供受控查询与业务命令；
 | 启停提醒、选择渠道、设置或关闭每日静默时段 | 同一通知配置服务 | 已接通 | `update_notification_preferences` 与通知 Skill | 只修改已声明非密钥字段；版本校验；跨午夜/全天静默；不改变委托研究条件，不自动发送测试消息 |
 | 填写/修改/清除企业微信、Server 酱、邮件凭据与目标 | 安全配置表单 → 通知领域 | 填写/修改保留安全表单，清除已接通 | 聊天链接到消推配置；完成后脱敏读取核对，`clear_notification_channel` 原生确认清除 | 密钥不进入聊天/Tool 输出；清除、接收目标变更须明确确认；不开放任意主机/凭据工具 |
 | 查看、管理和检测连接与实际来源，查看旧日线数量 | `DataPlanePanel.tsx`、`/data-plane/connections`、连接注册表 | 共用同一状态和操作回执 | `read_data_sources`、`manage_data_sources` | 凭据、范围补充和自定义 HTTP 地址只在设置页填写。聊天检测也须原生确认。可在「使用情况」查看主备引用、历史和进行中的任务。 |
+| 首页为当前委托选择或更换资料源 | [首页](../product/ui/shell/Arrival.tsx)打开[来源约定](../product/ui/data-sources/AgreementPanel.tsx) | 复用委托详情的预览、确认与回执 | `read_data_sources` 的 `view=agreements` 和 `manage_data_sources` 的 `action=bind` | 仅操作当前委托，取消不保存。聊天仍须原生确认。 |
 | 查询行情更正影响 | [使用情况](../product/ui/data-sources/RevisionImpact.tsx)、[历史依据](../sidecar/huohuo/data_plane/revisions.py) | 设置按本地权限查询，聊天另查模型和会话权限 | `read_data_sources` 的 `view=revision` | 按原连接、市场、代码、交易日、字段和可选原版本核对。只读，不能自动重算或补发。 |
 | 下载示例、开发指南和开发资料包 | `StrategyDownloads.tsx` 与[策略包开发指南](../product/huohuo-strategy-author/references/guide.md) | 浏览器保存随客户端构建的静态文件，不写业务状态 | `huohuo-strategy-author` 供外部编程 AI 使用，不计入火火内置聊天 Skill，不新增 Tool | 资料包与示例均不自动安装。外部 Skill 不获得运行、安装或确认权限 |
 | 按股票或板块组合条件、查询成分和回测 | `StrategyForm.tsx`、`UniverseFields.tsx`、`ComposableFields.tsx` 与策略侧车 | `read_strategy_records` 查询板块和已存记录，`manage_strategy` 传 `kind=composable`、规则和证券或名单 | 页面与聊天共用解析、身份、权限和确认流程。分钟策略可引用已完成日线。 | 核对名单来源和日期、费用与成交时点。历史名单限制回测区间，当前名单只可正向跟踪。 |

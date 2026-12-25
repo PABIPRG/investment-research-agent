@@ -67,6 +67,8 @@ export default {
   'chat.recent': 'Recent chats',
   'chat.history': 'Chat history',
   'chat.running': 'Working',
+  'chat.sending': 'Sending…',
+  'chat.waiting': 'Sent, waiting for a reply',
   'chat.opening': 'Opening chat…',
   'chat.workspace': 'Prepare chat workspace',
   'chat.folderHint': 'Choose a local folder to store chat materials.',

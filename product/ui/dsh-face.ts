@@ -1,5 +1,5 @@
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { ISession } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISession, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComponentType, ReactNode } from 'react'
 import type { ChatList } from './history.js'
 import type { Context } from '@deepseek-ai/cordis'
@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 type Selector<S> = <T>(select: (state: S) => T) => T
 export interface ChatRuntime {
   sessionId?: string
-  useSession: Selector<{ openState: string; blank: boolean } | undefined>
+  useSession: Selector<SessionSnapshot | undefined>
   useInput: Selector<
     | {
         draft: string

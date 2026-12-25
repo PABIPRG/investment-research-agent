@@ -1,9 +1,49 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {ingest,acknowledge,type ReminderState} from '../product/ui/reminders/model.js'
+import {ingest,acknowledge,type ReminderState, interactionMatches} from '../product/ui/reminders/model.js'
 import {parseProductLink} from '../product/ui/navigation.js'
+import {observeInteraction} from '../product/ui/reminders/interaction.js'
 const initial:ReminderState={scope:'',seen:[],pending:[]}
 const row={id:'attention:first:0',kind:'attention' as const,persistent:true,attention_id:'ATN_'+'a'.repeat(32),title:'请补充研究范围',body:'选择报告期',created_at:1}
+test('临时隐藏、只读回看和转交审批保留提醒，答复和审批完成按原编号收起', async () => {
+  const ended: string[] = []
+  const record = (session: string, call?: string) => { ended.push(session + '/' + call) }
+  let closed = false
+  const listeners = new Set<() => void>()
+  const question = {
+    kind: 'plan-review', sessionId: 's', callId: 'plan',
+    getSnapshot: () => ({closed}),
+    subscribe(fn: () => void) {
+      listeners.add(fn)
+      return () => { listeners.delete(fn) }
+    },
+  }
+  const hide = observeInteraction(question, record)
+  for (const listener of listeners) listener()
+  hide?.()
+  assert.equal(listeners.size,0)
+  observeInteraction({...question, review: []}, record)
+  assert.equal(listeners.size,0)
+  const approval = {kind: 'approval', sessionId: 's', callId: 'approve'}
+  observeInteraction({...approval, result:Promise.reject(new Error('delegated'))}, record)
+  await Promise.resolve()
+  assert.deepEqual(ended,[])
+  const stop = observeInteraction(question, record)
+  closed = true
+  for (const listener of listeners) listener()
+  stop?.()
+  observeInteraction({...approval, result:Promise.resolve('deny')}, record)
+  await Promise.resolve()
+  assert.deepEqual(ended,['s/plan','s/approve'])
+})
+test('问答收起只匹配同一对话的原交互，旧记录和同名问题不可推断为已回答', () => {
+  const active = {...row, session_id: 'chat', interaction_id: 'first'}
+  assert.ok(interactionMatches(active, 'chat', 'first'))
+  assert.ok(!interactionMatches(active, 'other', 'first'))
+  assert.ok(!interactionMatches(active, 'chat', 'next'))
+  assert.ok(!interactionMatches({...row, session_id: 'chat'}, 'chat', 'first'))
+  assert.ok(!interactionMatches({...active, kind: 'test'}, 'chat', 'first'))
+})
 test('新浏览器首次打开恢复待处理事项，收起只影响本次展示；解决后同步移除',()=>{
   const feed={scope:'fixture',items:[row]}
   const first=ingest(initial,feed,true)

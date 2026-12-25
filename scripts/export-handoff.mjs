@@ -17,7 +17,7 @@ const files=['.gitleaks.toml','docs/数据与隐私.md','docs/安全维护.md','
  'scripts/build-bootstrap.mjs','scripts/pack-platform-entry.mjs','scripts/create-bootstrap-release.mjs','scripts/package-python-wheels.py','scripts/pack-distribution.mjs','scripts/measure-distribution.mjs',
  'packages/cli/package.json','packages/cli/README.md','docs/Node26兼容验证.md','docs/Linux安装与升级验证.md',
  'scripts/uat-notification-recovery.mjs','scripts/uat-ux-recovery.mjs','scripts/uat-runtime-settings.mjs','scripts/uat-strategy-layout.mjs','scripts/uat-strategy-kit.mjs','scripts/uat-dialog-return.mjs','scripts/uat-phone-layout.mjs','scripts/uat-phone-entries.mjs',
- 'scripts/uat-intraday.mjs',
+ 'scripts/uat-intraday.mjs','scripts/uat-conversation-feedback.mjs',
  'scripts/prepare-windows-preview.mjs','scripts/pack-npm-preview.mjs','docs/Windows安装与验收.md',
  'scripts/uat-mandate-create.mjs',
  'scripts/server/update-huohuo','docs/服务器批量更新与下载恢复.md','scripts/build-chat-ui.mjs','scripts/generate-research-tools.mjs','scripts/start.mjs','scripts/update-instance.mjs','scripts/smoke.mjs','scripts/smoke-provenance.mjs','scripts/smoke-skills.mjs','scripts/migration-strategy-profile.mjs','scripts/smoke-strategy-runtime.mjs','scripts/uat-skills.mjs','scripts/package-release.mjs','scripts/export-handoff.mjs','scripts/export-handoff-guard.mjs','scripts/render-architecture.py','scripts/verify-release.mjs',

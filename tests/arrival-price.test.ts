@@ -17,6 +17,18 @@ test('纯价格委托无比较基准也显示继续检查，不提示重建基�
   assert.match(arrivalStatus(item).title, /未到价/)
   assert.equal(canRetryBaseline(item), false)
 })
+test('首页资料源异常直达当前委托的来源约定，缺少约定时仍能查看委托', () => {
+  for (const status of ['waiting_for_binding', 'blocked'] as const) {
+    const monitoring = { status, enabled: false, detail: '取数暂停' }
+    const source_agreement = { status, key: 'mandate/MND_fixture', version: 1 }
+    const state = arrivalStatus(view({ monitoring, source_agreement }))
+    assert.equal(state.action, status === 'blocked' ? '更换资料源' : '选择资料源')
+    assert.equal(state.sourceTarget, source_agreement.key)
+    assert.equal(arrivalStatus(view({ monitoring })).sourceTarget, undefined)
+    assert.equal(arrivalStatus(view({ monitoring })).action, '查看委托')
+    assert.equal(arrivalStatus(view({ source_agreement })).sourceTarget, undefined)
+  }
+})
 test('换指数或证券后，新版首页不沿用旧版命中和研究失败', () => {
   for (const entity_id of ['INDEX:SSE:000001', 'SEC:CN:A:000001']) {
     const item = view({

@@ -38,8 +38,19 @@
   cursor: pointer;
 }
 .muted {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--hh-muted);
   font-size: 13px;
+}
+.muted::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
 }
 .workspace {
   display: grid;
@@ -225,7 +236,8 @@
     gap: 8px;
   }
   .chatHead .muted {
-    display: none;
+    max-width: 40%;
+    font-size: 12px;
   }
   .conversation[data-arrival='true'] .chatBody::after {
     content: '';

@@ -6,7 +6,7 @@ from huohuo.strategies.storage import Documents
 from source_fixtures import directory
 
 
-def seed(service, *, watch_receipt=None):
+def seed(service, *, watch_receipt=None, accounts_only=False):
     assert service.config["provider"] == "huohuo-test"
     registry = service.data_plane_registry
     owner = service.config["principal"]
@@ -55,6 +55,8 @@ def seed(service, *, watch_receipt=None):
         return
 
     a, b, chat = (account(name) for name in ("主用甲","备用乙","聊天账户"))
+    if accounts_only:
+        return
     daily = account("回测日线","baostock")
 
     for i in range(1,9):

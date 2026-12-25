@@ -42,7 +42,7 @@ const CHANNEL_META: Record<ChannelKey, { label: string; kindLabel: string; descr
     email: {
       label: '邮件',
       kindLabel: 'SMTP',
-      description: '通过自定义 SMTP 服务器发送邮件提醒',
+      description: '对话提问和确认等待 5 分钟，仍未处理时按对话合并发信',
     },
   }
 

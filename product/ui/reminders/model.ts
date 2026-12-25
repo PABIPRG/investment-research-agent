@@ -9,10 +9,14 @@ export interface Reminder {
   attention_id?: string
   execution_id?: string
   session_id?: string
+  interaction_id?: string
   strategy_id?: string
   signal_id?: string
   preview_token?: string
   persistent?: boolean
+}
+export function interactionMatches(row: Reminder, sessionId: string, callId: string) {
+  return row.kind === 'attention' && row.session_id === sessionId && row.interaction_id === callId
 }
 export interface Feed {
   scope: string

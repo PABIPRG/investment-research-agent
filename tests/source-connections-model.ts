@@ -10,10 +10,10 @@ export function createSourceAdapter() {
   assert.ok(process.env.HUOHUO_SKILLS_PROOF)
   class Fixture extends LlmAdapter {
     async listModels(provider: string) {
-      return [{provider,id:'controlled',name:'连接回放',inputModalities:['text' as const]}]
+      return [{provider,id:'controlled',name:'连接回放',inputModalities:['text' as const, 'image' as const]}]
     }
     async resolveModel(provider: string, id: string) {
-      return {provider,id,name:'连接回放',inputModalities:['text' as const],context:{contextWindow:128000},defaultMaxTokens:2048}
+      return {provider,id,name:'连接回放',inputModalities:['text' as const, 'image' as const],context:{contextWindow:128000},defaultMaxTokens:2048}
     }
     async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
       let name = '', args: any = {}, text = '连接回放'
@@ -22,7 +22,18 @@ export function createSourceAdapter() {
         const prompt = JSON.stringify(options.messages[start]?.content ?? '')
         const results = options.messages.slice(start + 1).filter(m => m.role === 'tool')
         const value = (n:number) => JSON.parse(results[n].content.filter(b=>b.type==='text').map(b=>b.text).join(''))
-        if (prompt.includes('BaoStock 的 600519 在 2025-01-02 更正成交量')) {
+        if (prompt.includes('对话提醒回放')) {
+          if (prompt.includes('附图')) assert.ok(options.messages[start].content.some(part=>part.type==='image'))
+          const away = prompt.includes('离开页面')
+          if (results.length < 2) {
+            name='ask_user_question'
+            args={timeout:away ? 3 : -1,questions:[{
+              id:'watchlist',header:'合成自选',question:results.length?'确认自选变更？':'怎样更新自选？',
+              options:[{label:'保留原有自选',description:'仅验证答题，不写入自选。'},
+                       {label:'取消更新',description:'不作修改。'}],
+            }]}
+          } else text=away?'本次合成问题可稍后回答。':'已收到两次回答，本次回放没有修改自选。'
+        } else if (prompt.includes('BaoStock 的 600519 在 2025-01-02 更正成交量')) {
           if (!results.length) {
             name='read_data_sources'
             args={view:'revision',provider_id:'baostock',market:'CN',symbol:'600519',

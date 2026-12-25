@@ -1,6 +1,7 @@
 import { productFetch } from '../transport.js'
-import { useSyncExternalStore } from 'react'
-import { acknowledge, ingest, type Feed, type ReminderState } from './model.js'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { observeInteraction } from './interaction.js'
+import { acknowledge, ingest, interactionMatches, type Feed, type ReminderState } from './model.js'
 const listeners = new Set<() => void>()
 let state: ReminderState = { scope: '', seen: [], pending: [] }
 let owned = false,
@@ -10,10 +11,26 @@ let release: (() => void) | undefined,
   claiming = false,
   lastFeed: Feed | undefined
 let snapshot = { ...state, owned }
+// Suppress only the closed card while a pre-answer feed can still be in flight.
+// The server remains authoritative. A discarded reply can make a card answerable again.
+let closed: { sessionId: string; callId: string; until: number }[] = []
+let recheck: ReturnType<typeof setTimeout> | undefined
+function interactionEnded(sessionId: string, callId?: string) {
+  if (sessionId && callId) {
+    closed.push({ sessionId, callId, until: Date.now() + 10000 })
+    emit()
+  }
+  clearTimeout(recheck)
+  recheck = setTimeout(() => window.dispatchEvent(new Event('huohuo-attention-changed')), 200)
+}
 const tab = Math.random().toString(36).slice(2)
 const cacheKey = () => `huohuo.reminders.v1:${state.scope}`
 function emit() {
-  snapshot = { ...state, owned }
+  closed = closed.filter((row) => row.until > Date.now())
+  const pending = state.pending.filter(
+    (row) => !closed.some(({ sessionId, callId }) => interactionMatches(row, sessionId, callId)),
+  )
+  snapshot = { ...state, pending, owned }
   for (const fn of listeners) fn()
 }
 function cached(scope: string): { seen: string[]; pending: string[] } {
@@ -91,6 +108,7 @@ export async function refreshReminders() {
       signal: AbortSignal.timeout(10000),
     })
     if (response.status === 403) {
+      closed = []
       state = { scope: '', seen: [], pending: [] }
       lastFeed = undefined
       relinquish()
@@ -100,6 +118,7 @@ export async function refreshReminders() {
     const feed: Feed = await response.json()
     if (!/^[a-f0-9]{32}$/.test(feed.scope) || !Array.isArray(feed.items)) return
     if (state.scope !== feed.scope) {
+      if (state.scope) closed = []
       relinquish()
       const saved = cached(feed.scope)
       state = {
@@ -193,6 +212,9 @@ function subscribe(fn: () => void) {
       window.removeEventListener('huohuo-attention-changed', visibility)
     }
   }
+}
+export function useInteractionEnd(pending: unknown) {
+  useLayoutEffect(() => observeInteraction(pending, interactionEnded), [pending])
 }
 export function useReminders() {
   return useSyncExternalStore(subscribe, () => snapshot)
