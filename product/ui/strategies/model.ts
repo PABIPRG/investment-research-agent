@@ -190,6 +190,22 @@ export type StrategyView = {
   automation?: StrategySchedule & {
     source_status?: 'waiting_for_binding'
     source_members?: Record<string, 'waiting_for_binding' | 'ready' | 'blocked'>
+    source_issues?: Record<
+      string,
+      {
+        status:
+          | 'ready'
+          | 'unbound'
+          | 'unavailable'
+          | 'missing_permission'
+          | 'background_off'
+          | 'not_enrolled'
+          | 'waiting_for_binding'
+          | 'blocked'
+        reason?: string
+        recover?: 'bind' | 'manage' | 'configure' | 'enable' | 'enroll'
+      }
+    >
     source_actions?: StrategySchedule['actions']
     simulation_members?: Record<string, 'backtest' | 'confirm' | 'active'>
     next_at?: number

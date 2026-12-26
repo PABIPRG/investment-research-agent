@@ -14,7 +14,7 @@ import { StrategyEvolutionHistory } from './StrategyEvolutionHistory.js'
 import { strategyFamily } from './strategy-family.js'
 import { StrategyFamilyTree } from './StrategyFamilyTree.js'
 import { strategyReturnTab, type StrategyReturnTarget } from './strategy-return.js'
-import { ownPreview, strategyInventory } from './strategy-progress.js'
+import { ownPreview, strategyInventory, type StrategyInventoryItem } from './strategy-progress.js'
 import type { Edit, Strategy, StrategyView } from './model.js'
 import page from './Strategy.module.css'
 import local from './StrategyDetails.module.css'
@@ -26,6 +26,7 @@ export function StrategyDetails({
   close,
   returnTo,
   edit,
+  recover,
   open,
   initialTab = 'overview',
   clearReturn,
@@ -37,6 +38,7 @@ export function StrategyDetails({
   close: () => void
   returnTo?: string
   edit: (e: Edit) => void
+  recover: (item: StrategyInventoryItem) => void
   returnTarget?: StrategyReturnTarget
   feedback?: string
   initialTab?: Tab
@@ -107,6 +109,7 @@ export function StrategyDetails({
   }
   const leave = fromOverview ? back : close
   const primary = () => {
+    if (workflow.sourceAction) return recover(workflow)
     if (workflow.nextAction === 'proposal') {
       setTab('evolution')
       requestAnimationFrame(() => proposal.current?.focus())

@@ -122,6 +122,7 @@ export function BindingEditor({
   frame,
   busy = false,
   direct = false,
+  configure,
 }: {
   target: Target
   omit?: string
@@ -130,6 +131,7 @@ export function BindingEditor({
   save: (rows: Binding[]) => void
   busy?: boolean
   direct?: boolean
+  configure?: () => void
   frame?: (body: ReactNode, footer: ReactNode) => ReactNode
 }) {
   const [draft, setDraft] = useState(() => initial(t, omit, current))
@@ -194,7 +196,8 @@ export function BindingEditor({
             </div>
             {!available.length && (
               <p className={css.warning}>
-                没有合格连接。请在资料源中检查启用状态、使用范围和凭据。
+                没有合格连接。请检查启用状态、使用范围和凭据。
+                {configure && <button onClick={configure}>配置资料源</button>}
               </p>
             )}
             {row.backup && (

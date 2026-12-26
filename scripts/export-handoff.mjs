@@ -38,7 +38,7 @@ for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念'
 files.push(...publicDocs)
 files.push('scripts/run-ci-tests.py', 'scripts/verify-plugin-stock-list.mjs')
 files.push('scripts/uat-source-controls.mjs', 'scripts/uat-source-scope.mjs', 'scripts/uat-source-interactions.mjs')
-files.push('scripts/uat-stock-list.mjs', 'scripts/uat-listed-markets.mjs', 'scripts/uat-listed-chat.mjs', 'scripts/uat-source-connections.mjs', 'scripts/uat-source-agreements.mjs', 'scripts/uat-revision-impact.mjs', 'scripts/uat-watch-sources.mjs', 'scripts/uat-lifecycle.mjs')
+files.push('scripts/uat-stock-list.mjs', 'scripts/uat-listed-markets.mjs', 'scripts/uat-listed-chat.mjs', 'scripts/uat-source-connections.mjs', 'scripts/uat-source-agreements.mjs', 'scripts/uat-source-onboarding.mjs', 'scripts/uat-revision-impact.mjs', 'scripts/uat-watch-sources.mjs', 'scripts/uat-lifecycle.mjs')
 files.push('scripts/generate-entity-presentation.mjs', 'scripts/strategy-downloads.mjs', 'scripts/build-strategy-kit.py')
 files.push('docs/动态资产池示例.md', 'scripts/find-asset-pool-examples.py')
 files.push('docs/策略数据源与覆盖.md', 'scripts/verify-strategies.mjs', 'scripts/strategy-verification-report.mjs', 'scripts/strategy-verification-source.mjs', 'scripts/uat-composable.mjs')

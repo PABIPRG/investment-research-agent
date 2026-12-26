@@ -11,6 +11,7 @@ from ..research_partner.events import mandate_event
 from .agreement_routes import describe, select
 from .agreement_targets import FALLBACK, lookup, targets
 from .recovery import changed
+from .source_recommend import apply_grants, chat_grants, describe_grants, recommend
 
 
 def fields(data, *keys):
@@ -36,6 +37,89 @@ def preview_bind(registry, principal, request):
             **({"requires_low_quote":True} if target.reference_id is not None else {}),
             **({"pause_simulation":target.detail} if target.detail.get("shadow") else {}),
             "agreement_version":target.version+1}
+
+
+def preview_bind_many(registry, principal, request):
+    fields(request, "operation", "items")
+    if not isinstance(request["items"], list) or not 1 <= len(request["items"]) <= 100:
+        raise Invalid("请选择要确认来源的策略")
+    items, skipped = [], []
+    seen = set()
+    for raw in request["items"]:
+        if not isinstance(raw, dict) or set(raw) != {"target", "version"}:
+            raise Invalid("批量确认只接受策略和版本，推荐来源由程序核对")
+        if not isinstance(raw["target"], str) or raw["target"] in seen:
+            raise Invalid("同一策略不能重复确认")
+        seen.add(raw["target"])
+        target = lookup(registry, principal, raw["target"])
+        if target.kind != "strategy":
+            raise Invalid("批量确认只用于策略")
+        if raw["version"] != target.stamp:
+            raise Conflict("任务已经变化，请刷新后再确认")
+        if target.current:
+            skipped.append({"target": target.key, "name": target.name,
+                            "reason": "已有来源约定，批量确认不会替换"})
+            continue
+        if target.state != "tracking" or target.detail.get("history_only"):
+            skipped.append({"target": target.key, "name": target.name, "reason": "当前策略不参与后台来源恢复"})
+            continue
+        rec = recommend(registry, target)
+        if not rec["ready"]:
+            skipped.append({"target": target.key, "name": target.name,
+                            "reason": "缺少使用权限" if rec["reason"] == "missing_permission"
+                            else "当前没有可用的行情或日历来源"})
+            continue
+        items.append({"target": target.key, "name": target.name, "version": target.stamp,
+                      "state": target.state, "prior": target.bindings, "bindings": rec["bindings"],
+                      "grants": rec["grants"], "grant_notes": describe_grants(rec["grants"]),
+                      "actions": list(target.actions),
+                      "revalidate": bool(target.bindings and target.state == "tracking"
+                                         and target.detail.get("can_revalidate", True)),
+                      "agreement_version": target.version + 1, "kind": target.kind,
+                      "detail": target.detail,
+                      "background": bool(target.detail.get("background_enabled")),
+                      "enrolled": bool(target.detail.get("enrolled", True))})
+    if not items:
+        raise Invalid("当前没有可以确认的推荐来源")
+    return {"operation": "bind_many", "name": "推荐资料源", "items": items, "skipped": skipped}
+
+
+def preview_grant_chat(registry, principal, request):
+    keys = ("operation", "connection_id", "market", "capability")
+    fields(request, *keys, *(("upstream",) if "upstream" in request else ()))
+    if "upstream" in request and not isinstance(request["upstream"], str):
+        raise Invalid("请指定实际来源")
+    grants = chat_grants(registry, principal, request["connection_id"],
+                         request["market"], request["capability"], request.get("upstream"))
+    account = registry.connections.get(principal, request["connection_id"])
+    return {"operation": "grant_chat", "name": account.meta.display_name,
+            "connection_id": account.connection_id, "market": request["market"],
+            "capability": request["capability"], "grants": grants,
+            "grant_notes": describe_grants(grants),
+            "model_forwarding": True}
+
+
+def save_recommendation(registry, target, item, op, *, revisions=None):
+    """Recheck inside the writer lock, rolling back this item's grants on failure."""
+    if target.current:
+        raise Invalid("已有来源约定，推荐不会替换")
+    with registry.store.transaction():
+        changed_revisions = apply_grants(registry, target.principal, item["grants"], revisions=revisions)
+        known = {**(revisions or {}), **changed_revisions}
+        def ref(route):
+            cid = route["connection_id"]
+            return {"connection_id": cid, "upstream": route["upstream"],
+                    "revision": known.get(cid, route["revision"])}
+        chosen = []
+        for binding in item["bindings"]:
+            row = {"key": binding["key"], "primary": ref(binding["primary"])}
+            if binding.get("backup"):
+                row.update(backup=ref(binding["backup"]), fallback_on=binding["fallback_on"])
+            chosen.append(row)
+        saved = save(registry, target, select(registry, target, chosen), op)
+    if revisions is not None:
+        revisions.update(changed_revisions)
+    return saved
 
 
 def save(registry, target, bindings, op):
@@ -78,6 +162,10 @@ def save(registry, target, bindings, op):
 def _plan(registry, principal, request):
     if request.get("operation") == "bind":
         return preview_bind(registry,principal,request)
+    if request.get("operation") == "bind_many":
+        return preview_bind_many(registry,principal,request)
+    if request.get("operation") == "grant_chat":
+        return preview_grant_chat(registry,principal,request)
     if request.get("operation") == "remove":
         from .source_removal import preview
         return preview(registry,principal,request)
@@ -125,6 +213,32 @@ def _finish(registry, principal, session, confirmation, commit):
         if plan["revalidate"]:
             from .strategy_members import change_members
             change_members(registry,principal,[(target,result["items"][0])],op)
+    elif plan["operation"] == "bind_many":
+        items, members, failed = [], [], []
+        # _plan has just been rechecked against the signed preview under this
+        # writer lock. Carry forward only versions from successful savepoints.
+        revisions = {}
+        for item in plan["items"]:
+            try:
+                target = lookup(registry, principal, item["target"])
+                saved = save_recommendation(registry, target, item, op, revisions=revisions)
+                items.append(saved)
+                if item["revalidate"]:
+                    members.append((target, saved))
+            except (Invalid, Conflict) as exc:
+                failed.append({"target": item["target"], "name": item["name"], "reason": str(exc)})
+        if members:
+            from .strategy_members import change_members
+            change_members(registry, principal, members, op)
+        if not items:
+            raise Conflict("推荐来源未能保存，请重新核对")
+        result["items"] = items
+        result["failed"] = failed
+        result["skipped"] = plan.get("skipped") or []
+    elif plan["operation"] == "grant_chat":
+        apply_grants(registry, principal, plan["grants"])
+        result["items"] = [{"target": plan["connection_id"], "name": plan["name"], "action": "grant_chat"}]
+        result["grants"] = plan["grants"]
     else:
         from .source_removal import apply
         result.update(apply(registry,principal,plan,op))

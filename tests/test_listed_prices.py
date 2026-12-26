@@ -158,9 +158,14 @@ class ListedPrices(SourceCase):
             snapshot()
         self.change("sina_tencent","only-cn",scope={"rights":RIGHTS})
         self.reader.reset_mock()
-        with self.assertRaises(ProviderUnavailableError):
-            snapshot()
-        self.reader.assert_not_called()
+        self.reader.return_value = 'v_hk81211="'+"~".join(quote("81211","2026/12/22 16:08:01"))+'";'
+        self.assertEqual(snapshot().records[0]["currency"], "CNY")
+        self.assertEqual(
+            self.catalog.get("local", "sina_tencent").decide(
+                DataRequest("quote_snapshot", "81211", asset_class="hk_stock", market="HKEX",
+                            actions=("query", "model", "session", "evidence"), principal="local"),
+                "tencent", self.now),
+            "unknown")
 
     def test_verification_uses_the_selected_market_and_only_the_expected_supplier(self):
         self.reader.return_value = 'v_bj920185="'+"~".join(quote("920185","20261222152500"))+'";'

@@ -19,6 +19,9 @@ ACTIONS = (
 # Compatibility with the existing local, manually invoked mainland readers.
 # No retention, automated collection, external recipient or commercial use is inferred.
 PERSONAL = {key: "allow" for key in ("test", "verify", "query", "local", "compute")}
+# Built-in public adapters that personal mode may use for basic reads.
+# Paid tokens, custom HTTP and extra accounts stay on explicit grants.
+PUBLIC_BUILTIN = frozenset(("cninfo", "baostock", "sina_tencent", "akshare", "directory"))
 UPSTREAMS = tuple(dict.fromkeys(("cninfo", "baostock", "sina", "tencent", "eastmoney", "cls",
                                 "tushare", "mainland", "bse", "hkex", "cnindex", *FUNCTIONS)))
 ACTUAL = {
@@ -128,10 +131,25 @@ class Connection:
         base = {}
         if self.adapter_id == "directory" and self.profile == "personal" and self.scope is not None:
             base.update({"query":"allow","local":"allow","test":"allow","verify":"allow","directory":"allow"})
+        personal = (self.profile == "personal" and self.scope is not None
+                    and scope.get("basis") != "contract")
+        # Extra accounts keep their own grants. Defaults follow the built-in connection only.
+        public = (personal and self.meta.provider_kind == "builtin"
+                  and self.adapter_id in PUBLIC_BUILTIN
+                  and self.connection_id == self.adapter_id)
+        top = scope.get("rights", {})
         if market == "CN":
-            if self.profile == "personal" and self.scope is not None:
+            if personal:
                 base.update(PERSONAL)
-            base.update(scope.get("rights", {}))
+            base.update(top)
+        elif public and market in MARKETS:
+            # Basic reads follow the same personal defaults as Shanghai and Shenzhen.
+            # Extra rights stay unknown unless a market rule grants them.
+            # Top-level Shanghai/Shenzhen grants do not open other markets.
+            base.update(PERSONAL)
+            for action, value in top.items():
+                if value == "deny" or (action in PERSONAL and value in ("allow", "unknown", "deny")):
+                    base[action] = value
         rules = [r["rights"] for r in scope.get("rules", ())
                  if (r["market"], r["capability"], r.get("upstream", upstream)) == (market, capability, upstream)]
         result = {}

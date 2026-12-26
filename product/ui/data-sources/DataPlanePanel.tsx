@@ -29,6 +29,7 @@ type Dialog =
 
 export function DataPlanePanel({ coverage }: { coverage: boolean }) {
   const [dialog, setDialog] = useState<Dialog>()
+  const [chatGrant, setChatGrant] = useState<{ account: Connection; coverage: Coverage }>()
   const resized = useResizedDialog()
   const { state, locked, feedback, execute, command, saved, refresh } = useSourceSettings(
     (data) => {
@@ -80,7 +81,13 @@ export function DataPlanePanel({ coverage }: { coverage: boolean }) {
       {state && (
         <>
           {coverage ? (
-            <SourceCoverage state={state} command={command} busy={locked} open={open} />
+            <SourceCoverage
+              state={state}
+              command={command}
+              busy={locked}
+              open={open}
+              grantChat={(account, coverage) => setChatGrant({ account, coverage })}
+            />
           ) : (
             <>
               <Connections
@@ -127,6 +134,9 @@ export function DataPlanePanel({ coverage }: { coverage: boolean }) {
             />
           )}
           {dialog?.kind === 'scope' && <ScopeDialog inSettings {...dialog} {...{ close, saved }} />}
+          {chatGrant && (
+            <AgreementPanel chat={chatGrant} close={() => setChatGrant(undefined)} saved={saved} />
+          )}
           {dialog?.kind === 'verify' && <VerifyDialog {...dialog} {...{ close, saved }} />}
           {dialog?.kind === 'usage' && (
             <ConnectionUsage

@@ -11,6 +11,7 @@ export const operations = {
   delete: '删除策略',
   cancel: '终止本次任务',
   bind: '保存来源约定',
+  grant_chat: '确认对话使用范围',
 }
 export const fallbacks: Record<string, string> = {
   timeout: '请求超时',
@@ -33,6 +34,14 @@ export function actionSummary(items: { action: Action }[]) {
   for (const { action } of items) counts.set(action, (counts.get(action) ?? 0) + 1)
   return [...counts].map(([key, count]) => operations[key] + ' ' + count + ' 项').join('，')
 }
+export type Grant = {
+  connection_id: string
+  name?: string
+  market: string
+  capability: string
+  upstream: string
+  rights: Record<string, string>
+}
 export type RouteRef = { connection_id: string; upstream: string; revision: number }
 export type Route = RouteRef & { name: string }
 export type Option = Route & { available: boolean; preferred: boolean; reason: string }
@@ -51,7 +60,8 @@ export type Need = Partial<Binding<Route>> & {
   required: boolean
   options: Option[]
 }
-export const watchDependency = '这里选择后续报价来源。低吸参考价仍取自原委托，两处来源和约定都有效时才会检查。'
+export const watchDependency =
+  '这里选择后续报价来源。低吸参考价仍取自原委托，两处来源和约定都有效时才会检查。'
 export type Target = {
   key: string
   id: string
@@ -65,6 +75,8 @@ export type Target = {
   status: 'ready' | 'blocked' | 'waiting_for_binding'
   actions: string[]
   needs: Need[]
+  recommendation?: { ready: boolean; bindings: unknown[]; grants: unknown[]; reason: string }
+  issue?: { status: string; reason?: string; recover?: string }
   detail: {
     mode?: string
     daily_time?: string
@@ -81,7 +93,12 @@ export type Target = {
 }
 export type Inventory = { targets: Target[] }
 export type Affected = Target & {
-  references: { key: string; role: 'primary' | 'backup' | 'reference'; required: boolean; upstream: string }[]
+  references: {
+    key: string
+    role: 'primary' | 'backup' | 'reference'
+    required: boolean
+    upstream: string
+  }[]
   activity: { jobs: number; notifications: number; collecting: boolean }
   allowed: Action[]
   confirmations: Partial<Record<Action, string>>
@@ -156,11 +173,39 @@ export type Preview = {
         state: string
         target: string
       }
+    | {
+        operation: 'bind_many'
+        items: {
+          target: string
+          name: string
+          bindings: Approved[]
+          grants?: Grant[]
+          grant_notes?: string[]
+          prior: Approved[]
+          detail: Target['detail']
+          revalidate: boolean
+          agreement_version: number
+          background?: boolean
+          enrolled?: boolean
+        }[]
+        skipped?: { target: string; name: string; reason: string }[]
+      }
+    | {
+        operation: 'grant_chat'
+        connection_id: string
+        market: string
+        capability: string
+        grants: Grant[]
+        grant_notes: string[]
+        model_forwarding: boolean
+      }
   )
 }
 export type Receipt = PlanID & {
   status: 'committed' | 'not_committed'
-  operation: 'bind' | 'remove'
+  operation: 'bind' | 'bind_many' | 'grant_chat' | 'remove'
+  failed?: { target: string; name: string; reason: string }[]
+  skipped?: { target: string; name: string; reason: string }[]
   removed?: boolean
   items: {
     target: string
@@ -287,6 +332,28 @@ export function forUpstream(selection: SourceVersion | SourceVersion[], enabled:
   return { action: 'upstream', enabled, ...(upstreams.length === 1 ? upstreams[0] : { upstreams }) }
 }
 
+export function grantSummary(grants: Grant[] = []) {
+  return grants
+    .map((g) => {
+      const rights = Object.keys(g.rights)
+        .map((k) => rightLabels[k as keyof typeof rightLabels] ?? k)
+        .join('、')
+      return (
+        (g.name || g.connection_id) +
+        ' · ' +
+        (markets[g.market] ?? g.market) +
+        ' · ' +
+        (capabilityLabels[g.capability] ?? g.capability) +
+        ' · ' +
+        (upstreamLabels[g.upstream] ?? g.upstream) +
+        '：允许' +
+        rights +
+        '。这项授权会持续保存在该连接上，其他任务使用同一来源时也按此范围检查。'
+      )
+    })
+    .join(' ')
+}
+
 export const consequence: Partial<Record<Action, string>> = {
   end: '结束后不再跟进，已有记录保留。',
   retire: '停止策略跟踪并移出定期回测。保留已有回测、模拟记录和真实持仓。',
@@ -309,5 +376,11 @@ export function simulationChange(detail: Target['detail']) {
     return '暂停模拟，单独保留旧记录' + through + '。切换来源后请重新确认模拟起点，收益分开计算。'
   }
   const window = detail.lookback_days ? '近 ' + detail.lookback_days + ' 天' : '原定区间'
-  return '暂停模拟，单独保留旧记录' + through + '。按新来源复核' + window + '，完成后还要确认新起点，收益分开计算。'
+  return (
+    '暂停模拟，单独保留旧记录' +
+    through +
+    '。按新来源复核' +
+    window +
+    '，完成后还要确认新起点，收益分开计算。'
+  )
 }

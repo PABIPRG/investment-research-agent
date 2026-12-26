@@ -128,6 +128,11 @@ class ConnectionCatalog:
         return [{**dict(row), "connections": json.loads(row["connections_json"])}
                 for row in self.store.repositories.sources.routes(principal, profile)]
 
+    def pending_review(self, account):
+        return bool(account.epoch and (
+            not self._row(account.principal, account.connection_id)
+            or self.store.repositories.sources.pending_review(account.principal, account.connection_id)))
+
     def _view_account(self, account):
         from .verification import coverage
         p, cid = account.principal, account.connection_id
@@ -137,7 +142,7 @@ class ConnectionCatalog:
         status = "error" if account.scope is None else (
             "expired" if now >= scope.get("expires_at", float("inf")) else
             "not_started" if now < scope.get("starts_at", 0) else "active")
-        if account.epoch and (not self._row(p, cid) or self.store.repositories.sources.pending_review(p, cid)):
+        if self.pending_review(account):
             status = "restored"
         checks = []
         entries = coverage(self,account)

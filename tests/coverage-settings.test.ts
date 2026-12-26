@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { coverageCell, sourceGroups, sourceWarning } from '../product/ui/data-sources/coverage.js'
+import type { Target } from '../product/source-agreements.js'
+import { recommendedItems } from '../product/ui/data-sources/agreement-model.js'
+import { canGrantChat, coverageCell, sourceGroups, sourceWarning } from '../product/ui/data-sources/coverage.js'
 import { savedRight, changeRight, commonRight } from '../product/ui/data-sources/scope-editor.js'
 import type { Connection, Coverage, Rights, Route } from '../product/ui/data-sources/model.js'
 
@@ -206,4 +208,41 @@ test('saved permissions use server results, not a guess based on the editor sele
   const denied = sample('cninfo', { query: 'deny' })
   assert.equal(savedRight(source('a', [denied]), [denied], 'query'), 'deny')
   assert.deepEqual(account.scope, {})
+})
+
+test('对话授权入口只出现在当前偏好、范围与用途都允许的实际来源上', () => {
+  const row = sample('sina', local)
+  const a = source('a', [row, hk])
+  const options = cell([a]).rows
+  assert.deepEqual(options.map(canGrantChat), [true, false])
+  assert.equal(canGrantChat(cell([a], route('only', 'b')).rows[0]), false)
+  for (const scope of [{ fields: [] }, { expires_at: 10 }, { recipients: [] }, { basis: 'contract' }]) {
+    assert.equal(canGrantChat(cell([{ ...a, scope }]).rows[0]), false)
+  }
+  for (const patch of [
+    { enabled: false }, { configured: false }, {scope_status: 'restored'},
+    { coverage: [sample('sina', { ...local, model: 'deny' })] },
+    { coverage: [sample('sina', local, { upstream_enabled: false })] },
+  ]) assert.equal(canGrantChat(cell([{ ...a, ...patch }]).rows[0]), false)
+  for (const capability of ['security_directory', 'company_universe']) {
+    assert.equal(canGrantChat({ ...options[0], target: { ...row, capability } }), false)
+  }
+})
+
+test('失效的非零版约定可恢复，只预览当前列表选中的策略，状态变化时重新核对', () => {
+  const row = {
+    kind: 'strategy', key: 'strategy/a', version: 'current', agreement_version: 4,
+    state: 'tracking', status: 'waiting_for_binding', detail: {}, recommendation: {ready:true}, issue: {recover:'bind'},
+  } as Target
+  const fresh = { ...row, key:'strategy/b', version:'new', agreement_version:0 }
+  const rows = [row, fresh, {...row, key:'strategy/hidden'}]
+  assert.deepEqual(recommendedItems(rows,[row.key]), [{target:row.key,version:row.version}])
+  assert.deepEqual(recommendedItems(rows,[fresh.key,row.key]), [
+    {target:fresh.key,version:fresh.version}, {target:row.key,version:row.version},
+  ])
+  for (const patch of [
+    {state:'paused'}, {issue:{recover:'configure'}}, {status:'ready'}, {detail:{history_only:true}},
+    {status:'blocked'}, {recommendation:{ready:false}},
+  ]) assert.equal(recommendedItems([fresh, {...row,...patch} as Target], [row.key,fresh.key]), undefined)
+  assert.equal(recommendedItems([fresh], [row.key,fresh.key]), undefined)
 })

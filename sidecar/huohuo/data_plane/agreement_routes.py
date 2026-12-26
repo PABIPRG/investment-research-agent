@@ -115,7 +115,14 @@ def describe(registry, target, *, choices=True):
         if choices:
             entry["options"] = options(registry,target,spec)
         needs.append(entry)
-    return {"key":target.key,"id":target.id,"name":target.name,"kind":target.kind,"state":target.state,
+    view = {"key":target.key,"id":target.id,"name":target.name,"kind":target.kind,"state":target.state,
             "version":target.stamp, "revision":target.revision, "generation":target.generation,
             "agreement_version":target.version, "status":status(registry,target),"needs":needs,
             "actions":list(target.actions),"detail":target.detail}
+    if target.kind == "strategy":
+        from .source_recommend import issue
+        info = issue(registry, target, view["status"], background=target.state == "tracking")
+        if "recommendation" in info:
+            view["recommendation"] = info.pop("recommendation")
+        view["issue"] = info
+    return view

@@ -9,6 +9,30 @@ from .legacy.runtime import runtime,settings
 from .calculations import backtest,shadow_result,MODEL_NOTE
 from . import market, signals
 
+def _bind_created(service, docs, sid, plan):
+    """Bind recommended sources after save. Failure leaves the strategy unbound."""
+    from ..data_plane.agreement_targets import lookup
+    from ..data_plane.agreements import save_recommendation
+    from ..data_plane.source_recommend import recommend
+    if not plan:
+        from .schedule import read
+        enabled = read(service, docs.principal)["enabled"]
+        return {"status": "skipped", "reason": "策略未加入后台验证。" if enabled else "后台验证已关闭。"}
+    if not plan["ready"]:
+        return {"status": "skipped", "reason": "请在策略列表中配置可用来源。"}
+    registry = service.store.source_gateway.registry
+    try:
+        target = lookup(registry, docs.principal, "strategy/" + sid)
+        current = recommend(registry, target)
+        if (not current["ready"] or current["bindings"] != plan["bindings"]
+                or current["grants"] != plan["grants"]):
+            return {"status": "changed", "reason": "推荐来源或权限已变化，请重新确认资料源。"}
+        saved = save_recommendation(registry, target, current, "create:" + sid)
+        return {"status": "bound", "agreement_version": saved["agreement_version"]}
+    except (Invalid, Conflict) as exc:
+        return {"status": "failed", "reason": str(exc)}
+
+
 @contextmanager
 def _execution(service,docs,preview,run,payload,authorize):
     gateway = getattr(service.store, "source_gateway", None)
@@ -54,7 +78,7 @@ def _execution(service,docs,preview,run,payload,authorize):
             raise
 
 
-def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
+def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_sources=None):
     preview=dict(preview)
     db=service.store.repositories;sid=payload.get('strategy_id') or payload.get('id')
     action=preview['action'];evidence=[];updates=[];result={}
@@ -309,6 +333,16 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None):
                     from .schedule import remove_stopped
                     remove_stopped(service,docs)
                     enroll_defaults(service, docs)
+                if action == "create" and getattr(service.store, "source_gateway", None):
+                    stored = json.loads(preview["payload"]) if isinstance(preview.get("payload"), str) else preview
+                    plan = stored.get("source_plan") or {}
+                    # Omitted bind_sources may auto-match only when no new grants are needed.
+                    allow_bind = bind_sources is True or (bind_sources is None and not plan.get("grants"))
+                    if allow_bind:
+                        result["source_bind"] = _bind_created(service, docs, sid, plan)
+                    else:
+                        result["source_bind"] = {"status": "skipped",
+                                                 "reason": "可在策略列表中确认推荐来源和使用范围。"}
                 summaries=[{k:v for k,v in ev.items() if k!='records'} for ev in evidence]
                 for i,ev in enumerate(summaries if sources else evidence):
                     db.strategies.add_evidence(run+':'+str(i), docs.principal, run, canonical(ev))

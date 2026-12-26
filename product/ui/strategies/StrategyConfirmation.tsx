@@ -158,7 +158,19 @@ export function StrategyConfirmation({
   preview,
 }: {
   edit: Edit
-  preview: { summary: string; proposed: any; source_summary?: string; review?: [string, string][] }
+  preview: {
+    summary: string
+    proposed: any
+    source_summary?: string
+    review?: [string, string][]
+    source_plan?: {
+      after_binding?: string
+      ready?: boolean
+      grants?: unknown[]
+      reason?: string
+      bindings?: unknown[]
+    }
+  }
 }) {
   const body =
     edit.action === 'create' && preview.review ? (
@@ -187,6 +199,16 @@ export function StrategyConfirmation({
       )}
       {body}
       {preview.source_summary && <p>{preview.source_summary}</p>}
+      {edit.action === 'create' && preview.source_plan && (
+        <p>
+          {preview.source_plan.ready
+            ? preview.source_plan.grants?.length
+              ? '保存时可一并确认推荐资料源。扩大的使用范围会持续留在对应连接上，其他任务也会按此检查。也可以只保存策略。'
+              : '确认保存时会一并确认推荐资料源。'
+            : '当前没有可确认的推荐来源。保存后策略会保留，但不会开始自动跟踪。'}
+          {preview.source_plan.after_binding}
+        </p>
+      )}
       <details>
         <summary>查看完整操作说明</summary>
         <p className={details.policyNote}>{preview.summary}</p>

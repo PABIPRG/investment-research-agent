@@ -35,7 +35,7 @@ export function StrategyProposal({
         {actionable ? (
           <StatusTag tone="warn">等你决定</StatusTag>
         ) : item.waitingForSource ? (
-          <StatusTag tone="warn">资料源待绑定</StatusTag>
+          <StatusTag tone="warn">{item.stateLabel}</StatusTag>
         ) : item.outdated ? (
           <OutdatedProposal item={item} primary={primary} />
         ) : null}

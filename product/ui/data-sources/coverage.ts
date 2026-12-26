@@ -123,6 +123,21 @@ type Row = {
   check?: Connection['checks'][number]
 }
 
+export function canGrantChat({ account, target, included, permission }: Row) {
+  const { scope } = account
+  return (
+    included &&
+    permission.local &&
+    !permission.chat &&
+    !['company_universe', 'security_directory'].includes(target.capability) &&
+    scope.basis !== 'contract' &&
+    !scope.fields &&
+    !scope.recipients &&
+    !scope.expires_at &&
+    chatRights.every((key) => target.rights[key] !== 'deny')
+  )
+}
+
 function summary(rows: Row[], capability: string) {
   const included = rows.filter((r) => r.included)
   if (!included.length) return '需改偏好'

@@ -174,14 +174,27 @@ class Strategies:
                 from ..data_plane.agreement_targets import strategies as members
                 from ..data_plane.agreement_routes import status
                 registry = self.store.source_gateway.registry
-                states = {t.id:status(registry,t) for t in members(registry,principal)}
+                targets = {t.id: t for t in members(registry, principal)}
+                states = {key: status(registry, t) for key, t in targets.items()}
                 automation = {**automation,"source_members":states}
+                from ..data_plane.source_recommend import issue
+                issues = {}
+                for record in records:
+                    if (record.get("status") not in ("active", "candidate")
+                            or (record.get("evolve") or {}).get("state") == "retired"
+                            or not (record.get("universe") or {}).get("future_shadow", True)):
+                        continue
+                    key = record["id"]
+                    target = targets.get(key)
+                    info = issue(registry, target, states.get(key), background=automation["enabled"])
+                    issues[key] = {k: info[k] for k in ("status", "reason", "recover") if k in info}
+                automation["source_issues"] = issues
                 if "ready" not in states.values() or "backtest" not in automation["actions"]:
                     automation.update(source_status="waiting_for_binding",next_at=None,next_at_local=None)
                 else:
                     automation["source_actions"] = [a for a in automation["actions"] if a in ("backtest","shadow")]
                     from .tracking import readiness
-                    automation["simulation_members"] = {t.id:readiness(docs,t) for t in members(registry,principal)
+                    automation["simulation_members"] = {t.id:readiness(docs,t) for t in targets.values()
                         if states[t.id]=="ready" and t.state=="tracking" and not t.detail.get("history_only")}
             pool=evolution.status(docs,sid,include_history=False,plugin_registry=getattr(self,'plugins',None))
             pool.update(closed_loop_enabled=automation['enabled'] and not automation.get("source_status"),closed_loop_time=automation['daily_time'],
@@ -409,13 +422,48 @@ class Strategies:
                     fields.append(["已开启","、".join(modes) or "无"])
                 source_detail["review"]=fields
             if action in ('create', 'accept_suggestion'):
-                from .schedule import enrollment_summary
+                from .schedule import enrollment_summary, read as read_plan
                 enrollment = enrollment_summary(self, principal)
-                if enrollment and getattr(self.store,'source_gateway',None):
-                    enrollment += " 绑定资料源后才会自动取数。"
+                gateway = getattr(self.store, "source_gateway", None)
+                note = enrollment
+                if gateway and enrollment:
+                    note += " 确认资料源后才会自动取数。"
+                elif gateway and action == "create":
+                    note = (" 未加入当前后台计划，保存后可从列表加入。" if read_plan(self, principal)["enabled"]
+                            else " 后台验证已关闭，本次只保存策略。")
                 if "review" in source_detail:
-                    source_detail["review"].append(["后台验证",enrollment.strip() or "未加入后台计划。"])
-                summary += enrollment
+                    source_detail["review"].append(["后台验证", note.strip() or "未加入后台计划。"])
+                summary += note
+                if gateway and action == "create" and enrollment:
+                    from ..data_plane.agreement_targets import draft_strategy
+                    from ..data_plane.source_recommend import describe_binding, describe_grants, recommend
+                    draft = {**payload, "revision": 1, "status": "candidate"}
+                    target = draft_strategy(gateway.registry, principal, draft, read_plan(self, principal))
+                    rec = recommend(gateway.registry, target)
+                    source_detail["source_plan"] = rec
+                    if rec["ready"]:
+                        names = "；".join(describe_binding(b) for b in rec["bindings"])
+                        summary += " 将同时确认推荐资料源：" + names + "。"
+                        if rec["grants"]:
+                            notes = describe_grants(rec["grants"])
+                            summary += " 需要扩大这些连接的使用范围：" + " ".join(notes)
+                            summary += " 也可以只保存策略，稍后再确认来源和权限。"
+                        if target.detail.get("forward_only"):
+                            after = "确认来源后仍需单独确认模拟起点，只跟踪名单确定后的行情。"
+                        elif target.detail.get("history_only"):
+                            after = "确认来源后只能在名单有效期内回测。"
+                        else:
+                            after = "确认来源后仍需回测，不会立即开始跟踪。"
+                        rec["after_binding"] = after
+                        summary += " " + after
+                        if "review" in source_detail:
+                            source_detail["review"].append(["推荐资料源", names])
+                            if rec["grants"]:
+                                source_detail["review"].append(["将扩大的使用范围", " ".join(notes)])
+                    else:
+                        summary += " 当前没有可确认的推荐来源，保存后仍需处理资料源，不会开始自动跟踪。"
+                        if "review" in source_detail:
+                            source_detail["review"].append(["推荐资料源", "暂无合格来源，保存后需另行处理。"])
             from .schedule import enrollment_version
             background_version = enrollment_version(self, principal)
             pid='SPV_'+uuid.uuid4().hex
@@ -446,10 +494,13 @@ class Strategies:
         return {'preview_id':row['id'],'request_key':row['request_key'],'action':row['action'],
             'summary':payload['summary'],'expires_at':row['expires_at'],'status':row['status'],
             'requires_confirmation':True,
-            **{k:payload[k] for k in ("source_summary","starts_simulation","review") if k in payload}}
+            **{k:payload[k] for k in ("source_summary","starts_simulation","review","source_plan") if k in payload}}
     def commit(self,principal,session,body):
         from .workflow import execute
-        exact(body,('preview_id','request_key'));text(body['preview_id'],'确认凭证',100)
+        exact(body,('preview_id','request_key'),('bind_sources',));text(body['preview_id'],'确认凭证',100)
+        if 'bind_sources' in body and type(body['bind_sources']) is not bool:
+            raise Invalid('请核对待确认的资料源选项')
+        bind_sources = body.get('bind_sources')
         with self.store.transaction(),runtime(self.clock):
             db=self.store.repositories;docs=Documents(self.store,principal)
             row=db.strategies.owned_preview(body['preview_id'], principal, session)
@@ -496,7 +547,7 @@ class Strategies:
             )
             subjects=list(docs.all('strategies')) if payload.get('scope')=='pool' else payload['strategy_ids'] if row['action']=='schedule' else [sid]
             for subject in subjects:db.strategies.add_subject(run, principal, subject)
-        return execute(self,docs,row,run,payload)
+        return execute(self,docs,row,run,payload,bind_sources=bind_sources)
     def cancel(self,principal,body):
         exact(body,('run_id',));text(body['run_id'],'运行标识',100)
         with self.store.transaction():

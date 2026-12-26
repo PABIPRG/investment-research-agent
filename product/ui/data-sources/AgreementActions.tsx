@@ -1,11 +1,12 @@
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { Preview } from '../../source-agreements.js'
 import css from './Agreements.module.css'
 
 type Action = () => void
 type Stage =
   | { kind: 'complete' }
   | { kind: 'unknown'; check: Action; lookup: Action }
-  | { kind: 'preview'; removing: boolean; back: Action; commit: Action }
+  | { kind: 'preview'; plan: Preview['plan']; back: Action; commit: Action }
   | {
       kind: 'removing'
       remaining: number
@@ -48,9 +49,11 @@ export function AgreementActions({
           核对当前状态
         </Button>
       ) : stage.kind === 'preview' ? (
-        <Button variant="ghost" disabled={busy} onClick={stage.back}>
-          返回修改
-        </Button>
+        (stage.plan.operation === 'bind' || stage.plan.operation === 'remove') && (
+          <Button variant="ghost" disabled={busy} onClick={stage.back}>
+            返回修改
+          </Button>
+        )
       ) : (
         <Button variant="ghost" disabled={busy} onClick={stage.refresh}>
           刷新清单
@@ -66,7 +69,16 @@ export function AgreementActions({
       )}
       {stage.kind === 'preview' && (
         <Button variant="primary" disabled={busy} onClick={stage.commit}>
-          {busy ? '正在提交…' : stage.removing ? '确认处理并移除' : '确认保存约定'}
+          {busy
+            ? '正在提交…'
+            : stage.plan.operation === 'remove'
+              ? '确认处理并移除'
+              : stage.plan.operation === 'grant_chat'
+                ? '确认对话权限'
+                : stage.plan.operation === 'bind_many' &&
+                    stage.plan.items.some((item) => item.grants?.length)
+                  ? '确认来源和权限'
+                  : '确认保存约定'}
         </Button>
       )}
       {stage.kind === 'removing' && (

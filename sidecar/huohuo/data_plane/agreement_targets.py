@@ -137,6 +137,60 @@ def mandates(registry, principal, mid=None):
                      else ("price",)).load(registry)
 
 
+def strategy_needs(record, plan):
+    assets = {"etf" if item.get("attributes",item).get("asset_type") == "fund" else "a_share"
+              for item in record["securities"]}
+    timeframe = record["rule"]["timeframe"] if record["kind"] == "composable" else "1d"
+    if timeframe == "1d":
+        needs = [need("daily_ohlcv",asset=a,adjustment="qfq" if a=="a_share" else "none") for a in sorted(assets)]
+    else:
+        adjustment = "qfq" if timeframe == "30m" and plan["lookback_days"] > 45 else "none"
+        needs = [need("intraday_ohlcv", adjustment=adjustment)]
+    needs.extend([need("trading_calendar"), need("index_daily",asset="index",required=False)])
+    return needs
+
+
+def draft_strategy(registry, principal, record, plan=None):
+    """Build a strategy target before or after enrollment, without writing an agreement."""
+    from ..research_partner.strategy_plans import read
+    from ..strategies.storage import Documents
+    service = getattr(registry.store, "strategies", None)
+    if not service:
+        raise Conflict("策略服务尚未就绪")
+    plan = plan or read(service, principal)
+    docs = Documents(registry.store, principal)
+    needs = strategy_needs(record, plan)
+    policy = {k:plan[k] for k in ("daily_time","lookback_days","retest_days")}
+    actions = (*STRATEGY,"scheduled")
+    definition = {k:record.get(k) for k in ("securities","kind","params","definition_version","asset_pool",
+                  "plugin_ref","direction","source_evidence_ids","rule_semantics_version","requires_volume_verified")}
+    if record["kind"] == "composable":
+        definition.update(rule=record["rule"],universe=record.get("universe"))
+    member = record["id"]
+    business = digest([member,definition,policy,needs,actions])
+    meta = docs.get("shadows","meta:"+member) or {}
+    shadow = bool(meta) or record.get("status") == "shadow"
+    limits = {}
+    if band := record.get("universe"):
+        from datetime import timedelta
+        from ..strategies.validation import membership_issue
+        today = service.today()
+        start = (today-timedelta(days=plan["lookback_days"])).isoformat()
+        limits = {"forward_only":not band.get("historical_backtest"),
+                  "history_only":not band.get("future_shadow"),
+                  "can_revalidate":bool("backtest" in plan["actions"] and not
+                      membership_issue(band,"backtest",start,today.isoformat()))}
+    enrolled = member in plan["strategy_ids"]
+    return Target(principal,"strategy",member,record["name"],
+                  "tracking" if plan["enabled"] and enrolled else "paused",
+                  record.get("revision",1),plan["generation"],needs,actions,business,policy,
+                  {**limits,"plan_revision":plan["revision"],"plan_id":plan["mandate_id"],
+                   "daily_time":plan["daily_time"],"shadow":shadow,
+                   "scheduled_shadow":"shadow" in plan["actions"],
+                   "through":meta.get("through"),"lookback_days":plan["lookback_days"],
+                   "enrolled":enrolled,"background_enabled":bool(plan["enabled"])}).load(registry)
+
+
 def strategies(registry, principal, sid=None):
     from ..research_partner.strategy_plans import read
     from ..strategies.storage import Documents
@@ -151,41 +205,7 @@ def strategies(registry, principal, sid=None):
         record = docs.get("strategies",member)
         if not record:
             raise Conflict("定期回测成员已变化，请检查计划")
-        assets = {"etf" if item.get("attributes",item).get("asset_type") == "fund" else "a_share"
-                  for item in record["securities"]}
-        timeframe = record["rule"]["timeframe"] if record["kind"] == "composable" else "1d"
-        if timeframe == "1d":
-            needs = [need("daily_ohlcv",asset=a,adjustment="qfq" if a=="a_share" else "none") for a in sorted(assets)]
-        else:
-            adjustment = "qfq" if timeframe == "30m" and plan["lookback_days"] > 45 else "none"
-            needs = [need("intraday_ohlcv", adjustment=adjustment)]
-        needs.extend([need("trading_calendar"), need("index_daily",asset="index",required=False)])
-        # Changes to *other* members do not change this member's approved data scope.
-        policy = {k:plan[k] for k in ("daily_time","lookback_days","retest_days")}
-        actions = (*STRATEGY,"scheduled")
-        definition = {k:record.get(k) for k in ("securities","kind","params","definition_version","asset_pool",
-                      "plugin_ref","direction","source_evidence_ids","rule_semantics_version","requires_volume_verified")}
-        if record["kind"] == "composable":
-            definition.update(rule=record["rule"],universe=record.get("universe"))
-        business = digest([member,definition,policy,needs,actions])
-        meta = docs.get("shadows","meta:"+member) or {}
-        shadow = bool(meta) or record.get("status") == "shadow"
-        limits = {}
-        if band := record.get("universe"):
-            from datetime import timedelta
-            from ..strategies.validation import membership_issue
-            today = service.today()
-            start = (today-timedelta(days=plan["lookback_days"])).isoformat()
-            limits = {"forward_only":not band.get("historical_backtest"),
-                      "history_only":not band.get("future_shadow"),
-                      "can_revalidate":bool("backtest" in plan["actions"] and not
-                          membership_issue(band,"backtest",start,today.isoformat()))}
-        yield Target(principal,"strategy",member,record["name"],"tracking" if plan["enabled"] else "paused",
-                     record["revision"],plan["generation"],needs,actions,business,policy,
-                     {**limits,"plan_revision":plan["revision"],"plan_id":plan["mandate_id"],
-                      "daily_time":plan["daily_time"],"shadow":shadow,
-                      "scheduled_shadow":"shadow" in plan["actions"],
-                      "through":meta.get("through"),"lookback_days":plan["lookback_days"]}).load(registry)
+        yield draft_strategy(registry, principal, record, plan)
 
 
 def targets(registry, principal):
