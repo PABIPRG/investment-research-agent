@@ -108,7 +108,7 @@ class EmailAdapter:
 
 def build_adapter(channel, config):
     if channel in PROVIDERS: return PushAdapter(channel, config)
-    if channel == 'bark': return BarkAdapter(device_key=config.get('device_key'))
+    if channel == 'bark': return BarkAdapter(config)
     if channel == 'wecom': return LegacyPusherAdapter(WeComPusher(key=config['key']))
     if channel == 'serverchan': return LegacyPusherAdapter(ServerChanPusher(sendkey=config['sendkey']))
     if channel == 'email':

@@ -52,13 +52,17 @@ export const pushForms: Record<PushChannel, PushForm> = {
     group: '个人推送',
     kindLabel: 'iOS 推送',
     description: '通过 Bark 将提醒发送到 iPhone',
-    hint: '启用后，Bark 官方服务（api.day.app）会收到提醒标题、正文和可用的回访链接。',
+    hint: '选择 Bark App 中注册设备的服务器。',
     fields: [
       {
         name: 'device_key',
         label: '设备密钥（Device Key）',
-        placeholder: '填写设备密钥或粘贴 Bark 官方推送链接',
+        placeholder: '填写设备密钥或粘贴对应的推送链接',
       },
+      { name: 'server_url', label: '服务根地址', placeholder: 'https://bark.example.com' },
+      { name: 'auth_username', label: '访问用户名', placeholder: 'Basic 用户名' },
+      { name: 'auth_password', label: '访问密码', placeholder: 'Basic 密码' },
+      { name: 'encryption_key', label: '加密密钥', placeholder: '与 Bark App 的加密密钥一致' },
     ],
   },
   wxpusher: {

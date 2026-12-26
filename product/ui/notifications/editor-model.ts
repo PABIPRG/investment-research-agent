@@ -3,6 +3,8 @@ import { normalizeEmailSecurity } from './email-presets.js'
 import { fields, secretFields, type Config } from './model.js'
 import { pushForm } from './push-forms.js'
 import { pushIssue } from './push-validation.js'
+import { barkIssue, barkOptions, barkPatch } from './bark-model.js'
+export { extractBarkKey } from './bark-model.js'
 
 export type { ChannelKey }
 export type EditSection = 'general' | 'schedule' | ChannelKey
@@ -19,12 +21,6 @@ export type NotificationDraft = {
 const KEY_RE = /^[A-Za-z0-9_-]{1,256}$/
 const HOST_RE = /^[A-Za-z0-9.-]{1,253}$/
 const EMAIL_RE = /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/
-
-export function extractBarkKey(raw: string): string | null {
-  // 只读取官方推送路径的第一段。标题、正文和查询参数均不提交。
-  const key = raw.trim().match(/^https:\/\/api\.day\.app\/([^/?#]+)(?:[/?#]|$)/i)?.[1]
-  return key && KEY_RE.test(key) && !['push', 'mcp', 'register', 'ping'].includes(key) ? key : null
-}
 
 export function extractWecomKey(raw: string): string | null {
   const value = raw.trim()
@@ -68,7 +64,7 @@ export function notificationDraft(config: Config, section: EditSection): Notific
     start: config.quiet_hours?.start || '22:00',
     end: config.quiet_hours?.end || '08:00',
     channelEnabled: config.channels.includes(section),
-    external,
+    external: section === 'bark' ? { ...external, ...barkOptions(config.external.bark) } : external,
   }
 }
 
@@ -90,6 +86,7 @@ export function notificationPatch(config: Config, section: EditSection, draft: N
     channels.push('app')
   }
   let externalPayload: Record<string, string | number | boolean> = draft.external
+  if (section === 'bark') externalPayload = barkPatch(config.external.bark, draft.external)
   if (channel && section === 'email' && !draft.external.clear) {
     const port = parsePort(draft.external.port)
     externalPayload = {
@@ -131,6 +128,7 @@ export function hasNotificationChanges(
   if (draft.channelEnabled !== wasEnabled) return true
   if (section === 'app') return false
   const saved = config.external[section]
+  if (section === 'bark') return Object.keys(barkPatch(saved, draft.external)).length > 0
   for (const key of Object.keys(fields[section] || {})) {
     const current = draft.external[key]
     if (secretFields.has(key)) {
@@ -167,18 +165,13 @@ export function notificationIssue(
   if (draft.external.clear) return ''
 
   const saved = config.external[section]
+  if (section === 'bark') return barkIssue(saved, draft)
   const push = pushForm(section)
-  if (push && !['wecom', 'serverchan', 'bark'].includes(section))
-    return pushIssue(section, draft, saved)
+  if (push && !['wecom', 'serverchan'].includes(section)) return pushIssue(section, draft, saved)
   if (push) {
     const { name: keyName, label } = push.fields[0]
     const val = String(draft.external[keyName] ?? '')
     if (val && !KEY_RE.test(val)) {
-      if (section === 'bark') {
-        return extractBarkKey(val)
-          ? '请先提取设备密钥，再保存设置。'
-          : '请填写设备密钥，或粘贴以 https://api.day.app/ 开头的推送链接。'
-      }
       return '请填写渠道密钥本身，不要填写完整网址。'
     }
     if (draft.channelEnabled && !val && !saved?.secret_saved?.[keyName]) {

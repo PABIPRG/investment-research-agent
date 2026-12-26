@@ -147,12 +147,34 @@ export async function verifyChannels(out) {
     await button('提醒方式').click()
     await card('WxPusher').waitFor()
   }
-  page.setDefaultTimeout(20000)
-  try {
-    await enter()
-    await button('提醒方式').click()
-    await card('WxPusher').waitFor()
-    assert.equal(await list.count(), 15)
+  const verifyFilterPosition = async () => {
+    const filters = page.getByRole('group', { name: '筛选提醒渠道' })
+    const chipFor = (name) => filters.getByRole('button', { name, exact: true })
+    const settle = () =>
+      page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      )
+    const atTop = async () => {
+      await filters.evaluate((bar) => {
+        bar.closest('main').scrollTop = 0
+      })
+      await settle()
+      return filters.evaluate((bar) => bar.closest('main').scrollHeight)
+    }
+    await atTop()
+    await chipFor('已启用').click()
+    const naturalHeight = await atTop()
+    await chipFor('全部').click()
+    await filters.evaluate((bar) => {
+      const panel = bar.closest('main')
+      panel.scrollTop += bar.getBoundingClientRect().top - panel.getBoundingClientRect().top - 48
+    })
+    const position = async (locator) =>
+      locator.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x: x + width / 2, y: y + height / 2, scroll: el.closest('main').scrollTop }
+      })
+    assert.ok((await position(filters)).scroll > 0)
     for (const [filter, count] of [
       ['已启用', 1],
       ['个人推送', 5],
@@ -161,9 +183,40 @@ export async function verifyChannels(out) {
       ['常规', 3],
       ['全部', 15],
     ]) {
-      await button(filter).click()
+      const chip = chipFor(filter)
+      const before = await position(chip)
+      await page.mouse.click(before.x, before.y)
       assert.equal(await list.count(), count)
+      await settle()
+      const after = await position(chip)
+      assert.deepEqual(after, before, filter + '筛选位置变化 ' + JSON.stringify({ before, after }))
+      assert.ok(
+        await chip.evaluate(
+          (el, point) => el.contains(document.elementFromPoint(point.x, point.y)),
+          before,
+        ),
+      )
+      if (filter === '已启用') {
+        await open('应用内')
+        await close('取消')
+        assert.deepEqual(await position(chip), before)
+      }
     }
+    await chipFor('已启用').click()
+    assert.equal(await atTop(), naturalHeight, '回到页顶后应恢复列表的自然高度')
+    await chipFor('全部').click()
+  }
+  page.setDefaultTimeout(20000)
+  try {
+    await enter()
+    await button('提醒方式').click()
+    await card('WxPusher').waitFor()
+    assert.equal(await list.count(), 15)
+    await verifyFilterPosition()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await verifyFilterPosition()
+    await page.setViewportSize({ width: 1440, height: 980 })
+    console.log('通过 桌面和窄屏切换六类筛选及取消配置时鼠标位置不变，回顶恢复自然高度')
     for (const [key, name, values] of channels) {
       await open(name)
       await dialog.getByRole('switch').click()

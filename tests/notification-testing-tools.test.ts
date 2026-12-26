@@ -9,8 +9,10 @@ test('Bark 与其他五个渠道可共存，聊天仅确认已保存的目标，
  const old=globalThis.fetch,questions:string[]=[]
  const channels=['app','wecom','serverchan','email','webpush','bark']
  const external=Object.fromEntries(channels.slice(1).map(key=>[key,{configured:true}]))
- const config={revision:2,enabled:true,channels,timezone:'Asia/Shanghai',quiet_hours:null,external:{...external,bark:{configured:true,device_key:'hidden-fixture',secret_saved:{device_key:true}}}}
- const receipt={...prepared,channel:'bark',target_summary:'已保存的 Bark 设备'}
+ const secrets={device_key:'hidden-fixture',server_url:'https://hidden-fixture.example.org',auth_username:'hidden-fixture-user',auth_password:'hidden-fixture-pass',encryption_key:'hidden-fixture-key'}
+ const modes={server:'custom',auth:'basic',encryption:'aes-256-gcm'}
+ const config={revision:2,enabled:true,channels,timezone:'Asia/Shanghai',quiet_hours:null,external:{...external,bark:{configured:true,...modes,...secrets,secret_saved:{device_key:true}}}}
+ const receipt={...prepared,channel:'bark',target_summary:'已保存的 Bark 设备（自建服务 · AES-256-GCM 加密）'}
  let body:any
  try{
   globalThis.fetch=async(u,init)=>{
@@ -21,10 +23,12 @@ test('Bark 与其他五个渠道可共存，聊天仅确认已保存的目标，
   const tools=createNotificationTools('http://127.0.0.1:18000','fixture',async(q)=>{questions.push(JSON.stringify(q));return answer})
   const run=(name:string,args:any)=>tools.find(t=>t.name===name)!.execute(args,exec) as Promise<any>
   const state=await run('read_notification_settings',{})
-  assert.equal(state.data.external.bark.configured,true)
+  assert.deepEqual(state.data.external.bark,{configured:true,...modes,secret_saved:{device_key:true}})
   assert.doesNotMatch(JSON.stringify(state),/hidden-fixture/)
   const args={channel:'bark',expected_revision:2}
-  await assert.rejects(run('prepare_notification_test',{...args,device_key:'other'}),/未允许字段/)
+  for (const field of Object.keys({...secrets,...modes})) {
+   await assert.rejects(run('prepare_notification_test',{...args,[field]:'other'}),/未允许字段/)
+  }
   await run('update_notification_preferences',{expected_revision:2,enabled:true,channels,timezone:config.timezone,quiet_hours:null})
   assert.deepEqual(body.channels,channels)
   await run('prepare_notification_test',args)
@@ -35,6 +39,7 @@ test('Bark 与其他五个渠道可共存，聊天仅确认已保存的目标，
   assert.deepEqual(body.external,{bark:{clear:true}})
   assert.deepEqual(body.channels,channels.slice(0,-1))
   assert.equal(questions.length,3)
+  assert.match(questions[1],/自建服务 · AES-256-GCM 加密/)
   for(const question of questions){assert.match(question,/Bark/);assert.doesNotMatch(question,/hidden-fixture/)}
  }finally{globalThis.fetch=old}
 })

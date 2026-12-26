@@ -1,6 +1,7 @@
 """新版通知配置所有者；秘密不返回 UI、不进入审计正文。"""
 import re
 from ..contracts import Invalid
+from .push import bark_settings
 from .push.settings import PROVIDERS, validate_change
 
 CHANNELS = {
@@ -8,13 +9,16 @@ CHANNELS = {
     'bark': 'Bark', 'email': '邮件', 'webpush': '浏览器推送',
     **{key: provider.name for key, provider in PROVIDERS.items()},
 }
-PUSH_KEYS = {'wecom': 'key', 'serverchan': 'sendkey', 'bark': 'device_key'}
+PUSH_KEYS = {'wecom': 'key', 'serverchan': 'sendkey'}
 FIELDS = {
     **{channel: (key,) for channel, key in PUSH_KEYS.items()},
     **{key: provider.required + provider.optional for key, provider in PROVIDERS.items()},
+    'bark': bark_settings.OPTIONS + bark_settings.CREDENTIALS,
     'email': ('host', 'port', 'security', 'username', 'password', 'sender', 'destination'),
 }
-SECRETS = {'password'} | {name for channel, fields in FIELDS.items() if channel != 'email' for name in fields}
+SECRETS = {'password', *bark_settings.CREDENTIALS} | {
+    name for channel, fields in FIELDS.items() if channel not in ('email', 'bark') for name in fields
+}
 EMAIL_SECURITIES={'auto','ssl','starttls'}
 
 def validate_channels(value):
@@ -24,6 +28,12 @@ def validate_channels(value):
 
 def configured(channel,config):
     if channel=='webpush':return config.get('configured') is True
+    if channel == 'bark':
+        try:
+            bark_settings.validate_bark(config)
+            return True
+        except Invalid:
+            return False
     if channel in PUSH_KEYS:
         return bool(config.get(PUSH_KEYS[channel]))
     if channel in PROVIDERS:
@@ -32,6 +42,15 @@ def configured(channel,config):
             and (not config.get('username') or bool(config.get('password'))))
 
 def public_config(channel,config):
+    if channel == 'bark':
+        # 只投影经过校验的模式和已保存标记，不在审计、聊天或表单回读地址和凭据。
+        ready = configured(channel, config)
+        return {
+            'configured': ready,
+            **{k: config[k] for k in bark_settings.OPTIONS if ready and k in config},
+            'secret_saved': {k: bool(config.get(k)) for k in bark_settings.CREDENTIALS
+                             if k == 'device_key' or k in config},
+        }
     return {
         **{k: config[k] for k in FIELDS[channel] if k in config and k not in SECRETS},
         'configured': configured(channel, config),
@@ -52,6 +71,8 @@ def merge_config(channel,old,patch):
         elif not isinstance(v,str) or len(v)>1000 or '\n' in v or '\r' in v:raise Invalid('渠道字段格式无效')
         if k in SECRETS and v=='':continue
         result[k]=v
+    if channel == 'bark':
+        return bark_settings.merge_bark(old, patch, result) if patch else result
     if channel in PROVIDERS:
         validate_change(channel, old, patch, result)
     elif channel in PUSH_KEYS:
