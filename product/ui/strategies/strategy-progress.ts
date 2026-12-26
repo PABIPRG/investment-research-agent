@@ -4,17 +4,17 @@ import { actionablePreview, outdatedPreview, adjustmentNotice } from './strategy
 export { actionablePreview, ownPreview } from './strategy-preview.js'
 import { strategyStopFact } from './strategy-records.js'
 import { actionLabels, previewState, type Strategy, type StrategyView } from './model.js'
+import { sourceRecovery, type SourceRecovery } from './strategy-recover.js'
 
 import { strategyEvolutionProgress, type StrategyEvolutionProgress } from './evolution-progress.js'
 export { strategyEvolutionProgress, type StrategyEvolutionProgress } from './evolution-progress.js'
 
-export type StrategyInventoryItem = {
+export type StrategyInventoryItem = SourceRecovery & {
   strategy: Strategy
   strategyType: '固定篮子' | '动态资产池' | '板块名单'
   progress: StrategyEvolutionProgress
   band: StrategyWorkflowBand
   riskWarning: boolean
-  waitingForSource?: boolean
   managedSources?: boolean
   simulation?: 'backtest' | 'confirm' | 'active'
   stateLabel: string
@@ -41,9 +41,8 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       : forwardOnly && strategy.status === 'candidate'
         ? 'confirm'
         : state
-    const waitingForSource = plan?.source_members
-      ? plan.source_members[strategy.id] !== 'ready' || !plan.enabled
-      : plan?.source_status === 'waiting_for_binding'
+    const recovered = sourceRecovery(strategy, plan)
+    const { sourceIssue, sourceAction, recovery, waitingForSource } = recovered
     const progress = strategyEvolutionProgress(view, strategy)
     const attribution = (view.attribution?.strategies ?? []).find(
       (item: any) => item?.strategy_id === strategy.id || item?.subjects?.includes(strategy.id),
@@ -94,7 +93,8 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       (view.automation.source_actions ?? view.automation.actions).includes(needed) &&
       (!plan?.simulation_members || simulation === 'active')
     let nextAction = 'records'
-    if (!running) {
+    if (sourceAction) nextAction = sourceAction
+    else if (!running) {
       if (historyOnly && band === 'pending') nextAction = 'backtest'
       else if (band === 'pending' && !waitingForSource && simulation === 'backtest')
         nextAction = 'backtest'
@@ -111,21 +111,37 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
           : needed
     }
     const stopFact = band === 'stopped' ? strategyStopFact(strategy) : undefined
-    const paused = !historyOnly && waitingForSource && band === 'pending'
+    const paused = !historyOnly && waitingForSource && (band === 'pending' || band === 'candidate')
     const label = running && (actionLabels[running.action] ?? running.action)
     const statusText =
       historyOnly && !running && band === 'pending'
         ? '历史名单只用于有效期内的回测。'
         : forwardOnly && !running && band === 'pending'
           ? paused
-            ? '先在「管理回测资料源」中确认来源，再跟踪名单确定后的行情。'
+            ? sourceIssue === 'missing_permission'
+              ? '确认本次所需权限和推荐来源后，再跟踪名单确定后的行情。'
+              : sourceIssue === 'unavailable'
+                ? '当前行情来源不可用，改选来源后再跟踪名单确定后的行情。'
+                : sourceIssue === 'background_off'
+                  ? '后台验证已关闭。开启后才能继续跟踪。'
+                  : sourceIssue === 'not_enrolled'
+                    ? '尚未加入后台验证。加入并确认来源后才能跟踪。'
+                    : '确认推荐来源后，再跟踪名单确定后的行情。'
             : '确认起点后，使用名单确定后的行情开始模拟。'
           : !paused && !running && band === 'pending' && simulation === 'backtest'
             ? '先用约定来源重跑回测，再确认模拟起点。'
             : !paused && !running && band === 'pending' && simulation === 'confirm'
               ? '等待确认模拟起点，确认后开始新一段跟踪。'
               : paused
-                ? '资料源待绑定，模拟跟踪和评估已暂停。'
+                ? sourceIssue === 'missing_permission'
+                  ? '缺少回测或后台权限，模拟跟踪和评估已暂停。'
+                  : sourceIssue === 'unavailable'
+                    ? '约定的资料源不可用，模拟跟踪和评估已暂停。'
+                    : sourceIssue === 'background_off'
+                      ? '后台验证已关闭，模拟跟踪和评估已暂停。'
+                      : sourceIssue === 'not_enrolled'
+                        ? '尚未加入后台验证，模拟跟踪和评估已暂停。'
+                        : '尚未确认资料源，模拟跟踪和评估已暂停。'
                 : running
                   ? running.status === 'pending'
                     ? `等待${label}…`
@@ -171,7 +187,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       progress,
       band,
       riskWarning,
-      waitingForSource,
+      ...recovered,
       managedSources: !!plan?.source_members,
       simulation,
       stateLabel:
@@ -180,7 +196,15 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
             ? '回测中'
             : '已回测'
           : paused
-            ? '资料源待绑定'
+            ? sourceIssue === 'missing_permission'
+              ? '缺少使用权限'
+              : sourceIssue === 'unavailable'
+                ? '资料源不可用'
+                : sourceIssue === 'background_off'
+                  ? '后台验证已关闭'
+                  : sourceIssue === 'not_enrolled'
+                    ? '未加入后台'
+                    : '尚未确认资料源'
             : band !== 'pending'
               ? strategyWorkflowLabels[band]
               : simulation === 'confirm'
@@ -194,17 +218,29 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       evaluated,
       nextAction,
       nextLabel:
-        nextAction === 'shadow' && simulation === 'confirm'
-          ? '确认模拟起点'
-          : nextAction === 'records'
-            ? running
-              ? '查看进度'
-              : '查看近期操作'
-            : nextAction === 'proposal'
-              ? '查看调整'
-              : outdated
-                ? '重新评估'
-                : actionLabels[nextAction],
+        sourceAction === 'bind'
+          ? '使用推荐来源'
+          : sourceAction === 'grant'
+            ? '确认授权'
+            : sourceAction === 'switch'
+              ? recovery === 'configure'
+                ? '配置来源'
+                : '切换来源'
+              : sourceAction === 'enable'
+                ? '开启验证'
+                : sourceAction === 'enroll'
+                  ? '加入后台'
+                  : nextAction === 'shadow' && simulation === 'confirm'
+                    ? '确认模拟起点'
+                    : nextAction === 'records'
+                      ? running
+                        ? '查看进度'
+                        : '查看近期操作'
+                      : nextAction === 'proposal'
+                        ? '查看调整'
+                        : outdated
+                          ? '重新评估'
+                          : actionLabels[nextAction],
       runningAction: running?.action,
       statusText,
       nav: Number.isFinite(attribution?.nav) ? attribution.nav : null,

@@ -1,5 +1,6 @@
 """Isolated loopback product. Only the provider transport and quotes are synthetic."""
 import json
+import os
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
@@ -83,11 +84,14 @@ with Service(config) as service, patch("requests.sessions.Session.send", side_ef
             from seed_revision_impact import seed_history
             seed_history(service, owner)
         if agreements or watch:
-            from seed_source_agreements import seed
+            from seed_source_agreements import seed, seed_onboarding
             from huohuo.research_entities.security_search import identity_context
             with identity_context(service.data_plane_gateway, owner):
-                seed(service,watch_receipt=confirmed["confirmations"][0]["confirmation_id"] if watch else None,
-                     accounts_only="--feedback" in sys.argv)
+                if os.environ.get("HUOHUO_SOURCE_ONBOARDING") == "1":
+                    seed_onboarding(service)
+                else:
+                    seed(service,watch_receipt=confirmed["confirmations"][0]["confirmation_id"] if watch else None,
+                         accounts_only="--feedback" in sys.argv)
             seeded.touch(exist_ok=False)
 
     def shutdown():

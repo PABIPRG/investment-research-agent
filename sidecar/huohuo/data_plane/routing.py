@@ -39,7 +39,7 @@ def _direct(catalog, account, upstream):
     return True, 0
 
 
-def plan(registry, request: DataRequest, *, binding=False):
+def plan(registry, request: DataRequest, *, binding=False, candidate_id=None):
     catalog = registry.connections
     principal, profile = request.principal, request.profile
     routes, reasons = [], {}
@@ -59,6 +59,10 @@ def plan(registry, request: DataRequest, *, binding=False):
             ids, mode = pref.get("connections", []), pref.get("mode", "auto")
         if mode == "only":
             accounts = [c for c in accounts if c.connection_id in ids]
+        # A permission preview narrows the eligible accounts before upstream
+        # deduplication. It must not override a saved "only" preference.
+        if candidate_id is not None:
+            accounts = [c for c in accounts if c.connection_id == candidate_id]
         if ids:
             accounts.sort(key=lambda c: ids.index(c.connection_id) if c.connection_id in ids else len(ids))
         for c in accounts:

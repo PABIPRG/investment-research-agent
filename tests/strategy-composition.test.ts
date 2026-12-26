@@ -64,6 +64,21 @@ test('当前板块与历史名单的创建、绑定与换源说明符合各自�
   const strategy = { universe: { historical_backtest: false, future_shadow: true } } as Strategy
   const ok = { run: { status: 'completed' }, strategy }
   assert.match(resultNotice(ok, 'create'), /模拟起点/)
+  const bound = resultNotice({ ...ok, source_bind: { status: 'bound' } }, 'create')
+  assert.match(bound, /已确认.*资料源.*确认模拟起点/)
+  assert.doesNotMatch(bound, /确认资料源和模拟起点|回测/)
+  for (const historical_backtest of [false, true]) {
+    const skipped = resultNotice(
+      {
+        ...ok,
+        strategy: { universe: { historical_backtest } },
+        source_bind: { status: 'changed', reason: '推荐来源已变化。' },
+      },
+      'create',
+    )
+    assert.match(skipped, /推荐来源已变化/)
+    assert.doesNotMatch(skipped, /可以.*回测|确认模拟起点/)
+  }
   assert.equal(backtestRecordState(strategy).label, '仅模拟跟踪')
   assert.match(strategyBindingNotice({ forward_only: true }), /正向跟踪/)
   const note = simulationChange({

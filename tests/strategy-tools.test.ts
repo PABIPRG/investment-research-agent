@@ -16,11 +16,51 @@ test('策略确认只接受原生单选；自由回答/跳过/伪造不提交', 
     null,
     {},
     { answers: [] },
+    { ...approved, cancelled:true },
+    { ...approved, pending:true },
     { answers: [{ id: 'strategy-confirm', custom: '确认执行', selected: ['确认执行'] }] },
     { answers: [{ id: 'strategy-confirm', selected: ['确认执行', '暂不执行'] }] },
     { answers: [{ id: 'wrong', selected: ['确认执行'] }] },
+    {
+      answers: [
+        { id: 'strategy-confirm', selected: ['确认执行'] },
+        { id: 'strategy-confirm', selected: ['确认执行'] },
+      ],
+    },
+    {
+      answers: [
+        { id: 'strategy-confirm', selected: ['确认执行'] },
+        { id: 'extra', selected: ['确认执行'] },
+      ],
+    },
   ])
     assert.equal(strategyConfirmed(a), false)
+  const granted = {
+    answers: [
+      { id: 'strategy-confirm', selected: ['确认执行'] },
+      { id: 'strategy-sources', selected: ['同时确认来源和权限'] },
+    ],
+  }
+  assert.equal(strategyConfirmed(granted, true), true)
+  assert.equal(strategyConfirmed({...granted, pending:true},true),false)
+  assert.equal(strategyConfirmed({...granted, cancelled:true},true),false)
+  assert.equal(
+    strategyConfirmed({ answers: [{ id: 'strategy-confirm', selected: ['暂不执行'] }, granted.answers[1]] }, true),
+    false,
+  )
+  assert.equal(
+    strategyConfirmed(
+      {
+        answers: [
+          { id: 'strategy-confirm', selected: ['确认执行'] },
+          { id: 'strategy-sources', selected: ['同时确认来源和权限'] },
+          { id: 'strategy-sources', selected: ['只保存策略'] },
+        ],
+      },
+      true,
+    ),
+    false,
+  )
 })
 test('策略工具回执规范化为无损 JSON', () => {
   assert.deepEqual(
@@ -29,7 +69,10 @@ test('策略工具回执规范化为无损 JSON', () => {
   )
 })
 test('组合回测缺少可选版本或费用字段时，提交与查询回执仍能被 DSH 原样接收', () => {
-  const backtest = { reason: '样本外成交不足', extended_backtest: { engine_version: 'composable-v1' } }
+  const backtest = {
+    reason: '样本外成交不足',
+    extended_backtest: { engine_version: 'composable-v1' },
+  }
   const strategy = { id: 'STR_1', status: 'active', backtest }
   const run = { id: 'RUN_1', action: 'backtest', status: 'completed', result: { backtest } }
   for (const view of [
@@ -85,7 +128,9 @@ test('聊天查询与页面使用同一进化记录接口，保留分页和筛�
     assert.deepEqual(await tool.execute(query, exec), response)
     await assert.rejects(tool.execute({ ...query, principal: 'other' }, exec))
     await assert.rejects(tool.execute({ ...query, chat_session_id: 'forged' }, exec))
-    assert.deepEqual(seen, [['http://127.0.0.1:18840/strategies/query', { ...query, chat_session_id: 'chat' }]])
+    assert.deepEqual(seen, [
+      ['http://127.0.0.1:18840/strategies/query', { ...query, chat_session_id: 'chat' }],
+    ])
   } finally {
     globalThis.fetch = previous
   }
@@ -297,6 +342,40 @@ test('策略工具先预览再等原生回答；取消不commit，可信身份�
     assert.equal(seen[1].body.request_key, seen[2].body.request_key)
     await assert.rejects(ok.execute({ action: 'create', payload: {}, session_id: 'forged' }, exec))
     assert.equal(seen.length, 3)
+    seen.length = 0
+    globalThis.fetch = async (url: any, init: any) => {
+      seen.push({ url: String(url), body: JSON.parse(init.body) })
+      return Response.json(
+        String(url).endsWith('/prepare')
+          ? {
+              preview_id: 'private-preview',
+              request_key: 'unused',
+              summary: '受控策略范围',
+              source_plan: { ready: true, grants: [{ connection_id: 'sina_tencent' }] },
+            }
+          : { run: { status: 'completed' } },
+      )
+    }
+    const extra = createStrategyTools('http://127.0.0.1:18840', 'fixture', async () => ({
+      answers: [
+        { id: 'strategy-confirm', selected: ['确认执行'] },
+        { id: 'strategy-sources', selected: ['同时确认来源和权限'] },
+        { id: 'strategy-sources', selected: ['只保存策略'] },
+      ],
+    })).find((x) => x.name === 'manage_strategy') as any
+    assert.equal(
+      ((await extra.execute({ action: 'create', payload: {} }, exec)) as any).status,
+      'cancelled',
+    )
+    assert.equal(seen.length, 1)
+    const saveOnly = createStrategyTools('http://127.0.0.1:18840', 'fixture', async () => ({
+      answers: [
+        { id: 'strategy-confirm', selected: ['确认执行'] },
+        { id: 'strategy-sources', selected: ['只保存策略'] },
+      ],
+    })).find((x) => x.name === 'manage_strategy') as any
+    await saveOnly.execute({ action: 'create', payload: {} }, exec)
+    assert.equal(seen.at(-1).body.bind_sources, false)
   } finally {
     globalThis.fetch = previous
   }

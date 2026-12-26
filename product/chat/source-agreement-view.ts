@@ -68,7 +68,10 @@ export const agreementFields = {
       required: ['target', 'action'],
       properties: {
         target,
-        action: { type: 'string', enum: Object.keys(operations).filter((k) => k !== 'bind') },
+        action: {
+          type: 'string',
+          enum: Object.keys(operations).filter((k) => k !== 'bind' && k !== 'grant_chat'),
+        },
         bindings,
       },
     },
@@ -95,6 +98,7 @@ function need(n: any) {
 function task(t: any) {
   return {
     ...pick(t, 'key name kind version state status agreement_version revision'),
+    ...(t.issue ? { issue: pick(t.issue, 'status reason') } : {}),
     actions: strings(t.actions),
     detail: pick(t.detail, 'subject exchange mode daily_time shadow through lookback_days'),
     needs: array(t.needs).map(need),
@@ -141,4 +145,6 @@ export const receiptView = (r: any) => ({
     ...pick(i, 'target name action agreement_version revalidation'),
     ...(i.deleted ? { snapshot_saved: true } : {}),
   })),
+  ...(r.failed ? { failed: array(r.failed).map((i) => pick(i, 'target name reason')) } : {}),
+  ...(r.skipped ? { skipped: array(r.skipped).map((i) => pick(i, 'target name reason')) } : {}),
 })

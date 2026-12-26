@@ -3,7 +3,8 @@ import { useSnapshot } from '../shared/useSnapshot.js'
 import { ReadFeedback } from '../shared/ReadFeedback.js'
 import { ReadStatus } from '../shared/ReadStatus.js'
 import { useState } from 'react'
-import { AgreementPanel } from '../data-sources/AgreementPanel.js'
+import { StrategySourcePanel, type StrategySources } from './StrategySourcePanel.js'
+import type { StrategyInventoryItem } from './strategy-progress.js'
 import { useStrategyReturn } from './useStrategyReturn.js'
 import { request, errorText } from '../shared/api.js'
 import {
@@ -24,12 +25,13 @@ import { StrategyDetails } from './StrategyDetails.js'
 import { StrategyInventory } from './StrategyInventory.js'
 import { StrategyPluginsDialog } from './StrategyPluginsDialog.js'
 import { StrategySummary } from './StrategySummary.js'
+import { backgroundHold, scheduleRecovery } from './strategy-recover.js'
 import page from '../shared/Page.module.css'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
 export function StrategyPage() {
-  const [sources, setSources] = useState(false)
+  const [sources, setSources] = useState<StrategySources>()
   const [commandError, setError] = useState('')
   const [notice, setNotice] = useState(''),
     [revision, refresh] = useState(0),
@@ -54,6 +56,7 @@ export function StrategyPage() {
   const navigation = useStrategyReturn(view?.strategies)
   const hasStrategies = !!view?.strategies.length
   const waiting = view?.automation?.source_status === 'waiting_for_binding'
+  const hold = backgroundHold(view?.automation)
   const active = waiting ? 0 : (view?.strategies.filter((s) => s.status === 'active').length ?? 0)
   const running = view?.runs.filter((run) => run.status === 'running') ?? []
   const backgroundJobs = view?.background_jobs?.length ?? 0
@@ -74,6 +77,20 @@ export function StrategyPage() {
   const openEdit = (e: Edit) => {
     navigation.clearReturn()
     setEdit(e)
+  }
+  const configure = () => setSources({ kind: 'configure' })
+  const recommend = (targets: string[]) => setSources({ kind: 'recommend', targets })
+  const recover = (item: StrategyInventoryItem) => {
+    if (!view) return
+    if (item.sourceAction === 'enable' || item.sourceAction === 'enroll') {
+      const next = scheduleRecovery(view, item)
+      if (next) openEdit(next)
+      return
+    }
+    if (item.recovery === 'configure') return configure()
+    const target = 'strategy/' + item.strategy.id
+    if (item.recovery === 'bind') return recommend([target])
+    setSources({ kind: 'manage', target })
   }
   return (
     <main className={`${page.surface} ${css.page} ${local.strategyPage}`}>
@@ -111,7 +128,7 @@ export function StrategyPage() {
               <h2>全部策略的调整建议</h2>
               <p>
                 {waiting
-                  ? '资料源待绑定，暂时只能查看原有建议。'
+                  ? (hold?.label ?? '后台验证已关闭') + '，暂时只能查看原有建议。'
                   : pendingPool
                     ? '以下调整会一起生效，是否采纳由你决定。'
                     : outdatedPool
@@ -159,7 +176,13 @@ export function StrategyPage() {
               </button>
             </section>
           ) : (
-            <StrategyInventory view={view} open={openStrategy} edit={openEdit} />
+            <StrategyInventory
+              view={view}
+              open={openStrategy}
+              edit={openEdit}
+              recover={recover}
+              batch={recommend}
+            />
           )}
           {running.length > 0 && (
             <section className={`${panel.panel} ${local.running}`}>
@@ -186,8 +209,8 @@ export function StrategyPage() {
               <span>
                 <strong>系统运行与记录</strong>
                 <small>
-                  {view.automation?.enabled && waiting
-                    ? '后台验证 · 资料源待绑定'
+                  {hold
+                    ? '后台验证 · ' + hold.label
                     : view.automation?.enabled
                       ? `后台验证已开启${
                           view.automation.next_at
@@ -201,16 +224,9 @@ export function StrategyPage() {
             </summary>
             <StrategySummary view={view} />
             {!!view.automation?.strategy_ids.length && (
-              <Button variant="outline" size="sm" onClick={() => setSources(true)}>
+              <Button variant="outline" size="sm" onClick={() => setSources({ kind: 'manage' })}>
                 管理回测资料源
               </Button>
-            )}
-            {sources && (
-              <AgreementPanel
-                kind="strategy"
-                close={() => setSources(false)}
-                saved={() => refresh((n) => n + 1)}
-              />
             )}
             <BackgroundPanel view={view} edit={openEdit} embedded />
             <RunHistory view={view} open={openStrategy} embedded />
@@ -223,6 +239,7 @@ export function StrategyPage() {
               close={navigation.close}
               returnTo={index > 0 ? '策略家族树' : undefined}
               edit={setEdit}
+              recover={recover}
               open={navigation.open}
               feedback={detailFeedback?.id === strategy.id ? detailFeedback.text : undefined}
               initialTab={navigation.initialTab}
@@ -230,6 +247,14 @@ export function StrategyPage() {
               clearReturn={navigation.clearReturn}
             />
           ))}
+          {sources && (
+            <StrategySourcePanel
+              sources={sources}
+              configure={configure}
+              close={() => setSources(undefined)}
+              refresh={() => refresh((n) => n + 1)}
+            />
+          )}
         </>
       )}
       {pluginsOpen && (

@@ -113,6 +113,9 @@ class ComposedSources(StrategyFixture):
         with patch("huohuo.market.sector_membership.current_members",return_value=self.snapshot()) as fetch:
             code, preview = self.call("/strategies/prepare",req)
             self.assertEqual(code,200,preview)
+            self.assertTrue(preview["source_plan"]["ready"])
+            self.assertNotIn("确认来源后仍需回测", preview["summary"])
+            self.assertIn("确认模拟起点", preview["summary"])
             self.assertEqual(self.call("/strategies/prepare",req)[1],preview)
             fetch.assert_called_once()
             self.update("directory",enabled=False)

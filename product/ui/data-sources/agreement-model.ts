@@ -1,5 +1,7 @@
 import {
   DataPlaneError,
+  type Connection,
+  type Coverage,
   runDataPlaneCommand,
   markets,
   capabilityLabels,
@@ -19,12 +21,60 @@ import {
   type Action,
   type PlanID,
   type Receipt,
+  type Inventory,
+  type Preview,
   type Confirmation,
 } from '../../source-agreements.js'
 
 export function request<T>(action: string, values: Record<string, unknown> = {}): Promise<T> {
   return runDataPlaneCommand('agreement', { command: { action, ...values } })
 }
+export function recommendedItems(rows: Target[], keys: string[]) {
+  const byKey = new Map(rows.map((row) => [row.key, row]))
+  const items = []
+  for (const key of keys) {
+    const row = byKey.get(key)
+    // The saved version survives plan changes and unbinding. Only the server
+    // knows whether that agreement still covers the current strategy.
+    if (
+      !row ||
+      row.kind !== 'strategy' ||
+      row.state !== 'tracking' ||
+      row.detail.history_only ||
+      row.status !== 'waiting_for_binding' ||
+      row.issue?.recover !== 'bind' ||
+      !row.recommendation?.ready
+    )
+      return
+    items.push({ target: key, version: row.version })
+  }
+  return items.length ? items : undefined
+}
+
+export type ChatGrant = { account: Connection; coverage: Coverage }
+export async function sourcePreview(chat?: ChatGrant, recommend?: string[]) {
+  if (chat) {
+    const { market, capability, upstream } = chat.coverage
+    return request<Preview>('preview', {
+      operation: 'grant_chat',
+      connection_id: chat.account.connection_id,
+      market,
+      capability,
+      upstream,
+    })
+  }
+  const { targets } = await request<Inventory>('inventory')
+  const items = recommendedItems(targets, recommend ?? [])
+  if (!items) throw new DataPlaneError('策略或资料源状态已变化，请返回策略列表刷新后再核对。', 409)
+  return request<Preview>('preview', { operation: 'bind_many', items })
+}
+
+export function receiptNotice(r: Receipt) {
+  if (r.removed) return '已移除连接和本机凭据'
+  if (r.operation === 'grant_chat') return '已确认对话使用范围'
+  return r.failed?.length ? '部分来源约定已保存' : '已保存来源约定'
+}
+
 export function verifyReceipt(r: Receipt, id: PlanID) {
   if (
     r?.status !== 'committed' ||

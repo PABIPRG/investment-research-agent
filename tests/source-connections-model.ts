@@ -47,6 +47,17 @@ export function createSourceAdapter() {
             assert.ok(!/资料筛选日报|PRIVATE|reference_json|workspace/.test(JSON.stringify(result)))
             text='已核对成交量使用记录，找到一份使用过筛选条件的报告，另有一项旧记录无法确定。'
           }
+        } else if (prompt.includes('北交所对话授权回放')) {
+          if (!results.length) {
+            name='manage_data_sources'
+            args={action:'grant_chat',provider_id:'sina_tencent',market:'BSE',
+              capability:'daily_ohlcv',upstream:'tencent'}
+          } else {
+            const r=value(0)
+            text=r.saved===false?'已取消北交所对话授权':
+              r.data?.status==='committed' && r.data.operation==='grant_chat'
+                ? '已收到北交所对话授权回执' : '北交所对话授权结果待核对'
+          }
         } else if (prompt.includes('批量屏蔽来源回放')) {
           if (!results.length) {
             name='manage_data_sources'

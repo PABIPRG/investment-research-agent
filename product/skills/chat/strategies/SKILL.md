@@ -62,6 +62,7 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 ## 计划、来源与通知
 
 - 先查 automation。默认计划可纳入新保存策略，用户关闭或自定义后不扩大。用 schedule 调整，payload 含 revision、enabled、daily_time（北京时间 16:00–23:59）、strategy_ids、actions、retest_days（1–365）、lookback_days（40–1095）、event_candidates、archive_recall。停用沿用当前字段并设 enabled=false，历史保留。用 next_at_local 和 timezone 报告下次时间，投影字段不提交。
+- 新建时先核对推荐来源和必要用途，扩大范围由用户在原生界面另行选择，不能替用户传 bind_sources。保存后核对 source_bind.status，bound 表示已确认来源，skipped、changed、failed 按 reason 说明下一步，不承诺已经回测或开始跟踪。查看 automation.source_issues 区分后台关闭、未加入计划、来源待确认与原有来源失效。多条策略都待确认时，可在「验证与演进」筛选后一起核对。
 - 若有 source_members，启用须明确选择可回测策略，actions 必含 backtest，可按需另选 shadow。两个候选开关都设 false，不发起 evolve、apply 或后台候选采集。旧计划字段不能证明正在运行。用 read_data_sources 的 view=agreements 逐个查看，manage_data_sources 的 action=bind 确认日历及对应周期行情。改约后区分排队与完成，移出成员只解除该成员约定。
 - 按策略查 simulation_members。backtest 要按当前约定重测，confirm 等待通过 shadow 确认起点，active 才能沿用。未就绪先查来源、计划、日历、周期和复权。停止跟踪保留模拟记录，删除另行确认并保留审计快照。
 - paper_trade 只幂等写入模拟成交与虚拟仓位，不改真实持仓。signal_notifications 仅对当前观测日新成交按启用渠道提醒，不回放历史。策略成交固定高优先级，绕过硬性自适应。evolution_notifications 仅应用内通知已自动应用或待确认，不外发、不占自适应配额。统一队列按去重、审计、重试和 unknown 规则处理，发送前复核授权、预案、开关、静默和渠道资格。四项开关用 signal_policy 确认调整，历史缺失保持关闭。

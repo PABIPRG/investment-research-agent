@@ -10,6 +10,7 @@ import {
 } from '../product/ui/strategies/strategy-progress.js'
 import { pct, type Strategy, type StrategyView } from '../product/ui/strategies/model.js'
 import { strategyStopFact } from '../product/ui/strategies/strategy-records.js'
+import { backgroundHold } from '../product/ui/strategies/strategy-recover.js'
 import { returnDirection } from '../product/ui/strategies/strategy-metrics.js'
 const strategy = (overrides: Partial<Strategy> = {}): Strategy => ({
   id: 'STR_parent',
@@ -207,6 +208,64 @@ test('only matching planned action makes manual run optional', () => {
   automation.actions = ['shadow']
   assert.equal(strategyInventory(view({ strategies: [s], automation }))[0].nextAction, 'records')
 })
+test('后台摘要按入选策略的实际状态说明暂停原因，未加入计划时不提示绑定', () => {
+  const plan: any = { enabled: true, source_status: 'waiting_for_binding', source_members: {} }
+  assert.equal(backgroundHold(plan)?.label, '等待加入策略')
+  plan.source_members = { a: 'waiting_for_binding' }
+  assert.equal(backgroundHold(plan)?.label, '尚未确认资料源')
+  plan.source_issues = { a: { status: 'missing_permission' } }
+  assert.equal(backgroundHold(plan)?.label, '缺少使用权限')
+  plan.source_members.a = 'blocked'
+  assert.equal(backgroundHold(plan)?.label, '资料源不可用')
+  plan.source_members.a = 'waiting_for_binding'
+  plan.source_issues.a.status = 'unavailable'
+  assert.equal(backgroundHold(plan)?.label, '资料源不可用')
+  assert.equal(backgroundHold({ ...plan, enabled: false }), undefined)
+  assert.equal(backgroundHold({ ...plan, source_status: undefined }), undefined)
+})
+test('broken agreements and unrecommendable sources do not offer batch grant recovery', () => {
+  const s = strategy()
+  const automation: any = {
+    enabled: true,
+    strategy_ids: [s.id],
+    actions: ['backtest'],
+    source_issues: {
+      [s.id]: { status: 'unavailable', recover: 'manage', reason: '约定的来源不可用' },
+    },
+  }
+  const managed = strategyInventory(view({ strategies: [s], automation }))[0]
+  assert.equal(managed.sourceAction, 'switch')
+  assert.equal(managed.nextLabel, '切换来源')
+  automation.source_issues[s.id] = {
+    status: 'missing_permission',
+    recover: 'configure',
+    reason: '现有来源缺少使用权限或已被禁止',
+  }
+  const configured = strategyInventory(view({ strategies: [s], automation }))[0]
+  assert.equal(configured.sourceAction, 'switch')
+  assert.equal(configured.nextLabel, '配置来源')
+  automation.source_issues[s.id] = {
+    status: 'unbound',
+    recover: 'bind',
+    reason: '尚未确认资料源',
+  }
+  const unbound = strategyInventory(view({ strategies: [s], automation }))[0]
+  assert.equal(unbound.sourceAction, 'bind')
+  const running = strategyInventory(
+    view({
+      strategies: [s],
+      automation: {
+        ...automation,
+        source_issues: {
+          [s.id]: { status: 'unavailable', recover: 'manage', reason: '约定的来源不可用' },
+        },
+      },
+      background_jobs: [{ strategy_id: s.id, action: 'backtest', status: 'pending' } as any],
+    }),
+  )[0]
+  assert.equal(running.nextAction, 'switch')
+  assert.equal(running.nextLabel, '切换来源')
+})
 test('unbound strategies keep manual backtests but never offer an evaluation or a shadow run', () => {
   const s = strategy()
   for (const enabled of [true, false]) {
@@ -222,10 +281,10 @@ test('unbound strategies keep manual backtests but never offer an evaluation or 
         automation,
       }),
     )
-    assert.equal(active.nextAction, 'records')
-    assert.equal(active.stateLabel, '资料源待绑定')
+    assert.equal(active.nextAction, enabled ? 'bind' : 'enable')
+    assert.equal(active.stateLabel, enabled ? '尚未确认资料源' : '后台验证已关闭')
     assert.match(active.statusText, /暂停/)
-    assert.equal(draft.nextAction, 'backtest')
+    assert.equal(draft.nextAction, enabled ? 'bind' : 'enable')
   }
 })
 test('rotation uses its own configured interval', () => {
@@ -615,23 +674,31 @@ test('a rebind stays out of tracking until both the new backtest and separate co
   const s = strategy()
   const check = (phase: string, status?: string) => {
     const automation: any = {
-      enabled: true, strategy_ids: [s.id], actions: ['shadow','backtest'],
-      source_members:{[s.id]:'ready'}, simulation_members:{[s.id]:phase},
+      enabled: true,
+      strategy_ids: [s.id],
+      actions: ['shadow', 'backtest'],
+      source_members: { [s.id]: 'ready' },
+      simulation_members: { [s.id]: phase },
     }
-    return strategyInventory(view({strategies:[s],automation,background_jobs: status ?
-      [{strategy_id:s.id, action:'backtest',status} as any]:[]}))[0]
+    return strategyInventory(
+      view({
+        strategies: [s],
+        automation,
+        background_jobs: status ? [{ strategy_id: s.id, action: 'backtest', status } as any] : [],
+      }),
+    )[0]
   }
-  const queued = check('backtest','pending')
-  assert.equal(queued.band,'pending')
-  assert.match(queued.statusText,/等待.*回测/)
-  assert.doesNotMatch(recentEvolution(queued,undefined,false),/正在运行|再跟踪/)
-  assert.match(check('backtest','running').statusText,/正在运行回测/)
-  assert.equal(check('backtest').nextAction,'backtest')
+  const queued = check('backtest', 'pending')
+  assert.equal(queued.band, 'pending')
+  assert.match(queued.statusText, /等待.*回测/)
+  assert.doesNotMatch(recentEvolution(queued, undefined, false), /正在运行|再跟踪/)
+  assert.match(check('backtest', 'running').statusText, /正在运行回测/)
+  assert.equal(check('backtest').nextAction, 'backtest')
   const confirm = check('confirm')
-  assert.equal(confirm.nextLabel,'确认模拟起点')
-  assert.equal(confirm.band,'pending')
-  assert.match(recentEvolution(confirm,undefined,false),/确认模拟起点/)
-  assert.equal(check('active').band,'tracking')
+  assert.equal(confirm.nextLabel, '确认模拟起点')
+  assert.equal(confirm.band, 'pending')
+  assert.match(recentEvolution(confirm, undefined, false), /确认模拟起点/)
+  assert.equal(check('active').band, 'tracking')
 })
 
 test('按当前名单跟踪的策略不能要求先回测，也不能在未约定来源时启动', () => {
@@ -667,8 +734,8 @@ test('按当前名单跟踪的策略不能要求先回测，也不能在未约�
       }),
     )[0]
   const blocked = inventory('waiting_for_binding')
-  assert.equal(blocked.stateLabel, '资料源待绑定')
-  assert.equal(blocked.nextAction, 'records')
+  assert.equal(blocked.stateLabel, '尚未确认资料源')
+  assert.equal(blocked.nextAction, 'bind')
   const ready = inventory('ready')
   assert.equal(ready.stateLabel, '待确认起点')
   assert.equal(ready.nextAction, 'shadow')
@@ -681,4 +748,34 @@ test('按当前名单跟踪的策略不能要求先回测，也不能在未约�
   assert.equal(historical.stateLabel, '已回测')
   assert.equal(historical.nextAction, 'backtest')
   assert.doesNotMatch(historical.statusText, /确认模拟起点/)
+})
+
+test('stopped, rejected, and history-only strategies never enter source recovery', () => {
+  const strategies = [
+    strategy({ id: 'retired', status: 'retired' }),
+    strategy({ id: 'rejected', status: 'rejected' }),
+    strategy({ id: 'eliminated', evolve: { state: 'retired' } }),
+    strategy({ id: 'old', universe: { historical_backtest: true, future_shadow: false } as any }),
+  ]
+  for (const enabled of [true, false]) {
+    const automation: any = {
+      enabled,
+      actions: ['backtest'],
+      strategy_ids: ['old'],
+      source_members: { old: 'waiting_for_binding' },
+      source_issues: {
+        eliminated: { status: 'not_enrolled' },
+        old: { status: 'unbound', recover: 'bind' },
+      },
+    }
+    const items = strategyInventory(view({ strategies, automation }))
+    assert.deepEqual(
+      items.map((i) => i.sourceAction),
+      Array(4).fill(undefined),
+    )
+    assert.deepEqual(
+      items.map((i) => i.nextAction),
+      ['records', 'records', 'records', 'backtest'],
+    )
+  }
 })

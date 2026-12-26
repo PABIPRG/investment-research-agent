@@ -20,18 +20,19 @@ import {
 import { positionMenu } from './inventory-menu.js'
 import { strategyStopFact } from './strategy-records.js'
 import { pct, type Edit, type StrategyView } from './model.js'
+import type { StrategyInventoryItem } from './strategy-progress.js'
+import { InventoryMore } from './InventoryMore.js'
 import menuCss from './InventoryMenu.module.css'
 import local from './StrategyInventory.module.css'
 
-export function StrategyInventory({
-  view,
-  open,
-  edit,
-}: {
+type InventoryProps = {
   view: StrategyView
   open: (id: string, tab?: 'overview' | 'evolution') => void
   edit: (value: Edit) => void
-}) {
+  recover: (item: StrategyInventoryItem) => void
+  batch: (keys: string[]) => void
+}
+export function StrategyInventory({ view, open, edit, recover, batch }: InventoryProps) {
   const [band, setBand] = useState<StrategyWorkflowBand | 'all'>('all')
   const [query, setQuery] = useState('')
   const [menuId, setMenuId] = useState<string>()
@@ -73,6 +74,9 @@ export function StrategyInventory({
     (value) => value === band || items.some((item) => item.band === value),
   )
   const pending = items.filter((item) => item.actionCount > 0)
+  const recoverable = visible
+    .filter((item) => item.recovery === 'bind')
+    .map((item) => 'strategy/' + item.strategy.id)
   return (
     <section ref={root} className={`${panel.panel} ${local.inventory}`} aria-label="我的策略">
       <div className={local.inventoryHead} data-inventory-toolbar aria-label="策略列表工具">
@@ -114,6 +118,13 @@ export function StrategyInventory({
               </div>
             </details>
           )
+        )}
+        {recoverable.length > 1 && (
+          <button className={local.pendingBtn} onClick={() => batch(recoverable.slice(0, 100))}>
+            {recoverable.length > 100
+              ? '核对前 100 条推荐来源'
+              : `核对 ${recoverable.length} 条推荐来源`}
+          </button>
         )}
         <SearchInput
           className={local.search}
@@ -232,47 +243,23 @@ export function StrategyInventory({
                       {item.nextAction !== 'records' && (
                         <button
                           onClick={() =>
-                            item.nextAction === 'proposal'
-                              ? open(item.strategy.id, 'evolution')
-                              : edit({ action: item.nextAction, strategy: item.strategy })
+                            item.sourceAction
+                              ? recover(item)
+                              : item.nextAction === 'proposal'
+                                ? open(item.strategy.id, 'evolution')
+                                : edit({ action: item.nextAction, strategy: item.strategy })
                           }
                         >
                           {item.nextLabel}
                         </button>
                       )}
-                      <details
-                        className={`${menuCss.menu} ${menuCss.more}`}
-                        data-strategy-more
-                        data-inventory-menu
-                        open={menuId === item.strategy.id}
-                      >
-                        <summary
-                          aria-label={`${item.strategy.name}的更多操作`}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            setMenuId(menuId === item.strategy.id ? undefined : item.strategy.id)
-                          }}
-                        >
-                          <span aria-hidden="true">•••</span>
-                        </summary>
-                        <div data-menu-panel onClickCapture={() => setMenuId(undefined)}>
-                          <button onClick={() => open(item.strategy.id)}>查看详情</button>
-                          {!['stopped', 'rejected'].includes(item.band) && (
-                            <button
-                              onClick={() => edit({ action: 'retire', strategy: item.strategy })}
-                            >
-                              {item.band === 'candidate' ? '停止验证' : '停止跟踪'}
-                            </button>
-                          )}
-                          <div className={menuCss.menuDivider} role="separator" />
-                          <button
-                            data-variant="danger"
-                            onClick={() => edit({ action: 'delete', strategy: item.strategy })}
-                          >
-                            删除策略
-                          </button>
-                        </div>
-                      </details>
+                      <InventoryMore
+                        item={item}
+                        open={open}
+                        edit={edit}
+                        menuId={menuId}
+                        setMenuId={setMenuId}
+                      />
                     </div>
                   </td>
                 </tr>

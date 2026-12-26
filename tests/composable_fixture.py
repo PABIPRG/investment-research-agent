@@ -21,12 +21,26 @@ def assemble(service, root, stack):
             grant(registry,cid,owner,rights=RIGHTS)
         stamp.touch()
 
+    def bars(sessions):
+        return [dict(bar(day,10+i/30+(0.5 if i%6==2 else 0)),
+                     timestamp=day+"T"+t+"+08:00",volume=3000 if i%6==1 else 1000)
+                for i,day in enumerate(sessions)
+                for t in ("10:00","10:30","11:00","11:30","13:30","14:00","14:30","15:00")]
+
     def minute(payload):
         assert payload["function"]=="stock_zh_a_minute" and payload["kwargs"]["period"]=="30"
-        return {"records":[dict(bar(day,10+i/30+(0.5 if i%6==2 else 0)),
-                          day=day+" "+t,volume=3000 if i%6==1 else 1000)
-                           for i,day in enumerate(days[-46:])
-                           for t in ("10:00","10:30","11:00","11:30","13:30","14:00","14:30","15:00")]}
+        return {"records":bars(days[-46:])}
+
+    def approved_minutes(worker, payload, **kwargs):
+        assert worker == "baostock_minute" and payload["timeframe"] == "30m"
+        return bars([d for d in days if payload["start"] <= d <= payload["end"]])
+
+    class FixtureBaoStock(Synthetic):
+        def fetch(self, request, config):
+            if request.capability == "intraday_ohlcv":
+                from huohuo.data_plane.providers.strategy import minutes
+                return minutes(self, request)
+            return super().fetch(request, config)
 
     def daily(req, _):
         assert req.capability=="daily_ohlcv"
@@ -44,6 +58,8 @@ def assemble(service, root, stack):
                     membership_valid_to=days[-1])
 
     registry.register(AkShareProvider(caller=minute))
-    Synthetic(registry,read=daily)
+    # The scheduled window selects adjusted BaoStock bars even for a short manual replay.
+    stack.enter_context(patch("huohuo.data_plane.providers.strategy.guarded_worker", approved_minutes))
+    FixtureBaoStock(registry,read=daily)
     for method in ("current_members","members_as_of"):
         stack.enter_context(patch("huohuo.market.sector_membership."+method,side_effect=membership))

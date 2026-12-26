@@ -4,11 +4,13 @@ import {
   watchDependency,
   operations,
   effects,
+  grantSummary,
   type Preview,
   type Receipt,
 } from '../../source-agreements.js'
+import { ChatGrantPanel } from './ChatGrantPanel.js'
 import { BoundTo } from './SourceBinding.js'
-import { purpose } from './agreement-model.js'
+import { purpose, receiptNotice } from './agreement-model.js'
 import css from './Agreements.module.css'
 
 export function Review({ preview }: { preview: Preview }) {
@@ -17,10 +19,45 @@ export function Review({ preview }: { preview: Preview }) {
   return (
     <div className={css.stack}>
       <strong>
-        {p.operation === 'bind' ? '保存约定 · ' : '移除连接 · '}
+        {p.operation === 'bind'
+          ? '保存约定 · '
+          : p.operation === 'bind_many'
+            ? '确认推荐来源 · '
+            : p.operation === 'grant_chat'
+              ? '确认对话使用范围 · '
+              : '移除连接 · '}
         {p.name}
       </strong>
-      {p.operation === 'bind' ? (
+      {p.operation === 'grant_chat' ? (
+        <ChatGrantPanel plan={p} />
+      ) : p.operation === 'bind_many' ? (
+        <>
+          {p.items.map((item) => (
+            <div key={item.target} className={css.row}>
+              <strong>{item.name}</strong>
+              {item.prior.length > 0 && (
+                <details>
+                  <summary>查看原约定</summary>
+                  <BoundTo bindings={item.prior} />
+                </details>
+              )}
+              <BoundTo bindings={item.bindings} />
+              {item.prior.length > 0 && <p>保存为第 {item.agreement_version} 版。旧执行将失效。</p>}
+              {item.detail.shadow && <strong>{simulationChange(item.detail)}</strong>}
+              {item.revalidate && <p>将重新安排这条策略的回测。</p>}
+              {!!item.grants?.length && <p>{grantSummary(item.grants)}</p>}
+              {item.background === false && <p>后台验证目前关闭，确认来源后也不会自动跟踪。</p>}
+              {item.enrolled === false && <p>这条策略尚未加入后台计划。</p>}
+            </div>
+          ))}
+          {!!p.skipped?.length && (
+            <p className={css.warning}>
+              另有 {p.skipped.length} 项这次不能确认：
+              {p.skipped.map((s) => s.name + '（' + s.reason + '）').join('；')}
+            </p>
+          )}
+        </>
+      ) : p.operation === 'bind' ? (
         <>
           {p.prior.length > 0 && (
             <details>
@@ -81,8 +118,20 @@ export function Review({ preview }: { preview: Preview }) {
 export function Result({ receipt: r }: { receipt: Receipt }) {
   return (
     <div className={css.stack}>
-      <strong role="status">{r.removed ? '已移除连接和本机凭据' : '已保存来源约定'}</strong>
+      <strong role="status">{receiptNotice(r)}</strong>
       {r.removed && !!r.items.length && <p>{actionSummary(r.items)}</p>}
+      {!!r.failed?.length && (
+        <p className={css.warning}>
+          未完成 {r.failed.length} 项：
+          {r.failed.map((s) => s.name + '（' + s.reason + '）').join('；')}
+        </p>
+      )}
+      {!!r.skipped?.length && (
+        <p className={css.warning}>
+          未纳入 {r.skipped.length} 项：
+          {r.skipped.map((s) => s.name + '（' + s.reason + '）').join('；')}
+        </p>
+      )}
       <ul className={css.list}>
         {r.items.map((item) => (
           <li key={item.target} className={css.row}>

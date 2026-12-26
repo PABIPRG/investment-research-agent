@@ -9,7 +9,7 @@ import {
   type Coverage,
   type DataPlaneState,
 } from './model.js'
-import { applicable, coverageCell, type CoverageCell } from './coverage.js'
+import { applicable, canGrantChat, coverageCell, type CoverageCell } from './coverage.js'
 import { Routing } from './SourceRouting.js'
 import { CoveragePanel, type PanelSelection } from './CoveragePanel.js'
 import css from './DataPlane.module.css'
@@ -22,6 +22,7 @@ type Props = {
   busy: boolean
   command: Action
   open: (kind: 'scope' | 'verify' | 'credentials', c: Connection, t: Coverage) => void
+  grantChat?: (c: Connection, t: Coverage) => void
 }
 type Selection = { market: string; capability: string }
 
@@ -31,6 +32,7 @@ function Details({
   capability,
   busy,
   open,
+  grantChat,
   command,
   close,
   state,
@@ -40,7 +42,9 @@ function Details({
   const excluded = rows.filter((row) => !row.included)
   const list = (items: typeof rows) => (
     <ul className={css.list}>
-      {items.map(({ account: c, target: t, permission, check }) => {
+      {items.map((row) => {
+        const { account: c, target: t, permission, check } = row
+        const offerGrant = grantChat && canGrantChat(row)
         const source = upstreamLabels[t.upstream] ?? t.upstream
         const blocked = state.upstreams.some((row) => row.upstream === t.upstream && !row.enabled)
         const result = check
@@ -71,7 +75,9 @@ function Details({
                       : permission.chat
                         ? '已允许对话处理'
                         : permission.local
-                          ? '对话权限请在高级设置中核对'
+                          ? offerGrant
+                            ? '仅本地，可核对对话权限'
+                            : '仅供本地使用'
                           : '暂不能用于对话'}
                 </span>
               </div>
@@ -109,6 +115,16 @@ function Details({
                 >
                   使用范围
                 </Button>
+                {offerGrant && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => grantChat(c, t)}
+                  >
+                    核对对话权限
+                  </Button>
+                )}
                 {t.sample && (
                   <Button
                     size="sm"
@@ -261,6 +277,7 @@ export function SourceCoverage({ state, ...actions }: Props) {
                       capability={capability}
                       state={state}
                       {...actions}
+                      grantChat={actions.grantChat}
                       cell={cells.find((r) => r.market === market)!.cell}
                       close={() => {
                         select(undefined)

@@ -62,7 +62,7 @@ async function save(name) {
   await title(name).waitFor()
   await dlg.waitFor({ state: 'hidden' })
 }
-async function verifyMenu(name, backtest) {
+async function verifyMenu(name, backtest, canConfirmStart) {
   await title(name).click()
   await act('更多操作').click()
   const menu = dlg.locator('[data-menu-panel]:visible')
@@ -70,13 +70,15 @@ async function verifyMenu(name, backtest) {
   assert.equal(await test.isEnabled(), backtest)
   assert.ok(await menu.getByRole('button', { name: '评估策略' }).isDisabled())
   assert.equal(await menu.getByRole('button', { name: '跟踪设置' }).count(), name === past ? 0 : 1)
-  assert.ok(await menu.getByRole('button', { name: /确认模拟起点|更新模拟跟踪/ }).isDisabled())
+  const shadow = menu.getByRole('button', { name: /确认模拟起点|更新模拟跟踪/ })
+  assert.equal(await shadow.isEnabled(), canConfirmStart)
+  if (canConfirmStart) assert.equal(await shadow.innerText(), '确认模拟起点')
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
   await dlg.waitFor()
 }
 async function run(name, history = false) {
-  await verifyMenu(name, true)
+  await verifyMenu(name, true, false)
   await act('运行回测').first().click()
   await act('预览回测范围').click()
   await act('开始回测').waitFor()
@@ -86,7 +88,7 @@ async function run(name, history = false) {
   if (history) assert.match(review, /仅用于回测/)
   await shot(history ? 'history-costs' : 'minute-costs')
   await act('开始回测').click()
-  await seen(/回测完成/)
+  await seen(/回测完成。打开「策略规则」/)
   await act('策略规则').click()
   await dlg.getByText('模拟交易是怎么算的').click()
   assert.doesNotMatch(await dlg.innerText(), /没有扣除交易费用|下个交易日的开盘价/)
@@ -172,6 +174,8 @@ async function current() {
   assert.match(summary, /深证光伏.*纳入 2 只/)
   assert.doesNotMatch(summary, /影石创新/)
   assert.match(summary, /不能回测过去/)
+  assert.match(summary, /推荐资料源/)
+  assert.doesNotMatch(summary, /确认来源后仍需回测/)
   await shot('board-review')
   const visible = (locator) =>
     locator.evaluate((el) => {
@@ -192,12 +196,12 @@ async function current() {
   await preview()
   await save(board)
   await page.setViewportSize({ width: 1440, height: 960 })
-  await verifyMenu(board, false)
+  await verifyMenu(board, false, true)
   assert.doesNotMatch(await dlg.innerText(), /先完成回测|先用历史行情/)
   await shot('board-detail')
   await page.keyboard.press('Escape')
   await dlg.waitFor({ state: 'hidden' })
-  pass('当前板块仅正向跟踪，来源未绑定时不能启动，不可历史回测')
+  pass('当前板块已确认来源，只能另行确认模拟起点，不可历史回测')
 }
 async function minutes() {
   await create(stock)
@@ -261,10 +265,10 @@ async function verifyStored() {
   const row = page.getByRole('row').filter({ has: title(past) })
   assert.match(await row.innerText(), /已回测/)
   await shot('inventory')
-  await verifyMenu(board, false)
-  assert.match(await dlg.innerText(), /资料源待绑定/)
+  await verifyMenu(board, false, true)
+  assert.match(await dlg.innerText(), /确认模拟起点/)
   await page.keyboard.press('Escape')
-  await verifyMenu(stock, true)
+  await verifyMenu(stock, true, true)
   await act('策略规则').click()
   assert.match(await dlg.innerText(), /按已完成日线/)
   assert.match(await dlg.innerText(), /佣金 2.5 基点/)

@@ -14,6 +14,9 @@ import {
 } from '../../source-agreements.js'
 import {
   request,
+  sourcePreview,
+  receiptNotice,
+  type ChatGrant,
   retain,
   changes,
   remember,
@@ -34,13 +37,17 @@ type Props = {
   restored?: Selections
   target?: string
   kind?: 'strategy'
+  recommend?: string[]
+  configure?: () => void
+  chat?: ChatGrant
   close: () => void
   saved: (message: string) => void | Promise<void>
 }
 const message = (err: unknown) =>
   err instanceof DataPlaneError ? err.message : '暂时无法读取结果，请检查连接后重试查询。'
 
-export function AgreementPanel({ account, target, kind, close, saved, restored }: Props) {
+export function AgreementPanel(props: Props) {
+  const { account, target, kind, recommend, configure, chat, close, saved, restored } = props
   const [list, setList] = useState<Target[]>()
   const [edit, setEdit] = useState<Target>()
   const [draft, setDraft] = useState<Binding[]>()
@@ -65,7 +72,7 @@ export function AgreementPanel({ account, target, kind, close, saved, restored }
     setReceipt(r)
     setPreview(undefined)
     try {
-      await saved(r.removed ? '已移除连接和凭据' : '已保存来源约定')
+      await saved(receiptNotice(r))
     } catch {
       setError('操作已完成，列表刷新失败。可以稍后再刷新。')
     }
@@ -99,7 +106,10 @@ export function AgreementPanel({ account, target, kind, close, saved, restored }
     setImpact(undefined)
     setDelete(false)
     const read = async () => {
-      if (account) {
+      if (chat || recommend) {
+        const data = await sourcePreview(chat, recommend)
+        if (current) setPreview(data)
+      } else if (account) {
         const data = await request<Impact>('impact', { connection_id: account.connection_id })
         if (!current) return
         const kept = retain(data, choices)
@@ -127,7 +137,7 @@ export function AgreementPanel({ account, target, kind, close, saved, restored }
     return () => {
       current = false
     }
-  }, [account, target, kind, revision, !!unknown, !!receipt])
+  }, [account, chat, target, kind, recommend, revision, !!unknown, !!receipt])
   useEffect(() => {
     top.current?.scrollIntoView({ block: 'start' })
   }, [edit, preview, receipt, error, revision, unknown])
@@ -162,7 +172,13 @@ export function AgreementPanel({ account, target, kind, close, saved, restored }
   const quit = () => {
     if (!busy) close()
   }
-  const title = account ? '移除连接 · ' + account.display_name : '委托与策略的资料源'
+  const title = account
+    ? '移除连接 · ' + account.display_name
+    : chat
+      ? '核对对话权限 · ' + chat.account.display_name
+      : recommend
+        ? '核对策略资料源'
+        : '委托与策略的资料源'
   const frame = (body: ReactNode, footer: ReactNode) => (
     <DetailPanel title={title} close={quit} stableHeight="tall" deferReminders footer={footer}>
       <div className={css.stack} ref={top}>
@@ -180,6 +196,7 @@ export function AgreementPanel({ account, target, kind, close, saved, restored }
     return (
       <BindingEditor
         target={edit}
+        configure={configure}
         direct={!!target}
         current={draft}
         busy={busy}
@@ -209,7 +226,12 @@ export function AgreementPanel({ account, target, kind, close, saved, restored }
                 },
               }
             : preview
-              ? { kind: 'preview', removing: !!account, back: () => setPreview(undefined), commit }
+              ? {
+                  kind: 'preview',
+                  plan: preview.plan,
+                  back: () => setPreview(undefined),
+                  commit,
+                }
               : impact
                 ? {
                     kind: 'removing',

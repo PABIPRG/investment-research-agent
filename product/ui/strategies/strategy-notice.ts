@@ -37,12 +37,21 @@ export function resultNotice(result: any, action: string) {
       ? '已更新模拟跟踪。本次模拟' + counts.join('，') + '。'
       : '已更新模拟跟踪。'
   }
-  if (action === 'create' && result.strategy?.universe)
-    return result.strategy.universe.historical_backtest
-      ? '已保存策略，可以在名单有效期内回测。'
-      : '已保存策略。确认资料源和模拟起点后，将开始跟踪名单确定后的行情。'
-  if (action === 'create' || action === 'accept_suggestion')
+  if (action === 'create' || action === 'accept_suggestion') {
+    const bind = result.source_bind
+    if (bind?.status === 'failed' || bind?.status === 'changed' || bind?.status === 'skipped')
+      return '已保存策略，但资料源尚未确认。' + (bind.reason || '请在策略列表中处理。')
+    if (result.strategy?.universe) {
+      if (result.strategy.universe.historical_backtest)
+        return '已保存策略，可以在名单有效期内回测。'
+      return bind?.status === 'bound'
+        ? '已保存策略并已确认资料源。确认模拟起点后，将跟踪名单确定后的行情。'
+        : '已保存策略。确认资料源和模拟起点后，将开始跟踪名单确定后的行情。'
+    }
+    if (bind?.status === 'bound')
+      return '已保存策略，并确认了推荐资料源。下一步可以用历史行情回测。'
     return '已保存策略，下一步可以用历史行情回测。'
+  }
   if (action === 'signal_policy') return '已保存这条策略的跟踪设置。'
   return (actionLabels[action] ?? '操作') + '已完成。'
 }

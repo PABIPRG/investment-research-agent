@@ -60,7 +60,7 @@ export function CommandDialog({
       })
   }
   useEffect(prepareCommand, [])
-  const commit = async () => {
+  const commit = async (bindSources = true) => {
     setBusy(true)
     setError('')
     try {
@@ -68,6 +68,9 @@ export function CommandDialog({
         operation: 'commit',
         preview_id: preview.preview_id,
         request_key: preview.request_key,
+        ...(edit.action === 'create' && preview.source_plan?.grants?.length
+          ? { bind_sources: bindSources }
+          : {}),
       })
       done(r)
     } catch (e) {
@@ -248,8 +251,15 @@ export function CommandDialog({
           </div>
           <div className={form.actions}>
             <button data-variant="primary" disabled={busy} onClick={() => void commit()}>
-              {confirmationLabel(edit, preview.starts_simulation)}
+              {edit.action === 'create' && preview.source_plan?.grants?.length
+                ? '保存并确认来源和权限'
+                : confirmationLabel(edit, preview.starts_simulation)}
             </button>
+            {edit.action === 'create' && preview.source_plan?.grants?.length ? (
+              <button type="button" disabled={busy} onClick={() => void commit(false)}>
+                仅保存策略
+              </button>
+            ) : null}
             {hasForm && (
               <button
                 type="button"

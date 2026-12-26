@@ -7,8 +7,8 @@ import {
   runLabels,
   type Edit,
   type StrategyView,
-  type StrategySchedule,
 } from './model.js'
+import { backgroundHold, backgroundSchedule } from './strategy-recover.js'
 import css from '../Business.module.css'
 import panel from '../shared/Panel.module.css'
 import local from './Strategy.module.css'
@@ -25,22 +25,8 @@ export function BackgroundPanel({
   if (!plan) return null
   const waiting = plan.source_status === 'waiting_for_binding'
   const managed = !!plan.source_members
-  const blocked = Object.values(plan.source_members ?? {}).includes('blocked')
-  const policy: StrategySchedule = {
-    revision: plan.revision,
-    enabled: plan.enabled,
-    daily_time: plan.daily_time,
-    strategy_ids: plan.strategy_ids,
-    actions: managed
-      ? plan.actions.includes('shadow')
-        ? ['backtest', 'shadow']
-        : ['backtest']
-      : plan.actions,
-    retest_days: plan.retest_days,
-    lookback_days: plan.lookback_days,
-    event_candidates: !managed && plan.event_candidates,
-    archive_recall: !managed && plan.archive_recall,
-  }
+  const hold = backgroundHold(plan)
+  const policy = backgroundSchedule(plan)
   const pending = view.suggestions?.filter((s) => s.status === 'pending') ?? []
   return (
     <section
@@ -57,10 +43,8 @@ export function BackgroundPanel({
               }
             >
               {plan.enabled
-                ? waiting
-                  ? blocked
-                    ? '资料源暂不可用'
-                    : '资料源待绑定'
+                ? hold
+                  ? hold.label
                   : plan.strategy_ids.length
                     ? '已开启'
                     : '已开启 · 等待策略'
@@ -83,18 +67,16 @@ export function BackgroundPanel({
           <p className={css.note}>
             {!plan.enabled
               ? '保存的验证记录和未移出成员的约定仍会保留。'
-              : waiting && blocked
-                ? '请检查连接状态或重新选择资料源，受影响的策略不会自动运行。'
-                : waiting
-                  ? '后台验证需先绑定资料源，当前不会自动取数。可在策略详情手动发起获准的回测。'
-                  : plan.source_members
-                    ? '已确认 ' +
-                      Object.values(plan.source_members).filter((s) => s === 'ready').length +
-                      ' 项资料源。' +
-                      (policy.actions.includes('shadow')
-                        ? '单独确认起点后才自动更新模拟。'
-                        : '只对来源可用的成员执行定期回测。')
-                    : '后台运行时会按日更新。可在策略详情手动验证。'}
+              : hold
+                ? hold.note
+                : plan.source_members
+                  ? '已确认 ' +
+                    Object.values(plan.source_members).filter((s) => s === 'ready').length +
+                    ' 项资料源。' +
+                    (policy.actions.includes('shadow')
+                      ? '单独确认起点后才自动更新模拟。'
+                      : '只对来源可用的成员执行定期回测。')
+                  : '后台运行时会按日更新。可在策略详情手动验证。'}
           </p>
         </div>
         <div className={local.planActions}>

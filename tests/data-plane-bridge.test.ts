@@ -561,3 +561,35 @@ test('聊天移除要求完整选择、逐项确认高风险操作和最终确�
     }
   }finally{globalThis.fetch=prev}
 })
+
+test('对话授权只预览点名的实际来源，取消不写入，同意后用原预览提交', async () => {
+  const prev = globalThis.fetch
+  const bodies: any[] = []
+  const asks: string[] = []
+  const args = {action:'grant_chat', provider_id:'akshare', market:'CN', capability:'daily_ohlcv', upstream:'sina'}
+  try {
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body))
+      bodies.push(body)
+      if(body.action==='preview') return Response.json({plan:{
+        ...body, name:'公开行情', grants:[{...body, rights:{model:'allow', session:'allow',evidence:'allow'}}]
+      }, confirmation:approval})
+      return Response.json({...result,operation:'grant_chat',items:[{action:'grant_chat',target:'akshare',name:'公开行情'}]})
+    }
+    const [, manage] = bridgeTools(async(q:any[]) => {
+      asks.push(q[0].question)
+      return asks.length === 1 ? {cancelled:true} : selected
+    })
+    const fields = (manage.parameters as any).properties
+    assert.ok(fields.action.enum.includes('grant_chat'))
+    assert.ok(!fields.choices.items.properties.action.enum.includes('grant_chat'))
+    assert.equal((await manage.execute(args,exec) as any).saved, false)
+    assert.equal((await manage.execute(args,exec) as any).data.status, 'committed')
+    assert.deepEqual(bodies.map(b => b.action),['preview','preview','commit'])
+    assert.equal(bodies[0].upstream, 'sina')
+    assert.equal(bodies[1].upstream, 'sina')
+    assert.deepEqual(bodies[2].confirmation,approval)
+    assert.match(asks[0],/新浪/)
+    assert.doesNotMatch(asks[0],/东方财富|NEVER-SEND/)
+  } finally { globalThis.fetch = prev }
+})

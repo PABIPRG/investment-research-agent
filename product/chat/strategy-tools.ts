@@ -344,23 +344,21 @@ export function boundedStrategyChatView(value: any): any {
   if (Buffer.byteLength(JSON.stringify(result)) <= 18000) return result
   if (result.strategies)
     return {
-      strategies: result.strategies
-        .slice(0, 5)
-        .map((s: any) => ({
-          ...Object.fromEntries(
-            ['id', 'name', 'revision', 'definition_version', 'status', 'verification_status'].map(
-              (k) => [k, s[k]],
-            ),
+      strategies: result.strategies.slice(0, 5).map((s: any) => ({
+        ...Object.fromEntries(
+          ['id', 'name', 'revision', 'definition_version', 'status', 'verification_status'].map(
+            (k) => [k, s[k]],
           ),
-          evolve: s.evolve ? { state: s.evolve.state, tier: s.evolve.tier } : undefined,
-          securities: s.securities?.map((x: any) => ({
-            code: x.code,
-            name: x.name,
-            instrument_key: x.instrument_key,
-            entity_id: x.entity_id,
-            identity_version: x.identity_version,
-          })),
+        ),
+        evolve: s.evolve ? { state: s.evolve.state, tier: s.evolve.tier } : undefined,
+        securities: s.securities?.map((x: any) => ({
+          code: x.code,
+          name: x.name,
+          instrument_key: x.instrument_key,
+          entity_id: x.entity_id,
+          identity_version: x.identity_version,
         })),
+      })),
       strategy_count: result.strategies.length,
       truncated: true,
       runs: result.runs
@@ -413,15 +411,29 @@ function rejectResponse(status: number, value: any): never {
   throw Error('策略服务暂时不可用')
 }
 
-export function strategyConfirmed(answer: any): boolean {
+export function strategyConfirmed(answer: any, grantSources = false): boolean {
+  if (answer?.pending || answer?.cancelled) return false
+  const expected: [string, string[]][] = grantSources
+    ? [
+        ['strategy-confirm', ['确认执行', '暂不执行']],
+        ['strategy-sources', ['同时确认来源和权限', '只保存策略']],
+      ]
+    : [['strategy-confirm', ['确认执行', '暂不执行']]]
+  if (!Array.isArray(answer?.answers) || answer.answers.length !== expected.length) return false
+  for (const [id, labels] of expected) {
+    const matches = answer.answers.filter((entry: any) => entry?.id === id)
+    if (matches.length !== 1) return false
+    const entry = matches[0]
+    if (
+      entry.custom ||
+      !Array.isArray(entry.selected) ||
+      entry.selected.length !== 1 ||
+      !labels.includes(entry.selected[0])
+    )
+      return false
+  }
   return (
-    Array.isArray(answer?.answers) &&
-    answer.answers.length === 1 &&
-    answer.answers[0].id === 'strategy-confirm' &&
-    !answer.answers[0].custom &&
-    Array.isArray(answer.answers[0].selected) &&
-    answer.answers[0].selected.length === 1 &&
-    answer.answers[0].selected[0] === '确认执行'
+    answer.answers.find((entry: any) => entry.id === 'strategy-confirm').selected[0] === '确认执行'
   )
 }
 export function createStrategyTools(
@@ -449,7 +461,7 @@ export function createStrategyTools(
         ? '查询当前实例策略的名称、规则、真实 revision、跟踪阶段、风险警示、验证结果、回测/影子记录和进化预案。evolve.state=watch 表示风险警示。查看 automation.simulation_members 中的 backtest、confirm、active 区分待重新回测、待确认起点和正在模拟。使用 universe_name 和可选的 universe_as_of 查询板块成分及可用时段。查进化记录时传 strategy_id 和 evolution_page（从 1 开始，每页 3 条），可选 changes_only 只看已经生效的变化，不能同时传 request_key。常规查询同时返回 automation 后台约定、suggestions 候选建议、background_jobs 与 planner_jobs。空记录不代表策略无效。'
         : name === 'list_strategy_plugins'
           ? '只读查询当前实例策略包目录：返回已启用策略包的 package_id、version、display_name、tier、trust_level、status、data_requirements、params_schema 与摘要；include_disabled=true 时同时返回已停用与已隔离的包。创建策略用 manage_strategy 的 plugin 字段；本地 .hhstrat.zip 导入与启停、卸载不在聊天范围。'
-          : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环、停止或删除策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create可用 kind=composable 提交多条件/滚动指标/布林带/穿越/费用及已完成日线叠加 rule，也可用显式 securities 或 universe:{name,可选as_of} 按板块名称由程序解析成员；其余字段为名称、规则参数、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。可先用 list_strategy_plugins 查询已启用策略包，再通过 plugin: { package_id, version } 与对应 params 创建 Tier 1 声明式策略（不传 kind，仅固定篮子，参数由程序按 params_schema 严格校验）；本地 .hhstrat.zip 导入留在「验证与演进 → 策略包」安全表单。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关，delete会移除当前策略并保留恢复审计快照。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；有 source_members 时，启用需要非空 strategy_ids、actions 必含 backtest，可另选 shadow，普通策略按约定回测后单独确认模拟起点。组合条件仅支持沪深 A 股，当前板块名单只可在快照日后确认正向跟踪，历史名单只能在有效期内回测。有 source_members 时不发起 evolve/apply。simulation_members 中 backtest 表示待重验、confirm 表示待确认、active 表示已有模拟。切换账户保留旧轨迹，不能把前后收益拼接。event_candidates 和 archive_recall 均为 false。通过 read_data_sources 和 manage_data_sources 单独确认成员来源。移出成员解除来源约定，关闭后台计划保留历史。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。 固定篮子另支持完整security身份的股票型ETF及v2费用；动态资产池保持A股legacy无费用口径，不接受ETF。固定v2首次默认5/0/0bps，手动省略costs及后台重测继承已保存费用；显式改费须预览确认，gross/net/同标的持有分列。历史前缀修订拒绝重写；ETF环境未知不召回、ETF事件来源未核验时拒绝。',
+          : '按明确需求保存候选、回测、更新影子验证、生成/应用进化结果、配置通知闭环、停止或删除策略。程序先预览并等待原生用户确认；模型不能提供确认回答。create可用 kind=composable 提交多条件/滚动指标/布林带/穿越/费用及已完成日线叠加 rule，也可用显式 securities 或 universe:{name,可选as_of} 按板块名称由程序解析成员；其余字段为名称、规则参数、假设、方向，并可设置 paper_trade、signal_notifications、evolution_notifications 与 auto_apply_evolution（默认开启）；固定篮子最多3只证券，资产池配置 asset_pool 时可提供2–20只候选，按 top_n、rebalance_days、ranking_days 等权动态换股。可先用 list_strategy_plugins 查询已启用策略包，再通过 plugin: { package_id, version } 与对应 params 创建 Tier 1 声明式策略（不传 kind，仅固定篮子，参数由程序按 params_schema 严格校验）；本地 .hhstrat.zip 导入留在「验证与演进 → 策略包」安全表单。全池 evolve/apply 使用 scope=pool 和最新 state_version；其他操作需最新strategy_id/revision，backtest另需起止日期，apply另需当前preview_token，signal_policy另需四个布尔开关，delete会移除当前策略并保留恢复审计快照。新策略预先授权 auto_apply_evolution 后，程序会原子应用版本/时效核验通过的 promote、demote、retire、mutate 结果；历史策略缺字段时保持关闭。自进化待确认或已应用结果只在应用内通知，不发送外部渠道，也不占自适应软消息配额。策略成交与其他正式通知共用统一队列、优先级、重试与 unknown 规则，成交固定高优先级并绕过硬性自适应。schedule 使用查询返回的 automation revision 及完整计划字段，显式确认调整/停用；有 source_members 时，启用需要非空 strategy_ids、actions 必含 backtest，可另选 shadow，普通策略按约定回测后单独确认模拟起点。组合条件仅支持沪深 A 股，当前板块名单只可在快照日后确认正向跟踪，历史名单只能在有效期内回测。有 source_members 时不发起 evolve/apply。simulation_members 中 backtest 表示待重验、confirm 表示待确认、active 表示已有模拟。切换账户保留旧轨迹，不能把前后收益拼接。event_candidates 和 archive_recall 均为 false。自动加入计划的新策略在保存预览中核对推荐来源，扩大权限由用户另行选择。看 source_bind 核对结果。已有策略可用 read_data_sources 和 manage_data_sources 逐项确认来源。移出成员解除来源约定，关闭后台计划保留历史。accept_suggestion 使用 suggestion_id，确认后保存待验证候选。策略虚拟持仓不修改真实持仓，不执行交易；自动演进只改策略研究状态与候选，不触碰券商账户。 固定篮子另支持完整security身份的股票型ETF及v2费用；动态资产池保持A股legacy无费用口径，不接受ETF。固定v2首次默认5/0/0bps，手动省略costs及后台重测继承已保存费用；显式改费须预览确认，gross/net/同标的持有分列。历史前缀修订拒绝重写；ETF环境未知不召回、ETF事件来源未核验时拒绝。',
     parameters:
       name === 'read_strategy_records'
         ? {
@@ -608,22 +620,38 @@ export function createStrategyTools(
           ...input,
         })
         phase = 'confirm'
-        const answer = await ask(
-          [
-            {
-              id: 'strategy-confirm',
-              header: '确认策略操作',
-              question: preview.summary,
-              options: [
-                { label: '确认执行', description: '按此预览执行；不进行真实交易。' },
-                { label: '暂不执行', description: '保留讨论，不修改策略或发起计算。' },
-              ],
-            },
-          ],
-          exec,
-        )
-        if (!strategyConfirmed(answer) || exec.signal.aborted)
+        const grantSources =
+          Array.isArray(preview.source_plan?.grants) && preview.source_plan.grants.length > 0
+        const questions = [
+          {
+            id: 'strategy-confirm',
+            header: '确认策略操作',
+            question: preview.summary,
+            options: [
+              { label: '确认执行', description: '按此预览执行；不进行真实交易。' },
+              { label: '暂不执行', description: '保留讨论，不修改策略或发起计算。' },
+            ],
+          },
+        ]
+        if (grantSources)
+          questions.push({
+            id: 'strategy-sources',
+            header: '资料源与使用范围',
+            question:
+              '是否同时确认推荐资料源，并扩大预览中列出的连接使用范围？这些权限会持续留在对应连接上，其他任务也会按此检查。选择只保存策略则不扩权，资料源稍后处理。',
+            options: [
+              {
+                label: '同时确认来源和权限',
+                description: '保存策略并写下推荐来源与列出的使用范围。',
+              },
+              { label: '只保存策略', description: '不确认来源，也不扩大使用范围。' },
+            ],
+          })
+        const answer = await ask(questions, exec)
+        if (!strategyConfirmed(answer, grantSources) || exec.signal.aborted)
           return { status: 'cancelled', guidance: '用户未确认，未提交策略操作。' }
+        const source = answer.answers.find((entry: any) => entry.id === 'strategy-sources')
+        const bindSources = source?.selected?.[0] === '同时确认来源和权限'
         phase = 'commit'
         return losslessJson(
           strategyChatView(
@@ -634,6 +662,7 @@ export function createStrategyTools(
                 chat_session_id: session,
                 preview_id: preview.preview_id,
                 request_key: key,
+                ...(grantSources ? { bind_sources: bindSources } : {}),
               },
               110000,
             ),

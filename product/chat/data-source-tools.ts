@@ -147,7 +147,7 @@ export function createDataSourceTools(address: string, token: string, ask?: Ask)
     ),
     businessTool(
       'manage_data_sources',
-      '原生确认后新增停用的连接、调整状态和优先级、检测指定样本、设置取数偏好、屏蔽来源、清除凭据。action=upstream 时，屏蔽多个来源用 upstreams 和 enabled=false，单项屏蔽或解除用 upstream 和 enabled。bind 按任务选择主备和切换条件，remove 提交完整 choices 处理依赖并移除。结束、停止跟踪、删除需逐项确认。填写凭据、确认或扩大使用范围须前往设置 → 资料源。',
+      '原生确认后新增停用的连接、调整状态和优先级、检测指定样本、设置取数偏好、屏蔽来源、清除凭据。action=upstream 时，屏蔽多个来源用 upstreams 和 enabled=false，单项屏蔽或解除用 upstream 和 enabled。bind 按任务选择主备和切换条件，remove 提交完整 choices 处理依赖并移除。grant_chat 通过 provider_id、market、capability 和 upstream 指定单个实际来源，核对对话所需的查询、本地查看、发送给模型、进入对话历史和保存必要依据；不会打开留存、后台或通知。结束、停止跟踪、删除需逐项确认。填写凭据仍须前往设置 → 资料源。',
       {
         action: {
           type: 'string',
@@ -161,6 +161,7 @@ export function createDataSourceTools(address: string, token: string, ask?: Ask)
             'route',
             'bind',
             'remove',
+            'grant_chat',
           ],
         },
         ...agreementFields,
@@ -186,6 +187,7 @@ export function createDataSourceTools(address: string, token: string, ask?: Ask)
           test_connection: ['provider_id', ...target],
           clear_config: ['provider_id'],
           bind: ['target', 'bindings'],
+          grant_chat: ['provider_id', 'market', 'capability', 'upstream'],
           remove: ['provider_id', 'choices', 'delete_definition'],
           invalidate_cache: ['symbol', 'asset_class', 'adjustment'],
           upstream: ['upstream', 'upstreams', 'enabled'],
@@ -193,7 +195,8 @@ export function createDataSourceTools(address: string, token: string, ask?: Ask)
         }
         if (Object.keys(a).some((k) => k !== 'action' && !fields[a.action].includes(k)))
           throw Error('本次操作包含不相关的参数')
-        if (a.action === 'bind' || a.action === 'remove') return changeAgreement(api, exec, a, ask)
+        if (['bind', 'remove', 'grant_chat'].includes(a.action))
+          return changeAgreement(api, exec, a, ask)
         if (a.action === 'invalidate_cache') {
           if (!a.symbol?.trim()) throw Error('请指定需要清理的证券代码')
           if (

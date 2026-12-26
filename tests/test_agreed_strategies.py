@@ -16,7 +16,8 @@ class StrategyFixture(Agreements):
                                                            request_key=key,payload=payload))
         self.assertEqual(code,200,preview)
         code, result = self.call("/strategies/commit",dict(session_id="web", request_key=key,
-                                                           preview_id=preview["preview_id"]))
+                                                           preview_id=preview["preview_id"],
+                                                           **({"bind_sources": False} if action == "create" else {})))
         self.assertEqual(code,200,result)
         return result
 
