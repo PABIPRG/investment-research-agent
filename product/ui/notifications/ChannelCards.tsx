@@ -74,11 +74,13 @@ function ChannelIcon({ channel }: { channel: ChannelKey }) {
 
 export function ChannelCards({
   config,
+  beforeFilter,
   disabled,
   onConfigure,
   onTest,
 }: {
   config: Config
+  beforeFilter: () => void
   disabled: boolean
   onConfigure: (section: EditSection) => void
   onTest: (channel: ChannelKey) => void
@@ -97,7 +99,11 @@ export function ChannelCards({
             type="button"
             key={group}
             aria-pressed={filter === group}
-            onClick={() => setFilter(group)}
+            onClick={() => {
+              if (group === filter) return
+              beforeFilter()
+              setFilter(group)
+            }}
           >
             {group}
           </button>

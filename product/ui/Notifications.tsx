@@ -3,7 +3,7 @@ import { useSnapshot } from './shared/useSnapshot.js'
 import { ReadFeedback } from './shared/ReadFeedback.js'
 import page from './shared/Page.module.css'
 import { ReadStatus } from './shared/ReadStatus.js'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import business from './Business.module.css'
 import panel from './shared/Panel.module.css'
 import type { EditSection } from './notifications/editor-model.js'
@@ -38,6 +38,13 @@ export function NotificationsPage({
 }: {
   visit: (mandate: string, decision: string) => void
 }) {
+  const content = useRef<HTMLDivElement>(null)
+  // 列表缩短时保留当前滚动位置。用户回到页首后，恢复内容的自然高度。
+  const keepFilterPosition = () => {
+    const body = content.current
+    const offset = body?.parentElement?.scrollTop ?? 0
+    if (body && offset > 0) body.style.minHeight = `calc(100% + ${offset}px)`
+  }
   const [section, setSection] = useState<EditSection>(),
     [revision, setRevision] = useState(0),
     [notice, setNotice] = useState(''),
@@ -80,8 +87,8 @@ export function NotificationsPage({
       setToggling(false)
     }
   }
-  return (
-    <main className={`${page.surface} ${business.page}`}>
+  const body = (
+    <div ref={content} className={notifyCss.content}>
       <header className={`${page.header} ${business.header}`}>
         <div>
           <h1>提醒方式</h1>
@@ -133,6 +140,7 @@ export function NotificationsPage({
             </div>
             <ChannelCards
               config={config}
+              beforeFilter={keepFilterPosition}
               disabled={loading || !!error}
               onConfigure={(next) => setSection(next)}
               onTest={(channel) => setTestChannel(channel)}
@@ -204,6 +212,16 @@ export function NotificationsPage({
           </details>
         )}
       </section>
+    </div>
+  )
+  return (
+    <main
+      className={`${page.surface} ${business.page}`}
+      onScroll={(event) => {
+        if (event.currentTarget.scrollTop <= 0) content.current?.style.removeProperty('min-height')
+      }}
+    >
+      {body}
     </main>
   )
 }
