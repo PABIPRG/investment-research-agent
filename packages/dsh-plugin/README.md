@@ -7,6 +7,8 @@
 ## 首次安装
 
 > 如果原来通过 `dsh web` 使用火火，请先看[老用户切换指南](https://github.com/PABIPRG/investment-research-agent/blob/main/docs/老用户切换指南.md)。保留记录请直接使用下方的 `migrate`，跳过 `setup`。
+>
+> 当前火火仅通过本插件 `@pab-iprg/huohuo-dsh` 安装在独立 Profile `$DSH_HOME/profiles/huohuo`（默认 `~/.dsh/profiles/huohuo`）中，并通过 `dsh huohuo` 启动。更早的独立程序 `~/.huohuo`（`@pab-iprg/huohuo`，`1.0.0-preview.*` / `1.0.0`）以及更早的 `$DSH_HOME/profiles/investment-research` 均已停更，不属于当前 `huohuo` 独立 Profile，不能当作现有新版火火复用，也不在 `migrate` 范围内。
 
 **1. 检查 Node.js 版本**
 
@@ -14,7 +16,7 @@
 node --version
 ```
 
-新装推荐使用 [Node.js](https://nodejs.org/) 24.x（24.22.3 及以上）或 26.x（26.13.1 及以上）。
+新装推荐使用 [Node.js](https://nodejs.org/) 24.x（24.22.3 及以上）或 26.x（26.13.1 及以上）。尚未安装 DSH 时，除查看 `@pab-iprg/huohuo-dsh@latest` 的 `engines` 外，还必须用 `npm view @deepseek-ai/dsh engines --json` 核对目标 DSH 对 Node.js 的要求；若本机 Node.js 不满足要求，应先升级 Node.js（或经确认选择兼容的 DSH 版本），不要退回复用已停更的 `~/.huohuo`。
 
 **2. 安装 DSH 和 pnpm**
 
@@ -64,13 +66,13 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 | 火火投研工作空间 | `dsh huohuo` |
 | 原生 DSH Web | `dsh web` |
 
-独立火火和原生 DSH Web 可以在两个终端同时运行，顺序不限。火火默认使用系统分配的空闲端口，原生 Web 仍默认使用 3080。两个 Profile 的业务目录各自独立，同一个 `DSH_HOME` 下仍共享工作区列表等宿主资源。
+火火独立 Profile（`$DSH_HOME/profiles/huohuo`，通过 `dsh huohuo` 启动）和原生 DSH Web 可以在两个终端同时运行，顺序不限。火火默认使用系统分配的空闲端口，原生 Web 仍默认使用 3080。两个 Profile 的业务目录各自独立，同一个 `DSH_HOME` 下仍共享工作区列表等宿主资源。
 
 关闭网页后，在本机再次运行 `dsh huohuo` 会打开已有火火的首页，后台任务继续运行。再次运行时带上 `--no-open` 只检查状态。通过 SSH 启动时不会自动打开浏览器。若浏览器没有打开，请使用原终端打印的完整认证网址。
 
 需要固定端口时，首次启动可用 `dsh huohuo --port 3180`。如需改用其他端口，先在原终端按 Ctrl+C 停止火火。旧版本启动的进程需要先退出，再用新版启动一次。
 
-首次进入必须打开当前进程打印的完整带 token 地址。准备期间页面显示阶段及下载进度；失败后可重试，取消后保留数据。安装会下载已固定并校验摘要的 Python（当系统无兼容解释器）与业务依赖；无需另装独立火火产品。本轮实机验收平台以仓库阶段验证记录为准。
+首次进入必须打开当前进程打印的完整带 token 地址。准备期间页面显示阶段及下载进度；失败后可重试，取消后保留数据。安装会下载已固定并校验摘要的 Python（当系统无兼容解释器）与业务依赖；无需另装外部独立程序（更早的 `@pab-iprg/huohuo` / `~/.huohuo` 已停更，不应作为当前火火启动或复用）。本轮实机验收平台以仓库阶段验证记录为准。
 
 在 DSH 0.3 上，从其他网站点击提醒链接可能遇到 403。请复制原提醒链接，直接粘贴到已登录火火的浏览器地址栏中打开。
 
@@ -86,11 +88,11 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 本包的 `engines.dsh` 为 `*`。DSH 正式版和预发布版均可尝试。版本读取失败、未验证的宿主或 Node.js 超出声明范围时，火火只提示并继续。安装和启动会检查 Web 组件、工作区、连接和模型接口。缺少必需接口时，请按提示检查宿主安装。部分旧版 DSH 将已发送的委托和摘录引用显示为普通文本，无法点击跳转。
 
-用 `dsh --version` 和 `node --version` 查看本机版本。火火推荐使用 Node.js 24.x（≥ 24.8.0）或 26.x。请同时参考 DSH 的要求。例如 DSH `0.3.0-rc.5` 需要 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1。旧插件仍使用各自声明的范围，见[版本兼容性](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md#版本兼容性)。
+用 `dsh --version` 和 `node --version` 查看本机版本。火火插件自身声明的 Node.js 范围为 24.x（≥ 24.8.0）或 26.x，但安装与运行时必须同时满足目标 DSH 的要求（安装前可用 `npm view @deepseek-ai/dsh engines --json` 核对）。例如 DSH `0.3.0-rc.1` 至 `0.3.0-rc.5` 均需要 24.x ≥ 24.22.3 或 26.x ≥ 26.13.1。旧插件仍使用各自声明的范围，见[版本兼容性](https://github.com/PABIPRG/investment-research-agent/blob/main/README.md#版本兼容性)。
 
 ## 数据、更新与回退
 
-业务数据默认位于 `~/.dsh/profiles/huohuo/huohuo-data`，设置过 `DSH_HOME` 时用该目录替代 `~/.dsh`。DSH 卸载插件会保留业务目录，在同一 Profile 重装后可以复用。不要直接编辑运行锁、环境完成标记或业务数据库。
+业务数据默认位于 `~/.dsh/profiles/huohuo/huohuo-data`，设置过 `DSH_HOME` 时用该目录替代 `~/.dsh`，与已停更旧独立程序 `~/.huohuo` 路径独立、互不覆盖。DSH 卸载插件会保留业务目录，在同一 Profile 重装后可以复用。不要直接编辑运行锁、环境完成标记或业务数据库。
 
 首次启动会通过 DSH 原生工作区登记表自动准备 `huohuo-data/conversation-workspace`，无需服务器提供桌面“文稿”目录。已有工作区、会话历史或主动删除的默认工作区不会被自动替换；对话文件随 Profile 保留。目录准备失败会明确显示错误，修复写入权限或磁盘空间后可点击“重试准备”。
 

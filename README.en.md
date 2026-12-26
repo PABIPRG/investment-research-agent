@@ -18,7 +18,7 @@ Huohuo is a Chinese A-share investment research plugin for DeepSeek Harness (DSH
 node --version
 ```
 
-For a new installation, we recommend [Node.js](https://nodejs.org/) 24.x (24.22.3 or later) or 26.x (26.13.1 or later).
+For a new installation, we recommend [Node.js](https://nodejs.org/) 24.x (24.22.3 or later) or 26.x (26.13.1 or later). If DSH is not installed yet, also run `npm view @deepseek-ai/dsh engines --json` to check the target DSH release's Node.js requirement in addition to the plugin's own `engines`.
 
 **2. Install DSH and pnpm**
 
@@ -140,11 +140,15 @@ Model providers, research sources, external notifications and DSH feedback each 
 
 No. The `setup` command creates a dedicated `huohuo` profile. Your Web configuration stays intact. To transfer existing records, follow the [guide for existing users](docs/老用户切换指南.en.md).
 
+### What if my computer still has legacy `~/.huohuo` or `profiles/investment-research`?
+
+Current Huohuo runs only via `@pab-iprg/huohuo-dsh` inside the dedicated `$DSH_HOME/profiles/huohuo` profile (default `~/.dsh/profiles/huohuo`), launched with `dsh huohuo`, with business data stored in `~/.dsh/profiles/huohuo/huohuo-data`. The retired standalone program `~/.huohuo` (`@pab-iprg/huohuo`, `1.0.0-preview.*` / `1.0.0`) and the older `$DSH_HOME/profiles/investment-research` profile are discontinued legacy layouts, **not** the current dedicated `huohuo` profile. Do not reuse them as a current Huohuo installation; they are also outside the scope of `migrate`. Following [First installation](#first-installation) installs into a separate path and does not overwrite `~/.huohuo`.
+
 ### Version compatibility
 
 **The current source build (unreleased) sets no minimum or maximum DSH version.** Installation accepts stable releases and prereleases. Huohuo warns and continues if it cannot read a version, encounters an untested DSH release or detects a Node.js version outside the declared range. It reports failures to load Web components and missing required interfaces. Some older DSH versions display references to mandates and excerpts in sent messages as plain text without clickable links. See [validation status (Chinese)](docs/运行验证状态.md) for tested versions.
 
-**Published versions `0.1.0-preview.50` and `0.1.0-preview.51` still require one of the combinations below.** Check your local versions with `dsh --version` and `node --version`. Run `npm view @pab-iprg/huohuo-dsh@latest version engines` to check the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh).
+**Published versions `0.1.0-preview.50` and `0.1.0-preview.51` still require one of the combinations below.** Check your local versions with `dsh --version` and `node --version`. Run `npm view @pab-iprg/huohuo-dsh@latest version engines` to check the [default npm package](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh), and also run `npm view @deepseek-ai/dsh engines --json` to check the target DSH release's Node.js requirement.
 
 | DSH | Supported Node.js |
 | --- | --- |

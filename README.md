@@ -18,7 +18,7 @@
 node --version
 ```
 
-新装推荐使用 [Node.js](https://nodejs.org/) 24.x（24.22.3 及以上）或 26.x（26.13.1 及以上）。
+新装推荐使用 [Node.js](https://nodejs.org/) 24.x（24.22.3 及以上）或 26.x（26.13.1 及以上）。尚未安装 DSH 时，除查看插件自身的 `engines` 外，还需用 `npm view @deepseek-ai/dsh engines --json` 核对目标 DSH 的 Node.js 要求。
 
 **2. 安装 DSH 和 pnpm**
 
@@ -140,11 +140,15 @@ dsh huohuo
 
 不会。`setup` 会创建独立的 `huohuo` Profile，保留原来的 Web 配置。需要迁移旧记录请看[老用户切换指南](docs/老用户切换指南.md)。
 
+### 本机残留旧版 `~/.huohuo` 或 `profiles/investment-research` 怎么办？
+
+当前火火仅通过 `@pab-iprg/huohuo-dsh` 安装在独立 Profile `$DSH_HOME/profiles/huohuo`（默认 `~/.dsh/profiles/huohuo`）中，通过 `dsh huohuo` 启动，业务数据保存在 `~/.dsh/profiles/huohuo/huohuo-data`。更早的独立程序 `~/.huohuo`（`@pab-iprg/huohuo`，`1.0.0-preview.*` / `1.0.0`）以及更早的 `$DSH_HOME/profiles/investment-research` 均已停更，**不是**当前火火的独立 Profile，不能当作现有新版火火直接复用启动，也不在 `migrate` 范围内。按[首次安装](#首次安装)安装新版时，数据路径与 `~/.huohuo` 独立、互不覆盖。
+
 ### 版本兼容性
 
 **当前源码（未发布）不按 DSH 版本号设上下限。** 正式版和预发布版都可以使用安装命令。无法读取版本、遇到未验证的 DSH 或 Node.js 超出声明范围时，火火只提示并继续。若 Web 组件无法加载或必需接口缺失，会报告具体问题。部分旧版 DSH 将已发送的委托和摘录引用显示为普通文本，无法点击跳转。已测版本见[运行验证状态](docs/运行验证状态.md)。
 
-**已发布的 `0.1.0-preview.50` 和 `0.1.0-preview.51` 仍限于下表。** 用 `dsh --version` 和 `node --version` 查看本机版本。用 `npm view @pab-iprg/huohuo-dsh@latest version engines` 查看 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)的实际要求。
+**已发布的 `0.1.0-preview.50` 和 `0.1.0-preview.51` 仍限于下表。** 用 `dsh --version` 和 `node --version` 查看本机版本。用 `npm view @pab-iprg/huohuo-dsh@latest version engines` 查看 [npm 默认版](https://www.npmjs.com/package/@pab-iprg/huohuo-dsh)的实际要求，并同时用 `npm view @deepseek-ai/dsh engines --json` 核对目标 DSH 的 Node.js 要求。
 
 | DSH | 可用的 Node.js |
 | --- | --- |
@@ -184,7 +188,7 @@ npx "file:$pkg" setup --tarball "$pkg"
 dsh huohuo
 ```
 
-若要测试已有独立火火的升级，请在打包命令末尾追加高于已安装版本的测试版本号。默认打包版本号来自源码模板。停止火火后，把上面的 `npx` 安装步骤换成 `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`，更新成功后再启动。
+若要测试已有 `huohuo` 独立 Profile 的升级，请在打包命令末尾追加高于已安装版本的测试版本号。默认打包版本号来自源码模板。停止火火后，把上面的 `npx` 安装步骤换成 `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`，更新成功后再启动。
 
 - 运行 `npm run test:dsh-matrix` 自动验证多个 DSH 版本的首次和重复安装。加 `-- --full` 可验证浏览器、受控研究和重启。环境准备与自选版本见[开发指引](docs/开发指引.md#dsh-版本兼容验证)。
 - npm 预览版打包与发布见[GitHub Actions 手动发布说明](docs/单插件代码交付与生态发布准备.md#github-actions-手动发布-npm-预览版)。
