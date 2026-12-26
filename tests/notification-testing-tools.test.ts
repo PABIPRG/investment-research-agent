@@ -5,6 +5,39 @@ import {createNotificationBridge} from '../product/ui/notification-bridge.js'
 const exec={agent:{session:{id:'trusted-chat'}},callId:'test-call',signal:new AbortController().signal} as any
 const prepared={test_id:'NTT_'+'a'.repeat(32),request_key:'server-request',channel:'wecom',target_summary:'已保存的企业微信机器人',status:'prepared',ignores_quiet_hours:true}
 const answer={answers:[{id:'business-confirm',selected:['确认执行']}]}
+test('Bark 与其他五个渠道可共存，聊天仅确认已保存的目标，不能传设备密钥',async()=>{
+ const old=globalThis.fetch,questions:string[]=[]
+ const channels=['app','wecom','serverchan','email','webpush','bark']
+ const external=Object.fromEntries(channels.slice(1).map(key=>[key,{configured:true}]))
+ const config={revision:2,enabled:true,channels,timezone:'Asia/Shanghai',quiet_hours:null,external:{...external,bark:{configured:true,device_key:'hidden-fixture',secret_saved:{device_key:true}}}}
+ const receipt={...prepared,channel:'bark',target_summary:'已保存的 Bark 设备'}
+ let body:any
+ try{
+  globalThis.fetch=async(u,init)=>{
+   if(init?.body)body=JSON.parse(String(init.body))
+   if(String(u).includes('/tests/'))return Response.json(receipt)
+   return Response.json(config)
+  }
+  const tools=createNotificationTools('http://127.0.0.1:18000','fixture',async(q)=>{questions.push(JSON.stringify(q));return answer})
+  const run=(name:string,args:any)=>tools.find(t=>t.name===name)!.execute(args,exec) as Promise<any>
+  const state=await run('read_notification_settings',{})
+  assert.equal(state.data.external.bark.configured,true)
+  assert.doesNotMatch(JSON.stringify(state),/hidden-fixture/)
+  const args={channel:'bark',expected_revision:2}
+  await assert.rejects(run('prepare_notification_test',{...args,device_key:'other'}),/未允许字段/)
+  await run('update_notification_preferences',{expected_revision:2,enabled:true,channels,timezone:config.timezone,quiet_hours:null})
+  assert.deepEqual(body.channels,channels)
+  await run('prepare_notification_test',args)
+  assert.equal(body.channel,'bark')
+  await run('send_notification_test',{test_id:receipt.test_id})
+  assert.equal(body.test_id,receipt.test_id)
+  await run('clear_notification_channel',args)
+  assert.deepEqual(body.external,{bark:{clear:true}})
+  assert.deepEqual(body.channels,channels.slice(0,-1))
+  assert.equal(questions.length,3)
+  for(const question of questions){assert.match(question,/Bark/);assert.doesNotMatch(question,/hidden-fixture/)}
+ }finally{globalThis.fetch=old}
+})
 test('浏览器设备查询脱敏且删除绑定版本与原生确认',async()=>{
  const old=globalThis.fetch;let body:any;let asks=0
  const device={id:'WPS_'+'a'.repeat(32),label:'我的浏览器',origin:'https://example.test',revision:2,status:'active',endpoint:'secret-endpoint',keys:{auth:'secret-auth'}}

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  extractBarkKey,
   extractWecomKey,
   hasNotificationChanges,
   notificationDraft,
@@ -157,6 +158,45 @@ test('最后一个渠道不能关闭，未接入持续发现不承诺自动跟�
     monitoring: { enabled: false, detail: '未接入' },
   } as unknown as MandateView
   assert.match(arrivalStatus(view).detail, /不会自动发现/)
+})
+
+test('Bark 只从官方推送网址提取设备密钥，保留其他渠道且不回填密钥', () => {
+  const draft = notificationDraft(config, 'bark')
+  const card = channelPresentations(config).find((item) => item.key === 'bark')!
+  assert.equal(card.testable, false)
+  assert.equal(card.configured, false)
+  draft.channelEnabled = true
+  assert.match(notificationIssue(config, 'bark', draft), /设备密钥/)
+  draft.external.device_key = 'https://api.day.app/example_Bark-Key/标题/正文?url=other'
+  assert.match(notificationIssue(config, 'bark', draft), /提取/)
+  assert.equal(extractBarkKey(draft.external.device_key), 'example_Bark-Key')
+  for (const value of [
+    'https://api.day.app.example.org/someKey',
+    'http://api.day.app/someKey',
+    'https://api.day.app/push',
+    'https://user@api.day.app/someKey',
+    'https://api.day.app/bad%2Fkey',
+    'someKey',
+  ]) {
+    assert.equal(extractBarkKey(value), null)
+  }
+  draft.external.device_key = 'example_Bark-Key'
+  assert.equal(notificationIssue(config, 'bark', draft), '')
+  const patch = notificationPatch(config, 'bark', draft)
+  assert.deepEqual(patch.channels, [...config.channels, 'bark'])
+  assert.deepEqual(patch.external, { bark: { device_key: 'example_Bark-Key' } })
+  const saved = {
+    ...config,
+    channels: patch.channels,
+    external: { bark: { configured: true, secret_saved: { device_key: true } } },
+  }
+  const reopened = notificationDraft(saved, 'bark')
+  assert.equal(reopened.external.device_key, '')
+  assert.equal(notificationIssue(saved, 'bark', reopened), '')
+  assert.equal(hasNotificationChanges(saved, 'bark', reopened), false)
+  assert.ok(channelPresentations(saved).find((item) => item.key === 'bark')?.testable)
+  reopened.external = { clear: true }
+  assert.deepEqual(notificationPatch(saved, 'bark', reopened).channels, config.channels)
 })
 
 test('通知渠道卡片投影与配置前端校验符合后端契约', () => {

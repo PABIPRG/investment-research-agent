@@ -2,6 +2,7 @@
 import json, math, socket, sys, threading, time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from huohuo.notifications.configuration import FIELDS
 from huohuo.server import Service
 from huohuo.research import snapshot
 from huohuo.market.calendar import SOURCE_URL
@@ -52,7 +53,7 @@ with Service(config,researcher=fixture) as service:
     service.repo.clock=clock;service.strategies.clock=clock
     plugin_calendar(service,calendar,control)
     service.mandates.entities.directory=lambda:dict(status='ok',rows=[dict(code='600519',name='贵州茅台')],source=dict(provider='synthetic:phase4'))
-    service.mandates.notifications.adapters={'wecom':Transport(),'serverchan':Transport(),'email':Transport()}
+    service.mandates.notifications.adapters={channel:Transport() for channel in FIELDS}
     service.strategies.history=history
     service.strategies.event_source=lambda securities:[dict(id='phase4-news-'+str(int(clock())//86400),source='synthetic:phase4',observed_at=clock(),title='合成阶段四策略事件',summary='明确合成来源，只验证候选暂存',securities=securities,evidence_ref='synthetic:phase4-news')]
     sources.DISCOVERY_INTERVAL['quote_snapshot']=1

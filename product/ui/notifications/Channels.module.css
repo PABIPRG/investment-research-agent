@@ -40,6 +40,23 @@
   margin-right: 4px;
   color: var(--hh-muted);
 }
+.statusLight {
+  box-sizing: border-box;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 3px 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  color: color-mix(in srgb, var(--dsw-static-green-500) 82%, var(--hh-ink));
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
+}
+.statusLight[data-light='paused'] {
+  border: 2px solid currentColor;
+  background: transparent;
+  box-shadow: none;
+}
 .cardHead strong {
   font-size: 14px;
   line-height: 20px;

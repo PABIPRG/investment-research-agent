@@ -1,13 +1,13 @@
-export const channelLabels: Record<string, string> = {
-  app: '应用内',
-  webpush: '浏览器推送',
-  wecom: '企业微信',
-  serverchan: 'Server 酱',
-  email: '邮件',
-}
+import { pushForms } from './push-forms.js'
+export { channelLabels } from '../../notification-channels.js'
+
 export const fields: Record<string, Record<string, string>> = {
-  wecom: { key: '机器人密钥' },
-  serverchan: { sendkey: 'SendKey' },
+  ...Object.fromEntries(
+    Object.entries(pushForms).map(([channel, form]) => [
+      channel,
+      Object.fromEntries(form.fields.map(({ name, label }) => [name, label])),
+    ]),
+  ),
   email: {
     host: 'SMTP 主机',
     port: 'SMTP 端口',
@@ -18,7 +18,10 @@ export const fields: Record<string, Record<string, string>> = {
     destination: '收件邮箱',
   },
 }
-export const secretFields = ['key', 'sendkey', 'password']
+export const secretFields = new Set([
+  ...Object.values(pushForms).flatMap((form) => form.fields.map((field) => field.name)),
+  'password',
+])
 export type Config = {
   revision: number
   enabled: boolean

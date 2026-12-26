@@ -16,11 +16,13 @@ class DeliveryError(RuntimeError):
         retryable: bool,
         outcome_uncertain: bool,
         message: str | None = None,
+        retry_after: int = 0,
     ):
         super().__init__(message or code)
         self.code = code
         self.retryable = retryable
         self.outcome_uncertain = outcome_uncertain
+        self.retry_after = retry_after
 
 
 class DeliverySuppressed(RuntimeError):

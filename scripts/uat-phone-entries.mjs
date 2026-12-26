@@ -140,7 +140,10 @@ async function settings() {
 
 async function reminders() {
   await visit('提醒方式')
-  for (const name of ['应用内', '浏览器推送', '企业微信', 'Server 酱', '邮件']) {
+  for (const name of [
+    '应用内', '浏览器推送', '邮件', 'Server 酱', 'Bark', 'WxPusher', 'PushPlus', 'Pushover',
+    '企业微信', '飞书', 'Telegram Bot', '钉钉', '通用 Webhook', 'ntfy', 'Gotify',
+  ]) {
     await button('配置' + name).tap()
     await dialog.waitFor()
     await fit(dialog.locator('[data-detail-body]'), name)

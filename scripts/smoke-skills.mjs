@@ -11,7 +11,10 @@ import {workerLoop} from '../lib/distribution/worker.js'
 import {resolvePython} from '../runtime/python.mjs'
 import {prepareMigrationStrategyProfile} from './migration-strategy-profile.mjs'
 const root=fileURLToPath(new URL('../',import.meta.url)),out=resolve(process.env.HUOHUO_SMOKE_OUT??join(root,'artifacts/skills-smoke'))
-const business=process.argv.includes('--business'),migration=process.argv.includes('--migration')
+const channelsUat=process.argv.includes('--channels-uat')
+const notificationUat=channelsUat||process.argv.includes('--bark-uat')
+if(notificationUat&&(process.argv.length!==3||process.env.HUOHUO_SMOKE_REUSE))throw Error('提醒渠道验收须使用全新独立的合成渠道实例')
+const business=notificationUat||process.argv.includes('--business'),migration=process.argv.includes('--migration')
 const nativeFilesUat=process.argv.includes('--native-files-uat')
 const deliverablesUat=process.argv.includes('--deliverables-uat')||nativeFilesUat
 const deliverables=process.argv.includes('--deliverables')||deliverablesUat
@@ -45,7 +48,7 @@ const stockList=lifecycle||composable||process.argv.includes('--stock-list')
 if((lifecycle||composable)&&(sources||deliverables||security||strategyMode||business||lifecycle&&composable))throw Error('联合验收需要独立实例')
 const renameUat=process.argv.includes('--session-rename-uat')
 const mandateCreate=process.argv.includes('--mandate-create-uat')
-const exitOnInputClose=mandateCreate||intraday||feedbackUat||strategyChat
+const exitOnInputClose=mandateCreate||intraday||feedbackUat||strategyChat||notificationUat
 const entityConfirmation=sources||stockList||process.argv.includes('--entity-confirmation')||renameUat||mandateCreate
 if(entityConfirmation&&!exitOnInputClose&&!renameUat&&!process.argv.includes('--serve'))throw Error('实体确认验收需要 --serve')
 if(evidence&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
@@ -55,7 +58,7 @@ if(activity&&!process.argv.includes('--serve'))throw Error('动态页验收需�
 if(deliverables&&!deliverablesUat&&!process.argv.includes('--serve'))throw Error('成果交付回放需要 --serve')
 if(migration&&!process.argv.includes('--serve'))throw Error('迁移组合验收需要 --serve')
 const chatBundleName=process.env.HUOHUO_SMOKE_ISOLATED_BUNDLE==='1'?'@huohuo/chat-bundle-uat-'+Number(process.env.HUOHUO_SMOKE_WEB_PORT):strategyMode&&process.env.HUOHUO_SMOKE_WEB_PORT?'@huohuo/chat-bundle-strategy-'+Number(process.env.HUOHUO_SMOKE_WEB_PORT):background?'@huohuo/chat-bundle-security-background':strategy?'@huohuo/chat-bundle-security-strategy':investment?'@huohuo/chat-bundle-security-investment':security?'@huohuo/chat-bundle-security':failures?'@huohuo/chat-bundle-failures':evidence?'@huohuo/chat-bundle-evidence':migration?'@huohuo/chat-bundle-migration':deliverables?'@huohuo/chat-bundle-deliverables':'@huohuo/chat-bundle'
-if(business&&!process.argv.includes('--serve'))throw Error('业务交互回放必须 --serve，由真实用户交互确认')
+if(business&&!notificationUat&&!process.argv.includes('--serve'))throw Error('业务交互回放必须 --serve，由真实用户交互确认')
 const keep=process.argv.includes('--serve')||strategyKit||exitOnInputClose||deliverablesUat||renameUat,port=Number(process.env.HUOHUO_SMOKE_PORT??18810),webPort=Number(process.env.HUOHUO_SMOKE_WEB_PORT??18811)
 assert.notEqual(port,webPort)
 await mkdir(out,{recursive:true});await checkChatPort(port);await checkChatPort(webPort)
@@ -99,7 +102,7 @@ const isolatedWorkspace=`- id: workspace-controller\n  config:\n    documentsDir
 await writeFile(join(chatProfile,'cordis.patch.yml'),disabled+isolatedWorkspace+`- id: agent-default-model\n  config:\n    provider: huohuo-skills-fixture\n    model: controlled\n- insert:\n    - id: controlled-chat-model\n      name: '${join(root,sources?'lib/tests/source-connections-model.js':strategyChat?'lib/tests/strategy-chat-model.js':stockList?'lib/tests/stock-list-model.js':entityConfirmation?'lib/tests/entity-confirmation-model.js':strategy?'lib/tests/security-strategy-model.js':investment?'lib/tests/security-investment-model.js':security?'lib/tests/security-loop-model.js':failures?'lib/tests/failure-model.js':evidence?'lib/tests/evidence-model.js':deliverables?'lib/tests/deliverables-model.js':business?'lib/tests/business-model.js':'lib/tests/progressive-model.js')}'\n${exitOnEof}${keep?'':`    - id: controlled-audit\n      name: '${join(root,'lib/tests/progressive-runtime-audit.js')}'\n`}`)
 if(migration)await prepareMigrationStrategyProfile(root,config)
 const proof=join(instance,'proof.jsonl'),report=join(instance,'report.json')
-const env={...(nativeFilesUat?{HUOHUO_NATIVE_FIXTURE:instance}:{}),...(mandateCreate?{HUOHUO_INDEX_UAT:'1'}:{}),PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report,...(lifecycle?{HUOHUO_LIFECYCLE:'1'}:{})}
+const env={...(channelsUat?{HUOHUO_CHANNELS_UAT:'1'}:{}),...(nativeFilesUat?{HUOHUO_NATIVE_FIXTURE:instance}:{}),...(mandateCreate?{HUOHUO_INDEX_UAT:'1'}:{}),PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report,...(lifecycle?{HUOHUO_LIFECYCLE:'1'}:{})}
 await mkdir(env.TMPDIR,{recursive:true});await mkdir(env.HOME,{recursive:true})
 // workerLoop 在本进程装配 DSH；组合回放同样必须使用隔离 HOME 和无密钥环境。
 if(migration){
@@ -111,14 +114,14 @@ async function stop(p){if(!p||p.exitCode!==null||p.signalCode!==null)return;cons
 async function cleanup(){if(closing)return;closing=true;controller.abort();await worker?.catch(()=>{});await stop(web);await stop(api);await writeFile(join(out,'runtime-stopped.json'),JSON.stringify({stopped_at:new Date().toISOString(),ports:[port,webPort]}));await writeFile(join(out,'runtime.log'),webLog);await writeFile(join(out,'api.log'),apiLog)}
 const interrupted=()=>{void cleanup().then(()=>process.exit(130))};process.on('SIGTERM',interrupted);process.on('SIGINT',interrupted)
 try{
- api=spawn(config.python,[join(root,intraday?'tests/intraday_ui_server.py':sources?'tests/source-connections-ui-server.py':stockList?'tests/stock-list-ui-server.py':entityConfirmation?'tests/entity-confirmation-ui-server.py':security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':migration?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json'),...(legacyLayout?['--legacy-layout']:revisions?['--revision-impact']:watchSources?['--watch-sources']:feedbackUat?['--agreements','--feedback']:agreements?['--agreements']:composable?['--composable']:lifecycle?['--lifecycle',...(process.argv.includes('--missing-filings')?['--missing-filings']:[])]:[])],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra),...(process.argv.includes('--dsh-controls')?{HUOHUO_CONTROL_FORMS:'1'}:{})}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
+ api=spawn(config.python,[join(root,intraday?'tests/intraday_ui_server.py':sources?'tests/source-connections-ui-server.py':stockList?'tests/stock-list-ui-server.py':entityConfirmation?'tests/entity-confirmation-ui-server.py':security?'tests/security-loop-ui-server.py':strategySignalMode?'tests/strategy_signal_ui_server.py':strategyMode?'tests/strategy_ui_server.py':failures?'tests/failure_ui_server.py':evidence?'tests/evidence-ui-server.py':activity?'tests/activity_ui_server.py':deliverables?'tests/deliverables-ui-server.py':(migration||notificationUat)?'tests/migration_ui_server.py':'tests/night_research_server.py'),join(instance,'instance.json'),...(legacyLayout?['--legacy-layout']:revisions?['--revision-impact']:watchSources?['--watch-sources']:feedbackUat?['--agreements','--feedback']:agreements?['--agreements']:composable?['--composable']:lifecycle?['--lifecycle',...(process.argv.includes('--missing-filings')?['--missing-filings']:[])]:[])],{cwd:root,env:{...env,...(investment?{HUOHUO_SECURITY_INV:'1'}:{}),...(strategy?{HUOHUO_SECURITY_STRATEGY:'1'}:{}),...(background?{HUOHUO_SECURITY_BACKGROUND:'1'}:{}),...(activity?{HUOHUO_ACTIVITY_EXTRA:String(activityExtra),...(process.argv.includes('--dsh-controls')?{HUOHUO_CONTROL_FORMS:'1'}:{})}:{}),PYTHONPATH:join(root,'sidecar'),PYTHONDONTWRITEBYTECODE:'1'},stdio:['pipe','pipe','pipe']})
  api.stderr.on('data',d=>apiLog+=d)
  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error('API startup timed out')),15000);api.stdout.once('data',()=>{clearTimeout(t);res()});api.once('exit',()=>{clearTimeout(t);rej(Error(apiLog))});api.once('error',rej)})
  if(background){
   const {strategyLoop}=await import('../lib/distribution/strategy-worker.js')
   worker=strategyLoop(config,'controlled-security-worker',controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
  }
- if(keep&&!intraday&&!entityConfirmation&&!activity&&!evidence&&!failures&&!security&&!strategyMode&&!strategySignalMode)worker=workerLoop(config,controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
+ if(keep&&!notificationUat&&!intraday&&!entityConfirmation&&!activity&&!evidence&&!failures&&!security&&!strategyMode&&!strategySignalMode)worker=workerLoop(config,controller.signal).catch(e=>{if(!controller.signal.aborted){workerError=e;controller.abort()}})
  let launchUrl
  web=spawn(process.execPath,[join(modules,'@deepseek-ai/dsh/lib/bin.js'),'--profile','huohuo-chat','--host','127.0.0.1','--port',String(webPort),'--no-open'],{cwd:config.workspace,env:{...env,HUOHUO_CHAT_API:`http://127.0.0.1:${port}`,HUOHUO_USER_TOKEN:config.user_token,HUOHUO_CHAT_WEB_ORIGIN:`http://127.0.0.1:${webPort}`},stdio:[exitOnInputClose?'pipe':'ignore','pipe','pipe']})
  for(const stream of [web.stdout,web.stderr])stream.on('data',d=>{const raw=String(d);launchUrl??=raw.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[^\s\u001b]+/)?.[0];webLog+=raw.replace(/\?token=[^\s\u001b]+/g,'?token=[redacted]')})
@@ -131,6 +134,8 @@ try{
   else if(legacyLayout)await import('./uat-strategy-layout.mjs')
   else await import('./uat-dsh-controls.mjs')
  }
+ else if(channelsUat){const {verifyChannels}=await import('./uat-push-channels.mjs');await verifyChannels(out)}
+ else if(notificationUat){const {verifyBark}=await import('./uat-bark.mjs');await verifyBark(out)}
  else if(feedbackUat){const {verifyConversationFeedback}=await import('./uat-conversation-feedback.mjs');await verifyConversationFeedback(out)}
  else if(mandateCreate){const {verifyMandateCreate}=await import('./uat-mandate-create.mjs');await verifyMandateCreate(out)}
  else if(strategyChat){const {verifyStrategyChat}=await import('./uat-strategy-chat.mjs');await verifyStrategyChat(out)}

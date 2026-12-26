@@ -1,10 +1,20 @@
 """新版通知配置所有者；秘密不返回 UI、不进入审计正文。"""
 import re
 from ..contracts import Invalid
+from .push.settings import PROVIDERS, validate_change
 
-CHANNELS={'app':'应用内','wecom':'企业微信','serverchan':'Server 酱','email':'邮件','webpush':'浏览器推送'}
-FIELDS={'wecom':('key',),'serverchan':('sendkey',),'email':('host','port','security','username','password','sender','destination')}
-SECRETS={'key','sendkey','password'}
+CHANNELS = {
+    'app': '应用内', 'wecom': '企业微信', 'serverchan': 'Server 酱',
+    'bark': 'Bark', 'email': '邮件', 'webpush': '浏览器推送',
+    **{key: provider.name for key, provider in PROVIDERS.items()},
+}
+PUSH_KEYS = {'wecom': 'key', 'serverchan': 'sendkey', 'bark': 'device_key'}
+FIELDS = {
+    **{channel: (key,) for channel, key in PUSH_KEYS.items()},
+    **{key: provider.required + provider.optional for key, provider in PROVIDERS.items()},
+    'email': ('host', 'port', 'security', 'username', 'password', 'sender', 'destination'),
+}
+SECRETS = {'password'} | {name for channel, fields in FIELDS.items() if channel != 'email' for name in fields}
 EMAIL_SECURITIES={'auto','ssl','starttls'}
 
 def validate_channels(value):
@@ -14,16 +24,24 @@ def validate_channels(value):
 
 def configured(channel,config):
     if channel=='webpush':return config.get('configured') is True
-    required={'wecom':['key'],'serverchan':['sendkey'],'email':['host','port','sender','destination']}[channel]
-    return all(config.get(k) for k in required) and (channel!='email' or not config.get('username') or bool(config.get('password')))
+    if channel in PUSH_KEYS:
+        return bool(config.get(PUSH_KEYS[channel]))
+    if channel in PROVIDERS:
+        return PROVIDERS[channel].configured(config)
+    return (channel == 'email' and all(config.get(k) for k in ('host', 'port', 'sender', 'destination'))
+            and (not config.get('username') or bool(config.get('password'))))
 
 def public_config(channel,config):
-    return {**{k:v for k,v in config.items() if k not in SECRETS},'configured':configured(channel,config),'secret_saved':{k:bool(config.get(k)) for k in FIELDS[channel] if k in SECRETS}}
+    return {
+        **{k: config[k] for k in FIELDS[channel] if k in config and k not in SECRETS},
+        'configured': configured(channel, config),
+        'secret_saved': {k: bool(config.get(k)) for k in FIELDS[channel] if k in SECRETS},
+    }
 
 def merge_config(channel,old,patch):
     if not isinstance(patch,dict) or set(patch)-set(FIELDS[channel])-{'clear'}:raise Invalid('渠道配置字段无效')
     if 'clear' in patch:
-        if patch!={'clear':True}:raise Invalid('清除配置不能同时填写新值')
+        if patch['clear'] is not True or len(patch) != 1:raise Invalid('清除配置不能同时填写新值')
         return {}
     result=dict(old)
     for k,v in patch.items():
@@ -34,8 +52,10 @@ def merge_config(channel,old,patch):
         elif not isinstance(v,str) or len(v)>1000 or '\n' in v or '\r' in v:raise Invalid('渠道字段格式无效')
         if k in SECRETS and v=='':continue
         result[k]=v
-    if channel in {'wecom','serverchan'}:
-        key=result.get(FIELDS[channel][0],'')
+    if channel in PROVIDERS:
+        validate_change(channel, old, patch, result)
+    elif channel in PUSH_KEYS:
+        key=result.get(PUSH_KEYS[channel],'')
         if key and not re.fullmatch(r'[A-Za-z0-9_-]{1,256}',key):raise Invalid('请填写渠道密钥本身，不要填写完整网址')
     else:
         result={'host':'','port':587,'security':'auto','username':'','password':'','sender':'','destination':'',**result}

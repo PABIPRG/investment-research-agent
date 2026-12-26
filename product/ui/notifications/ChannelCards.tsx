@@ -1,7 +1,9 @@
 import { StatusTag } from '../shared/StatusTag.js'
+import { useState } from 'react'
+import page from '../shared/Page.module.css'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './Channels.module.css'
-import { channelPresentations } from './channel-presentation.js'
+import { channelGroups, channelPresentations } from './channel-presentation.js'
 import type { ChannelKey, EditSection } from './editor-model.js'
 import type { Config } from './model.js'
 
@@ -25,18 +27,40 @@ function ChannelIcon({ channel }: { channel: ChannelKey }) {
       </svg>
     )
   }
-  if (channel === 'wecom') {
+  if (channel === 'bark' || channel === 'wxpusher' || channel === 'pushover') {
+    return (
+      <svg {...common}>
+        <rect x="5" y="2" width="14" height="20" rx="3" />
+        <path d="M10 18h4" />
+      </svg>
+    )
+  }
+  if (
+    channel === 'wecom' ||
+    channel === 'feishu' ||
+    channel === 'dingtalk' ||
+    channel === 'pushplus'
+  ) {
     return (
       <svg {...common}>
         <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
       </svg>
     )
   }
-  if (channel === 'serverchan') {
+  if (channel === 'serverchan' || channel === 'telegram') {
     return (
       <svg {...common}>
         <path d="M22 2 11 13" />
         <path d="m22 2-7 20-4-9-9-4 20-7z" />
+      </svg>
+    )
+  }
+  if (channel === 'gotify' || channel === 'ntfy' || channel === 'webhook') {
+    return (
+      <svg {...common}>
+        <rect x="3" y="3" width="18" height="7" rx="2" />
+        <rect x="3" y="14" width="18" height="7" rx="2" />
+        <path d="M7 6.5h.5M7 17.5h.5" />
       </svg>
     )
   }
@@ -59,18 +83,43 @@ export function ChannelCards({
   onConfigure: (section: EditSection) => void
   onTest: (channel: ChannelKey) => void
 }) {
-  const items = channelPresentations(config)
+  const [filter, setFilter] = useState('全部')
+  const channels = channelPresentations(config)
+  const groups = ['全部', '已启用', ...channelGroups]
+  const items = channels.filter(
+    (item) => filter === '全部' || (filter === '已启用' ? item.enabled : item.group === filter),
+  )
   return (
     <div className={css.channelGrid}>
+      <div className={page.chips} role="group" aria-label="筛选提醒渠道">
+        {groups.map((group) => (
+          <button
+            type="button"
+            key={group}
+            aria-pressed={filter === group}
+            onClick={() => setFilter(group)}
+          >
+            {group}
+          </button>
+        ))}
+      </div>
       {items.map((item) => (
         <article
           key={item.key}
           className={css.channelCard}
           aria-label={item.label}
-          data-active={item.enabled && item.configured ? 'true' : undefined}
+          data-active={item.tone === 'active' ? 'true' : undefined}
         >
           <div className={css.cardHead}>
-            <ChannelIcon channel={item.key} />
+            {item.tone === 'active' ? (
+              <span
+                className={css.statusLight}
+                data-light={config.enabled ? 'on' : 'paused'}
+                aria-hidden="true"
+              />
+            ) : (
+              <ChannelIcon channel={item.key} />
+            )}
             <strong>{item.label}</strong>
             <span className={css.kindTag}>{item.kindLabel}</span>
             <StatusTag tone={item.tone}>{item.statusLabel}</StatusTag>

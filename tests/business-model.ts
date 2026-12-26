@@ -61,6 +61,7 @@ export function apply(ctx:Context){
      B08:['open_product_view'],
      B06:['huohuo-notifications','read_notification_settings','list_notification_deliveries','open_product_view'],
     }
+    if(process.env.HUOHUO_CHANNELS_UAT==='1')seq.B18=['huohuo-notifications','read_notification_settings','prepare_notification_test','send_notification_test','read_notification_tests']
     const sequence=seq[id];assert.ok(sequence)
     const results=options.messages.slice(start+1).filter(m=>m.role==='tool'),step=results.length
     const result=(tool:string):any=>{try{return JSON.parse(results[sequence.indexOf(tool)]?.content.filter(b=>b.type==='text').map(b=>b.text).join('')||'null')}catch{return null}}
@@ -101,6 +102,8 @@ export function apply(ctx:Context){
      if(action==='create_mandate'){const c=result('confirm_research_entities').confirmations[0];args={confirmation_id:c.confirmation_id,goal:'合成验收集合与提醒',scope:{entity_id:c.execution_entity_id,exchange:c.exchange,operation:'financial_summary',period:'20260630',metric:'营业总收入',basis:'source_abstract'},contact_note:'仅应用内，不发送外部通知'}}
      if(action==='create_mandate'&&id==='B09'){const c=result('confirm_research_entities').confirmations[0];args={confirmation_id:c.confirmation_id,goal:'合成验收：报价从90变为110时按条件联系',scope:{entity_id:c.execution_entity_id,exchange:c.exchange,operation:'market_quote'},contact_note:'仅应用内，不发送外部通知',contact_rule:{mode:'condition',condition:{type:'numeric',metric:'price',operator:'>=',threshold:100},notify_on:'transition',cooldown_minutes:0}}}
      if(action==='update_notification_preferences'){const c=result('read_notification_settings').data;args={expected_revision:c.revision,enabled:false,channels:['app'],timezone:'Asia/Shanghai',quiet_hours:{start:'22:00',end:'08:00'}}}
+     if(action==='prepare_notification_test')args={channel:'telegram',expected_revision:result('read_notification_settings').data.revision}
+     if(action==='send_notification_test')args={test_id:result('prepare_notification_test').data.test_id}
      if(action==='read_investment_collection')args={collection:'holdings'}
      if(action==='bind_mandate_investment_collection'){const m=result('list_mandates').data.items[0],c=result('read_investment_collection').data;args={mandate_id:m.mandate.mandate_id,collection:'holdings',mode:'fixed',expected_revision:m.mandate.current_revision,expected_generation:m.generation,expected_fact_version:c.fact_version}}
      if(action==='manage_mandate'){const m=result('list_mandates').data.items[0];args={mandate_id:m.mandate.mandate_id,action:'revise',expected_revision:m.mandate.current_revision,expected_generation:m.generation,definition:{goal:m.revision.goal,scope:m.revision.scope,contact_note:'每日北京时间09点应用内提醒；合成验收',reminder_time:'09:00',contact_channels:['app']}}}
@@ -108,6 +111,12 @@ export function apply(ctx:Context){
      const commit=result('commit_investment_change')||result('update_notification_preferences')||result('bind_mandate_investment_collection')||result('manage_mandate')||result('create_mandate')
      text=`${id} 合成回放完成。`+(id==='B10'||id==='B11'?'已核对风险偏好工具与投资档案回执。':commit?.saved===false?'你取消了本次操作，未保存。':commit?.ok?'业务服务已返回保存回执。':commit?'操作未完成，请核对工具错误。':id==='B08'?'入口已准备，请点击打开。':'已读取脱敏配置及真实投递列表。')
      if(id==='B17')text='B17 长文本验收完成：'+JSON.stringify(result('ask_user_question'))
+     if(id==='B18'){
+      const receipt=result('send_notification_test').data
+      assert.equal(receipt.status,'accepted')
+      assert.ok(result('read_notification_tests').data.items.some((r:any)=>r.test_id===receipt.test_id&&r.status==='accepted'))
+      text='B18 合成测试已受理，历史回执已核对。'
+     }
      if(id==='B16')text='B16 问答样式验收完成：原生单选、多选和自由填写正常返回；没有创建委托、提醒或交易。'
      const nav=result('open_product_view');if(nav?.navigation_required)text+=nav.guidance;if(nav?.url)text+=` [${nav.label}](${nav.url})`
      if(id==='B14'){

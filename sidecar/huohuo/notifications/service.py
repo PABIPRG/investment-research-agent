@@ -542,7 +542,7 @@ class Notifications:
             if channel=='webpush':result['webpush_target']=target
             return result
 
-    def settle(self, permit, status, detail=''):
+    def settle(self, permit, status, detail='', *, retry_after=0):
         if status not in {'accepted','delivered','unknown','failed','retry'}:raise Invalid('回执状态无效')
         with self.store.transaction():
             db=self.store.repositories;now=self.core.repo.clock()
@@ -554,7 +554,8 @@ class Notifications:
             for row in rows:
                 if row['status'] not in {'in_flight','unknown','accepted'}: continue
                 outcome = 'failed' if status == 'retry' and row['attempts'] >= 3 else status
-                db.notifications.settle(outcome, detail, now+60*row['attempts'], now, row['decision_id'], row['channel'])
+                delay = max(60 * row['attempts'], retry_after)
+                db.notifications.settle(outcome, detail, now+delay, now, row['decision_id'], row['channel'])
                 db.notifications.save_receipt(row['decision_id'], row['permit_id'], outcome, detail, now, row['channel'])
 
     def sync_research_channels(self):
@@ -594,5 +595,6 @@ class Notifications:
                     self.settle(permit,status,detail)
                 except DeliverySuppressed:self.settle(permit,'failed','渠道未配置或未获授权')
                 except DeliveryError as exc:
-                    self.settle(permit,'unknown' if exc.outcome_uncertain else 'retry' if exc.retryable else 'failed',exc.code)
+                    self.settle(permit,'unknown' if exc.outcome_uncertain else 'retry' if exc.retryable else 'failed',
+                                exc.code, retry_after=exc.retry_after)
                 except Exception:self.settle(permit,'unknown','渠道结果未知，需对账，禁止盲重发')
