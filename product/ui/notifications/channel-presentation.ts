@@ -1,9 +1,11 @@
-import type { ChannelKey } from './editor-model.js'
+import { channelKeys, type ChannelKey } from '../../notification-channels.js'
+import { pushForms } from './push-forms.js'
 import { securityBadgeLabel } from './email-presets.js'
-import type { Config } from './model.js'
+import { channelLabels, type Config } from './model.js'
 
 export type ChannelPresentation = {
   key: ChannelKey
+  group: string
   label: string
   kindLabel: string
   description: string
@@ -17,37 +19,26 @@ export type ChannelPresentation = {
   testDisabledReason?: string
 }
 
-const CHANNEL_META: Record<ChannelKey, { label: string; kindLabel: string; description: string }> =
-  {
-    app: {
-      label: '应用内',
-      kindLabel: '内置',
-      description: '实时弹窗提醒，支持一键回访委托与证据',
-    },
-    webpush: {
-      label: '浏览器推送',
-      kindLabel: 'Web Push',
-      description: '关闭页面后仍可接收，点击查看对应事项',
-    },
-    wecom: {
-      label: '企业微信',
-      kindLabel: '群机器人',
-      description: '通过企业微信群机器人 Webhook 发送推送',
-    },
-    serverchan: {
-      label: 'Server 酱',
-      kindLabel: '微信推送',
-      description: '通过 Server 酱将提醒转发至个人微信',
-    },
-    email: {
-      label: '邮件',
-      kindLabel: 'SMTP',
-      description: '对话提问和确认等待 5 分钟，仍未处理时按对话合并发信',
-    },
-  }
+const CHANNEL_META = {
+  app: { group: '常规', kindLabel: '内置', description: '实时弹窗提醒，支持一键回访委托与证据' },
+  webpush: {
+    group: '常规',
+    kindLabel: 'Web Push',
+    description: '关闭页面后仍可接收，点击查看对应事项',
+  },
+  email: {
+    group: '常规',
+    kindLabel: 'SMTP',
+    description: '对话提问和确认等待 5 分钟，仍未处理时按对话合并发信',
+  },
+  ...pushForms,
+}
+
+// 筛选项沿用目录顺序，不随用户启停渠道而换位。
+export const channelGroups = [...new Set(channelKeys.map((key) => CHANNEL_META[key].group))]
 
 export function channelPresentations(config: Config): ChannelPresentation[] {
-  return (Object.keys(CHANNEL_META) as ChannelKey[]).map((key) => {
+  const rows = channelKeys.map((key) => {
     const meta = CHANNEL_META[key]
     const enabled = config.channels.includes(key)
     const ext = config.external[key]
@@ -71,6 +62,10 @@ export function channelPresentations(config: Config): ChannelPresentation[] {
       summary = ext?.secret_saved?.key ? '机器人密钥已保存' : '尚未配置机器人密钥'
     } else if (key === 'serverchan') {
       summary = ext?.secret_saved?.sendkey ? 'SendKey 已保存' : '尚未配置 SendKey'
+    } else if (key === 'bark') {
+      summary = ext?.secret_saved?.device_key ? '设备密钥已保存' : '尚未配置设备密钥'
+    } else if (key !== 'email') {
+      summary = configured ? '凭据已保存' : '尚未配置'
     } else {
       const host = typeof ext?.host === 'string' ? ext.host.trim() : ''
       const port = ext?.port
@@ -105,7 +100,8 @@ export function channelPresentations(config: Config): ChannelPresentation[] {
 
     return {
       key,
-      label: meta.label,
+      label: channelLabels[key],
+      group: meta.group,
       kindLabel: meta.kindLabel,
       description: meta.description,
       enabled,
@@ -118,4 +114,5 @@ export function channelPresentations(config: Config): ChannelPresentation[] {
       testDisabledReason,
     }
   })
+  return rows.sort((a, b) => Number(b.enabled) - Number(a.enabled))
 }

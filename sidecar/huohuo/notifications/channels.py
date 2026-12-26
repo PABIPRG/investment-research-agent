@@ -4,6 +4,9 @@ import ssl
 from email.message import EmailMessage
 from typing import Any
 from .delivery import DeliveryError, DeliverySuppressed
+from .push.bark import BarkAdapter
+from .push.providers import PushAdapter
+from .push.settings import PROVIDERS
 from .push.wecom import WeComPusher
 from .push.serverchan import ServerChanPusher
 
@@ -104,6 +107,8 @@ class EmailAdapter:
 
 
 def build_adapter(channel, config):
+    if channel in PROVIDERS: return PushAdapter(channel, config)
+    if channel == 'bark': return BarkAdapter(device_key=config.get('device_key'))
     if channel == 'wecom': return LegacyPusherAdapter(WeComPusher(key=config['key']))
     if channel == 'serverchan': return LegacyPusherAdapter(ServerChanPusher(sendkey=config['sendkey']))
     if channel == 'email':

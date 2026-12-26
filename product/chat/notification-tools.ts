@@ -1,7 +1,7 @@
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { channelLabels as labels, configurableChannels } from '../notification-channels.js'
 import {businessApi,businessTool,confirmBusiness,cancelled,requestKey,versionField,channelsField,type Ask} from './business-tools.js'
 export const notificationToolNames=['read_notification_settings','list_notification_deliveries','update_notification_preferences','clear_notification_channel','prepare_notification_test','send_notification_test','read_notification_tests','read_pending_reminders','respond_pending_reminder','list_browser_push_devices','remove_browser_push_device']
-const labels:Record<string,string>={app:'应用内',wecom:'企业微信',serverchan:'Server 酱',email:'邮件',webpush:'浏览器推送'}
 const zone=(z:string)=>z==='Asia/Shanghai'?'北京时间':z
 export function publicSettings(config:any){
  return {revision:config.revision,enabled:config.enabled,channels:config.channels,timezone:config.timezone,quiet_hours:config.quiet_hours,external_status:config.external_status,external:Object.fromEntries(Object.entries(config.external||{}).map(([k,v]:[string,any])=>[k,{configured:!!v.configured,secret_saved:v.secret_saved}]))}
@@ -51,7 +51,7 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
    return {ok:true,data:publicSettings(await api('/notifications/config',e,a))}
   },true),
   businessTool('clear_notification_channel','清除指定外部渠道的已保存凭据和目标；原生确认后执行。不可恢复，需在安全表单重新配置；不修改其它渠道。',{
-   channel:{type:'string',enum:['wecom','serverchan','email']},expected_revision:versionField
+   channel:{type:'string',enum:configurableChannels},expected_revision:versionField
   },['channel','expected_revision'],async(a,e)=>{
    const c=await api('/notifications/config',e)
    if(c.revision!==a.expected_revision)throw new Error('配置版本已变化，请刷新')
@@ -60,7 +60,7 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
    return {ok:true,data:publicSettings(await api('/notifications/config',e,{expected_revision:c.revision,enabled:c.enabled,timezone:c.timezone,quiet_hours:c.quiet_hours,channels,external:{[a.channel]:{clear:true}}}))}
   },true),
   businessTool('prepare_notification_test','用户明确要求测试提醒后，核对已配置渠道及接收目标，准备一条测试；准备不会发送。测试忽略静默，仍需总开关、渠道启用和有效配置。不接受凭据或任意目标。',{
-   channel:{type:'string',enum:['app','wecom','serverchan','email','webpush']},expected_revision:versionField,subscription_id:{type:'string',pattern:'^WPS_[a-f0-9]{32}$'}
+   channel:channelsField.items,expected_revision:versionField,subscription_id:{type:'string',pattern:'^WPS_[a-f0-9]{32}$'}
   },['channel','expected_revision'],async(a,e)=>({ok:true,data:await api('/notifications/tests/prepare',e,{...a,session_id:e.agent!.session.id,request_key:requestKey(e,'notification-test')})})),
   businessTool('send_notification_test','发送已准备的一条固定测试提醒；本工具从服务端读取目标并发起原生确认，不要提前重复询问。忽略静默，总开关/渠道/配置仍须有效。已提交或结果未知只返回记录，不重发。',{
    test_id:{type:'string',pattern:'^NTT_[a-f0-9]{32}$'}

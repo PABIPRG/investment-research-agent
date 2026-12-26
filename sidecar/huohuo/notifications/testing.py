@@ -5,10 +5,24 @@ from ..execution import Conflict, Missing, digest
 from .configuration import CHANNELS, configured
 from .channels import build_adapter
 from .delivery import DeliveryError, DeliverySuppressed
+from .push.settings import PROVIDERS
 
 TITLE='火火 · 测试提醒'
 CONTENT='这是一条测试提醒，用于核对通知渠道。'
 SAFE_ERROR_DETAILS={
+    'push_connect_failed':'连接服务失败，请检查服务地址和网络后再试',
+    'push_tls_failed':'无法验证推送服务的 HTTPS 连接，请检查地址和证书',
+    'push_unsafe_target':'服务地址未通过公网 HTTPS 检查，未发送测试',
+    'push_rejected':'推送请求被拒绝，请核对接收目标、令牌和权限',
+    'push_limited':'推送服务已限流，请稍后再试',
+    'bot_rejected':'机器人拒绝了请求，请核对群地址、签名密钥、关键词和 IP 限制',
+    'bot_busy':'机器人服务繁忙，请稍后再试',
+    'pushover_quota':'Pushover 配额已用尽，请核对应用额度',
+    'pushplus_quota':'PushPlus 限制了发送，请在平台核对额度和账号状态',
+    'pushplus_identity':'请先在 PushPlus 完成发送账号的实名认证',
+    'bark_rejected':'Bark 拒绝了测试请求，请核对 api.day.app 对应的设备密钥（Device Key）',
+    'bark_rate_limited':'Bark 请求过于频繁，请稍后再试',
+    'bark_connect_timeout':'连接 Bark 超时，请检查网络后再试',
     'smtp_auth_failed':'SMTP 认证失败，请核对用户名与邮箱授权码或密码',
     'smtp_tls_failed':'SMTP 加密握手失败，请核对端口与加密方式（465 通常用 SSL，587 用 STARTTLS）',
     'smtp_connect_timeout':'连接 SMTP 服务器超时或被断开，请核对主机、端口与加密方式',
@@ -54,6 +68,8 @@ class NotificationTests:
     @staticmethod
     def target(channel,config):
         if channel=='app':return '当前火火网页内提示，并保存测试记录'
+        if channel in PROVIDERS:return PROVIDERS[channel].target
+        if channel=='bark':return '已保存的 Bark 设备（api.day.app）'
         if channel=='email':
             name,domain=config['destination'].rsplit('@',1)
             return name[:1]+'***@'+domain

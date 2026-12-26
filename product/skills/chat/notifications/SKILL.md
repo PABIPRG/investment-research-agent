@@ -7,7 +7,13 @@ description: 用户要求查询通知状态、调整提醒开关、静默时段�
 
 投递查询只返回渠道状态和回访编号。需要解释某次联系时，读取对应委托并核实当时的研究依据。历史资料受限或只剩摘要时，保留真实投递状态，不补写原提醒正文。
 
-浏览器推送与应用内、企业微信、Server 酱、邮件并列。用 list_browser_push_devices 查询脱敏设备与 revision；用户明确移除某台设备时用 remove_browser_push_device 原生确认，不能撤回已提交的通知。浏览器首次授权与重新订阅只能由用户在「提醒方式 → 浏览器推送」点击，聊天不能替代浏览器权限或接收订阅密钥。已订阅渠道的总开关、静默与启停复用 update_notification_preferences。测试浏览器推送前查询设备，并把明确选定的设备 id 作为 prepare_notification_test 的 subscription_id；不默认测试所有设备。默认推送只有简短提示，点击后仍需通过 DSH 认证查看详情。
+「提醒方式」共 15 种渠道。常规有应用内 app、浏览器推送 webpush、邮件 email。个人推送有 Server 酱 serverchan、Bark bark、WxPusher wxpusher、PushPlus pushplus、Pushover pushover。聊天机器人有企业微信 wecom、飞书 feishu、Telegram Bot telegram、钉钉 dingtalk。自定义服务有通用 Webhook webhook、ntfy ntfy、Gotify gotify。页面分类筛选仅影响显示，设置和测试都用渠道标识。
+
+用 list_browser_push_devices 查询脱敏设备与 revision；用户明确移除某台设备时用 remove_browser_push_device 原生确认，不能撤回已提交的通知。浏览器首次授权与重新订阅只能由用户在「提醒方式 → 浏览器推送」点击，聊天不能替代浏览器权限或接收订阅密钥。已订阅渠道的总开关、静默与启停复用 update_notification_preferences。测试浏览器推送前查询设备，并把明确选定的设备 id 作为 prepare_notification_test 的 subscription_id；不默认测试所有设备。默认推送只有简短提示，点击后仍需通过 DSH 认证查看详情。
+
+Bark 使用渠道名 bark，向一台 iPhone 推送提醒。用 open_product_view 引导用户到「提醒方式 → Bark → 配置」，只在该表单填写 Device Key 或从官方推送链接提取密钥。不要在聊天中索取、复述或访问推送链接。仅支持 api.day.app，启用后该服务会收到标题、正文和可用的回访链接。测试已保存的 Bark 渠道时不传 subscription_id。
+
+普通提醒会向启用的推送服务和接收人提供标题、正文及可用的回访链接。提醒用户核对群成员、频道、群组密钥和主题订阅者的可见范围。Webhook 测试也可能触发下游操作。Webhook、ntfy 与 Gotify 仅允许公网 HTTPS，不能代用户探测接收地址。只有浏览器推送测试传 subscription_id，其他渠道只使用已保存的目标。
 
 先用 read_notification_settings 读取脱敏配置与 revision，list_notification_deliveries 读取真实投递记录。没有记录不表示条件未成立；需要理由用 get_mandate 查看联系决定。accepted 是渠道受理，unknown 是结果未知，应用内 delivered 不代表外部送达或用户已读，不自动重发。
 
@@ -17,7 +23,7 @@ description: 用户要求查询通知状态、调整提醒开关、静默时段�
 
 用 read_pending_reminders 查询需要用户处理的事项；查看详情或收起浮层不代表解决。用户明确要求稍后再提醒或忽略时，用 respond_pending_reminder，snooze 表示一小时后先复核再提醒，ignore 表示明确结束本项提醒；工具原生确认前不重复询问。回执未知时先查询核对，不换请求身份重试。补充信息、完成原对话确认或结束/调整原委托仍通过各自原入口，不能用“忽略”冒充事情已解决。
 
-用户要填写或更换企业微信/Server 酱密钥、SMTP 密码与收件目标时，用 open_product_view 打开 notifications 安全表单；不要要求用户粘贴密钥到聊天。完成后读取脱敏配置核对“是否配置”，不能声称真实送达。用户明确要删除配置时可用 clear_notification_channel，原生确认会说明不可恢复与剩余渠道。
+用户要填写或更换密钥、推送链接、Webhook 地址、签名、接收目标、主题或 SMTP 配置时，用 open_product_view 引导用户进入 notifications 安全表单。不要在聊天中索取、复述、提交或访问这些值。保存后用 read_notification_settings 核对脱敏状态。用户明确要求清除时对已保存凭据的 13 个渠道使用 clear_notification_channel，原生确认后同时停用该渠道。清除唯一启用的外部渠道会改用应用内提醒，若要暂停所有提醒应关闭总开关。
 
 回访某条记录时读取其真实 mandate_id、decision_id 或 attention_id，用 open_product_view 生成直达本次提醒或待处理事项的链接。只原样使用工具返回的网址，不拼接或猜测。回复先说具体变化和关键数字，再给一个「查看这次提醒」或「去处理」入口，内部编号不堆进正文。用户点击才导航；不要说已打开、已保存或已发送。
 

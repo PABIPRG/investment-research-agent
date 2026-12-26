@@ -11,6 +11,7 @@ from ..research_partner.model_admission import rule_kind
 from ..index_quotes import POINT_DIRECTIONS, index_for, point_text
 from ..strategies.confirmation import evolution_action_label
 from .brief_conclusion import brief_message
+from .push.settings import PROVIDERS
 
 
 def text(value, limit=180):
@@ -222,13 +223,24 @@ def session_email_message(rows):
 
 def external_message(message, target, channel, origin=None):
     link = product_link(target,origin)
+    def bounded(value):
+        value = text(value, 501)
+        return value[:499].rstrip() + '…' if len(value) > 500 else value
+
+    fallback = '打开火火，在「动态」查看详情。'
+    if channel == 'bark' or channel in PROVIDERS:
+        # 按渠道上限使用原生点击入口或独立链接，受信链接过长时保留回访提示。
+        limit = {'pushover': 512, 'wxpusher': 1000}.get(channel, 2048)
+        if link and len(link) > limit:
+            link = None
+        body = bounded(message['body'])
+        return {'title': text(message['title'], 64), 'content': body if link else body + '\n\n' + fallback,
+                'return_url': link}
+
     # 防止研究文本或用户标题被当作渠道 Markdown 指令。
     def escape(value):
-        bounded = text(value, 501)
-        if len(bounded) > 500:
-            bounded = bounded[:499].rstrip() + '…'
-        return re.sub(r'([\\`*_{}\[\]()<>#])', r'\\\1', bounded)
+        return re.sub(r'([\\`*_{}\[\]()<>#])', r'\\\1', bounded(value))
     body = message['body'] if channel == 'email' else escape(message['body'])
     label = '查看待处理事项' if target.get('attention') else '查看这次提醒'
-    ending = (f'{label}：{link}' if channel == 'email' else f'[{label} →]({link})') if link else '打开火火，在「动态」查看详情。'
+    ending = (f'{label}：{link}' if channel == 'email' else f'[{label} →]({link})') if link else fallback
     return {'title': text(message['title'], 64) if channel=='email' else escape(message['title']), 'content': body + '\n\n' + ending}

@@ -5,6 +5,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 from pathlib import Path
+from huohuo.notifications.configuration import FIELDS
+from huohuo.notifications.delivery import DeliveryError
 from huohuo import server as api
 from huohuo.research_entities.security_search import search
 from huohuo.research_entities.bounded import collect
@@ -39,16 +41,19 @@ with api.Service(config) as service:
             return super().handle_request()
     service.RequestHandlerClass=ControlledReads
     class SyntheticNotificationAdapter:
+        def __init__(self, channel):
+            self.channel = channel
         def send(self,job):
             control=Path(config['workspace'])/'notification-test-control.json'
             try:mode=json.loads(control.read_text())
             except (FileNotFoundError,ValueError):mode={}
             with (Path(config['workspace'])/'notification-transport-proof.jsonl').open('a') as proof:
-                proof.write(json.dumps({'synthetic':True,'title':job['title'],'content':job['content']},ensure_ascii=False)+'\n')
+                proof.write(json.dumps({'synthetic':True,'channel':self.channel,'title':job['title'],'content':job['content']},ensure_ascii=False)+'\n')
             if mode.get('delay'):time.sleep(min(3,float(mode['delay'])))
+            if mode.get('reject'):raise DeliveryError('push_rejected',retryable=False,outcome_uncertain=False)
             if mode.get('unknown'):raise RuntimeError('synthetic transport uncertainty')
             return None
-    service.mandates.notifications.adapters={c:SyntheticNotificationAdapter() for c in ('wecom','serverchan','email')}
+    service.mandates.notifications.adapters={c:SyntheticNotificationAdapter(c) for c in FIELDS}
     service.mandates.entities.directory = lambda: {'status': 'ok', 'rows': rows, 'source': {'provider': '明确合成目录'}}
     service.market.provider = market.query
     service.strategies.history = history

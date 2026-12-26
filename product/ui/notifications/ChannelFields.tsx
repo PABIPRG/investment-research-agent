@@ -5,12 +5,14 @@ import { FieldGroup } from '../shared/FieldGroup.js'
 import notifyCss from './Editor.module.css'
 import { EmailFields } from './EmailFields.js'
 import {
+  extractBarkKey,
   extractWecomKey,
   notificationDraft,
   type ChannelKey,
   type NotificationDraft,
 } from './editor-model.js'
 import { channelLabels, type Config } from './model.js'
+import { pushForm } from './push-forms.js'
 
 function SecretInput({
   id,
@@ -34,7 +36,10 @@ function SecretInput({
         id={id}
         type={visible ? 'text' : 'password'}
         autoComplete="off"
-        maxLength={1000}
+        autoCapitalize="none"
+        spellCheck={false}
+        autoCorrect="off"
+        maxLength={1001}
         disabled={disabled}
         value={value}
         placeholder={saved ? '已保存，留空保持不变' : placeholder}
@@ -69,8 +74,10 @@ export function ChannelFields({
   const setExternal = (key: string, value: string | number) =>
     change({ external: { ...draft.external, [key]: value } })
 
-  const wecomRaw = section === 'wecom' ? String(draft.external.key ?? '') : ''
-  const detectedKey = section === 'wecom' ? extractWecomKey(wecomRaw) : null
+  const push = pushForm(section)
+  const value = String(draft.external[section === 'bark' ? 'device_key' : 'key'] ?? '')
+  const detectedKey =
+    section === 'wecom' ? extractWecomKey(value) : section === 'bark' ? extractBarkKey(value) : null
 
   return (
     <>
@@ -81,7 +88,7 @@ export function ChannelFields({
             ? '在火火界面内实时显示提醒，支持直接回访委托与证据。'
             : section === 'email'
               ? '有提问或确认等满 5 分钟后，火火会把同一对话中仍待处理的事项合并成一封邮件。委托提醒按原计划发送。'
-              : '启用后按全局提醒设置同步发送；新增启用可对当前待处理提醒补投一次。'
+              : '启用后，接收方能看到标题、正文和可用的回访链接。仍待处理的提醒可能补发一次。'
         }
         checked={draft.channelEnabled && !clearing}
         disabled={clearing}
@@ -94,52 +101,46 @@ export function ChannelFields({
         </p>
       )}
 
-      {section === 'wecom' && (
+      {push && (
         <FieldGroup
-          title="群机器人凭据"
-          hint="在企业微信群机器人设置中复制 Webhook 地址的 key 值。"
+          title={push.group === '聊天机器人' ? '机器人凭据与目标' : '推送凭据'}
+          hint={push.hint}
         >
-          <label htmlFor="hh-wecom-key">
-            <span className={notifyCss.fieldHead}>
-              <span className={notifyCss.fieldLabel}>机器人密钥</span>
-              {saved?.secret_saved?.key && <span className={notifyCss.savedTag}>已保存</span>}
-            </span>
-            <SecretInput
-              id="hh-wecom-key"
-              value={wecomRaw}
-              saved={!!saved?.secret_saved?.key}
-              disabled={clearing}
-              placeholder="填写 Webhook 中 key= 后的密钥"
-              onChange={(value) => setExternal('key', value)}
-            />
-          </label>
+          {push.fields.map(({ name, label, placeholder, optional }) => {
+            const id = 'hh-' + section + '-' + (push.fields.length === 1 ? 'key' : name)
+            const stored = !!saved?.secret_saved?.[name]
+            return (
+              <label htmlFor={id} key={name}>
+                <span className={notifyCss.fieldHead}>
+                  <span className={notifyCss.fieldLabel}>
+                    {label}
+                    {optional && <span className={notifyCss.optionalTag}>选填</span>}
+                  </span>
+                  {stored && <span className={notifyCss.savedTag}>已保存</span>}
+                </span>
+                <SecretInput
+                  id={id}
+                  value={String(draft.external[name] ?? '')}
+                  saved={stored}
+                  disabled={clearing}
+                  placeholder={placeholder}
+                  onChange={(value) => setExternal(name, value)}
+                />
+              </label>
+            )
+          })}
           {detectedKey && !clearing && (
             <div className={notifyCss.extractTip} role="status">
-              <span>检测到完整 Webhook 网址，只需保留 key 值。</span>
-              <button type="button" onClick={() => setExternal('key', detectedKey)}>
+              <span>
+                {section === 'bark'
+                  ? '仅保留设备密钥，忽略链接中的其他内容。'
+                  : '检测到完整 Webhook 网址，只需保留 key 值。'}
+              </span>
+              <button type="button" onClick={() => setExternal(push.fields[0].name, detectedKey)}>
                 提取密钥
               </button>
             </div>
           )}
-        </FieldGroup>
-      )}
-
-      {section === 'serverchan' && (
-        <FieldGroup title="推送凭据" hint="仅填写 SendKey 本身，无需填写完整推送网址。">
-          <label htmlFor="hh-serverchan-key">
-            <span className={notifyCss.fieldHead}>
-              <span className={notifyCss.fieldLabel}>SendKey</span>
-              {saved?.secret_saved?.sendkey && <span className={notifyCss.savedTag}>已保存</span>}
-            </span>
-            <SecretInput
-              id="hh-serverchan-key"
-              value={String(draft.external.sendkey ?? '')}
-              saved={!!saved?.secret_saved?.sendkey}
-              disabled={clearing}
-              placeholder="例如 SCT..."
-              onChange={(value) => setExternal('sendkey', value)}
-            />
-          </label>
         </FieldGroup>
       )}
 
@@ -178,7 +179,12 @@ export function ChannelFields({
                     })
               }
             />
-            <span>保存时清除本渠道已保存凭据并停用此渠道；恢复时需重新填写。</span>
+            <span>
+              保存时清除本渠道凭据并停用，恢复时需重新填写。
+              {config.channels.length === 1 &&
+                config.channels[0] === section &&
+                '清除后将改用应用内提醒。'}
+            </span>
           </label>
         </details>
       )}
