@@ -64,6 +64,10 @@ export function channelPresentations(config: Config): ChannelPresentation[] {
       summary = ext?.secret_saved?.sendkey ? 'SendKey 已保存' : '尚未配置 SendKey'
     } else if (key === 'bark') {
       summary = ext?.secret_saved?.device_key ? '设备密钥已保存' : '尚未配置设备密钥'
+      if (configured) {
+        const server = ext.server === 'custom' ? '自建服务' : '官方服务'
+        detail = server + ' · ' + (ext.encryption ? ext.encryption.toUpperCase() : '未启用推送加密')
+      }
     } else if (key !== 'email') {
       summary = configured ? '凭据已保存' : '尚未配置'
     } else {

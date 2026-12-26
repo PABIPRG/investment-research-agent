@@ -160,7 +160,7 @@ test('最后一个渠道不能关闭，未接入持续发现不承诺自动跟�
   assert.match(arrivalStatus(view).detail, /不会自动发现/)
 })
 
-test('Bark 只从官方推送网址提取设备密钥，保留其他渠道且不回填密钥', () => {
+test('Bark 默认只从官方推送网址提取设备密钥，保留其他渠道且不回填密钥', () => {
   const draft = notificationDraft(config, 'bark')
   const card = channelPresentations(config).find((item) => item.key === 'bark')!
   assert.equal(card.testable, false)
@@ -197,6 +197,96 @@ test('Bark 只从官方推送网址提取设备密钥，保留其他渠道且不
   assert.ok(channelPresentations(saved).find((item) => item.key === 'bark')?.testable)
   reopened.external = { clear: true }
   assert.deepEqual(notificationPatch(saved, 'bark', reopened).channels, config.channels)
+})
+
+test('Bark 自建链接只提取当前服务下的设备密钥，忽略消息与参数', () => {
+  const base = 'https://bark.example.org:8443/notify/'
+  assert.equal(extractBarkKey(base + 'ab-123/标题/正文?group=sample', base), 'ab-123')
+  for (const link of [
+    'https://bark.example.org/notify/other',
+    'https://bark.example.org:8443/notify-new/other',
+    'https://user@bark.example.org:8443/notify/other',
+    'https://other.example.org:8443/notify/other',
+    'https://bark.example.org:8443/other/../notify/other',
+    base + 'old/%2e%2e/other',
+    base + 'push',
+    base + 'x%2Fy',
+  ]) {
+    assert.equal(extractBarkKey(link, base), null)
+  }
+})
+
+test('Bark 自建地址、Basic 认证和加密都需完整，已存凭据不会流到其他目标', () => {
+  const draft = notificationDraft(config, 'bark')
+  draft.channelEnabled = true
+  const issue = () => notificationIssue(config, 'bark', draft)
+  Object.assign(draft.external, { server: 'custom', device_key: 'synthetic-key' })
+  for (const value of [
+    '',
+    'http://example.org',
+    'https://127.0.0.1',
+    'https://api.day.app',
+    'https://u:p@example.org',
+    'https://example.org?token=bad',
+  ]) {
+    draft.external.server_url = value
+    assert.match(issue(), /地址|官方/)
+  }
+  draft.external.server_url = 'https://bark.example.org/prefix'
+  draft.external.auth = 'basic'
+  assert.match(issue(), /用户名/)
+  draft.external.auth_username = 'user'
+  assert.match(issue(), /密码/)
+  draft.external.auth_password = 'synthetic:password'
+  draft.external.encryption = 'aes-256-gcm'
+  assert.match(issue(), /32/)
+  draft.external.encryption_key = '密'.repeat(32)
+  assert.match(issue(), /ASCII/)
+  draft.external.encryption_key = 'x'.repeat(32)
+  assert.equal(issue(), '')
+  const patch = notificationPatch(config, 'bark', draft)
+  assert.deepEqual(patch.external.bark, draft.external)
+  const saved = {
+    ...config,
+    channels: patch.channels,
+    external: {
+      bark: {
+        configured: true,
+        server: 'custom',
+        auth: 'basic',
+        encryption: 'aes-256-gcm',
+        secret_saved: {
+          device_key: true,
+          server_url: true,
+          auth_username: true,
+          auth_password: true,
+          encryption_key: true,
+        },
+      },
+    },
+  }
+  const reopened = notificationDraft(saved, 'bark')
+  for (const key of Object.keys(saved.external.bark.secret_saved))
+    assert.equal(reopened.external[key], '')
+  assert.equal(notificationIssue(saved, 'bark', reopened), '')
+  assert.equal(hasNotificationChanges(saved, 'bark', reopened), false)
+  assert.deepEqual(notificationPatch(saved, 'bark', reopened).external, { bark: {} })
+  const card = channelPresentations(saved).find((item) => item.key === 'bark')!
+  assert.match(card.detail!, /自建.*AES-256-GCM/)
+  reopened.external.server_url = 'https://other.example.org'
+  assert.match(notificationIssue(saved, 'bark', reopened), /设备密钥/)
+  reopened.external.device_key = 'other'
+  assert.match(notificationIssue(saved, 'bark', reopened), /用户名/)
+  reopened.external.auth = 'none'
+  assert.match(notificationIssue(saved, 'bark', reopened), /加密密钥/)
+  reopened.external.encryption = 'none'
+  assert.equal(notificationIssue(saved, 'bark', reopened), '')
+  assert.deepEqual(notificationPatch(saved, 'bark', reopened).external.bark, {
+    server_url: 'https://other.example.org',
+    device_key: 'other',
+    auth: 'none',
+    encryption: 'none',
+  })
 })
 
 test('通知渠道卡片投影与配置前端校验符合后端契约', () => {

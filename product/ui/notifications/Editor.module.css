@@ -171,6 +171,11 @@ label.switchCard {
   color: var(--hh-muted);
 }
 
+.footerHint[data-warning] {
+  flex: 1 1 220px;
+  color: var(--hh-warning);
+}
+
 .footerActions {
   display: flex;
   align-items: center;
@@ -179,6 +184,9 @@ label.switchCard {
 }
 
 @media (max-width: 600px) {
+  .footerHint[data-warning] {
+    flex-basis: 100%;
+  }
   .footerBar {
     align-items: stretch;
   }

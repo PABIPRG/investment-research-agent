@@ -20,7 +20,9 @@ SAFE_ERROR_DETAILS={
     'pushover_quota':'Pushover 配额已用尽，请核对应用额度',
     'pushplus_quota':'PushPlus 限制了发送，请在平台核对额度和账号状态',
     'pushplus_identity':'请先在 PushPlus 完成发送账号的实名认证',
-    'bark_rejected':'Bark 拒绝了测试请求，请核对 api.day.app 对应的设备密钥（Device Key）',
+    'bark_rejected':'Bark 拒绝了测试请求，请核对服务器地址、设备密钥和访问认证',
+    'bark_auth_failed':'Bark 访问认证失败，请核对自建服务的用户名和密码',
+    'bark_encryption_failed':'Bark 推送加密失败，未发送。请核对加密方式和密钥',
     'bark_rate_limited':'Bark 请求过于频繁，请稍后再试',
     'bark_connect_timeout':'连接 Bark 超时，请检查网络后再试',
     'smtp_auth_failed':'SMTP 认证失败，请核对用户名与邮箱授权码或密码',
@@ -69,7 +71,11 @@ class NotificationTests:
     def target(channel,config):
         if channel=='app':return '当前火火网页内提示，并保存测试记录'
         if channel in PROVIDERS:return PROVIDERS[channel].target
-        if channel=='bark':return '已保存的 Bark 设备（api.day.app）'
+        if channel=='bark':
+            target = '自建服务' if config.get('server') == 'custom' else 'api.day.app'
+            mode = config.get('encryption')
+            delivery = f'{mode.upper()} 加密' if mode else '未启用推送加密'
+            return f'已保存的 Bark 设备（{target} · {delivery}）'
         if channel=='email':
             name,domain=config['destination'].rsplit('@',1)
             return name[:1]+'***@'+domain
@@ -134,7 +140,10 @@ class NotificationTests:
                 receipt=adapter.send({'title':TITLE,'content':CONTENT,'destination':config.get('destination','configured')})
                 if receipt is not None and receipt[0] not in {'accepted','delivered'}:
                     status,detail='unknown','渠道返回未确认的结果，禁止自动重发'
-                else:status,detail='accepted','渠道已受理测试提醒，送达与已读尚未确认'
+                else:
+                    status,detail='accepted','渠道已受理测试提醒，送达与已读尚未确认'
+                    if row['channel'] == 'bark' and config.get('encryption', 'none') != 'none':
+                        detail += '。请在 iPhone 上核对解密后的测试文案。'
             except DeliverySuppressed:status,detail='failed','渠道未配置或未获授权，未完成测试发送'
             except DeliveryError as error:
                 status='unknown' if error.outcome_uncertain else 'failed'

@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 from huohuo.notifications.configuration import FIELDS
 from huohuo.notifications.delivery import DeliveryError
+from huohuo.notifications.push import bark
 from huohuo import server as api
 from huohuo.research_entities.security_search import search
 from huohuo.research_entities.bounded import collect
@@ -40,20 +41,32 @@ with api.Service(config) as service:
                         return self.reply(503,{'detail':'合成验收：暂时无法读取，请重试。'})
             return super().handle_request()
     service.RequestHandlerClass=ControlledReads
+    def capture(record):
+        control=Path(config['workspace'])/'notification-test-control.json'
+        try:mode=json.loads(control.read_text())
+        except (FileNotFoundError,ValueError):mode={}
+        with (Path(config['workspace'])/'notification-transport-proof.jsonl').open('a') as proof:
+            proof.write(json.dumps({'synthetic':True, **record}, ensure_ascii=False)+'\n')
+        if mode.get('delay'):time.sleep(min(3,float(mode['delay'])))
+        if mode.get('reject'):raise DeliveryError('push_rejected',retryable=False,outcome_uncertain=False)
+        if mode.get('unknown'):raise RuntimeError('synthetic transport uncertainty')
+        return mode
+
     class SyntheticNotificationAdapter:
         def __init__(self, channel):
             self.channel = channel
         def send(self,job):
-            control=Path(config['workspace'])/'notification-test-control.json'
-            try:mode=json.loads(control.read_text())
-            except (FileNotFoundError,ValueError):mode={}
-            with (Path(config['workspace'])/'notification-transport-proof.jsonl').open('a') as proof:
-                proof.write(json.dumps({'synthetic':True,'channel':self.channel,'title':job['title'],'content':job['content']},ensure_ascii=False)+'\n')
-            if mode.get('delay'):time.sleep(min(3,float(mode['delay'])))
-            if mode.get('reject'):raise DeliveryError('push_rejected',retryable=False,outcome_uncertain=False)
-            if mode.get('unknown'):raise RuntimeError('synthetic transport uncertainty')
-            return None
-    service.mandates.notifications.adapters={c:SyntheticNotificationAdapter(c) for c in FIELDS}
+            capture({'channel':self.channel,'title':job['title'],'content':job['content']})
+
+    # 保留真实的配置、校验和加密路径，在网络边界截断。证据不记录地址或凭据。
+    def capture_bark(settings, payload):
+        mode = capture({'channel':'bark', 'server':settings.get('server', 'official'),
+                        'auth':settings.get('auth', 'none'), 'fields':sorted(payload),
+                        **{k:payload[k] for k in ('iv', 'ciphertext') if k in payload}})
+        return (401, None, 0) if mode.get('auth_failed') else (200, {'code':200}, 0)
+
+    bark._post = capture_bark
+    service.mandates.notifications.adapters={c:SyntheticNotificationAdapter(c) for c in FIELDS if c!='bark'}
     service.mandates.entities.directory = lambda: {'status': 'ok', 'rows': rows, 'source': {'provider': '明确合成目录'}}
     service.market.provider = market.query
     service.strategies.history = history

@@ -61,6 +61,7 @@ export function NotificationEditor({
         : `${channelLabels[section]}设置`
 
   const issue = notificationIssue(config, section, draft)
+  const footerIssue = section === 'bark' && issue
   const dirty = hasNotificationChanges(config, section, draft)
   const clearing = !!draft.external.clear
 
@@ -99,13 +100,20 @@ export function NotificationEditor({
   return (
     <DetailPanel
       compact
+      stableHeight={section === 'bark'}
       title={title}
       close={() => {
         if (!busy) close()
       }}
       footer={
         <div className={notifyCss.footerBar}>
-          <span className={notifyCss.footerHint}>{footerHint}</span>
+          <span
+            className={notifyCss.footerHint}
+            role={footerIssue ? 'status' : undefined}
+            data-warning={!!footerIssue || undefined}
+          >
+            {footerIssue || footerHint}
+          </span>
           <div className={notifyCss.footerActions}>
             <button type="button" disabled={busy} onClick={close}>
               取消
@@ -140,7 +148,7 @@ export function NotificationEditor({
             {error}
           </p>
         )}
-        {issue && (
+        {issue && !footerIssue && (
           <p role="status" className={notifyCss.noticeBanner} data-tone="warn">
             {issue}
           </p>

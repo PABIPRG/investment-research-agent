@@ -1,11 +1,11 @@
 import { NotificationSwitch } from './NotificationSwitch.js'
-import { useState } from 'react'
+import { BarkFields } from './BarkFields.js'
+import { SecretField, SecretInput } from './SecretField.js'
 import css from '../Form.module.css'
 import { FieldGroup } from '../shared/FieldGroup.js'
 import notifyCss from './Editor.module.css'
 import { EmailFields } from './EmailFields.js'
 import {
-  extractBarkKey,
   extractWecomKey,
   notificationDraft,
   type ChannelKey,
@@ -13,50 +13,6 @@ import {
 } from './editor-model.js'
 import { channelLabels, type Config } from './model.js'
 import { pushForm } from './push-forms.js'
-
-function SecretInput({
-  id,
-  value,
-  saved,
-  disabled,
-  placeholder,
-  onChange,
-}: {
-  id: string
-  value: string
-  saved: boolean
-  disabled: boolean
-  placeholder: string
-  onChange: (next: string) => void
-}) {
-  const [visible, setVisible] = useState(false)
-  return (
-    <div className={notifyCss.secretWrap}>
-      <input
-        id={id}
-        type={visible ? 'text' : 'password'}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        autoCorrect="off"
-        maxLength={1001}
-        disabled={disabled}
-        value={value}
-        placeholder={saved ? '已保存，留空保持不变' : placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <button
-        type="button"
-        className={notifyCss.secretToggle}
-        disabled={disabled || !value}
-        aria-label={visible ? '隐藏输入内容' : '显示输入内容'}
-        onClick={() => setVisible((v) => !v)}
-      >
-        {visible ? '隐藏' : '显示'}
-      </button>
-    </div>
-  )
-}
 
 export function ChannelFields({
   section,
@@ -75,9 +31,7 @@ export function ChannelFields({
     change({ external: { ...draft.external, [key]: value } })
 
   const push = pushForm(section)
-  const value = String(draft.external[section === 'bark' ? 'device_key' : 'key'] ?? '')
-  const detectedKey =
-    section === 'wecom' ? extractWecomKey(value) : section === 'bark' ? extractBarkKey(value) : null
+  const detectedKey = section === 'wecom' ? extractWecomKey(String(draft.external.key ?? '')) : null
 
   return (
     <>
@@ -88,7 +42,9 @@ export function ChannelFields({
             ? '在火火界面内实时显示提醒，支持直接回访委托与证据。'
             : section === 'email'
               ? '有提问或确认等满 5 分钟后，火火会把同一对话中仍待处理的事项合并成一封邮件。委托提醒按原计划发送。'
-              : '启用后，接收方能看到标题、正文和可用的回访链接。仍待处理的提醒可能补发一次。'
+              : section === 'bark'
+                ? '通过 Bark 推送到 iPhone。仍待处理的提醒可能补发一次。'
+                : '启用后，接收方能看到标题、正文和可用的回访链接。仍待处理的提醒可能补发一次。'
         }
         checked={draft.channelEnabled && !clearing}
         disabled={clearing}
@@ -101,47 +57,39 @@ export function ChannelFields({
         </p>
       )}
 
-      {push && (
-        <FieldGroup
-          title={push.group === '聊天机器人' ? '机器人凭据与目标' : '推送凭据'}
-          hint={push.hint}
-        >
-          {push.fields.map(({ name, label, placeholder, optional }) => {
-            const id = 'hh-' + section + '-' + (push.fields.length === 1 ? 'key' : name)
-            const stored = !!saved?.secret_saved?.[name]
-            return (
-              <label htmlFor={id} key={name}>
-                <span className={notifyCss.fieldHead}>
-                  <span className={notifyCss.fieldLabel}>
-                    {label}
-                    {optional && <span className={notifyCss.optionalTag}>选填</span>}
-                  </span>
-                  {stored && <span className={notifyCss.savedTag}>已保存</span>}
-                </span>
-                <SecretInput
-                  id={id}
-                  value={String(draft.external[name] ?? '')}
-                  saved={stored}
-                  disabled={clearing}
-                  placeholder={placeholder}
-                  onChange={(value) => setExternal(name, value)}
-                />
-              </label>
-            )
-          })}
-          {detectedKey && !clearing && (
-            <div className={notifyCss.extractTip} role="status">
-              <span>
-                {section === 'bark'
-                  ? '仅保留设备密钥，忽略链接中的其他内容。'
-                  : '检测到完整 Webhook 网址，只需保留 key 值。'}
-              </span>
-              <button type="button" onClick={() => setExternal(push.fields[0].name, detectedKey)}>
-                提取密钥
-              </button>
-            </div>
-          )}
-        </FieldGroup>
+      {section === 'bark' ? (
+        <BarkFields
+          saved={saved}
+          input={draft.external}
+          change={(external) => change({ external })}
+        />
+      ) : (
+        push && (
+          <FieldGroup
+            title={push.group === '聊天机器人' ? '机器人凭据与目标' : '推送凭据'}
+            hint={push.hint}
+          >
+            {push.fields.map((field) => (
+              <SecretField
+                key={field.name}
+                field={field}
+                id={'hh-' + section + '-' + (push.fields.length === 1 ? 'key' : field.name)}
+                value={String(draft.external[field.name] ?? '')}
+                saved={!!saved?.secret_saved?.[field.name]}
+                disabled={clearing}
+                onChange={(value) => setExternal(field.name, value)}
+              />
+            ))}
+            {detectedKey && !clearing && (
+              <div className={notifyCss.extractTip} role="status">
+                <span>检测到完整 Webhook 网址，只需保留 key 值。</span>
+                <button type="button" onClick={() => setExternal(push.fields[0].name, detectedKey)}>
+                  提取密钥
+                </button>
+              </div>
+            )}
+          </FieldGroup>
+        )
       )}
 
       {section === 'email' && (

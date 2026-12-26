@@ -26,7 +26,7 @@ const formats: Record<string, [RegExp, string]> = {
 }
 
 // 此处只做离线输入反馈。域名解析与实际连接限制由通知服务强制执行。
-function validService(value: string, base: boolean) {
+export function validService(value: string, base: boolean) {
   if (
     !/^https:\/\/[^/?#]+/i.test(value) ||
     /[^\x21-\x7e]|[\\#]/.test(value) ||
