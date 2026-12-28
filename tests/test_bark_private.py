@@ -138,8 +138,9 @@ class PrivateBarkTests(unittest.TestCase):
         self.assertEqual(wire['device_key'], 'official-device')
         self.assertEqual(decode(wire, stored), {'title': JOB['title'], 'body': JOB['content'], 'url': push.LINK})
 
+    @patch.dict('os.environ', HUOHUO_PUBLIC_URL='https://fixture.example')
     def test_custom_prefix_basic_auth_ciphertext_only_and_test_confirmation(self):
-        self.save(0, CUSTOM)
+        self.save(0, CUSTOM | {'group': '火火 · 策略'})
         prepared = self.n.tests.prepare('alice', 'session', {
             'expected_revision': 1, 'request_key': 'custom-test', 'channel': 'bark',
         })
@@ -161,12 +162,15 @@ class PrivateBarkTests(unittest.TestCase):
         wire = json.loads(request['body'])
         self.assertEqual(set(wire), {'device_key', 'ciphertext', 'iv'})
         self.assertEqual(wire['device_key'], KEY)
-        self.assertEqual(decode(wire, CUSTOM), {'title': TITLE, 'body': CONTENT})
+        self.assertEqual(decode(wire, CUSTOM), {
+            'title': TITLE, 'body': CONTENT, 'group': '火火 · 策略',
+            'url': 'https://fixture.example/huohuo/open#huohuo-view=notifications',
+        })
         self.official.assert_not_called()
 
     @patch.dict('os.environ', HUOHUO_PUBLIC_URL='https://fixture.example')
     def test_real_queue_encrypts_return_link_and_never_resends_after_change(self):
-        self.save(0, CUSTOM)
+        self.save(0, CUSTOM | {'group': '火火 · 委托'})
         self.receive.side_effect = [push.response({}, status=429)]
         mandate = self.create()
         self.core.tick()
@@ -175,6 +179,7 @@ class PrivateBarkTests(unittest.TestCase):
         self.assertEqual(set(wire), {'device_key', 'ciphertext', 'iv'})
         message = decode(wire, CUSTOM)
         self.assertIn('合成', message['body'])
+        self.assertEqual(message['group'], '火火 · 委托')
         self.assertIn(mandate['mandate']['mandate_id'], message['url'])
         self.save(1, {'encryption_key': 'z' * 32})
         self.core.store._connect().execute("UPDATE notification_queue SET eligible_at=0 WHERE channel='bark'")
@@ -187,7 +192,7 @@ class PrivateBarkTests(unittest.TestCase):
     def test_official_encryption_and_fresh_iv(self):
         for mode in ('gcm', 'cbc', 'ecb'):
             for bits in (128, 192, 256):
-                config = dict(device_key=KEY, encryption=f'aes-{bits}-{mode}', encryption_key='x' * (bits // 8))
+                config = dict(device_key=KEY, encryption=f'aes-{bits}-{mode}', encryption_key='x' * (bits // 8), group='测试 🔔')
                 adapter = build_adapter('bark', config)
                 ivs = set()
                 for _ in range(2):
@@ -197,7 +202,9 @@ class PrivateBarkTests(unittest.TestCase):
                     wire = request.kwargs['json']
                     fields = {'device_key', 'ciphertext'} | ({'iv'} if mode != 'ecb' else set())
                     self.assertEqual(set(wire), fields)
-                    self.assertEqual(decode(wire, config), {'title': JOB['title'], 'body': JOB['content'], 'url': push.LINK})
+                    self.assertEqual(decode(wire, config), {
+                        'title': JOB['title'], 'body': JOB['content'], 'url': push.LINK, 'group': '测试 🔔',
+                    })
                     ivs.add(wire.get('iv'))
                 if mode != 'ecb':
                     self.assertEqual(len(ivs), 2)

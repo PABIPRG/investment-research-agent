@@ -127,6 +127,9 @@ class NotificationTests:
             config=self.eligible(principal,row['channel'],row['config_revision'])
             if self.owner.channel_revision(principal,row['channel'])!=row['channel_revision']:raise Conflict('接收目标已变化，请重新核对')
             if row['channel']=='webpush':self.owner.webpush.test_device(principal,row['test_id'])
+            job = {'title': TITLE, 'content': CONTENT, 'destination': config.get('destination', 'configured')}
+            if row['channel'] == 'bark':
+                job['return_url'] = self.owner.bark_test_link()
             self.store.repositories.channel_tests.start(self.clock(), row['test_id'])
         # 事务提交是发送起点。静默时间仅在此显式测试路径忽略；正式通知门禁不变。
         status,detail='delivered','测试提醒已保存到应用内，阅读状态未知'
@@ -137,7 +140,7 @@ class NotificationTests:
         elif row['channel']!='app':
             try:
                 adapter=self.owner.adapters.get(row['channel']) or build_adapter(row['channel'],config)
-                receipt=adapter.send({'title':TITLE,'content':CONTENT,'destination':config.get('destination','configured')})
+                receipt=adapter.send(job)
                 if receipt is not None and receipt[0] not in {'accepted','delivered'}:
                     status,detail='unknown','渠道返回未确认的结果，禁止自动重发'
                 else:

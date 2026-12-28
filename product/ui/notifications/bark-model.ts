@@ -18,6 +18,7 @@ export function barkOptions(saved: Saved) {
     server: saved?.server ?? 'official',
     auth: saved?.auth ?? 'none',
     encryption: saved?.encryption ?? 'none',
+    group: saved?.group ?? '',
   }
 }
 
@@ -74,6 +75,8 @@ export function barkPatch(saved: Saved, input: Input): Input {
   for (const name of ['server', 'auth', 'encryption'] as const) {
     if (input[name] !== baseline[name]) result[name] = input[name]
   }
+  const group = String(input.group ?? '').trim()
+  if (group !== baseline.group) result.group = group
   const active = ['device_key']
   if (input.server === 'custom') {
     active.push('server_url')
@@ -87,6 +90,12 @@ export function barkPatch(saved: Saved, input: Input): Input {
 export function barkIssue(saved: Saved, draft: NotificationDraft) {
   const input = draft.external
   if (!draft.channelEnabled && !Object.keys(barkPatch(saved, input)).length) return ''
+  const group = String(input.group ?? '')
+  if (
+    Array.from(group.trim()).length > 64 ||
+    /[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]/u.test(group)
+  )
+    return '消息分组限 64 个字符，不能包含换行或控制字符。'
   const has = (key: string) => !!input[key] || barkRetained(saved, input, key)
   const custom = input.server === 'custom'
   const address = String(input.server_url ?? '')

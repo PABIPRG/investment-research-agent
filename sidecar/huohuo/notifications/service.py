@@ -13,7 +13,7 @@ from ..execution import Conflict
 from ..research_partner.models import NotificationPreferences
 from ..research_partner.contact_policy import parse_quiet_hours, quiet_hours_until, parse_contact_policy
 from .attention import Attention, SESSION_EMAIL_WAIT
-from .presentation import (decision_message, evolution_preview_message, external_message,
+from .presentation import (decision_message, evolution_preview_message, external_message, product_link,
                            session_email_message, strategy_signal_message)
 from ..data_plane.mandate_reads import hide_notification, visible_notification
 
@@ -52,12 +52,22 @@ class Notifications:
             'strategy_name': strategy.get('name') or signal['strategy_id'],
         })
 
+    def _public_origin(self):
+        public = self.store.repositories.notifications.origin()
+        return public[0] if public else None
+
+    def bark_test_link(self):
+        return product_link({'huohuo-view': 'notifications'}, self._public_origin())
+
     def config(self, principal):
         row=self.store.repositories.notifications.config(principal)
         prefs=self.store.get_notification_preferences(principal,self.core.instance)
+        external = {c: public_config(c, self.channel_config(principal, c), for_settings=True) for c in FIELDS}
+        external['bark']['return_link_available'] = bool(self.bark_test_link())
+        external['webpush'] = self.webpush.config(principal)
         return {'revision':row['revision'] if row else 0,'enabled':bool(row['enabled']) if row else False,
                 'channels':prefs.channels if prefs else ['app'],'timezone':prefs.timezone if prefs else 'Asia/Shanghai',
-                'quiet_hours':prefs.quiet_hours if prefs else None,'external':{**{c:public_config(c,self.channel_config(principal,c)) for c in FIELDS},'webpush':self.webpush.config(principal)},
+                'quiet_hours':prefs.quiet_hours if prefs else None,'external':external,
                 'external_status':('所有提醒统一使用这里启用的渠道，保存后对现有和新委托生效，不发送测试消息。'
                                    f'对话中的提问和确认等待 {SESSION_EMAIL_WAIT // 60} 分钟仍未处理时，'
                                    '按对话合并发送一封邮件。委托提醒按原计划发送。')}
@@ -536,8 +546,7 @@ class Notifications:
                 'preview_token': q['source_id'] if source == 'evolution_preview' else None,
             }
             if channel!='app':
-                public=self.store.repositories.notifications.origin()
-                result.update(channel_config=self.channel_config(q['principal'],channel),**external_message(message,target,channel,public[0] if public else None))
+                result.update(channel_config=self.channel_config(q['principal'],channel),**external_message(message,target,channel,self._public_origin()))
                 result['destination']=result['channel_config'].get('destination','configured')
             if channel=='webpush':result['webpush_target']=target
             return result

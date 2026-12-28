@@ -216,6 +216,38 @@ test('Bark 自建链接只提取当前服务下的设备密钥，忽略消息与
   }
 })
 
+test('Bark 分组可单独修改和清空，不重复提交设备凭据或把回访状态写为地址', () => {
+  const saved = {
+    ...config,
+    channels: [...config.channels, 'bark'],
+    external: {
+      bark: {
+        configured: true,
+        secret_saved: { device_key: true },
+        group: '火火 · 我的提醒',
+        return_link_available: true,
+      },
+    },
+  }
+  const draft = notificationDraft(saved, 'bark')
+  const patch = () => notificationPatch(saved, 'bark', draft).external.bark
+  assert.equal(draft.external.group, saved.external.bark.group)
+  assert.equal(draft.external.device_key, '')
+  draft.external.group = '  火火 · 我的提醒 '
+  assert.deepEqual(patch(), {})
+  assert.equal(hasNotificationChanges(saved, 'bark', draft), false)
+  draft.external.group = ' 关注 📈 '
+  assert.deepEqual(patch(), { group: '关注 📈' })
+  assert.equal(notificationIssue(saved, 'bark', draft), '')
+  for (const bad of ['a\nb', 'a\tb', 'a\u2028b', '火'.repeat(65)]) {
+    draft.external.group = bad
+    assert.match(notificationIssue(saved, 'bark', draft), /分组/)
+  }
+  draft.external.group = ' '
+  assert.equal(hasNotificationChanges(saved, 'bark', draft), true)
+  assert.deepEqual(patch(), { group: '' })
+})
+
 test('Bark 自建地址、Basic 认证和加密都需完整，已存凭据不会流到其他目标', () => {
   const draft = notificationDraft(config, 'bark')
   draft.channelEnabled = true
@@ -243,6 +275,7 @@ test('Bark 自建地址、Basic 认证和加密都需完整，已存凭据不会
   draft.external.encryption_key = '密'.repeat(32)
   assert.match(issue(), /ASCII/)
   draft.external.encryption_key = 'x'.repeat(32)
+  draft.external.group = '投研'
   assert.equal(issue(), '')
   const patch = notificationPatch(config, 'bark', draft)
   assert.deepEqual(patch.external.bark, draft.external)

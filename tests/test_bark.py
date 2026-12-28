@@ -27,6 +27,7 @@ class BarkTests(unittest.TestCase):
             'channels': ['app', 'bark'], 'external': {'bark': {'device_key': KEY}},
         } | changes
 
+    @patch.dict('os.environ', HUOHUO_PUBLIC_URL='')
     @patch('requests.post')
     def test_device_key_is_private_reusable_and_clearable(self, post):
         n = self.core.notifications
@@ -37,8 +38,9 @@ class BarkTests(unittest.TestCase):
             with self.subTest(patch_body=patch_body), self.assertRaises(Invalid):
                 n.save('alice', self.settings(external={'bark': patch_body}))
         config = n.save('alice', self.settings())
-        self.assertEqual(config['external']['bark'],
-                         {'configured': True, 'secret_saved': {'device_key': True}})
+        self.assertEqual(config['external']['bark'], {
+            'configured': True, 'secret_saved': {'device_key': True}, 'return_link_available': False,
+        })
         self.assertFalse(n.config('bob')['external']['bark']['configured'])
         revision = n.channel_revision('alice', 'bark')
         n.save('alice', self.settings(1, external={'bark': {'device_key': ''}}))
@@ -51,6 +53,58 @@ class BarkTests(unittest.TestCase):
         self.assertEqual(n.channel_config('alice', 'bark'), {})
         post.assert_not_called()
 
+    @patch('requests.post')
+    def test_group_is_optional_editable_and_private_to_its_owner(self, post):
+        n = self.core.notifications
+        n.save('alice', self.settings())
+        revision = n.channel_revision('alice', 'bark')
+        name = '火火 · 第一组 📈'
+        def save(version, group):
+            return n.save('alice', self.settings(version, external={'bark': {'group': group}}))
+        for invalid in (True, 2, None, {}, 'x' * 65, 'a\nb', 'a\tb', '\t', 'a\u2028b', '\u2029', '\x00bad'):
+            with self.subTest(invalid=invalid), self.assertRaises(Invalid):
+                save(1, invalid)
+        saved = save(1, '  ' + name + '  ')
+        self.assertEqual(saved['external']['bark']['group'], name)
+        self.assertGreater(n.channel_revision('alice', 'bark'), revision)
+        self.assertEqual(n.channel_config('alice', 'bark'), {'device_key': KEY, 'group': name})
+        self.assertNotIn('group', n.config('bob')['external']['bark'])
+        n.save('alice', self.settings(2, external={}))
+        self.assertEqual(n.config('alice')['external']['bark']['group'], name)
+        audit = self.core.store._connect().execute('SELECT body FROM notification_config_audit')
+        for row in audit:
+            self.assertNotIn('group', json.loads(row[0])['external']['bark'])
+        self.assertNotIn('group', save(3, '  ')['external']['bark'])
+        self.assertEqual(n.channel_config('alice', 'bark'), {'device_key': KEY})
+        post.assert_not_called()
+
+    @patch.dict('os.environ', HUOHUO_PUBLIC_URL='https://fallback.example')
+    @patch('requests.post')
+    def test_confirmed_test_uses_bark_group_and_fixed_trusted_settings_link(self, post):
+        n = self.core.notifications
+        with self.core.store.transaction():
+            self.core.store.repositories.notifications.set_origin('https://app.example:8443/')
+        group = '独立分组 🏷️'
+        saved = n.save('alice', self.settings(external={'bark': {'device_key': KEY, 'group': group}}))
+        self.assertTrue(saved['external']['bark']['return_link_available'])
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {'code': 200}
+        prepared = n.tests.prepare('alice', 'chat', {
+            'expected_revision': 1, 'request_key': 'group-test', 'channel': 'bark',
+        })
+        request = {'test_id': prepared['test_id'], 'request_key': 'group-test'}
+        with self.assertRaises(Invalid):
+            n.tests.send('alice', 'chat', request | {'url': 'https://other.example'})
+        post.assert_not_called()
+        self.assertEqual(n.tests.send('alice', 'chat', request)['status'], 'accepted')
+        self.assertEqual(post.call_args.kwargs['json'], {
+            'device_key': KEY, 'title': TITLE, 'body': CONTENT, 'group': group,
+            'url': 'https://app.example:8443/huohuo/open#huohuo-view=notifications',
+        })
+        self.assertNotIn(group, str(n.tests.list('alice')))
+        self.assertNotIn('app.example', str(n.tests.list('alice')))
+
+    @patch.dict('os.environ', HUOHUO_PUBLIC_URL='https://fixture.example/?token=discard')
     @patch('requests.post')
     def test_confirmed_test_sends_fixed_json_once_and_keeps_target_private(self, post):
         n = self.core.notifications
@@ -107,7 +161,7 @@ class BarkTests(unittest.TestCase):
         n = self.core.notifications
         post.return_value.status_code = 200
         post.return_value.json.return_value = {'code': 200}
-        n.save('alice', self.settings())
+        n.save('alice', self.settings(external={'bark': {'device_key': KEY, 'group': '火火'}}))
         mandate = self.create()
         self.core.tick()
         self.result()
@@ -115,6 +169,7 @@ class BarkTests(unittest.TestCase):
         post.assert_called_once()
         payload = post.call_args.kwargs['json']
         self.assertIn('合成', payload['body'])
+        self.assertEqual(payload['group'], '火火')
         self.assertNotIn('https://', payload['body'])
         self.assertTrue(payload['url'].startswith('https://fixture.example/huohuo/open#'))
         self.assertIn(mandate['mandate']['mandate_id'], payload['url'])
