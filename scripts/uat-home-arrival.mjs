@@ -66,6 +66,10 @@ try {
   pass('4倍 CPU 限速且模型未返回时，首页和静态火火可见，无二次揭幕')
   release()
   await page.locator('[data-huohuo-global-companion] [data-companion-model="ready"]').waitFor()
+  if (await page.evaluate(() => 'transferControlToOffscreen' in HTMLCanvasElement.prototype && 'Worker' in window)) {
+    assert.ok(page.workers().some(worker => worker.url().endsWith('/companion/scene-worker.js')))
+    pass('支持离屏画布时由独立线程加载模型并完成首帧')
+  }
   await page.waitForTimeout(2600)
   assert.equal(
     Number(
@@ -78,6 +82,33 @@ try {
   pass('模型迟到后接替占位，不补播转身或入场')
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
   await context.unroute('**/huohuo-animated.glb')
+  await page.reload()
+  await home().waitFor()
+  await page.locator('[data-huohuo-navigation]').getByText('我的委托', { exact: true }).click()
+  await page.getByText('还没有持续跟进的委托', {exact: true}).waitFor()
+  await page.getByRole('button', {name: '刷新记录'}).click()
+  await page.waitForTimeout(2000)
+  await page.getByText('还没有持续跟进的委托', {exact: true}).waitFor()
+  assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+    .some(r => /\/companion\/(renderer|player|scene-worker)\.js$/.test(r.name))), false)
+  assert.equal(page.workers().some(worker => worker.url().endsWith('/companion/scene-worker.js')), false)
+  pass('首页立即切到委托可刷新空列表，隐藏期间不加载三维渲染器')
+  await page.getByRole('link', { name: '火火，回到首页' }).click()
+  await home().waitFor()
+  await page.locator('[data-huohuo-global-companion] [data-companion-model="ready"]').waitFor()
+  pass('返回首页后恢复加载并显示模型')
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('companion-no-offscreen')) {
+      sessionStorage.removeItem('companion-no-offscreen')
+      Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {value: undefined})
+    }
+  })
+  await page.evaluate(() => sessionStorage.setItem('companion-no-offscreen', '1'))
+  await page.reload()
+  await home().waitFor()
+  await page.locator('[data-huohuo-global-companion] [data-companion-model="ready"]').waitFor()
+  assert.equal(page.workers().some(worker => worker.url().endsWith('/companion/scene-worker.js')), false)
+  pass('无离屏画布时仍可显示原模型')
   await page.reload()
   await home().waitFor()
   const editor = page.locator('[contenteditable="true"]').first()

@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.js'
 import { GLTFLoader } from './vendor/GLTFLoader.js'
 import { RoomEnvironment } from './vendor/RoomEnvironment.js'
 /** One canvas per mounted companion. Caller owns lifetime and observed motion. */
-export async function mount(canvas, onReady, onError) {
+export function mount(canvas, view, onReady, onError, attributes = canvas) {
   let dead = false,
     frame = 0,
     last = 0,
@@ -12,11 +12,10 @@ export async function mount(canvas, onReady, onError) {
     model,
     eyes = [],
     active,
-    motion = 'idle',
+    motion = view.motion,
     ready = false,
     sighTime = 0,
-    visible = true
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    shown = false
   const renderer = new THREE.WebGLRenderer({
     canvas,
     alpha: true,
@@ -24,7 +23,7 @@ export async function mount(canvas, onReady, onError) {
     powerPreference: 'low-power',
   })
   // Reserve pixels for the 1.35x brand entrance as well as the resting pose.
-  renderer.setPixelRatio(Math.min(devicePixelRatio * 1.35, 3))
+  renderer.setPixelRatio(Math.min(view.pixelRatio * 1.35, 3))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.96
@@ -32,16 +31,23 @@ export async function mount(canvas, onReady, onError) {
     camera = new THREE.OrthographicCamera(-2, 2, 2.325, -2.325, 0.1, 100)
   // Rotate the actual model in 3D; never flip the 2D canvas into a flat line.
   const pivot = new THREE.Group()
-  const interaction = createInteraction(pivot, canvas)
+  const interaction = createInteraction(pivot, attributes)
   scene.add(pivot)
   camera.position.set(0, 2.05, 9)
   camera.lookAt(0, 1.7, 0)
-  const pmrem = new THREE.PMREMGenerator(renderer),
-    room = new RoomEnvironment(),
-    env = pmrem.fromScene(room, 0.04)
-  scene.environment = env.texture
-  room.dispose()
-  pmrem.dispose()
+  let env
+  function lightRoom() {
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const room = new RoomEnvironment()
+    try {
+      // Only a small, soft reflection is visible on the companion. Keep the model at full resolution.
+      env = pmrem.fromScene(room, 0.04, 0.1, 100, { size: 64 })
+      scene.environment = env.texture
+    } finally {
+      room.dispose()
+      pmrem.dispose()
+    }
+  }
   scene.add(new THREE.HemisphereLight(0xfff3df, 0xbb8c6a, 1.5))
   const key = new THREE.DirectionalLight(0xfff1dd, 2.4)
   key.position.set(-3, 5, 5)
@@ -56,11 +62,20 @@ export async function mount(canvas, onReady, onError) {
     last = 0
   }
   function draw() {
-    if (ready && !dead) renderer.render(scene, camera)
+    if (!ready || dead || !view.visible || !view.width || !view.height) return
+    if (!env) lightRoom()
+    renderer.render(scene, camera)
+    if (!shown) {
+      shown = true
+      // Capturing the large home pose is optional. Never block the UI on a synchronous readback.
+      if (view.height < 280) onReady()
+      else if (canvas.convertToBlob) canvas.convertToBlob().then(onReady, () => onReady())
+      else canvas.toBlob(onReady)
+    }
   }
   function tick(t) {
     frame = 0
-    if (dead || !visible || document.hidden || reduced.matches || !ready) return
+    if (dead || !view.visible || view.reduced || !ready) return
     const dt = Math.min((t - (last || t)) / 1000, 0.05)
     last = t
     mixer.update(dt)
@@ -77,7 +92,7 @@ export async function mount(canvas, onReady, onError) {
         if (blink !== undefined)
           eye.morphTargetInfluences[blink] = Math.max(eye.morphTargetInfluences[blink], nod * 0.8)
       }
-      canvas.dataset.sighProgress = String(progress)
+      attributes.dataset.sighProgress = String(progress)
       if (progress === 1) play('idle')
     }
     interaction.tick(dt)
@@ -85,19 +100,17 @@ export async function mount(canvas, onReady, onError) {
     frame = requestAnimationFrame(tick)
   }
   function resume() {
-    if (!frame && !dead && visible && !document.hidden && !reduced.matches && ready)
-      frame = requestAnimationFrame(tick)
-    else draw()
+    if (dead || !ready || !view.visible || frame) return
+    if (view.reduced) draw()
+    else frame = requestAnimationFrame(tick)
   }
   function resize() {
-    const w = canvas.parentElement.clientWidth,
-      h = canvas.parentElement.clientHeight
+    const { width: w, height: h } = view
     if (!w || !h) return
     renderer.setSize(w, h, false)
     camera.left = (-4.65 * w) / h / 2
     camera.right = -camera.left
     camera.updateProjectionMatrix()
-    draw()
   }
   function play(name) {
     const changed = motion !== name
@@ -109,7 +122,7 @@ export async function mount(canvas, onReady, onError) {
       pivot.scale.set(1, 1, 1)
     } else if (changed) {
       sighTime = 0
-      canvas.dataset.sighCount = String(Number(canvas.dataset.sighCount || 0) + 1)
+      attributes.dataset.sighCount = String(Number(attributes.dataset.sighCount || 0) + 1)
     }
     const clipName =
       name === 'sigh'
@@ -120,8 +133,8 @@ export async function mount(canvas, onReady, onError) {
     const next = clips[clipName]
     if (!next) return
     const offset = name === 'thinking' ? 3.7 : name === 'working' ? 0.8 : 0
-    canvas.dataset.motion = name
-    canvas.dataset.clip = clipName
+    attributes.dataset.motion = name
+    attributes.dataset.clip = clipName
     if (next === active) {
       if (changed) {
         next.time = offset
@@ -132,50 +145,42 @@ export async function mount(canvas, onReady, onError) {
     }
     const old = active
     active = next
-    configureAction(next, name, canvas, THREE.LoopOnce, THREE.LoopRepeat)
+    configureAction(next, name, attributes, THREE.LoopOnce, THREE.LoopRepeat)
       .reset()
       .setEffectiveWeight(1)
       .play()
     next.time = offset
     if (old) old.crossFadeTo(next, 0.25, false)
-    if (reduced.matches) {
+    if (view.reduced) {
       mixer.stopAllAction()
       next.play()
       next.time = offset || Math.min(next.getClip().duration * 0.3, 1)
       mixer.update(0)
-      draw()
     }
     resume()
   }
-  function visibility() {
-    stop()
-    resume()
-  }
-  function preference() {
-    stop()
-    if (reduced.matches) {
-      interaction.reset()
+  function update(next) {
+    const previous = view
+    view = next
+    if (previous.visible !== view.visible || previous.reduced !== view.reduced) stop()
+    if (previous.reduced !== view.reduced) {
+      if (view.reduced) interaction.reset()
+      active = null
     }
-    active = null
-    play(motion)
+    if (ready && (previous.width !== view.width || previous.height !== view.height)) resize()
+    if (previous.motion !== view.motion || previous.reduced !== view.reduced) play(view.motion)
+    else if (view.visible && ready) resume()
   }
   function lost(e) {
     e.preventDefault()
     dispose()
     onError()
   }
-  const observer = new ResizeObserver(resize)
-  observer.observe(canvas)
-  document.addEventListener('visibilitychange', visibility)
-  reduced.addEventListener('change', preference)
   canvas.addEventListener('webglcontextlost', lost)
   function dispose() {
     if (dead) return
     dead = true
     stop()
-    observer.disconnect()
-    document.removeEventListener('visibilitychange', visibility)
-    reduced.removeEventListener('change', preference)
     canvas.removeEventListener('webglcontextlost', lost)
     mixer?.stopAllAction()
     model?.traverse((o) => {
@@ -184,7 +189,7 @@ export async function mount(canvas, onReady, onError) {
         for (const m of [].concat(o.material)) m.dispose()
       }
     })
-    env.dispose()
+    env?.dispose()
     renderer.dispose()
   }
   new GLTFLoader().load(
@@ -270,7 +275,6 @@ export async function mount(canvas, onReady, onError) {
       ready = true
       resize()
       play(motion)
-      onReady(canvas.parentElement.clientHeight >= 280 ? canvas.toDataURL('image/png') : undefined)
     },
     undefined,
     () => {
@@ -278,14 +282,9 @@ export async function mount(canvas, onReady, onError) {
     },
   )
   function turn() {
-    if (!ready || dead || reduced.matches || document.hidden) return
+    if (!ready || dead || view.reduced || !view.visible) return
     interaction.turn()
     resume()
   }
-  function setVisible(value) {
-    visible = value
-    stop()
-    if (visible) resume()
-  }
-  return { play, turn, setVisible, dispose }
+  return { update, turn, dispose }
 }
