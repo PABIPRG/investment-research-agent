@@ -14,6 +14,52 @@ const sensitivityFields = ['每次佣金', '前段策略 / 持有', '后段策�
 const rate = (n?: number) => (Number.isFinite(n) ? '万分之' + n : '未记录')
 
 export function BacktestReport({ report: r }: { report: any }) {
+  if (r?.rolling_oos || r?.condition_analysis) {
+    const { total, checks } = r.condition_analysis ?? { total: 0, checks: [] }
+    const rolling = r.rolling_oos
+    const percent = (n: number | null) => (Number.isFinite(n) ? n + '%' : '暂无')
+    const summary = (s: any) =>
+      `样本外成交 ${s.n_evaluated} 笔，累计收益 ${percent(s.cumulative_return_pct)}，最大回撤 ${percent(s.max_drawdown_pct)}`
+    return (
+      <section>
+        {rolling && (
+          <details data-rolling-oos>
+            <summary>
+              分段样本外验证 ·{' '}
+              {rolling.status === 'passed'
+                ? '达标'
+                : rolling.status === 'not_passed'
+                  ? '未达标'
+                  : '样本不足'}
+            </summary>
+            <p>
+              后段按交易日分三段，每段从空仓开始。每段至少成交两笔，且至少两段累计收益为正，才满足晋级的这一项要求。
+            </p>
+            {rolling.windows.map((w: any) => (
+              <p key={w.start}>
+                {w.start} 至 {w.end} · {summary(w)}
+              </p>
+            ))}
+          </details>
+        )}
+        {total > 0 && (
+          <>
+            <p>原规则 · {summary(r.out_of_sample)}</p>
+            {checks.map((trial: any, index: number) => (
+              <p key={index}>
+                去掉「{trial.removed}」后，{summary(trial.out_of_sample)}
+              </p>
+            ))}
+            <p>
+              已对照 {checks.length} / {total}{' '}
+              个顶层条件。每次只去掉一个条件，沿用同一份行情和费率。
+              重复使用同一段样本，只供研究，未修改策略。
+            </p>
+          </>
+        )}
+      </section>
+    )
+  }
   if (!r?.net) return null
   return (
     <section>
