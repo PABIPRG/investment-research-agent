@@ -94,6 +94,12 @@ def _apply_action(store: JsonStore, a: dict, *, plugin_registry=None) -> None:
             rec['asset_pool']=a.get('asset_pool') or parent.get('asset_pool')
             if a.get('kind')=='composable' and parent.get('rule'):
                 rec['rule']=parent['rule']
+                if 'entry_signal' in a:
+                    if (parent.get('execution_policy') or {}).get('auto_apply_evolution') is not False:
+                        raise EvolutionPreviewConflict('结构修改须单独确认')
+                    from ..composable import normalize_rule
+                    rec['rule'], rec['params'] = normalize_rule(
+                        {**parent['rule'], 'signal':a['entry_signal']}, rec['params'])
                 if parent.get('universe') is not None:rec['universe']=parent['universe']
                 from ..composable import describe
                 rec['rule_description']=describe(rec)

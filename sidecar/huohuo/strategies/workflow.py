@@ -266,6 +266,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_s
                         and (strategy.get('execution_policy') or {}).get('auto_apply_evolution') is True
                         and result['evolution'].get('preview_status')=='pending'
                         and bool(result['evolution'].get('actions'))
+                        and not any('entry_signal' in a for a in result['evolution']['actions'])
                     )
                     if auto_apply:
                         generated=result['evolution']

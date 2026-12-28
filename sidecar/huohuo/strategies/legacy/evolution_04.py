@@ -13,6 +13,7 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
     from .evolution_02 import _enabled_plugin_manifest, _mutate_plugin_params, _mutate_params, _parse_ts, _strategy_record
     from .evolution_03 import _child_id, _clone_crowded, _family_migrate, _maybe_crossover, _mutate_symbols, _pool_migrated_symbols, _series_by_sid_map
     actions: list[dict] = []
+    reserved = set()
     strats = {strategy_id: _strategy_record(store, strategy_id)} if strategy_id is not None else store.all('strategies') or {}
     now = time.time()
     cooldown = settings.evolve_mutate_cooldown_days * 86400
@@ -96,6 +97,26 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                             'reason': reason, 'fitness': entry['fitness']})
             per_strategy.append(entry)
             continue
+        if can_promote and tier < 2 and rec.get('kind') == 'composable':
+            if rec.get('verification_status') != 'passed' or (bt_rec or {}).get('thresholds_pass') is not True:
+                entry.update(behavior='继续观察', reason='样本外未通过或证据不足，暂不升级或派生')
+                per_strategy.append(entry)
+                continue
+            stability = (bt_rec.get('rolling_oos') or {}).get('status')
+            if stability != 'passed':
+                reason = '分段样本外表现不稳定' if stability == 'not_passed' else '分段样本外证据不足'
+                entry.update(behavior='继续观察', reason=reason + '，暂不升级或派生')
+                per_strategy.append(entry)
+                continue
+            if rec.get('mutated_from'):
+                from ..composable_evolution import compare
+                comparison = compare(_nav_series, rec['mutated_from'], sid, settings.evolve_min_days)
+                entry['parent_comparison'] = comparison
+                if comparison['better'] is not True:
+                    reason = '父子同期影子数据不足' if comparison['better'] is None else '同期收益未超过父策略或回撤更大'
+                    entry.update(behavior='继续观察', reason=reason)
+                    per_strategy.append(entry)
+                    continue
         if can_promote and tier < 2:
             reason = f'影子净值 {nav:.4f} ≥ 升级线 {settings.evolve_promote_nav}'
             entry.update(decision='promote', behavior='升级', reason=reason)
@@ -113,25 +134,43 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                 from_branch = int(getattr(settings, 'evolve_migrate_from_branch', 1))
                 ref = rec.get('plugin_ref')
                 manifest = _enabled_plugin_manifest(store, plugin_registry, ref) if ref else None
-                for b in range(settings.evolve_mutate_branches):
+                branches = settings.evolve_mutate_branches
+                if kind == 'composable':
+                    from ..composable_evolution import family_slots, trials
+                    records = store.all('strategies')
+                    branches = min(branches, family_slots(rec, records, actions))
+                    candidates = trials(rec, records, reserved)
+                    from ..composable_evolution import structure_trials
+                    manual = (rec.get('execution_policy') or {}).get('auto_apply_evolution') is False
+                    structures = structure_trials(rec, records, reserved) if manual else iter(())
+                for b in range(branches):
                     if ref and manifest is None:
                         break
                     if not ref and kind not in _MUTABLE_KINDS:
                         break
                     child_kind, child_params, a_note = (kind, None, '')
                     migrated_family = False
-                    if not ref and migration_on and b >= from_branch:
+                    if kind != "composable" and not ref and migration_on and b >= from_branch:
                         alt_kind, alt_params, fam_note = _family_migrate(kind, b)
                         if alt_kind:
                             child_kind, child_params, a_note = (alt_kind, alt_params, fam_note)
                             migrated_family = True
-                    if ref:
+                    if kind == 'composable':
+                        structure = next(structures, None) if b % 2 else None
+                        trial = None if structure else next(candidates, None)
+                        if trial:
+                            params, a_note = trial
+                        else:
+                            structure = structure or next(structures, None)
+                            if not structure:
+                                break
+                            params, a_note = rec['params'], structure[1]
+                    elif ref:
                         params = _mutate_plugin_params(manifest.get('params_schema') or {}, rec.get('params'), b)
                         if params is None:
                             continue
                     else:
-                        constraints=((rec.get('rule') or {}).get('parameters') or {}) if child_kind=='composable' else None
-                        params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b, constraints)
+                        params = child_params if migrated_family else _mutate_params(child_kind, rec.get('params'), b)
                     max_symbols = 300 if kind=='composable' else 20 if isinstance(rec.get('asset_pool'), dict) else 3
                     symbols = list(rec.get('symbols') or []) if child_kind=='composable' else _mutate_symbols(rec.get('symbols'), b, max_symbols)
                     if kind!='composable' and migration_on and b >= from_branch and rec.get('definition_version',1)<2:
@@ -147,7 +186,8 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                             symbols = _rc.prune_losers(symbols, _scores, drop_worst=int(getattr(settings, 'evolve_guided_prune_worst', 1)))
                             if len(symbols) < len(_before):
                                 a_note = (a_note + '；' if a_note else '') + f'归因剪枝换掉拖累票 {len(_before) - len(symbols)} 只'
-                    nsid = _child_id(sid, child_kind, params, b)
+                    edited = structure[0] if kind == 'composable' and structure else None
+                    nsid = _child_id(sid, child_kind, (params, edited) if edited else params, b)
                     if nsid in strats:
                         continue
                     asset_pool = dict(rec['asset_pool']) if isinstance(rec.get('asset_pool'), dict) else None
@@ -156,8 +196,10 @@ def _per_strategy_decisions(store: JsonStore, attr: dict, strategy_id: str | Non
                     description=None
                     if child_kind=='composable' and rec.get('rule'):
                         from ..composable import describe
-                        description=describe({**rec,'params':params})
+                        description=describe({**rec,'params':params,'rule':edited or rec['rule']})
                     actions.append({'type': 'mutate', 'parent': sid, 'sid': nsid, 'kind': child_kind, 'direction': rec.get('direction'), 'symbols': symbols, 'params': params, 'asset_pool': asset_pool, 'name': f"{rec.get('name') or '研究策略'} · 变体{b+1}", 'attribution_note': a_note or None, 'rule_description': description, 'reason': f"由“{rec.get('name') or '研究策略'}”派生；新候选需重新回测验证" + (f'；{a_note}' if a_note else '')})
+                    if edited:
+                        actions[-1]['entry_signal'] = edited['signal']
                     if ref:
                         actions[-1]['plugin_ref'] = dict(ref)
             if any((a.get('type') == 'mutate' and a.get('parent') == sid for a in actions)):

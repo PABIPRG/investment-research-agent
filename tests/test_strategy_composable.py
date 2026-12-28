@@ -396,6 +396,49 @@ class ComposableDomainTests(unittest.TestCase):
         self.assertEqual(result["run"]["status"], "completed", result["run"].get("error"))
         self.assertEqual(result["strategy"]["verification_status"], "insufficient")
         self.assertEqual(self.calls, [("600519", "2025-08-01", "2025-09-10")])
+        self.assertEqual(result["backtest"]["rolling_oos"]["status"], "insufficient")
+
+    def test_nested_edits_are_valid_and_do_not_change_exits(self):
+        from huohuo.strategies.composable_evolution import structure_trials, fingerprint
+        item = self.command('create', strategy_payload())['strategy']
+        signal = item['rule']['signal']
+        item['rule']['signal'] = {'op':'any','args':[signal, {'op':'not','arg':signal['args'][0]}]}
+        edits = list(structure_trials(item, {}, set()))
+        self.assertTrue(any('组内' in note for _,note in edits))
+        for action in ('增加','删除','替换','切换'):
+            self.assertTrue(any(action in note for _,note in edits))
+        keys = {fingerprint({**item,'rule':rule}) for rule,_ in edits}
+        self.assertNotIn(fingerprint(item), keys)
+        self.assertEqual(len(keys), len(edits))
+        for rule,_ in edits:
+            self.assertEqual(rule['exits'], item['rule']['exits'])
+            self.assertEqual(rule['execution'], item['rule']['execution'])
+
+    def test_single_factor_dedup_and_comparison(self):
+        from huohuo.strategies.composable_evolution import trials, compare
+        item = self.command('create', strategy_payload())['strategy']
+        from huohuo.strategies.composable_evolution import family_slots, fingerprint
+        fixed = {**item, 'rule':{**item['rule'], 'signal':{'op':'constant','value':1},
+                                 'exits':[], 'parameters':{}}, 'params':{}}
+        self.assertEqual(list(trials(fixed, {}, set())), [])
+        self.assertEqual(list(trials({**fixed,'params':item['params'],
+                                     'rule':{**fixed['rule'],'parameters':item['rule']['parameters']}}, {}, set())), [])
+        reordered = {**item,'rule':{**item['rule'],'signal':{'op':'all','args':list(reversed(item['rule']['signal']['args']))}}}
+        self.assertEqual(fingerprint(reordered), fingerprint(item))
+        family = {item['id']:item, **{str(i):{'mutated_from':item['id']} for i in range(10)}}
+        self.assertEqual(family_slots(item, family, [{'type':'mutate','parent':'0'}]), 0)
+        variants = list(trials(item, {}, set()))
+        self.assertGreater(len(variants), 2)
+        self.assertEqual(len(variants), len({tuple(sorted(p.items())) for p,_ in variants}))
+        for params,_ in variants:
+            self.assertEqual(sum(params[k] != item['params'][k] for k in params), 1)
+        existing = {str(i):{**item,'params':p} for i,(p,_) in enumerate(variants)}
+        self.assertEqual(list(trials(item, existing, set())), [])
+        series = {'a':{'0':1,'1':2,'2':2.1,'3':2.2}, 'b':{'1':1,'2':1.1,'3':1.2}}
+        self.assertTrue(compare(series,'a','b',3)['better'])
+        self.assertIsNone(compare(series,'a','b',4)['better'])
+        series['b']['2'] = 0.9
+        self.assertFalse(compare(series,'a','b',3)['better'])
 
     def test_establish_backtest_shadow_and_generate_child_candidate(self):
         created = self.command("create", {**strategy_payload(), "auto_apply_evolution": False})
@@ -411,6 +454,15 @@ class ComposableDomainTests(unittest.TestCase):
         self.assertEqual(backtest["backtest"]["extended_backtest"]["engine_version"], "composable-v1")
         self.assertGreaterEqual(backtest["backtest"]["out_of_sample"]["n_evaluated"], 4)
         self.assertTrue(backtest["run"]["evidence"])
+        rolling = backtest['backtest']['rolling_oos']
+        self.assertEqual(rolling['status'], 'passed')
+        self.assertEqual(len(rolling['windows']), 3)
+        for a,b in zip(rolling['windows'], rolling['windows'][1:]):
+            self.assertLess(a['end'], b['start'])
+        analysis = backtest['backtest']['condition_analysis']
+        self.assertEqual(len(analysis['checks']), 2)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(strategy['rule']['signal'], example_rule()['signal'])
         for _ in range(14):
             result = self.command("shadow", {"strategy_id": strategy["id"], "revision": strategy["revision"]})
             self.assertEqual(result["run"]["status"], "completed", result["run"].get("error"))
@@ -432,7 +484,13 @@ class ComposableDomainTests(unittest.TestCase):
             "preview_id": preview["preview_id"], "request_key": preview["request_key"],
         })
         self.assertEqual(applied["run"]["status"], "completed", applied["run"].get("error"))
-        child = next(item for item in self.service.read("alice")["strategies"] if item.get("mutated_from") == strategy["id"])
+        children = [item for item in self.service.read("alice")["strategies"] if item.get("mutated_from") == strategy["id"]]
+        edited = next(c for c in children if c["rule"] != strategy["rule"])
+        self.assertEqual(edited["rule"]["exits"], strategy["rule"]["exits"])
+        self.assertEqual(edited["params"], strategy["params"])
+        self.assertEqual(edited["status"], "candidate")
+        self.assertIn(edited["rule_description"], preview["summary"])
+        child = next(c for c in children if c["rule"] == strategy["rule"])
         self.assertEqual(child["status"], "candidate")
         self.assertEqual(child["rule"], strategy["rule"])
         self.assertNotEqual(child["params"], strategy["params"])

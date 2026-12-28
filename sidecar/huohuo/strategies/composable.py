@@ -652,6 +652,24 @@ def backtest(strategy, payload, provider, clock):
             raise ValueError(f"{code} 的有效 K 线不足两根")
         rows[code] = attach_daily_context(loaded, rule["timeframe"], rule)
         evidence.append(proof)
+    report = _evaluate(rows, rule, params, rolling=True)
+    # Reuse the exact bars and split. Never select a winner on these repeated OOS observations.
+    signal = rule["signal"]
+    if signal["op"] in ("all", "any") and len(signal["args"]) >= 2:
+        args = signal["args"]
+        budget = min(4, 100000 // sum(map(len, rows.values())))
+        checks = []
+        for index, removed in enumerate(args[:budget]):
+            rest = args[:index] + args[index+1:]
+            reduced = rest[0] if len(rest) == 1 else {**signal, "args":rest}
+            trial = _evaluate(rows, {**rule, "signal":reduced}, params)
+            checks.append({"removed":_describe_condition(removed, params),
+                           "out_of_sample":trial["out_of_sample"]})
+        report["condition_analysis"] = {"total":len(args), "checks":checks}
+    return report, evidence
+
+
+def _evaluate(rows, rule, params, *, rolling=False):
     common_count = min(len(item) for item in rows.values())
     signal = {code: _signal_series(item, rule["signal"], params) for code, item in rows.items()}
     split = max(1, min(common_count - 1, int(common_count * 0.7)))
@@ -721,12 +739,38 @@ def backtest(strategy, payload, provider, clock):
         "completed_trades": out_trades,
         "extended_backtest": {
             "engine_version": "composable-v1", "timeframe": rule["timeframe"],
-            "description": describe(strategy), "per_symbol": per_symbol,
+            "description": describe({"rule":rule, "params":params}), "per_symbol": per_symbol,
             "equity_curve": {"in": in_curve, "out": out_curve},
             "execution": rule["execution"],
         },
     }
-    return report, evidence
+    if rolling:
+        # Three forward windows. Keep prior bars for indicator warmup, restart each sleeve flat.
+        days = sorted({r["timestamp"][:10] for values in rows.values() for r in values
+                       if r["timestamp"][:10] > boundary[:10]})
+        folds = []
+        if len(days) >= 6:
+            for k in range(3):
+                window = days[k*len(days)//3:(k+1)*len(days)//3]
+                curves, trades = {}, []
+                for code, values in rows.items():
+                    indices = [i for i,r in enumerate(values)
+                               if window[0] <= r["timestamp"][:10] <= window[-1]]
+                    if len(indices) < 2:
+                        break
+                    closed, curve, _ = simulate(values, signal[code], rule, params,
+                                               indices[0], indices[-1], capital/len(rows), symbol=code)
+                    curves[code] = curve
+                    trades.extend(closed)
+                if len(curves) == len(rows):
+                    folds.append({"start":window[0], "end":window[-1],
+                                  **_trade_summary(trades, aggregate(curves))})
+        sufficient = len(folds) == 3 and all(x["n_evaluated"] >= 2 for x in folds)
+        positive = sum(x["cumulative_return_pct"] > 0 for x in folds)
+        report["rolling_oos"] = {"windows":folds, "positive":positive,
+                                 "status":("passed" if positive >= 2 else "not_passed")
+                                          if sufficient else "insufficient"}
+    return report
 
 
 def shadow_result(strategy, docs, provider, today, clock):

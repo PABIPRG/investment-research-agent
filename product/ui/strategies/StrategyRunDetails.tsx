@@ -55,6 +55,12 @@ export function StrategyRunDetails({
                   <time>{instant(r.created_at)}</time>
                 </div>
                 {detail && <p role={r.error ? 'alert' : undefined}>{detail}</p>}
+                {(r.result?.backtest?.condition_analysis || r.result?.backtest?.rolling_oos) && (
+                  <details>
+                    <summary>查看分段验证与条件对照</summary>
+                    <BacktestReport report={r.result.backtest} />
+                  </details>
+                )}
                 {r.result?.backtest?.net && (
                   <details>
                     <summary>查看这次回测的收益和费用</summary>

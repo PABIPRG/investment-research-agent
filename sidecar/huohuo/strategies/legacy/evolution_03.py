@@ -144,7 +144,8 @@ def _maybe_crossover(store: JsonStore, actions: list[dict], strats: dict) -> Non
         rec = strats.get(a['sid']) or {}
         if not isinstance(rec, dict) or not rec.get('kind') or (not rec.get('symbols')) or rec.get('verification_status')!='passed' or (rec.get('backtest') or {}).get('thresholds_pass') is not True:
             continue
-        cands.append(rec)
+        if rec.get('kind') != 'composable':
+            cands.append(rec)
     if len(cands) < need:
         return
     used: set[str] = set()
