@@ -118,6 +118,7 @@ export function detailProgress(item: MandateView) {
   return {
     risk: item.position_risk && !monitoring ? arrivalStatus(item) : undefined,
     monitoring,
+    hasPriceResult: !!price,
     latest,
     previous,
     title,

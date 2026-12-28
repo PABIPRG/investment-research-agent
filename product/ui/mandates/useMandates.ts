@@ -1,10 +1,10 @@
 import { productFetch } from '../transport.js'
 import { isIndexScope, pointRuleReady } from '../../index-alert.js'
-import { request } from '../shared/api.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSnapshot } from '../shared/useSnapshot.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sameRecovery, type RecoveryCommand } from './detail-model.js'
 import type { MandateView } from './model.js'
+import { mandateList } from './search.js'
+import { useMandateReads } from './useMandateReads.js'
 import { canSaveCondition, semanticCondition, type ContactRule } from './contact-rule.js'
 import type { DraftNumber } from '../shared/draft-number.js'
 async function api(path: string, signal?: AbortSignal, body?: unknown) {
@@ -40,6 +40,7 @@ export function useMandates() {
   const [busy, setBusy] = useState(false),
     [feedback, setFeedback] = useState('')
   const [filter, setFilter] = useState('all'),
+    [query, setQuery] = useState(''),
     [editing, setEditing] = useState(false),
     [goal, setGoal] = useState(''),
     [note, setNote] = useState('')
@@ -53,41 +54,16 @@ export function useMandates() {
   const [briefPeriod, setBriefPeriod] = useState('post')
   const pending = useRef<{ fingerprint: string; key: string }>()
   const heading = useRef<HTMLHeadingElement>(null)
-  const snapshot = useSnapshot<{ items: MandateView[] }>(
-    `mandates:${refresh}:${selected || ''}`,
-    async (signal) => {
-      const data = await request<{ items: MandateView[] }>('mandate-summaries', undefined, signal)
-      if (selected && !data.items.some((r: MandateView) => r.mandate.mandate_id === selected)) {
-        try {
-          data.items.push(
-            await request<MandateView>(
-              'mandate-summary?id=' + encodeURIComponent(selected),
-              undefined,
-              signal,
-            ),
-          )
-        } catch (error) {
-          if ((error as { status?: number }).status !== 404) throw error
-        }
-      }
-      return data
-    },
-    {
-      paused: busy || editing,
-      pollMs: (data) =>
-        data.items.some(
-          (x) =>
-            x.active_execution ??
-            x.executions.some((e) => ['queued', 'running'].includes(e.status)),
-        )
-          ? 3000
-          : 60000,
-    },
-  )
+  const snapshot = useMandateReads(selected, busy || editing, refresh)
+  const { retryDetail } = snapshot
   const items = snapshot.data?.items ?? [],
     loading = snapshot.loading,
     error = snapshot.error,
     loaded = snapshot.data !== undefined
+  const list = useMemo(
+    () => mandateList(items, query, filter, trigger),
+    [items, query, filter, trigger],
+  )
   const setItems = (update: (old: MandateView[]) => MandateView[]) =>
     snapshot.replace((old) => (old ? { ...old, items: update(old.items) } : old))
   const located = useRef('')
@@ -95,11 +71,11 @@ export function useMandates() {
     const open = (event: Event) => {
       located.current = ''
       setSelected((event as CustomEvent<string>).detail)
-      setRefresh((n) => n + 1)
+      retryDetail()
     }
     window.addEventListener('huohuo-mandate-view', open)
     return () => window.removeEventListener('huohuo-mandate-view', open)
-  }, [])
+  }, [retryDetail])
   const returnDecision = (() => {
     try {
       const target = JSON.parse(sessionStorage.getItem('huohuo-return') || '{}')
@@ -195,8 +171,14 @@ export function useMandates() {
   }
   return {
     items,
+    list,
+    query,
+    setQuery,
     loaded,
     refreshing: snapshot.refreshing,
+    readingDetail: snapshot.readingDetail,
+    detailFailure: snapshot.detailFailure,
+    retryDetail: snapshot.error ? snapshot.refresh : retryDetail,
     refreshNow: snapshot.refresh,
     trigger,
     setTrigger,

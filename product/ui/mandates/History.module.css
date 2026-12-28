@@ -1,0 +1,32 @@
+.empty {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  justify-content: center;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+}
+.empty strong {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--hh-ink);
+}
+.researchConclusion {
+  white-space: pre-line;
+  line-height: 1.65;
+}
+.entry {
+  border-bottom: 0.5px solid var(--hh-line);
+}
+.entry > summary {
+  cursor: pointer;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.entry > summary span {
+  color: var(--hh-muted);
+  margin-left: 8px;
+  font-size: 0.8571rem;
+}

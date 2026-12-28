@@ -1,23 +1,7 @@
 import type { ContactDecision, MandateView } from './model.js'
 import { decisionContext } from './readable-model.js'
+import { metrics, operators } from './contact-rule.js'
 
-const metrics: Record<string, [string, string]> = {
-  price: ['股价', ' 元'],
-  pct_change: ['涨跌幅', '%'],
-  volume_ratio: ['量比', ''],
-  turnover: ['换手率', '%'],
-  amount_yi: ['成交额', ' 亿元'],
-  rsi_14: ['RSI(14)', ''],
-  macd_hist: ['MACD 柱', ''],
-}
-const operators: Record<string, string> = {
-  '<=': '不高于',
-  '>=': '不低于',
-  '<': '低于',
-  '>': '高于',
-  '==': '等于',
-  '!=': '不等于',
-}
 /** Translate only the complete, known persisted grammar. Never evaluate conditions in the UI. */
 function numericDetail(detail: string, points = false): string[] | undefined {
   const group = /^(any|all):(met|unmet)\((.*)\)$/.exec(detail)

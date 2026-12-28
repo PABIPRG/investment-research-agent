@@ -17,9 +17,6 @@ export function ResearchPage({ goChat }: { goChat: () => void }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const mandates = useMandates()
   const once = useOnceQueries(visitedOnce, headingRef)
-  const pendingBaseline = mandates.items.filter(
-    (x) => !x.baseline && x.requires_comparison_baseline !== false,
-  ).length
   const ongoingRefreshing = mandates.refreshing
   const onceRefreshing = once.list.refreshing
   const isOngoing = view === 'ongoing'
@@ -40,9 +37,10 @@ export function ResearchPage({ goChat }: { goChat: () => void }) {
         <div className={business.tools}>
           {isOngoing ? (
             mandates.loaded ? (
-              <small className={business.note}>
-                {mandates.items.filter((x) => x.mandate.status === 'tracking').length} 项跟踪
-                {pendingBaseline > 0 && ` · ${pendingBaseline} 项待建立研究基准`}
+              <small className={business.note} role="status" aria-live="polite">
+                {mandates.query.trim()
+                  ? '找到 ' + mandates.list.rows.length + ' 项'
+                  : mandates.items.length + ' 项委托'}
               </small>
             ) : mandates.loading ? (
               <div className={read.summary} aria-hidden="true">

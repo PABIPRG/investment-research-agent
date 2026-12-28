@@ -1,29 +1,44 @@
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useEffect, useRef, useState } from 'react'
+import {
+  Button,
+  IconClockOutlineRegular,
+  IconDataOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AgreementPanel } from '../data-sources/AgreementPanel.js'
-import { FailureRecovery } from './FailureRecovery.js'
 import { time } from '../model.js'
-import { sourceProblem } from './model.js'
-import { MandateStatus } from './MandateStatus.js'
-import { detailProgress, detailScope, type RecoveryCommand } from './detail-model.js'
-import { mandateHooks, nextTrigger } from './triggers.js'
-import { AgreementForm } from './AgreementForm.js'
 import { InfoTip } from '../shared/InfoTip.js'
+import { AgreementForm } from './AgreementForm.js'
+import { detailProgress, type RecoveryCommand } from './detail-model.js'
+import { FailureRecovery } from './FailureRecovery.js'
+import { MandateStatus } from './MandateStatus.js'
+import { currentFailure, mandateSituation } from './situation.js'
+import { mandateTerms } from './terms.js'
+import { mandateHooks, nextTrigger } from './triggers.js'
 import type { MandateController } from './useMandates.js'
 import css from './Detail.module.css'
+
+function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
 
 export function MandateOverview({
   model,
   disabled,
   recover,
+  edit,
 }: {
   model: MandateController
   disabled: boolean
   recover: (command: RecoveryCommand) => void
+  edit: () => void
 }) {
   const editRegion = useRef<HTMLDivElement>(null)
   const [sources, setSources] = useState<string>()
-  useEffect(() => setSources(undefined), [model.current?.mandate.mandate_id])
   useEffect(() => {
     if (!model.editing) return
     editRegion.current?.scrollIntoView({ block: 'start' })
@@ -34,216 +49,218 @@ export function MandateOverview({
       ?.focus({ preventScroll: true })
   }, [model.editing])
   const current = model.current!
+  const { mandate, revision, source_agreement: agreement } = current
+  const state = mandate.status
+  const { scope, basis } = revision
   const progress = detailProgress(current)
-  const problem = sourceProblem(current)
-  const state = current.mandate.status
+  const situation = mandateSituation(current, progress)
+  const StatusIcon = situation.sourceAction ? IconDataOutlineRegular : IconClockOutlineRegular
+  const terms = mandateTerms(current)
+  const failure = currentFailure(current)
   const hooks = mandateHooks(current)
-  const hookTip = hooks.length
-    ? `${hooks.map((h) => `${h.label}：${h.description}`).join('；')}。暂停或结束后不再继续跟进。`
-    : '暂未接入自动跟进，已保存的委托和研究记录仍保留。暂停或结束后不再继续跟进。'
+  const hookTip = hooks.map((h) => h.label + '，' + h.description).join(' ')
+  const last = progress.latest
+  const scheduled = !!terms.schedule
   const next =
-    state === 'pending_requirements'
-      ? '补充完整后才能继续跟进'
-      : ['paused', 'ended'].includes(state) || current.monitoring?.status
-        ? nextTrigger(current)
-        : current.position_risk?.reason
-          ? progress.risk!.detail
-          : progress.retryBaseline
-            ? '需先完成一次首次研究；成功后，再按保存的条件继续跟进。'
-            : nextTrigger(current)
+    scheduled && state === 'tracking' && !current.monitoring?.status
+      ? nextTrigger(current)
+      : undefined
+  const timing =
+    terms.schedule ||
+    terms.cadence ||
+    (current.monitoring?.enabled && current.monitoring.detail
+      ? current.monitoring.detail.split('；')[0]
+      : undefined) ||
+    (hooks.length ? hooks.map((h) => h.label).join('、') : undefined)
+  const feedback = model.feedback && (
+    <p role="status" className={css.feedback}>
+      {model.feedback}
+    </p>
+  )
+  if (model.editing)
+    return (
+      <div className={css.edit} ref={editRegion}>
+        <h3>修改当前约定</h3>
+        <AgreementForm model={model} externalActions />
+        {feedback}
+      </div>
+    )
   return (
     <div className={css.tabStack}>
-      <section className={css.heroCard} aria-label="已保存的委托约定">
-        <div className={css.heading}>
-          <div>
-            <div className={css.pillRow}>
-              <span className={css.metaPill}>第 {current.mandate.current_revision} 版约定</span>
-              <MandateStatus
-                state={state === 'paused' ? state : (current.monitoring?.status ?? state)}
-              />
-              {current.revision.scope.metric && (
-                <span className={css.metaPill}>指标：{current.revision.scope.metric}</span>
+      <section aria-label="当前约定的最近进展" className={css.progress}>
+        <h3 ref={model.heading} tabIndex={-1}>
+          {state === 'pending_requirements' ? (
+            <MandateStatus state={state} />
+          ) : (
+            <>
+              <StatusIcon size={16} className={css.clock} />
+              {situation.title}
+            </>
+          )}
+        </h3>
+        {situation.detail && <p>{situation.detail}</p>}
+        {next && next !== situation.title && <p>下次安排 · {next}</p>}
+        {last && <p className={css.note}>上次更新 · {time(last.updated_at)}</p>}
+        {situation.sourceAction && agreement && (
+          <Button variant="primary" disabled={disabled} onClick={() => setSources(agreement.key)}>
+            {situation.sourceAction}
+          </Button>
+        )}
+        {state === 'pending_requirements' && (
+          <Button variant="primary" disabled={disabled} onClick={edit}>
+            补充约定
+          </Button>
+        )}
+      </section>
+      {failure &&
+        (situation.showFailure ? (
+          <FailureRecovery model={model} disabled={disabled} recover={recover} />
+        ) : (
+          <details className={css.disclosure}>
+            <summary>查看上次未完成的原因</summary>
+            <FailureRecovery model={model} disabled={disabled} recover={recover} />
+          </details>
+        ))}
+      {feedback}
+      <section aria-label="已保存的委托约定">
+        <dl className={css.facts}>
+          {current.execution_mode !== 'program_price' && (
+            <Fact
+              label={revision.contact_policy?.mode === 'due_reminder' ? '提醒内容' : '研究内容'}
+            >
+              <span className={css.preview} title={revision.goal}>
+                {revision.goal}
+              </span>
+            </Fact>
+          )}
+          {scope.metric && <Fact label="指标">{scope.metric}</Fact>}
+          {scope.period && !['pre', 'post'].includes(scope.period) && (
+            <Fact label="报告期">
+              {scope.period.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')}
+            </Fact>
+          )}
+          {terms.condition && (
+            <Fact label="提醒条件">
+              <strong>{terms.condition}</strong>
+            </Fact>
+          )}
+          {current.position_risk && Number.isFinite(current.position_risk.basis_cost) && (
+            <Fact label="设置时成本">{current.position_risk.basis_cost} 元</Fact>
+          )}
+          {timing && (
+            <Fact
+              label={
+                <>
+                  {scheduled ? terms.scheduleLabel : terms.cadence ? '检查频率' : '跟进方式'}
+                  {hookTip && (
+                    <InfoTip
+                      label="什么时候会继续跟进"
+                      text={hookTip}
+                      align="start"
+                      placement="top"
+                    />
+                  )}
+                </>
+              }
+            >
+              {timing}
+            </Fact>
+          )}
+          {terms.repeat && <Fact label="提醒时机">{terms.repeat}</Fact>}
+          <Fact label="提醒方式">
+            {terms.delivery}
+            {(!disabled || state === 'ended') && (
+              <a className={css.link} aria-label="管理提醒方式" href="/#huohuo-view=notifications">
+                管理
+              </a>
+            )}
+          </Fact>
+          {agreement && !situation.sourceAction && (
+            <Fact label={terms.cadence ? '行情来源' : '资料来源'}>
+              {state === 'ended' ? (
+                '已结束'
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={css.link}
+                  disabled={disabled}
+                  onClick={() => setSources(agreement.key)}
+                >
+                  {agreement.status === 'waiting_for_binding'
+                    ? '选择资料源'
+                    : agreement.status === 'blocked'
+                      ? '更换资料源'
+                      : '查看或更换'}
+                </Button>
               )}
-              {current.revision.scope.period &&
-                !['pre', 'post'].includes(current.revision.scope.period) && (
-                  <span className={css.metaPill}>
-                    报告期：
-                    {current.revision.scope.period.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')}
-                  </span>
-                )}
-            </div>
-            <h3 ref={model.heading} tabIndex={-1}>
-              {detailScope(current)}
-            </h3>
-          </div>
-        </div>
-        <div className={css.ruleBox}>
-          <div className={css.ruleHead}>
-            <span className={css.ruleLabel}>执行与联系规则</span>
-            <a className={css.ruleLink} href="/#huohuo-view=notifications">
-              管理提醒方式 →
-            </a>
-          </div>
-          <p className={css.rule}>
-            {current.contact_rule_description || '执行与联系安排请核对原始约定。'}
+            </Fact>
+          )}
+        </dl>
+      </section>
+      {current.t_trade?.watches?.map((watch) => (
+        <section key={watch.watch_id} className={css.watch}>
+          <strong>低吸后做 T 观察 · 上涨 {watch.surge_percent}%</strong>
+          <p>
+            {watch.status === 'armed'
+              ? '正在观察'
+              : watch.status === 'triggered'
+                ? '已达到观察线，投递情况请查看提醒记录'
+                : watch.status === 'expired'
+                  ? '观察窗口已结束'
+                  : watch.status === 'cancelled'
+                    ? '本次观察已取消'
+                    : watch.detail || '本次观察未启动'}
+            {watch.window_end && ' · 截至 ' + time(watch.window_end)}
+          </p>
+          {watch.mandate_id &&
+            ['waiting_for_binding', 'armed', 'blocked'].includes(watch.status) && (
+              <Button
+                variant={
+                  watch.status === 'waiting_for_binding' && !situation.sourceAction
+                    ? 'primary'
+                    : 'outline'
+                }
+                size="sm"
+                disabled={disabled}
+                onClick={() => setSources('mandate/' + watch.mandate_id)}
+              >
+                {watch.status === 'waiting_for_binding' ? '为本次观察选择资料源' : '查看观察来源'}
+              </Button>
+            )}
+        </section>
+      ))}
+      <details className={css.disclosure}>
+        <summary>查看委托原文与版本</summary>
+        <div className={css.fullText}>
+          <p>{revision.goal}</p>
+          {basis.contact_note && basis.contact_note !== revision.goal && (
+            <>
+              <strong>补充约定</strong>
+              <p>{basis.contact_note}</p>
+            </>
+          )}
+          <p className={css.note}>
+            委托第 {mandate.current_revision} 版
+            {!!agreement?.version && ' · 资料源设置第 ' + agreement.version + ' 版'}
           </p>
         </div>
-        {current.source_agreement && (
-          <>
-            <div className={css.pillRow}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={disabled || model.editing}
-                onClick={() => setSources(current.source_agreement!.key)}
-              >
-                {current.source_agreement.status === 'waiting_for_binding'
-                  ? '选择资料源'
-                  : '查看来源约定'}
-              </Button>
-              <small>
-                {current.monitoring.status
-                  ? current.monitoring.detail
-                  : '来源约定第 ' + current.source_agreement.version + ' 版'}
-              </small>
-            </div>
-            {current.t_trade?.watches?.map((watch) => (
-              <div key={watch.watch_id} className={css.ruleBox}>
-                <strong>低吸后做T观察 · 上涨 {watch.surge_percent}%</strong>
-                <p>
-                  {watch.status === 'armed'
-                    ? '正在观察'
-                    : watch.status === 'triggered'
-                      ? '已达到观察线，投递情况请查看提醒记录'
-                      : watch.status === 'expired'
-                        ? '观察窗口已结束'
-                        : watch.status === 'cancelled'
-                          ? '本次观察已取消'
-                          : watch.detail || '本次观察未启动'}
-                  {watch.window_end && ' · 截至 ' + time(watch.window_end)}
-                </p>
-                {watch.mandate_id &&
-                  ['waiting_for_binding', 'armed', 'blocked'].includes(watch.status) && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={disabled || model.editing}
-                      onClick={() => setSources('mandate/' + watch.mandate_id)}
-                    >
-                      {watch.status === 'waiting_for_binding'
-                        ? '为本次观察选择资料源'
-                        : '查看观察来源'}
-                    </Button>
-                  )}
-              </div>
-            ))}
-            {sources && (
-              <AgreementPanel
-                key={sources}
-                target={sources}
-                close={() => setSources(undefined)}
-                saved={() => model.setRefresh((n) => n + 1)}
-              />
-            )}
-          </>
-        )}
-        <details className={`${css.disclosure} ${css.original}`}>
-          <summary>你交代的完整内容</summary>
-          <div className={css.fullText}>
-            <p>{current.revision.goal}</p>
-            {current.revision.basis.contact_note &&
-              current.revision.basis.contact_note !== current.revision.goal && (
-                <>
-                  <strong>补充约定</strong>
-                  <p>{current.revision.basis.contact_note}</p>
-                </>
-              )}
-          </div>
+      </details>
+      {last?.result && (last.result.error || last.result.summary) && (
+        <details className={css.disclosure}>
+          <summary>
+            {last.status === 'succeeded' ? '查看上次结果' : '查看这次执行的完整说明'}
+          </summary>
+          <p className={css.fullText}>{last.result.error || last.result.summary}</p>
         </details>
-        {model.editing && (
-          <div className={css.edit} ref={editRegion}>
-            <h3>修改当前约定</h3>
-            <AgreementForm model={model} externalActions />
-          </div>
-        )}
-        {model.feedback && <p role="status">{model.feedback}</p>}
-      </section>
-      {!model.editing && (
-        <>
-          <section
-            className={css.progressCard}
-            data-tone={state === 'pending_requirements' ? 'warn' : 'accent'}
-            aria-label="当前约定的最近进展"
-          >
-            <div className={css.sectionHead}>
-              <h3>最近进展</h3>
-              {progress.latest && (
-                <span className={css.metaPill}>
-                  {progress.monitoring ? '上次执行' : '更新于'} {time(progress.latest.updated_at)}
-                </span>
-              )}
-            </div>
-            <p className={css.progressTitle}>
-              {state === 'pending_requirements' ? '需要补充研究范围' : progress.title}
-            </p>
-            <p className={css.bodyText}>
-              {state === 'pending_requirements'
-                ? '请先核对已保存的研究范围和联系约定。'
-                : progress.detail}
-            </p>
-            {progress.risk && (
-              <p className={css.note}>
-                持仓风险约定：{progress.risk.title}。{progress.risk.detail}
-              </p>
-            )}
-            {progress.previous && (
-              <p className={css.note}>
-                最近历史执行：
-                {progress.previous.mandate_revision
-                  ? `第 ${progress.previous.mandate_revision} 版约定`
-                  : '约定版本未记录'}{' '}
-                · {time(progress.previous.updated_at)}
-              </p>
-            )}
-            {progress.latest?.result &&
-              (progress.latest.result.error || progress.latest.result.summary) && (
-                <details className={css.disclosure}>
-                  <summary>
-                    {progress.latest.status === 'succeeded'
-                      ? '查看保存的研究摘要'
-                      : '查看这次执行的完整说明'}
-                  </summary>
-                  <p className={css.fullText}>
-                    {progress.latest.result.error || progress.latest.result.summary}
-                  </p>
-                </details>
-              )}
-            {problem && (
-              <details className={css.disclosure}>
-                <summary>最近资料检查需要核对</summary>
-                <p className={css.fullText}>{problem}</p>
-              </details>
-            )}
-            {model.error && (
-              <p role="status" className={css.note}>
-                详情暂未刷新，以上为最近读取的记录。操作在刷新成功后恢复。
-              </p>
-            )}
-          </section>
-          <FailureRecovery model={model} disabled={disabled} recover={recover} />
-          <section className={css.sectionCard} aria-label="后续安排">
-            <div className={css.sectionHead}>
-              <h3 className={css.inlineHead}>
-                接下来
-                <InfoTip label="什么时候会继续跟进" text={hookTip} align="start" placement="top" />
-              </h3>
-              {hooks.length > 0 && (
-                <span className={css.metaPill}>{hooks.map((h) => h.label).join(' · ')}</span>
-              )}
-            </div>
-            <p className={css.bodyText}>{next}</p>
-          </section>
-        </>
+      )}
+      {sources && (
+        <AgreementPanel
+          key={sources}
+          target={sources}
+          close={() => setSources(undefined)}
+          saved={() => model.setRefresh((n) => n + 1)}
+        />
       )}
     </div>
   )

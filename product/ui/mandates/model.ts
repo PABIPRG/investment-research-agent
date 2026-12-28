@@ -82,7 +82,12 @@ export type MandateView = {
         identifiers?: { index_code?: string }
       }
     }
-    contact_policy?: { mode?: string; reminder_time?: string; channels?: string[] }
+    contact_policy?: {
+      mode?: string
+      reminder_time?: string
+      channels?: string[]
+      schedule?: { cron?: string; timezone?: string }
+    }
   }
   rule_read_only?: boolean
   effective_rule?: ContactRule
@@ -119,6 +124,7 @@ export type MandateView = {
   }
   monitoring: {
     enabled?: boolean
+    interval_seconds?: number
     detail: string
     status?: 'waiting_for_binding' | 'blocked'
     state?: 'open' | 'waiting_open' | 'calendar_unavailable' | 'awaiting_quote'

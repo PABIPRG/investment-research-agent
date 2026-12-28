@@ -278,7 +278,10 @@ async function pagination() {
 
 async function mandates() {
   await button('持续跟进').click()
-  await button('详情').nth(1).click()
+  await page
+    .getByRole('list', { name: '委托列表' })
+    .getByRole('button', { name: /报价变化提醒.*详情$/ })
+    .click()
   const dialog = page.locator('dialog[open]').last()
   await page.route('**/api/huohuo/mandate-history?*', async (route) => {
     if (new URL(route.request().url()).searchParams.get('section') !== 'notifications')

@@ -21,9 +21,9 @@ const fit = () => page.evaluate(() => document.documentElement.scrollWidth <= wi
 
 async function detail() {
   await button('我的委托').first().click()
-  const cards = page.getByRole('list', { name: '委托卡片' })
+  const cards = page.getByRole('list', { name: '委托列表' })
   const low = cards.getByRole('listitem').filter({ hasText: '低吸提醒' })
-  await low.getByRole('button', { name: '详情', exact: true }).click()
+  await low.getByRole('button', { name: /详情$/ }).click()
 }
 
 async function bind() {

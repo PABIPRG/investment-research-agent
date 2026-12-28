@@ -1,3 +1,4 @@
+import { EmptyHistory } from './EmptyHistory.js'
 import { time } from '../model.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { channelLabels, decisionText, deliveryLabels } from '../notifications/model.js'
@@ -18,7 +19,7 @@ export function MandateDecisions({
   const problem = sourceProblem(current)
   return (
     <section aria-label="复核与提醒记录">
-      {!current.decisions?.length && <p className={css.note}>还没有复核与提醒记录。</p>}
+      {!current.decisions?.length && <EmptyHistory section="notifications" current={current} />}
       {current.decisions?.map((d) => {
         const view = decisionPresentation(current, d)
         const { linked } = view
@@ -27,9 +28,14 @@ export function MandateDecisions({
           current.notifications?.filter((n) => n.decision_id === d.decision_id) || []
         const reason = linked.result?.judgements?.notable_change?.reason
         const message =
-          current.notifications?.find((n) => n.decision_id === d.decision_id)?.message_body ||
-          reason ||
-          decisionText(d.detail, d.reason_code)
+          deliveries[0]?.message_body || reason || decisionText(d.detail, d.reason_code)
+        const quote = linked.result?.price_snapshot
+        const reference = linked.evidence.length === 1 ? linked.evidence[0] : undefined
+        const source = sourceName(quote?.source || reference?.raw?.source || reference?.source)
+        const at = quote?.source_at || reference?.data_as_of
+        const info = [source !== '资料来源' && source, at && '数据时间 ' + time(at)]
+          .filter(Boolean)
+          .join(' · ')
         const version = (
           <p className={css.note}>
             本次约定：{d.mandate_revision ? `第 ${d.mandate_revision} 版` : '版本未记录'}
@@ -37,18 +43,22 @@ export function MandateDecisions({
         )
         const deliveryStatus = (
           <>
-            <p className={css.note}>提醒安排：{contactOutcome(d.decision)}</p>
-            <div className={detail.deliveries} aria-label="本次送达状态">
-              {deliveries.map((n) => (
-                <span key={`${n.decision_id}:${n.channel}`}>
-                  {channelLabels[n.channel] || '联系渠道'} ·{' '}
-                  {deliveryLabels[n.status] || '送达状态待核对'}
-                </span>
-              ))}
-              {!deliveries.length && ['send', 'aggregate'].includes(d.decision) && (
-                <span>尚无本次投递记录，送达状态待核对。</span>
-              )}
-            </div>
+            {(d.decision !== 'send' || !deliveries.length) && (
+              <p className={css.note}>{contactOutcome(d.decision)}</p>
+            )}
+            {(deliveries.length > 0 || ['send', 'aggregate'].includes(d.decision)) && (
+              <div className={detail.deliveries} aria-label="本次送达状态">
+                {deliveries.map((n) => (
+                  <span key={`${n.decision_id}:${n.channel}`}>
+                    {n.status !== 'delivered' && (channelLabels[n.channel] || '联系渠道') + ' · '}
+                    {deliveryLabels[n.status] || '送达状态待核对'}
+                  </span>
+                ))}
+                {!deliveries.length && ['send', 'aggregate'].includes(d.decision) && (
+                  <span>尚无本次投递记录，送达状态待核对。</span>
+                )}
+              </div>
+            )}
           </>
         )
         return (
@@ -76,8 +86,7 @@ export function MandateDecisions({
               </>
             ) : (
               <>
-                {version}
-                <p>{view.explanation}</p>
+                {!view.conditions.length && <p>{view.explanation}</p>}
                 {!!view.conditions.length && (
                   <ul className={detail.decisionFacts}>
                     {view.conditions.map((condition, i) => (
@@ -85,31 +94,25 @@ export function MandateDecisions({
                     ))}
                   </ul>
                 )}
-                {!!view.conditions.length && linked.evidence.length === 1 && (
-                  <p className={css.note}>
-                    来源：{sourceName(linked.evidence[0].raw?.source || linked.evidence[0].source)}{' '}
-                    · 数据时间：{time(linked.evidence[0].data_as_of)}
-                  </p>
-                )}
-                <div className={detail.decisionNext}>
-                  <div>
-                    <strong>你需要做什么</strong>
-                    <span>{view.next}</span>
-                  </div>
-                  {d.condition_result !== 'unmet' && (
+                {!!view.conditions.length && info && <p className={css.note}>{info}</p>}
+                {d.condition_result !== 'unmet' && (
+                  <div className={detail.decisionNext}>
+                    {!view.conditions.length && <span>{view.next}</span>}
                     <AskMandate
                       mandate={current.mandate.mandate_id}
                       execution={linked.result?.execution_id}
                       tone="secondary"
                       label="带这条记录问火火"
                     />
-                  )}
-                </div>
+                  </div>
+                )}
                 {deliveryStatus}
-                <details className={css.readMore}>
-                  <summary>查看本次完整内容</summary>
-                  <p className={css.readBody}>{message}</p>
-                </details>
+                {(deliveries.length > 0 || reason) && (
+                  <details className={css.readMore}>
+                    <summary>查看本次完整内容</summary>
+                    <p className={css.readBody}>{message}</p>
+                  </details>
+                )}
               </>
             )}
             {linked.evidence.length ? (
@@ -127,7 +130,7 @@ export function MandateDecisions({
             )}
             <details className={css.meta}>
               <summary>执行与排查信息</summary>
-              {conclusion && version}
+              {version}
               <p>原始判断：{d.detail || '未记录'}</p>
               {!conclusion && linked.result?.summary && <p>执行说明：{linked.result.summary}</p>}
               <p>复核编号：{d.decision_id}</p>

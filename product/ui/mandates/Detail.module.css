@@ -1,239 +1,282 @@
+/* Only the mandate dialog gets the compact header. Nested source panels keep their own shell. */
+@media (min-width: 601px) {
+  dialog[data-stable-height]:has(> [data-detail-body] > .content) {
+    width: min(720px, calc(var(--hh-dialog-width, 100vw) - 32px));
+    height: min(608px, calc(var(--hh-dialog-height, 100dvh) * 0.85));
+  }
+}
+dialog:has(> [data-detail-body] > .content) > header {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+[data-detail-body]:has(> .content) {
+  padding-top: 0;
+  scroll-padding-top: 48px;
+}
+.records {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.title small {
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+  font-weight: 400;
+}
 nav.tabs {
   position: sticky;
-  top: -20px;
+  top: 0;
   z-index: 2;
-  margin: -4px 0 16px;
-  padding-top: 4px;
+  gap: 20px;
+  margin: 0 0 18px;
 }
-/* A disabled tab strip must not pin itself over the field being edited. */
 nav.tabs:has(button:disabled),
 :global([data-huohuo-short-viewport]) nav.tabs {
   position: relative;
-  top: auto;
 }
 nav.tabs > button {
-  display: flex;
-  flex: 1;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 5px;
-  min-width: 0;
-  padding: 6px 2px;
+  padding-inline: 4px;
   font-size: 0.9286rem;
 }
-@media (max-width: 600px) {
-  nav.tabs {
-    top: -16px;
-  }
-  nav.tabs > button {
-    font-size: 0.8571rem;
-  }
-}
-.tabs small {
-  font-size: 0.7857rem;
-  font-variant-numeric: tabular-nums;
-}
-.tabStack {
+.tabStack,
+.progress,
+.failure {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+  overflow-wrap: anywhere;
 }
-.heroCard,
-.sectionCard,
-.progressCard {
+.progress,
+.failure {
+  align-items: flex-start;
+  gap: 6px;
+}
+.progress h3,
+.failure > strong,
+.edit h3 {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-md, 12px);
-  background: var(--hh-surface);
-}
-.heroCard {
-  gap: 12px;
-  padding: 16px;
-  background: var(--hh-paper);
-}
-.progressCard[data-tone='accent'] {
-  border-left: 3px solid var(--dsw-alias-state-business-primary);
-}
-.progressCard[data-tone='warn'] {
-  border-left: 3px solid var(--hh-warning);
-  background: var(--hh-warning-bg);
-}
-.heading h3 {
-  margin: 8px 0 0;
+  align-items: center;
+  gap: 8px;
   font-size: 1.1429rem;
-  line-height: 1.45;
   font-weight: 500;
+  line-height: 1.5;
+  margin: 0;
 }
-.pillRow,
-.primaryActions,
-.management {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
+.failure > strong {
+  font-size: 1rem;
 }
-.metaPill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--hh-radius-pill, 999px);
-  font-size: 0.7857rem;
-  line-height: 1.45;
-  border: 1px solid var(--hh-line);
-  background: var(--hh-surface);
+.progress > button,
+.failure .management {
+  margin-top: 6px;
+}
+.clock {
+  flex: none;
   color: var(--hh-muted);
 }
-.ruleBox {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-sm, 8px);
-  background: var(--hh-surface);
+.progress p,
+.failure p,
+.watch p,
+.feedback,
+.note {
+  line-height: 1.6;
+  margin: 0;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
 }
-.ruleHead,
-.sectionHead,
-.footer {
+p.note {
+  font-size: 0.8571rem;
+}
+.facts {
+  border: 0.5px solid var(--hh-line);
+  border-radius: var(--hh-radius-lg, 16px);
+  margin: 0;
+  padding: 0 16px;
+  line-height: 1.6;
+}
+.facts > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  padding: 10px 0;
+  gap: 16px;
 }
-.ruleLabel {
-  color: var(--hh-muted);
-  font-size: 0.7857rem;
-  font-weight: 500;
+.facts > div + div {
+  border-top: 0.5px solid var(--hh-line);
 }
-.ruleLink,
-.note a {
-  color: var(--dsw-alias-link);
-  font-size: 0.7857rem;
-  text-decoration: none;
-}
-.ruleLink:hover {
-  text-decoration: underline;
-}
-@media (max-width: 600px), (pointer: coarse) {
-  .ruleLink {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    margin-block: -10px;
-  }
-}
-.rule,
-.sectionHead h3,
-.progressTitle,
-.failure h3 {
-  margin: 0;
-  font-weight: 500;
-}
-.rule {
-  font-size: 1rem;
-  line-height: 1.55;
-}
-.sectionHead h3 {
-  font-size: 0.9286rem;
-}
-.inlineHead {
+.facts dt {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--hh-muted);
+  font-size: 0.9286rem;
+}
+.facts dd {
+  text-align: right;
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.facts strong {
+  font-weight: 500;
+}
+.preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  text-align: start;
+}
+.facts .link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-link);
+  font-size: 0.9286rem;
+  line-height: 1.6;
+  padding: 0;
+  margin-block: -6px;
+  min-height: 32px;
+  text-decoration: none;
+}
+.facts a.link {
+  margin-left: 12px;
+}
+.link:hover {
+  text-decoration: underline;
+}
+.watch {
+  display: grid;
+  justify-items: start;
   gap: 6px;
 }
-.progressTitle {
-  font-size: 1.0714rem;
-}
-.bodyText,
-.note {
-  margin: 0;
-  color: var(--hh-muted);
+.disclosure {
   font-size: 0.9286rem;
   line-height: 1.6;
 }
-.note {
-  font-size: 0.8571rem;
-}
-.disclosure {
-  font-size: 0.8571rem;
-  line-height: 1.6;
+.disclosure + .disclosure {
+  margin-top: -10px;
 }
 .disclosure > summary {
   width: fit-content;
   max-width: 100%;
+  padding-block: 5px;
   color: var(--hh-muted);
   cursor: pointer;
 }
+.disclosure > summary:hover {
+  color: var(--hh-ink);
+}
 .fullText {
-  margin: 8px 0 0;
-  padding: 10px 12px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-sm, 8px);
-  background: var(--hh-surface);
+  margin: 6px 0 0;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
   line-height: 1.65;
 }
 .fullText p {
   margin: 0 0 8px;
 }
-.fullText p:last-child {
-  margin-bottom: 0;
+.edit h3 {
+  margin-bottom: 12px;
 }
-.disclosureCard,
-.confirm {
-  padding: 12px 14px;
-  border: 1px solid var(--hh-line);
-  border-radius: var(--hh-radius-sm, 8px);
-  background: var(--hh-paper);
-}
-.disclosureCard {
-  font-size: 0.9286rem;
-}
-.disclosureCard > summary {
-  cursor: pointer;
-  font-weight: 500;
-}
-.disclosureBody,
-.edit {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hh-line);
+.footer,
+.primaryActions,
+.management {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .footer {
   width: 100%;
+  justify-content: space-between;
+}
+.footer .end {
+  color: var(--hh-danger);
+}
+.footer button {
+  min-height: 36px;
+}
+.feedback {
+  margin: 8px 0;
 }
 .confirm {
   flex-basis: 100%;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--hh-line);
 }
 .confirm p {
   margin: 6px 0 12px;
 }
-.failure {
-  padding: 14px 16px;
-  border: 1px solid var(--hh-warning-line);
-  border-radius: var(--hh-radius-md, 12px);
-  background: var(--hh-warning-bg);
-}
-.failure h3 {
-  margin: 0 0 6px;
-  font-size: 1rem;
-}
-.failure > p {
-  margin: 0;
-  line-height: 1.6;
-}
-@media (max-width: 600px) {
-  .footer > .primaryActions,
-  .footer > .management {
-    flex-basis: 100%;
+@media (max-width: 600px), (pointer: coarse) {
+  .facts a.link {
+    min-width: 40px;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+  .facts .link {
+    min-height: 40px;
+    margin-block: -9px;
   }
   .footer button {
     min-height: 40px;
+  }
+  .disclosure > summary {
+    padding-block: 9px;
+  }
+}
+@media (max-width: 600px) {
+  nav.tabs {
+    gap: 0;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  nav.tabs > button {
+    font-size: 0.8929rem;
+    padding-inline: 2px;
+  }
+  .facts {
+    padding-inline: 10px;
+    font-size: 0.9286rem;
+  }
+  .facts > div {
+    gap: 8px;
+  }
+  .facts dt,
+  .facts .link {
+    font-size: 0.8571rem;
+  }
+  .footer,
+  .primaryActions,
+  .management {
+    gap: 8px;
+  }
+  .footer button {
+    font-size: 0.9286rem;
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 359px) {
+  dialog:has(> [data-detail-body] > .content) > header {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+  .title {
+    font-size: 1.0714rem;
+    gap: 2px 5px;
+  }
+  .title small {
+    font-size: 0.8571rem;
+  }
+  .footer button {
+    padding-inline: 6px;
+  }
+  .footer > .management {
+    margin-left: auto;
   }
 }

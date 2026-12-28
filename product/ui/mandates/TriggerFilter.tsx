@@ -7,13 +7,16 @@ import controls from '../shared/Controls.module.css'
 import css from './Triggers.module.css'
 
 export function TriggerFilter({ model }: { model: MandateController }) {
-  const { items, filter, trigger, setTrigger } = model
-  const statusRows = items.filter((x) => filter === 'all' || x.mandate.status === filter)
-  const rows = statusRows.filter((x) => matchesTrigger(x, trigger))
-  const hooks = [...new Map(rows.flatMap(mandateHooks).map((h) => [h.id, h])).values()]
-  const tipText = hooks.length
-    ? `当前筛选命中 ${hooks.length} 类自动跟进条件：${hooks.map((h) => `${h.label}（${h.description}）`).join('；')}`
-    : '当前筛选下的委托暂未设置自动触发条件；配置价格、财报或定时跟进规则后，将按约定自动继续跟进。'
+  const { list, trigger, setTrigger } = model
+  const { statusRows, rows } = list
+  const hooks = [
+    ...new Map(rows.flatMap(({ item }) => mandateHooks(item)).map((h) => [h.id, h])).values(),
+  ]
+  const tipText = !rows.length
+    ? '当前筛选下没有委托。'
+    : hooks.length
+      ? `当前筛选命中 ${hooks.length} 类自动跟进条件：${hooks.map((h) => `${h.label}（${h.description}）`).join('；')}`
+      : '当前筛选下的委托暂未设置自动触发条件；配置价格、财报或定时跟进规则后，将按约定自动继续跟进。'
   return (
     <div className={`${controls.controls} ${css.root}`}>
       <div className={css.filter}>

@@ -1,7 +1,25 @@
 import type { DraftNumber } from '../shared/draft-number.js'
+import { pointDirections } from '../../index-alert.js'
+
+export const metrics: Record<string, [string, string]> = {
+  price: ['股价', ' 元'],
+  pct_change: ['涨跌幅', '%'],
+  change_percent: ['涨跌幅', '%'],
+  change: ['涨跌额', ' 元'],
+  volume_ratio: ['量比', ''],
+  turnover: ['换手率', '%'],
+  amount_yi: ['成交额', ' 亿元'],
+  rsi_14: ['RSI(14)', ''],
+  macd_hist: ['MACD 柱', ''],
+}
+export const operators: Record<string, string> = {
+  ...pointDirections,
+  '==': '等于',
+  '!=': '不等于',
+}
 
 export type RuleCondition<N extends DraftNumber = number> =
-  | { type: 'semantic'; claim: 'notable_change' }
+  | { type: 'semantic'; claim: string; expected?: 'met' | 'unmet'; min_confidence?: number }
   | { type: 'numeric'; metric: string; operator: string; threshold: N }
   | { type: 'all' | 'any'; conditions: RuleCondition<N>[] }
 
