@@ -192,9 +192,15 @@ class History:
         day=params.get("as_of")
         try:
             response=self.gateway.fetch(DataRequest("sector_membership",principal=self.principal,
-                actions=("query","local","compute","batch"), upstream=upstream,
+                actions=("query","local","compute"), upstream=upstream,
                 start_date=day,end_date=day,params=params))
-        except (DataPlaneError,ProviderUnavailableError):
+        except ProviderUnavailableError as exc:
+            if exc.code in ("SCOPE_UNKNOWN","SCOPE_DENIED","SCOPE_EXPIRED","SCOPE_NOT_STARTED",
+                            "RECIPIENT_DENIED","FIELDS_DENIED","SOURCE_DISABLED","UPSTREAM_DISABLED"):
+                raise Invalid("板块成分的使用范围未允许读取；请在资料源中核对板块成分的来源，"
+                              "对话查询需先允许使用该资料源，保存为策略名单还需允许保存明细与计算结果") from None
+            raise Invalid("板块成分暂不可用，请在资料源中核对板块成分的来源和使用范围，或稍后重试") from None
+        except DataPlaneError:
             raise Invalid("板块成分暂不可用，请在资料源中核对板块成分的来源和使用范围，或稍后重试") from None
         if not response.records or not response.raw_meta.get("as_of"):
             raise Invalid("板块成分缺少完整名单或时点")

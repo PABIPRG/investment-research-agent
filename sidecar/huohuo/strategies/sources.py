@@ -10,7 +10,10 @@ from .storage import Documents
 
 
 def membership_actions(chat=False, *, save=False):
-    actions = ("query","local","compute","batch")
+    # One bounded sector snapshot read, not a multi-symbol batch query. Requiring
+    # "batch" made the built-in directory unavailable under personal defaults and
+    # kept it unavailable even after the user granted chat use.
+    actions = ("query","local","compute")
     if save:
         actions += ("retain","evidence","derived")
     return tuple(dict.fromkeys(actions + (SESSION_ACTIONS if chat else ())))
