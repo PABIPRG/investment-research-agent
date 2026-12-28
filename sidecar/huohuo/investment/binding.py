@@ -10,7 +10,9 @@ from .collections import CollectionProvider
 class InvestmentBinding:
     def __init__(self,core,investment):self.core,self.investment,self.store=core,investment,core.store
     def get(self,principal,mid):
-        row=self.store.repositories.investment.collection(principal, mid)
+        return self.describe(self.store.repositories.investment.collection(principal, mid))
+    @staticmethod
+    def describe(row):
         if not row:return None
         return {'collection':row['collection'],'mode':row['mode'],'bound_version':row['bound_version'],'members':json.loads(row['members']),'role':'research_context','execution_limit':'当前仍按委托明确证券执行，不自动展开为多证券研究。'}
     def bind(self,principal,body):

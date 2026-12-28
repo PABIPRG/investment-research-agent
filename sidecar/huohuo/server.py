@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -344,6 +345,10 @@ class Handler(BaseHTTPRequestHandler):
                     if parts == ["mandates"]: return send_view(200, core.list(principal))
                     if parts == ["mandates", "summaries"]:
                         return send_view(200, core.list(principal, summary=True))
+                    if len(parts) == 4 and parts[:3] == ["mandates", "summaries", "after"]:
+                        if not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", parts[3]):
+                            raise Invalid("invalid mandate cursor")
+                        return send_view(200, core.list(principal, summary=True, cursor=parts[3]))
                     if len(parts) == 3 and parts[2] == "summary":
                         return send_view(200, core.get(principal, parts[1], summary=True))
                     if 4 <= len(parts) <= 6 and parts[2] == "history":

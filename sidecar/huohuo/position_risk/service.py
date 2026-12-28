@@ -70,24 +70,29 @@ class PositionRisk:
                 self.bindings.put({'principal':principal,'ticker':code,'kind':kind,'config_key':config_key,'mandate_id':mid,
                     'basis_cost':basis_cost,'resolved_price':price,'generation':generation,'alive':1})
                 self.core.sources.catch_up(principal,mid)
-    def reason(self,mid,exclude_decision=None):
-        row=self.bindings.for_mandate(mid)
+    def read_positions(self, principal):
+        _, facts, _ = self.core.investment._load(principal)
+        return document(facts), {h['ticker']: h for h in facts['default'] if h['quantity'] > 0}
+
+    def reason(self,mid,exclude_decision=None,*,summary=None,positions=None):
+        row=summary.position if summary else self.bindings.for_mandate(mid)
         if not row:return None
         if not row['alive']:return 'position_plan_inactive'
-        mandate=self.store.get_mandate_internal(mid)
+        mandate=summary.mandate if summary else self.store.get_mandate_internal(mid)
         if not mandate or mandate.status!='tracking':return 'position_mandate_not_tracking'
-        revision=self.store.get_revision(mid,mandate.current_revision)
+        revision=summary.revision if summary else self.store.get_revision(mid,mandate.current_revision)
         if mandate.current_revision!=1 or not revision or revision.basis.get('position_risk',{}).get('config_key')!=row['config_key']:
             return 'position_plan_modified'
-        _,facts,_=self.core.investment._load(row['principal']);settings=document(facts)
-        holding=next((x for x in facts['default'] if x['ticker']==row['ticker'] and x['quantity']>0),None)
+        settings, holdings = positions if positions is not None else self.read_positions(row['principal'])
+        holding = holdings.get(row['ticker'])
         if not holding:return 'position_holding_missing'
         if holding['cost_price'] is None or holding['cost_price']<=0:return 'position_cost_unknown'
         _,config=selected(settings,row['ticker'])
         state=status(config,self.at())
         if state!='active':return 'position_config_'+state
         if key_for(settings,row['ticker'],row['kind'])!=row['config_key']:return 'position_config_changed'
-        if self.bindings.consumed(mid,exclude_decision):return 'position_target_consumed'
+        consumed = row['consumed'] if summary else self.bindings.consumed(mid,exclude_decision)
+        if consumed:return 'position_target_consumed'
         return None
     def view(self,principal,facts=None):
         if facts is None:_,facts,_=self.core.investment._load(principal)

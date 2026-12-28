@@ -2,14 +2,38 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
+from threading import local
 
 from ...repositories.records import Record
 from .base import SQLiteQueries
 
 
 class Sources(SQLiteQueries):
+    def __init__(self, connect):
+        super().__init__(connect)
+        self._local = local()
+
+    @contextmanager
+    def _share_settings(self):
+        """限于同一只读事务。只复用不可变的配置行，每次仍由领域层核对范围和权限。"""
+        self._local.settings = {}
+        try:
+            yield
+        finally:
+            del self._local.settings
+
+    def _setting(self, sql, params) -> Record | None:
+        settings = getattr(self._local, "settings", None)
+        if settings is None:
+            return self._one(sql, params)
+        key = (sql, params)
+        if key not in settings:
+            settings[key] = self._one(sql, params)
+        return settings[key]
+
     def account(self, principal, connection_id) -> Record | None:
-        return self._one(
+        return self._setting(
             "SELECT * FROM data_source_connections WHERE principal=? AND connection_id=?",
             (principal, connection_id),
         )
@@ -46,7 +70,7 @@ class Sources(SQLiteQueries):
         )
 
     def preference(self, principal, provider_id) -> Record | None:
-        return self._one(
+        return self._setting(
             """
             SELECT enabled, priority
             FROM data_source_providers
@@ -66,7 +90,7 @@ class Sources(SQLiteQueries):
         )
 
     def upstream(self, principal, profile, upstream) -> Record | None:
-        return self._one(
+        return self._setting(
             """
             SELECT enabled, revision
             FROM data_source_upstreams
@@ -208,7 +232,7 @@ class Sources(SQLiteQueries):
         return self._all("SELECT * FROM data_source_providers WHERE principal = ?", (principal,))
 
     def config(self, principal, provider_id) -> Record | None:
-        return self._one(
+        return self._setting(
             """
             SELECT config, revision
             FROM data_source_configs

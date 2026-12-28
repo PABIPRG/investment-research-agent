@@ -27,6 +27,7 @@ from .context import RequestContext
 from .dependencies import compile_dependencies
 from .errors import Conflict, InvalidRequest, NotFound
 from .events import mandate_event
+from .summary import MandatePlan, MandateSummary
 from .models import (
     IdempotentResponse,
     Mandate,
@@ -129,6 +130,14 @@ class MandateService:
         ctx.require("mandate:read")
         mandate = self._require_mandate(ctx, mandate_id)
         return self._view(mandate)
+
+    def summary_page(
+        self, ctx: RequestContext, *, cursor: str | None = None,
+    ) -> tuple[list[MandateSummary], str | None]:
+        ctx.require("mandate:read")
+        return self.store.mandate_summary_page(
+            ctx.principal_id, instance_id=ctx.instance_id, cursor=cursor,
+        )
 
     def list(
         self,
@@ -529,37 +538,14 @@ class MandateService:
         return preferences.timezone if preferences else "Asia/Shanghai"
 
     def _view(self, mandate: Mandate) -> dict:
-        revision = self.store.get_revision(mandate.mandate_id, mandate.current_revision)
-        return {
-            "mandate": mandate.model_dump(mode="json"),
-            "revision": revision.model_dump(mode="json") if revision else None,
-            "subjects": [
-                item.model_dump(mode="json")
-                for item in self.store.list_subjects(
-                    mandate.mandate_id, mandate.current_revision
-                )
-            ],
-            "requirements": [
-                item.model_dump(mode="json")
-                for item in self.store.list_requirements(mandate.mandate_id)
-            ],
-            "dependencies": [
-                item.model_dump(mode="json")
-                for item in self.store.list_dependencies(
-                    mandate.mandate_id,
-                    revision=mandate.current_revision,
-                    active_only=True,
-                )
-            ],
-            "schedules": [
-                item.model_dump(mode="json")
-                for item in self.store.list_schedules(
-                    mandate.mandate_id,
-                    revision=mandate.current_revision,
-                    active_only=True,
-                )
-            ],
-        }
+        mid, revision = mandate.mandate_id, mandate.current_revision
+        return MandatePlan(
+            mandate, self.store.get_revision(mid, revision),
+            subjects=self.store.list_subjects(mid, revision),
+            requirements=self.store.list_requirements(mid),
+            dependencies=self.store.list_dependencies(mid, revision=revision, active_only=True),
+            schedules=self.store.list_schedules(mid, revision=revision, active_only=True),
+        ).view()
 
     @staticmethod
     def _next_status(current: str, *, has_open_requirements: bool) -> str:

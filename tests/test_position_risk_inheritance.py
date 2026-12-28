@@ -38,6 +38,10 @@ class PositionRiskInheritanceTest(unittest.TestCase):
         view=self.core.get('owner',tp)
         self.assertEqual(len([d for d in view['decisions'] if d['decision']=='send']),1)
         self.assertEqual(self.core.position_risk.reason(tp),'position_target_consumed')
+        page = self.core.list('owner', summary=True)
+        summary = next(row for row in page['items'] if row['mandate']['mandate_id'] == tp)
+        self.assertEqual(summary, self.core.get('owner', tp, summary=True))
+        self.assertEqual(summary['position_risk']['reason'], 'position_target_consumed')
         self.assertEqual(len(view['notifications']),1)
         # 同一代次的新任务即使再次命中也不能重复取得发送资格。
         self.core.tick()

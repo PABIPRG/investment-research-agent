@@ -53,7 +53,7 @@ class IntradayTests(unittest.TestCase):
 
     def command(self, mid, action):
         v = self.view(mid)
-        return self.core.command('alice', mid, action, dict(request_key='command-'+action+str(v['generation']),
+        return self.core.command('alice', mid, action, dict(request_key='command-'+mid+action+str(v['generation']),
                                  expected_revision=v['mandate']['current_revision'], expected_generation=v['generation']))
 
     def price_mandate(self):
@@ -77,6 +77,15 @@ class IntradayTests(unittest.TestCase):
         self.assertFalse(calls)
         self.core.tick()
         self.assertIsNone(self.repo.claim('idle'))
+
+    def test_summary_keeps_agreed_interval_when_closed_and_paused(self):
+        for op, seconds in [('market_quote', 60), ('quote_snapshot', 900)]:
+            mid = self.create(op=op, key='cadence-' + op)
+            self.assertEqual(self.view(mid)['monitoring']['interval_seconds'], seconds)
+            self.command(mid, 'pause')
+            summary = self.view(mid)['monitoring']
+            self.assertEqual(summary['interval_seconds'], seconds)
+            self.assertNotIn('state', summary)
 
     def test_night_lunch_weekend_and_holiday_then_one_opening_check_after_restart(self):
         mid = self.create()

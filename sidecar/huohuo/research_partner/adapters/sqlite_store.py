@@ -17,7 +17,7 @@ import json
 import secrets
 import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -25,6 +25,8 @@ from typing import Any, Iterator, Sequence
 
 from .sqlite import SQLiteRepositories
 from .sqlite.base import storage_errors
+from .sqlite.summary import SummaryQueries
+from ..summary import MandateSummary
 from .sqlite.codec import _loads, _parse
 from .sqlite.bootstrap import initialize_ledger, replace_stamp
 from ..errors import (
@@ -367,7 +369,7 @@ class SqliteBusinessStore:
                 self._tx_depth = 0
 
     @contextmanager
-    def read_snapshot(self) -> Iterator[None]:
+    def read_snapshot(self, *, reuse_source_settings: bool = False) -> Iterator[None]:
         """查询不抢写锁，命令内查询与写入共享同一份视图。"""
         if self.in_transaction:
             yield
@@ -378,7 +380,8 @@ class SqliteBusinessStore:
             try:
                 connection.execute("BEGIN")
                 self._tx_depth = 1
-                yield
+                with self.repositories.sources._share_settings() if reuse_source_settings else nullcontext():
+                    yield
                 connection.execute("COMMIT")
             except BaseException:
                 if connection.in_transaction:
@@ -777,6 +780,14 @@ class SqliteBusinessStore:
             else None
         )
         return items, next_cursor
+
+    @_translate_errors
+    def mandate_summary_page(
+        self, principal_id: str, *, instance_id: str, cursor: str | None = None,
+    ) -> tuple[list[MandateSummary], str | None]:
+        with self.read_snapshot():
+            mandates, after = self.list_mandates(principal_id, instance_id=instance_id, cursor=cursor)
+            return SummaryQueries(self._connect).page(self, principal_id, mandates), after
 
     @_translate_errors
     def get_revision(self, mandate_id: str, revision: int) -> MandateRevision | None:

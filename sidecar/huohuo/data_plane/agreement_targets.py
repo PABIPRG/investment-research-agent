@@ -102,6 +102,9 @@ class Target:
 
     def load(self, registry):
         row = registry.store.repositories.agreements.latest(self.principal, self.key)
+        return self.apply_agreement(registry, row)
+
+    def apply_agreement(self, registry, row):
         if row:
             self.version = row["version"]
             self.bindings = json.loads(row["bindings"])
@@ -113,28 +116,39 @@ class Target:
 def mandates(registry, principal, mid=None):
     rows = registry.store.repositories.agreements.active_mandates(principal, mid)
     for row in rows:
-        scope, policy, basis = (json.loads(row[k]) for k in ("scope_json","contact_policy_json","basis_json"))
-        mode = policy.get("mode","condition")
-        trading = (policy.get("schedule") or {}).get("trading_days_only",False)
-        if scope.get("kind") == "strategy_validation" or (mode == "due_reminder" and not trading):
-            continue
-        kind = "position" if basis.get("position_risk") else "watch" if basis.get("t_trade") else "mandate"
-        program = kind == "position" or mode == "due_reminder" or eligible({"scope":scope,"contact_policy":policy})
-        actions = PROGRAM if program else (*RESEARCH,"derived","scheduled")
-        if scope.get("operation") == "market_brief":
-            actions += ("batch",)
-        needs = mandate_needs(scope,policy)
-        business = digest([row["current_revision"],scope,policy,needs,actions])
-        marker = basis.get("t_trade") or {}
-        watch = marker.get("kind") == "t_watch"
-        name = f"{marker.get('ticker','')} 低吸后做T观察" if watch else row["goal"]
-        yield Target(principal,kind,row["mandate_id"],name,row["status"],row["current_revision"],
-                     row["generation"],needs,actions,business,scope,{"mode":mode,"trading_days_only":trading,
-                      "subject":scope.get("entity_id","").rsplit(":",1)[-1],"exchange":scope.get("exchange"),
-                      **({"requires_low_quote":True} if watch else {})},
-                     reference_id=(marker.get("source_decision_id") or "") if watch else None,
-                     quote_fields=quote_fields(policy.get("condition")) if scope.get("operation") == "market_quote"
-                     else ("price",)).load(registry)
+        revision = {"goal": row["goal"], "scope": json.loads(row["scope_json"]),
+                    "contact_policy": json.loads(row["contact_policy_json"]), "basis": json.loads(row["basis_json"])}
+        target = mandate_target(principal, row, revision, row["generation"])
+        if target:
+            yield target.load(registry)
+
+
+def mandate_target(principal, mandate, revision, generation):
+    """单条读取和分页摘要使用同一份来源需求、范围签名与生效条件。"""
+    if mandate["status"] not in ("tracking", "paused"):
+        return None
+    scope, policy, basis = revision["scope"], revision["contact_policy"], revision["basis"]
+    mode = policy.get("mode","condition")
+    trading = (policy.get("schedule") or {}).get("trading_days_only",False)
+    if scope.get("kind") == "strategy_validation" or (mode == "due_reminder" and not trading):
+        return None
+    kind = "position" if basis.get("position_risk") else "watch" if basis.get("t_trade") else "mandate"
+    program = kind == "position" or mode == "due_reminder" or eligible({"scope":scope,"contact_policy":policy})
+    actions = PROGRAM if program else (*RESEARCH,"derived","scheduled")
+    if scope.get("operation") == "market_brief":
+        actions += ("batch",)
+    needs = mandate_needs(scope,policy)
+    business = digest([mandate["current_revision"],scope,policy,needs,actions])
+    marker = basis.get("t_trade") or {}
+    watch = marker.get("kind") == "t_watch"
+    name = f"{marker.get('ticker','')} 低吸后做T观察" if watch else revision["goal"]
+    return Target(principal,kind,mandate["mandate_id"],name,mandate["status"],mandate["current_revision"],
+                 generation,needs,actions,business,scope,{"mode":mode,"trading_days_only":trading,
+                  "subject":scope.get("entity_id","").rsplit(":",1)[-1],"exchange":scope.get("exchange"),
+                  **({"requires_low_quote":True} if watch else {})},
+                 reference_id=(marker.get("source_decision_id") or "") if watch else None,
+                 quote_fields=quote_fields(policy.get("condition")) if scope.get("operation") == "market_quote"
+                 else ("price",))
 
 
 def strategy_needs(record, plan):

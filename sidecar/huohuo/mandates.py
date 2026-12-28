@@ -135,13 +135,35 @@ class Mandates:
             return self.get(principal,mid)
     def get(self, principal, mid, *, summary=False):
         view=self.service.get(self.context(principal),mid)
-        db=self.store.repositories
-        row=db.mandates.generation(mid)
-        view['investment_collection']=self.investment_binding.get(principal,mid)
-        view['generation']=row[0] if row else 0
-        position=self.position_risk.bindings.for_mandate(mid)
+        row = self.store.repositories.mandates.generation(mid)
+        view['generation'] = row[0] if row else 0
+        target, key = self._source(principal, view)
+        check = self.store.repositories.discovery.check(principal, key)
+        return self._project(principal, view, target, key, check, summary=summary)
+
+    def _source(self, principal, view, facts=None):
+        revision = view['revision']
+        gateway = getattr(self.store, 'source_gateway', None)
+        if not gateway or revision['contact_policy'].get('mode') == 'due_reminder':
+            return None, digest(revision['scope'])
+        from .data_plane.agreement_targets import mandate_target
+        target = mandate_target(principal, view['mandate'], revision, view['generation'])
+        if not target:
+            return None, None
+        if facts:
+            target.apply_agreement(gateway.registry, facts.agreement)
+        else:
+            target.load(gateway.registry)
+        return target, target.scope_key
+
+    def _project(self, principal, view, target, source_key, check, *, summary, facts=None, positions=None):
+        mid = view['mandate']['mandate_id']
+        db = self.store.repositories
+        view['investment_collection'] = (self.investment_binding.describe(facts.collection) if facts
+                                         else self.investment_binding.get(principal, mid))
         marker=view['revision']['basis'].get('position_risk')
         if marker:
+            position=facts.position if facts else self.position_risk.bindings.for_mandate(mid)
             label=marker.get('name')
             if not label:
                 version=view['revision']['basis'].get('fact_version')
@@ -149,10 +171,12 @@ class Mandates:
                     saved=self.investment.snapshot(principal,version)
                     label=next((h.get('display_name') or h.get('name') for h in saved['holdings'] if h['ticker']==marker['ticker']),None)
             view['display_name']=label
-            view['position_risk']={**marker,'reason':self.position_risk.reason(mid) if position else 'position_plan_inactive'}
+            reason = (self.position_risk.reason(mid, summary=facts, positions=positions)
+                      if position else 'position_plan_inactive')
+            view['position_risk'] = {**marker, 'reason': reason}
         t_trade=self.t_trade.describe(principal,mid,view['revision'])
         if t_trade is not None:view['t_trade']=t_trade
-        baseline=db.mandates.latest_baseline(mid)
+        baseline=facts.baseline if facts else db.mandates.latest_baseline(mid)
         view['baseline_revision']=baseline['mandate_revision'] if baseline else None
         view['baseline']=(json.loads(baseline[0]) or None) if baseline else None
         view['effective_rule'] = policy_rule(view['revision']['contact_policy'])
@@ -177,29 +201,22 @@ class Mandates:
         mode=view['revision']['contact_policy'].get('mode','condition')
         unavailable='按已确认日程执行，不在日程外持续采集。' if mode!='condition' else '旧委托需要重新确认：请修改研究约定以启用持续跟踪。' if supported else '当前范围尚未接入持续资料发现。'
         view['monitoring']={'enabled':enabled,'detail':detail+'；缺失、过时或来源失败不视为无变化。' if enabled else unavailable}
-        source_key = digest(view['revision']['scope'])
-        gateway = getattr(self.store, "source_gateway", None)
-        if gateway and mode != 'due_reminder':
-            from .data_plane.agreement_targets import mandates
+        if target:
             from .data_plane.agreement_routes import status
             from .data_plane.tasks import WAITING
-            target = next(mandates(gateway.registry,principal,mid), None)
-            source_key = target.scope_key if target else None
-            if target:
-                availability = status(gateway.registry, target)
-                view["source_agreement"] = {"version":target.version,"key":target.key,
-                                            "status":availability,"bindings":target.bindings}
-                if availability != "ready":
-                    view["monitoring"] = {"enabled":False,"status":availability,
-                        "detail":WAITING if not target.current else "约定的资料源不可用，请检查连接及使用范围。"}
-        check=db.discovery.check(principal, source_key)
+            availability = status(self.store.source_gateway.registry, target)
+            view["source_agreement"] = {"version":target.version,"key":target.key,
+                                        "status":availability,"bindings":target.bindings}
+            if availability != "ready":
+                view["monitoring"] = {"enabled":False,"status":availability,
+                    "detail":WAITING if not target.current else "约定的资料源不可用，请检查连接及使用范围。"}
         view['source_check']=dict(check) if check else None
         from .research_partner.failure_handling import project
-        view['failure_handling']=project(self,mid)
+        view['failure_handling']=project(self,mid,facts=facts)
         intraday.project(view, self.sources, self.repo.clock())
         if summary:
             from .mandate_history import summarize
-            summarize(self, db, mid, view)
+            summarize(self, db, mid, view, facts=facts)
         else:
             view['fact_snapshots']=[dict(r) | {'members':json.loads(r['members'])} for r in db.investment.mandate_facts(principal, mid)]
             view['executions']=[self.repo._view(r,local=True) | {'mandate_revision': r['mandate_revision']} for r in db.history.executions(mid)]
@@ -212,15 +229,43 @@ class Mandates:
             view['active_execution'] = view['retryable_execution'] = False
         from .data_plane.mandate_reads import filter_results
         return filter_results(self.store,principal,view,local=True)
-    def list(self, principal, *, summary=False):
-        rows=self.service.list(self.context(principal));items=[]
+    @staticmethod
+    def _visible(revision):
+        if revision is None or revision.scope.get('kind') == 'strategy_validation':
+            return False
+        marker = revision.basis.get('t_trade')
+        return not (isinstance(marker, dict) and marker.get('kind') == 't_watch')
+
+    def _summaries(self, principal, cursor):
+        # 先按用户、实例和游标选页，再过滤内部委托；空页仍可继续翻页。
+        page, after = self.service.summary_page(self.context(principal), cursor=cursor)
+        prepared = []
+        for facts in page:
+            if not self._visible(facts.revision):
+                continue
+            view = facts.view()
+            view['generation'] = facts.generation or 0
+            target, key = self._source(principal, view, facts)
+            prepared.append((facts, view, target, key))
+        keys = list({key for _, _, _, key in prepared if key is not None})
+        checks = {r['scope_key']: r for r in self.store.repositories.discovery.checks(principal, keys)}
+        positions = self.position_risk.read_positions(principal) if any(item.position for item in page) else None
+        items = [self._project(principal, view, target, key, checks.get(key), summary=True, facts=facts,
+                               positions=positions)
+                 for facts, view, target, key in prepared]
+        return {'items': items, 'next_cursor': after}
+
+    def list(self, principal, *, summary=False, cursor=None):
+        if summary:
+            with self.store.read_snapshot(reuse_source_settings=True):
+                return self._summaries(principal, cursor)
+        rows=self.service.list(self.context(principal), cursor=cursor);items=[]
         for r in rows['items']:
             revision=self.store.get_revision(r['mandate_id'],r['current_revision'])
-            if revision is None or revision.scope.get('kind')=='strategy_validation':continue
-            marker=revision.basis.get('t_trade') if isinstance(revision.basis,dict) else None
-            if isinstance(marker,dict) and marker.get('kind')=='t_watch':continue
-            items.append(self.get(principal,r['mandate_id'], summary=summary))
+            if self._visible(revision):
+                items.append(self.get(principal,r['mandate_id']))
         return {'items':items,'next_cursor':rows['next_cursor']}
+
     def command(self, principal, mid, action, body):
         fingerprint=digest([mid,action,body]);body=normalize_contact_input(body)
         required={'request_key','expected_revision','expected_generation'}

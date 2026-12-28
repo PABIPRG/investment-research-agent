@@ -29,8 +29,14 @@ export function createMandateBridge(address: string, token: string) {
     let body: any
     if (request.method === 'GET' && url.pathname === mandatePaths[0] && !url.search) {
       /* list */
-    } else if (request.method === 'GET' && url.pathname === mandatePaths[3] && !url.search) {
+    } else if (request.method === 'GET' && url.pathname === mandatePaths[3]) {
       path += '/summaries'
+      if (url.search) {
+        const after = url.searchParams.get('after') ?? ''
+        if (url.searchParams.size !== 1 || !/^[A-Za-z0-9_-]{1,200}$/.test(after))
+          return reply(400, { detail: '无效的委托分页' })
+        path += '/after/' + after
+      }
     } else if (
       request.method === 'GET' &&
       [mandatePaths[4], mandatePaths[5]].includes(url.pathname)
