@@ -1,4 +1,4 @@
-"""Bark 配置只公开模式。旧的单设备配置继续使用官方服务。"""
+"""Bark 配置。旧的单设备配置继续使用官方服务，不指定消息分组。"""
 import re
 
 from ...contracts import Invalid
@@ -7,16 +7,26 @@ from .transport import validate_url
 
 OPTIONS = ('server', 'auth', 'encryption')
 CREDENTIALS = ('device_key', 'server_url', 'auth_username', 'auth_password', 'encryption_key')
+FIELDS = OPTIONS + CREDENTIALS + ('group',)
 KEY_BYTES = {f'aes-{bits}-{mode}': bits // 8
              for bits in (128, 192, 256) for mode in ('gcm', 'cbc', 'ecb')}
 
 
+def _group(value):
+    name = value.strip()
+    if len(name) > 64 or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]', value):
+        raise Invalid('Bark 消息分组限 64 个字符，不能包含换行或控制字符')
+    return name
+
+
 def validate_bark(values):
     """校验合并后的完整目标，投递前也要拒绝损坏的配置。"""
-    if (set(values) - set(OPTIONS + CREDENTIALS)
+    if (set(values) - set(FIELDS)
             or any(not isinstance(v, str) or not v or len(v) > 1000
                    or re.search(r'[\x00-\x1f\x7f]', v) for v in values.values())):
         raise Invalid('Bark 设置格式无效')
+    if 'group' in values and _group(values['group']) != values['group']:
+        raise Invalid('Bark 消息分组格式无效')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', values.get('device_key', '')):
         raise Invalid('请填写 Bark 设备密钥')
     server = values.get('server', 'official')
@@ -47,7 +57,13 @@ def validate_bark(values):
 
 
 def merge_bark(old, patch, result):
-    # 关闭选项时删除对应凭据。空白输入只表示沿用，不能隐式解除加密。
+    if 'group' in patch:
+        group = _group(patch['group'])
+        if group:
+            result['group'] = group
+        else:
+            result.pop('group', None)
+    # 关闭选项时删除对应凭据。凭据留空表示沿用，不能隐式解除加密。
     for option, default, keys in (
         ('server', 'official', ('server_url', 'auth', 'auth_username', 'auth_password')),
         ('auth', 'none', ('auth_username', 'auth_password')),

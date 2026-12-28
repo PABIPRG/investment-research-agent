@@ -3,12 +3,14 @@ import { channelLabels as labels, configurableChannels } from '../notification-c
 import {businessApi,businessTool,confirmBusiness,cancelled,requestKey,versionField,channelsField,type Ask} from './business-tools.js'
 export const notificationToolNames=['read_notification_settings','list_notification_deliveries','update_notification_preferences','clear_notification_channel','prepare_notification_test','send_notification_test','read_notification_tests','read_pending_reminders','respond_pending_reminder','list_browser_push_devices','remove_browser_push_device']
 const zone=(z:string)=>z==='Asia/Shanghai'?'北京时间':z
-// 聊天只需要模式，地址、设备密钥、访问凭据和加密密钥始终留在安全表单。
-function barkModes({server='official',auth='none',encryption='none'}:Record<string,unknown>){
+// 聊天只读取模式和状态，分组名、地址与凭据始终留在设置表单。
+function barkModes({server='official',auth='none',encryption='none',group,return_link_available}:Record<string,unknown>){
  return {
   ...(server==='official'||server==='custom'?{server}:{}),
   ...(auth==='none'||auth==='basic'?{auth}:{}),
   ...(typeof encryption==='string'&&/^(?:none|aes-(?:128|192|256)-(?:gcm|cbc|ecb))$/.test(encryption)?{encryption}:{}),
+  group_configured:typeof group==='string'&&group.length>0,
+  ...(typeof return_link_available==='boolean'?{return_link_available}:{}),
  }
 }
 export function publicSettings(config:any){
@@ -44,7 +46,7 @@ export function createNotificationTools(address:string,token:string,ask?:Ask):To
     if(a.action!=='view'&&!await confirmBusiness(ask,e,`${a.action==='snooze'?'1 小时后再提醒这件事？到期先检查是否仍需处理。':'忽略这件事？不再提醒此项，原研究与记录会保留。'}\n${item.title}`))return cancelled
     return {ok:true,data:await api('/notifications/attention/respond',e,{...a,request_key:requestKey(e,'attention-response')})}
   },true),
-  businessTool('read_notification_settings','读取脱敏通知配置、静默时段与 Bark 服务类型、认证和加密方式。不读取密钥，无法确认设备是否收到消息。',{},[],async(_a,e)=>({ok:true,data:publicSettings(await api('/notifications/config',e))})),
+  businessTool('read_notification_settings','读取脱敏通知配置、静默时段与 Bark 服务类型、认证和加密方式、是否分组及能否附回访链接。不返回分组名或密钥，无法确认设备是否收到消息。',{},[],async(_a,e)=>({ok:true,data:publicSettings(await api('/notifications/config',e))})),
   businessTool('list_notification_deliveries','读取当前用户投递状态和回访委托引用。需要研究理由时用 get_mandate。accepted 不等于 delivered，unknown 不能自动重发。',{},[],async(_a,e)=>{
     const {items}=await api('/notifications',e)
     // Delivery status is independent of the right to read the underlying research.

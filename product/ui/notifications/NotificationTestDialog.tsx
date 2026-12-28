@@ -4,6 +4,7 @@ import { request, errorText } from '../shared/api.js'
 import { channelLabels, type Config } from './model.js'
 import { testStatuses, type NotificationTest } from './test-model.js'
 import form from '../Form.module.css'
+import notifyCss from './Editor.module.css'
 export function NotificationTestDialog({
   channel,
   subscriptionId,
@@ -18,7 +19,7 @@ export function NotificationTestDialog({
   changed: () => void
 }) {
   const key = useRef(crypto.randomUUID()),
-    revision = useRef(config.revision)
+    initial = useRef(config)
   const [receipt, setReceipt] = useState<NotificationTest>(),
     [busy, setBusy] = useState(true),
     [attempt, setAttempt] = useState(0),
@@ -32,7 +33,7 @@ export function NotificationTestDialog({
         operation: 'prepare',
         channel,
         ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
-        expected_revision: revision.current,
+        expected_revision: initial.current.revision,
         request_key: key.current,
       },
       abort.signal,
@@ -108,36 +109,15 @@ export function NotificationTestDialog({
       setBusy(false)
     }
   }
+  const bark = channel === 'bark' ? initial.current.external.bark : undefined
+  const awaitingConfirmation = receipt?.status === 'prepared' && !attempted.current
   return (
-    <DetailPanel compact title={`测试${channelLabels[channel]}提醒`} close={() => void cancel()}>
-      <div className={form.form}>
-        {busy && !receipt && <p role="status">正在核对已保存的渠道与接收目标…</p>}
-        {error && (
-          <p ref={revealDialogAlert} role="alert" className={form.error}>
-            {error}
-          </p>
-        )}
-        {receipt && (
-          <>
-            <section className={form.group}>
-              <h3>{receipt.target_summary}</h3>
-              <p>渠道：{channelLabels[receipt.channel]}</p>
-              <p>消息标题：火火 · 测试提醒</p>
-              <p>发送一条测试消息。</p>
-              <p>
-                <strong>本次测试忽略静默时间。</strong>仍需提醒总开关开启、渠道启用且配置保持一致。
-              </p>
-            </section>
-            {!busy && (
-              <p role="status">
-                {attempted.current && receipt.status === 'prepared'
-                  ? '发送状态待核对，请使用“核对测试结果”，不要重复发送。'
-                  : `${testStatuses[receipt.status] || '状态待核对'}：${receipt.detail}`}
-              </p>
-            )}
-          </>
-        )}
-        <div className={form.actions}>
+    <DetailPanel
+      compact
+      title={`测试${channelLabels[channel]}提醒`}
+      close={() => void cancel()}
+      footer={
+        <div className={notifyCss.footerActions}>
           {!receipt && error && !attempted.current && (
             <button
               type="button"
@@ -153,7 +133,7 @@ export function NotificationTestDialog({
               重试核对
             </button>
           )}
-          {receipt?.status === 'prepared' && !attempted.current && (
+          {awaitingConfirmation && (
             <button
               type="button"
               data-variant="primary"
@@ -172,6 +152,43 @@ export function NotificationTestDialog({
             {attempted.current ? '完成' : '取消'}
           </button>
         </div>
+      }
+    >
+      <div className={form.form}>
+        {busy && !receipt && <p role="status">正在核对已保存的渠道与接收目标…</p>}
+        {error && (
+          <p ref={revealDialogAlert} role="alert" className={form.error}>
+            {error}
+          </p>
+        )}
+        {receipt && (
+          <>
+            <section className={form.group}>
+              <h3>{receipt.target_summary}</h3>
+              <p>消息标题：火火 · 测试提醒</p>
+              {bark?.group && <p>消息分组：{bark.group}</p>}
+              {typeof bark?.return_link_available === 'boolean' && (
+                <p>
+                  {bark.return_link_available
+                    ? '点击测试通知会回到火火的「提醒方式」。'
+                    : '火火暂无可用的 HTTPS 公开地址，本次测试不含回访链接。'}
+                </p>
+              )}
+            </section>
+            {awaitingConfirmation && !busy && (
+              <p role="status">
+                <strong>本次测试忽略静默时间。</strong>仍需提醒总开关开启、渠道启用且配置保持一致。
+              </p>
+            )}
+            {!awaitingConfirmation && !busy && (
+              <p role="status">
+                {receipt.status === 'prepared'
+                  ? '发送状态待核对，请使用“核对测试结果”，不要重复发送。'
+                  : `${testStatuses[receipt.status] || '状态待核对'}：${receipt.detail}`}
+              </p>
+            )}
+          </>
+        )}
         {busy && receipt && <p role="status">正在处理，请勿重复提交…</p>}
         <small className={form.hint}>
           渠道受理不代表实际送达或已读。网络中断或结果未知时，仅核对记录，不自动重发。

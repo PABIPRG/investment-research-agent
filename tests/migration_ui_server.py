@@ -30,6 +30,14 @@ def history(code, start, end):
 with api.Service(config) as service:
     # Optional controls live only in this isolated UAT fixture, never in product routes.
     class ControlledReads(api.Handler):
+        def body(self, *args, **kwargs):
+            data = super().body(*args, **kwargs)
+            # 本地 DSH 监听 HTTP。仅在 Bark 验收的第二阶段模拟 Host 宣告公开 HTTPS 入口。
+            if (self.path == '/notifications/attention/sessions'
+                    and (Path(config['workspace']) / 'bark-public-origin').exists()):
+                data['origin'] = 'https://huohuo.example.org/'
+            return data
+
         def handle_request(self):
             path=urlsplit(self.path).path
             if self.command=='GET' and path in {'/mandates','/strategies','/executions','/notifications/config','/notifications'}:

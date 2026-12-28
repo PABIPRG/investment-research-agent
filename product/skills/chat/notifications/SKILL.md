@@ -11,7 +11,7 @@ description: 用户要求查询通知状态、调整提醒开关、静默时段�
 
 用 list_browser_push_devices 查询脱敏设备与 revision；用户明确移除某台设备时用 remove_browser_push_device 原生确认，不能撤回已提交的通知。浏览器首次授权与重新订阅只能由用户在「提醒方式 → 浏览器推送」点击，聊天不能替代浏览器权限或接收订阅密钥。已订阅渠道的总开关、静默与启停复用 update_notification_preferences。测试浏览器推送前查询设备，并把明确选定的设备 id 作为 prepare_notification_test 的 subscription_id；不默认测试所有设备。默认推送只有简短提示，点击后仍需通过 DSH 认证查看详情。
 
-Bark 使用渠道名 bark，向一台 iPhone 推送。用 open_product_view 引导用户到「提醒方式 → Bark → 配置」。用户可选官方 api.day.app 或自建公网 HTTPS 服务，在表单填写设备密钥或从匹配的推送链接提取。自建服务可选 HTTP Basic 访问认证。两种服务均可开启推送加密，算法、模式和加密密钥须与 Bark App 一致，随机 IV 由火火按需生成。关闭加密时服务器能读取消息内容。用 read_notification_settings 核对已配置的服务类型、认证和加密方式。不要在聊天中索取、复述或访问地址、推送链接、凭据或密钥。测试已保存的 Bark 渠道时不传 subscription_id，受理后仍需在 iPhone 上检查送达和解密。
+Bark 使用渠道名 bark，向一台 iPhone 推送。用 open_product_view 引导用户到「提醒方式 → Bark → 配置」。用户可选官方 api.day.app 或自建公网 HTTPS 服务，在表单填写设备密钥或从匹配的推送链接提取。自建服务可选 HTTP Basic 访问认证。两种服务均可开启推送加密，算法、模式和加密密钥须与 Bark App 一致，随机 IV 由火火按需生成。关闭加密时服务器能读取消息内容、分组名和回访链接。用 read_notification_settings 核对已配置的服务类型、认证和加密方式。group_configured 表示是否已设置分组，return_link_available 表示是否能附上回访链接。用户在表单填写或清空「消息分组」，测试和正式通知共用一个分组。回访使用火火的 HTTPS 公开地址，测试通知打开「提醒方式」，正式通知打开对应事项。不要在聊天中索取、复述或访问分组名、地址、推送链接、凭据或密钥。测试已保存的 Bark 渠道时不传 subscription_id，受理后仍需在 iPhone 上检查送达和解密。
 
 普通提醒会向启用的推送服务和接收人提供标题、正文及可用的回访链接。提醒用户核对群成员、频道、群组密钥和主题订阅者的可见范围。Webhook 测试也可能触发下游操作。Webhook、ntfy 与 Gotify 仅允许公网 HTTPS，不能代用户探测接收地址。只有浏览器推送测试传 subscription_id，其他渠道只使用已保存的目标。
 

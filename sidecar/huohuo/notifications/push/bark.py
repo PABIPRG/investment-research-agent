@@ -1,4 +1,4 @@
-"""Bark 单设备推送。加密时将标题、正文和回访链接全部置于密文中。"""
+"""Bark 单设备推送。加密时将标题、正文、分组和回访链接全部置于密文中。"""
 import base64
 import json
 import secrets
@@ -70,6 +70,8 @@ class BarkAdapter:
         except Invalid:
             raise DeliverySuppressed('channel_not_configured', '请核对 Bark 配置') from None
         message = {'title': job['title'], 'body': job['content']}
+        if self.config.get('group'):
+            message['group'] = self.config['group']
         if job.get('return_url'):
             message['url'] = job['return_url']
         if self.config.get('encryption', 'none') != 'none':

@@ -13,7 +13,7 @@ PUSH_KEYS = {'wecom': 'key', 'serverchan': 'sendkey'}
 FIELDS = {
     **{channel: (key,) for channel, key in PUSH_KEYS.items()},
     **{key: provider.required + provider.optional for key, provider in PROVIDERS.items()},
-    'bark': bark_settings.OPTIONS + bark_settings.CREDENTIALS,
+    'bark': bark_settings.FIELDS,
     'email': ('host', 'port', 'security', 'username', 'password', 'sender', 'destination'),
 }
 SECRETS = {'password', *bark_settings.CREDENTIALS} | {
@@ -41,13 +41,14 @@ def configured(channel,config):
     return (channel == 'email' and all(config.get(k) for k in ('host', 'port', 'sender', 'destination'))
             and (not config.get('username') or bool(config.get('password'))))
 
-def public_config(channel,config):
+def public_config(channel,config, *, for_settings=False):
     if channel == 'bark':
-        # 只投影经过校验的模式和已保存标记，不在审计、聊天或表单回读地址和凭据。
+        # 分组名只回填设置表单，不写入审计。地址与凭据始终只返回已保存标记。
         ready = configured(channel, config)
         return {
             'configured': ready,
             **{k: config[k] for k in bark_settings.OPTIONS if ready and k in config},
+            **({'group': config['group']} if for_settings and ready and 'group' in config else {}),
             'secret_saved': {k: bool(config.get(k)) for k in bark_settings.CREDENTIALS
                              if k == 'device_key' or k in config},
         }

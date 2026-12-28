@@ -34,7 +34,7 @@ export function BarkFields({
     if (server === input.server) return
     // 切回已保存的自建目标时还原认证开关。临时凭据不跨服务器传递。
     const auth = server === 'custom' && saved?.auth === 'basic' ? 'basic' : 'none'
-    change({ server, auth, encryption: input.encryption })
+    change({ server, auth, encryption: input.encryption, group: input.group })
   }
   const selectEncryption = (encryption: string) => edit({ encryption, encryption_key: '' })
   const field = (name: string) => (
@@ -108,12 +108,27 @@ export function BarkFields({
           </div>
         )}
       </FieldGroup>
+      <label htmlFor="hh-bark-group">
+        <span className={notifyCss.fieldLabel}>
+          消息分组<span className={notifyCss.optionalTag}>选填</span>
+        </span>
+        <input
+          id="hh-bark-group"
+          type="text"
+          autoComplete="off"
+          placeholder="例如：火火投研"
+          value={String(input.group ?? '')}
+          onChange={(e) => edit({ group: e.target.value })}
+          aria-describedby="hh-bark-group-hint"
+        />
+        <small id="hh-bark-group-hint">测试和正式提醒会归入同一个 Bark 分组。留空不分组。</small>
+      </label>
       <NotificationSwitch
         label="推送加密"
         description={
           encrypted
-            ? '标题、正文和回访链接在发送前加密。服务器仍能看到设备密钥。'
-            : '关闭时，Bark 服务器可以读取标题、正文和回访链接。'
+            ? '标题、正文、分组和回访链接在发送前加密。服务器仍能看到设备密钥。'
+            : '关闭时，Bark 服务器可以读取标题、正文、分组和回访链接。'
         }
         checked={encrypted}
         onChange={(on) => selectEncryption(on ? saved?.encryption || 'aes-256-gcm' : 'none')}
@@ -159,6 +174,13 @@ export function BarkFields({
               : '每条消息自动生成随机 IV，无需手动填写。'}
           </p>
         </>
+      )}
+      {typeof saved?.return_link_available === 'boolean' && (
+        <p className={css.hint}>
+          {saved.return_link_available
+            ? '点击通知可回到对应事项，测试通知会打开「提醒方式」。'
+            : '当前通知不含回访链接。请让部署者设置火火的 HTTPS 公开地址。'}
+        </p>
       )}
     </>
   )
