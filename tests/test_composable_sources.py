@@ -104,6 +104,30 @@ class ComposedSources(StrategyFixture):
             self.assertNotEqual(code,200)
             direct.assert_not_called()
 
+    def test_board_read_uses_personal_query_defaults_and_only_chat_rights_after_grant(self):
+        # A survey of a sector is one bounded snapshot, not a multi-symbol batch
+        # query. Personal defaults cover local reads and chat only adds forwarding.
+        with patch("huohuo.market.sector_membership.current_members",return_value=self.snapshot()) as fetch:
+            code, result = self.call("/strategies/query",dict(universe_name="光伏"))
+            self.assertEqual(code,200,result)
+            self.assertEqual(result["universe"]["members"][0]["code"],"600519")
+            code, result = self.call("/strategies/query",dict(universe_name="光伏",chat_session_id="chat"))
+            self.assertNotEqual(code,200,result)
+            self.assertIn("使用范围",str(result))
+            self.assertNotIn("members",str(result))
+            self.assertEqual(fetch.call_count,1)
+            preview = self.preview("grant_chat",connection_id="directory",market="CN",
+                                   capability="sector_membership",upstream="cnindex")
+            self.apply(preview)
+            code, result = self.call("/strategies/query",dict(universe_name="光伏",chat_session_id="chat"))
+            self.assertEqual(code,200,result)
+            self.assertEqual(result["universe"]["members"][0]["code"],"600519")
+            self.assertEqual(fetch.call_count,2)
+        rights = self.catalog.get("owner","directory").rights("CN","sector_membership","cnindex")
+        self.assertEqual(rights["model"],"allow")
+        self.assertEqual(rights["batch"],"unknown")
+        self.assertEqual(rights["retain"],"unknown")
+
     def test_binding_revoked_between_board_preview_and_save_rejects_without_refetch(self):
         self.update("directory",scope={"rights":RIGHTS})
         data = strategy_payload()
