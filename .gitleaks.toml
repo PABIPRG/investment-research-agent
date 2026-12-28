@@ -18,3 +18,14 @@ paths = [
 ]
 regexTarget = "secret"
 regexes = ['''^tok-SECRET-abcdef123456$''']
+
+[[allowlists]]
+description = "Synthetic Bark encryption fixture shared by the browser and Python tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^scripts/uat-bark\.mjs$''',
+  '''^tests/test_bark_private\.py$''',
+]
+regexTarget = "secret"
+regexes = ['''^synthetic-encryption-key-1234567$''']
