@@ -43,8 +43,12 @@ def session_state(now, calendar):
 def project(view, sources, now):
     """只描述本次检查安排，不改委托生命周期、历史执行或共享来源时间。"""
     revision, monitoring = view['revision'], view['monitoring']
-    if (view['mandate']['status'] != 'tracking' or not monitoring['enabled']
-            or not is_monitor(revision['scope'], revision['contact_policy'])):
+    if not is_monitor(revision['scope'], revision['contact_policy']):
+        return
+    # 约定频率在休市、暂停或等待资料源时仍可查看，不代表正在检查。
+    interval = INTERVALS[revision['scope']['operation']]
+    monitoring['interval_seconds'] = interval
+    if view['mandate']['status'] != 'tracking' or not monitoring['enabled']:
         return
     check = view['source_check']
     state = (approved_state(check, revision['scope']['operation'], now)
@@ -56,7 +60,6 @@ def project(view, sources, now):
             (unavailable and (not check or check['checked_at'] <= failure['updated_at']))):
         state = 'awaiting_quote'
     monitoring['state'] = state
-    interval = INTERVALS[revision['scope']['operation']]
     frequency = '每分钟' if interval == 60 else f'每 {interval // 60} 分钟'
     monitoring['detail'] = {
         'waiting_open': f'开市后{frequency}检查行情；休市期间不检查，不补跑。',

@@ -1,128 +1,167 @@
-import { matchesTrigger, nextTrigger } from './triggers.js'
+import { memo, useState } from 'react'
+import {
+  Button,
+  IconChevronRightOutlineRegular,
+  IconChecklistOutlineRegular,
+  IconClockOutlineRegular,
+  IconGaugeOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { mandateName } from '../business-model.js'
+import { AgreementPanel } from '../data-sources/AgreementPanel.js'
 import { EntityTypeMark } from '../entities/EntityTypeMark.js'
-import { channelLabels } from '../notifications/model.js'
-import { mandateCode, sourceProblem } from './model.js'
-import { isIndexScope } from '../../index-alert.js'
-import { MandateStatus } from './MandateStatus.js'
-import { detailProgress } from './detail-model.js'
-import type { MandateController } from './useMandates.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
+import page from '../shared/Page.module.css'
+import { mandateCode } from './model.js'
+import { MandateStatus } from './MandateStatus.js'
+import type { MandateController } from './useMandates.js'
 import css from './Cards.module.css'
+
 export function MandateCards({ model }: { model: MandateController }) {
-  const { items, filter, error, setSelected } = model
-  const rows = items.filter(
-    (x) => (filter === 'all' || x.mandate.status === filter) && matchesTrigger(x, model.trigger),
-  )
-  if (!error && !rows.length)
-    return <p className={css.empty}>没有符合筛选的委托，试试其他状态或跟进方式。</p>
-  const ordered = rows
-    .map((x, index) => ({ x, index, attention: attentionOf(x) }))
-    .sort((a, b) => rank[a.attention] - rank[b.attention] || a.index - b.index)
+  const { list, filter, error, setSelected } = model
+  const [source, setSource] = useState<string>()
+  const { rows, matched } = list
+  const searching = !!model.query.trim()
   return (
-    <div className={css.grid} role="list" aria-label="委托卡片">
-      {ordered.map(({ x, attention }) => {
-        const progress = detailProgress(x)
-        const index = isIndexScope(x.revision.scope)
-        const gap = x.effective_rule?.cooldown_minutes ?? 60
-        const channels = (x.revision.contact_policy?.channels || ['app'])
-          .map((c) => channelLabels[c] || c)
-          .join('、')
-        const basis =
-          x.execution_mode === 'program_price'
-            ? index
-              ? '指数点位跟进'
-              : '价格跟进'
-            : x.requires_comparison_baseline === false
-              ? '无需首次研究'
-              : x.baseline
-                ? '已完成首次研究'
-                : '待完成首次研究'
-        const source = progress.monitoring
-          ? ''
-          : sourceProblem(x) ||
-            (x.decisions?.[0]?.condition_result === 'unknown' ? '资料待补充' : '')
-        return (
-          <article
-            className={css.card}
-            role="listitem"
-            key={x.mandate.mandate_id}
-            data-attention={attention === 'none' ? undefined : attention}
-            data-huohuo-context={serializeEntityContext({
-              kind: 'mandate',
-              id: x.mandate.mandate_id,
-              name: mandateName(x),
-              revision: x.mandate.current_revision,
-              status: x.mandate.status,
-              code: mandateCode(x),
-            })}
+    <>
+      {!error && !rows.length && (
+        <p className={css.empty} role="status">
+          {searching
+            ? matched
+              ? '有 ' + matched + ' 项匹配，但不在当前筛选范围内。'
+              : '没有找到相关委托。'
+            : filter === 'needs_action' && model.trigger === 'all'
+              ? '目前没有需要你处理的委托。'
+              : '没有符合筛选的委托。'}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (searching && !matched) return model.setQuery('')
+              model.setFilter('all')
+              model.setTrigger('all')
+            }}
           >
-            <header className={css.heading}>
-              <div>
-                <h2>
-                  {x.revision.basis?.entity_confirmation?.entity_type_code ? (
-                    <EntityTypeMark code={x.revision.basis.entity_confirmation.entity_type_code}>
-                      {mandateName(x)}
-                    </EntityTypeMark>
-                  ) : (
-                    mandateName(x)
-                  )}
-                </h2>
-                <span className={css.code}>{mandateCode(x)}</span>
-              </div>
-              <MandateStatus
-                state={
-                  x.mandate.status === 'paused'
-                    ? 'paused'
-                    : (x.monitoring?.status ?? x.mandate.status)
-                }
-              />
-            </header>
-            <p className={css.goal}>
-              {index ? x.contact_rule_description || '点位条件待核对' : x.revision.goal}
-            </p>
-            <dl className={css.facts}>
-              <dt>进展</dt>
-              <dd className={css.progress} data-tone={attention === 'none' ? undefined : 'warning'}>
-                {x.mandate.status === 'pending_requirements' ? '等待补充研究范围' : progress.title}
-              </dd>
-              <dt>接下来</dt>
-              <dd>{nextTrigger(x)}</dd>
-              <dt>提醒</dt>
-              <dd>
-                {index
-                  ? gap
-                    ? `首次满足即提醒，间隔至少 ${gap} 分钟`
-                    : '首次满足与再次进入时提醒'
-                  : x.contact_rule_description || '待核对'}
-              </dd>
-            </dl>
-            <footer className={css.footer}>
-              <div>
-                <span>
-                  {source || basis} · {x.counts?.evidence ?? x.evidence.length} 条依据
-                </span>
-                {channels !== channelLabels.app && <span>{channels}</span>}
-              </div>
-              <button onClick={() => setSelected(x.mandate.mandate_id)}>详情</button>
-            </footer>
-          </article>
-        )
-      })}
-    </div>
+            {searching ? (matched ? '清除筛选' : '清空搜索') : '查看全部'}
+          </Button>
+        </p>
+      )}
+      <ul className={css.list} aria-label="委托列表">
+        {rows.map((row) => (
+          <MandateCard
+            key={row.item.mandate.mandate_id}
+            row={row}
+            setSelected={setSelected}
+            setSource={setSource}
+            disabled={!!error || model.loading || model.busy}
+          />
+        ))}
+      </ul>
+      {source && (
+        <AgreementPanel
+          key={source}
+          target={source}
+          close={() => setSource(undefined)}
+          saved={() => model.setRefresh((n) => n + 1)}
+        />
+      )}
+    </>
   )
 }
 
-type Attention = 'input' | 'failed' | 'source' | 'none'
-const rank: Record<Attention, number> = { input: 0, failed: 1, source: 2, none: 3 }
-function attentionOf(x: MandateController['items'][number]): Attention {
-  if (x.mandate.status === 'pending_requirements') return 'input'
-  if (x.mandate.status !== 'tracking') return 'none'
-  if (x.monitoring?.status) return 'source'
-  const { latest, monitoring } = detailProgress(x)
-  if (monitoring) return monitoring.attention ? 'source' : 'none'
-  if (latest?.status === 'failed' || latest?.status === 'interrupted') return 'failed'
-  if (sourceProblem(x)) return 'source'
-  if (x.decisions?.[0]?.condition_result === 'unknown') return 'source'
-  return 'none'
+type CardProps = {
+  row: MandateController['list']['rows'][number]
+  setSelected: (id: string) => void
+  setSource: (key: string) => void
+  disabled: boolean
 }
+
+// Only the selected summary changes when a detail read completes. A new search may also change its match text.
+const MandateCard = memo(
+  function MandateCard({
+    row: { item, situation, rank, terms, reason },
+    setSelected,
+    setSource,
+    disabled,
+  }: CardProps) {
+    const { mandate, revision } = item
+    const name = mandateName(item),
+      code = mandateCode(item)
+    const type = revision.basis?.entity_confirmation?.entity_type_code
+    const Icon = terms.schedule
+      ? IconClockOutlineRegular
+      : item.execution_mode === 'program_price'
+        ? IconGaugeOutlineRegular
+        : IconChecklistOutlineRegular
+    const sourceKey = item.source_agreement?.key
+    const action = sourceKey && situation.sourceAction
+    return (
+      <li
+        className={css.row}
+        data-huohuo-context={serializeEntityContext({
+          kind: 'mandate',
+          id: mandate.mandate_id,
+          name,
+          revision: mandate.current_revision,
+          status: mandate.status,
+          code,
+        })}
+      >
+        <button
+          type="button"
+          className={css.open}
+          aria-haspopup="dialog"
+          onClick={() => setSelected(mandate.mandate_id)}
+        >
+          <span className={css.subject}>
+            <span className={css.identity}>
+              {!type && (
+                <span className={css.icon} aria-hidden="true">
+                  <Icon size={16} />
+                </span>
+              )}
+              <strong>{type ? <EntityTypeMark code={type}>{name}</EntityTypeMark> : name}</strong>
+              {code && code !== name && <small>{code}</small>}
+              <span className={css.topic}>· {terms.topic}</span>
+            </span>
+            <span className={css.preview} title={terms.preview}>
+              {terms.preview}
+            </span>
+            {reason && (
+              <span className={css.preview} title={reason}>
+                {reason}
+              </span>
+            )}
+          </span>
+          <span className={css.state} data-action={rank === 0 || undefined}>
+            {['paused', 'ended', 'pending_requirements'].includes(mandate.status) ? (
+              <MandateStatus state={mandate.status} />
+            ) : (
+              <span>{situation.short || situation.title}</span>
+            )}
+            {!action && <IconChevronRightOutlineRegular size={14} />}
+          </span>
+          <span className={page.srOnly}>详情</span>
+        </button>
+        {sourceKey && action && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={css.source}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            onClick={() => setSource(sourceKey)}
+          >
+            {action}
+          </Button>
+        )}
+      </li>
+    )
+  },
+  (a, b) =>
+    a.row.item === b.row.item &&
+    a.row.reason === b.row.reason &&
+    a.disabled === b.disabled &&
+    a.setSelected === b.setSelected &&
+    a.setSource === b.setSource,
+)

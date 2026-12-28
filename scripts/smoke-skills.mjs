@@ -31,7 +31,8 @@ const strategySignalMode=process.argv.includes('--strategy-signal')
 const legacyLayout=process.argv.includes('--legacy-layout')
 if(legacyLayout&&(!process.argv.includes('--strategy')||strategyKit))throw Error('旧布局回放需要独立 --strategy 实例')
 if(failures&&!process.argv.includes('--serve'))throw Error('失败分支验收需要 --serve')
-const evidence=process.argv.includes('--evidence')
+const homeArrival=process.argv.includes('--home-arrival-uat')
+const evidence=homeArrival||process.argv.includes('--evidence')
 const feedbackUat=process.argv.includes('--conversation-feedback-uat')
 const onboardingUat=process.argv.includes('--source-onboarding-uat')
 const agreements=onboardingUat||feedbackUat||process.argv.includes('--source-agreements')
@@ -50,12 +51,12 @@ const stockList=lifecycle||composable||process.argv.includes('--stock-list')
 if((lifecycle||composable)&&(sources||deliverables||security||strategyMode||business||lifecycle&&composable))throw Error('联合验收需要独立实例')
 const renameUat=process.argv.includes('--session-rename-uat')
 const mandateCreate=process.argv.includes('--mandate-create-uat')
-const exitOnInputClose=mandateCreate||intraday||feedbackUat||strategyChat||notificationUat
+const exitOnInputClose=mandateCreate||intraday||feedbackUat||strategyChat||notificationUat||homeArrival
 const entityConfirmation=sources||stockList||process.argv.includes('--entity-confirmation')||renameUat||mandateCreate
 // Browser suites supply their own checks and close the isolated fixture via stdin.
 const browserSuite=onboardingUat||strategyKit||verifySources||(verifyUI&&composable)
 if(entityConfirmation&&!exitOnInputClose&&!browserSuite&&!renameUat&&!process.argv.includes('--serve'))throw Error('实体确认验收需要 --serve')
-if(evidence&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
+if(evidence&&!homeArrival&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
 const activityExtra=Number(process.env.HUOHUO_ACTIVITY_EXTRA??3)
 if(activity)assert.ok(Number.isInteger(activityExtra)&&activityExtra>=3&&activityExtra<=12,'合成待处理项数量须为3至12')
 if(activity&&!process.argv.includes('--serve'))throw Error('动态页验收需要 --serve')
@@ -159,6 +160,7 @@ try{
   else if(reuse)await import('./uat-deliverables-restart.mjs')
   else await import('./uat-deliverables.mjs')
  }
+ else if(homeArrival){process.env.HUOHUO_SMOKE_OUT=out;await import('./uat-home-arrival.mjs')}
  else if(intraday){const {verifyIntraday}=await import('./uat-intraday.mjs');await verifyIntraday(out)}
  else if(keep){console.log('内部回放环境已就绪：仅接受回放编号，不支持自然语言或填写真实 API Key。用户冒烟请使用 docs/启动指引.md 的持久实例入口。回放入口存于 artifacts/skills-smoke/runtime.json；Ctrl+C 只停止本次服务。');if(!controller.signal.aborted)await new Promise(r=>controller.signal.addEventListener('abort',r,{once:true}));if(workerError)throw workerError}
  else{

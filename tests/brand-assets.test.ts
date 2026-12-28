@@ -63,6 +63,12 @@ test('新顶部栏图标经既有Host可读取，拥有透明通道且独立于�
   assert.ok(
     indexRows.some((row) => row.kind === 'html' && row.html?.includes('火火，你的投研好伙伴')),
   )
+  for (const file of ['player.js', 'scene-worker.js', 'renderer.js']) {
+    const script = await routes.get('/api/huohuo/companion/' + file)!.fetch()
+    assert.equal(script.headers.get('Content-Type'), 'text/javascript')
+    assert.equal(script.headers.get('X-Content-Type-Options'), 'nosniff')
+    assert.equal(await script.text(), await readFile(new URL('companion/' + file, assets), 'utf8'))
+  }
   const response = await routes.get('/api/huohuo/companion/header-peek.png')!.fetch()
   assert.equal(response.headers.get('Content-Type'), 'image/png')
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')

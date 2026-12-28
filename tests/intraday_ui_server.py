@@ -104,7 +104,27 @@ class Fixture:
         return [dict(code='600519', name='合成股票', price=99 if manual else prices[self.phase],
                      previous_close=98, source='sina', currency='CNY', time_known=True, as_of=stamp, units=dict(UNITS))]
 
+    def seed_search(self):
+        # 一只证券下的不同条件。以实际翻页位置选出验收目标，不假设同一时间戳的排序。
+        for n in range(50):
+            session = f"search-{n}"
+            result = self.core.entities.resolve(p, session, '600519股票行情')
+            receipt = self.core.entities.confirm(p, session, result['snapshot_id'], result['version'],
+                {result['mentions'][0]['mention_id']: scope['entity_id']}, 'synthetic')
+            self.core.create(p, {
+                'request_key': f'synthetic-search-{n}', 'session_id': session,
+                'goal': '分批关注持仓变化', 'contact_note': '仅应用内', 'scope': scope,
+                'confirmation_id': receipt['confirmations'][0]['confirmation_id'],
+                'contact_rule': {'mode': 'condition', 'condition': {'type': 'numeric',
+                                 'metric': 'price', 'operator': '>=', 'threshold': 201 + n}}})
+        first = self.core.list(p, summary=True)
+        assert len(first['items']) == 50 and first['next_cursor']
+        last, = self.core.list(p, summary=True, cursor=first['next_cursor'])['items']
+        return {'threshold': last['effective_rule']['condition']['threshold']}
+
     def advance(self, phase):
+        if phase == 'search':
+            return self.seed_search()
         assert phase in times
         self.phase = phase
         before = self.calls

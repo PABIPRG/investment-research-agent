@@ -225,6 +225,8 @@ export function installProductHost(
     ['companion/header-peek.png', 'image/png'],
     ['companion/huohuo-animated.glb', 'model/gltf-binary'],
     ...[
+      'player.js',
+      'scene-worker.js',
       'renderer.js',
       'knock-motion.js',
       'interaction-motion.js',

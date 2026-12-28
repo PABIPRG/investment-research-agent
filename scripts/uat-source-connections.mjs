@@ -441,7 +441,11 @@ async function mobile() {
 }
 async function waitingTasks() {
   await button('我的委托').first().click()
-  await page.getByText('资料源待绑定', { exact: true }).first().waitFor()
+  await page
+    .getByRole('list', { name: '委托列表' })
+    .getByRole('button', { name: '选择资料源' })
+    .first()
+    .waitFor()
   await shot('waiting-mandate')
   pass('设置与委托显示同一条等待绑定的到价提醒')
   await button('验证与演进').first().click()

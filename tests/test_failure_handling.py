@@ -29,6 +29,7 @@ class FailureHandlingTests(unittest.TestCase):
     def test_model_configuration_failure_has_user_action_without_automatic_retry(self):
         m = self.create(); self.core.tick(); job = self.finish_failed('model_configuration')
         h = self.core.get('alice', m['mandate']['mandate_id'])['failure_handling']
+        self.assertEqual(self.core.list('alice', summary=True)['items'][0]['failure_handling'], h)
         self.assertEqual(h['reason_code'], 'model_configuration')
         self.assertIn('设置 → 模型', h['next_step'])
         self.assertEqual(h['responsibility'], 'user')

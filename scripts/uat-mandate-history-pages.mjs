@@ -53,7 +53,7 @@ try {
   ])
   assert.equal(summary.status(), 200)
   const summaryBytes = (await summary.body()).length
-  const cards = page.getByRole('list', { name: '委托卡片' })
+  const cards = page.getByRole('list', { name: '委托列表' })
   await cards.waitFor()
   assert.ok(summaryBytes < 100_000)
   assert.equal(requests.length, 0)

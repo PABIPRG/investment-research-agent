@@ -48,25 +48,29 @@ def _recovery_slot(db, first_id, now):
     return event_id, False
 
 
-def project(core, mid):
+def project(core, mid, *, facts=None):
     """仅读持久记录；不采集、不创建任务或通知，不按自由错误文字猜测原因。"""
-    m = core.store.get_mandate_internal(mid)
+    m = facts.mandate if facts else core.store.get_mandate_internal(mid)
     if not m or m.status != 'tracking':
         return None
     db = core.store.repositories
-    generation = db.mandates.generation(mid)
-    if not generation:
-        return None
-    row = db.jobs.latest_failure(mid, m.current_revision, generation[0])
+    if facts:
+        generation, row = facts.generation, facts.failure
+    else:
+        saved = db.mandates.generation(mid)
+        if not saved:
+            return None
+        generation = saved[0]
+        row = db.jobs.latest_failure(mid, m.current_revision, generation)
     if row is None or row['status'] not in {'failed', 'interrupted'}:
         return None
-    revision = core.store.get_revision(mid, m.current_revision)
+    revision = facts.revision if facts else core.store.get_revision(mid, m.current_revision)
     if revision.scope.get('kind') or revision.basis.get('position_risk'):
         return None  # 类型化策略/风险流程继续由原领域解释。
     code = row['failure_code'] if row['status'] != 'interrupted' else 'execution_interrupted'
     code = code if code in REASONS else 'unknown'
     needs_baseline = requires_comparison_baseline(revision.contact_policy)
-    progress = db.mandates.baseline(mid)
+    progress = facts.baseline if facts else db.mandates.baseline(mid)
     no_baseline = not progress or not json.loads(progress[0])
     blocked = needs_baseline and no_baseline
     scheduled = row['action'] == 'scheduled_delivery'
@@ -89,7 +93,7 @@ def project(core, mid):
         next_step = ('请查看这次执行的完整说明；通过账号菜单 → 设置 → 模型检查配置。处理后由你确认是否重新执行，本次不会自动重试。'
                      if code == 'model_configuration' else
                      '请查看这次执行的完整说明，核对网络、服务额度或限流状态，再确认是否重新执行；原失败记录保留。')
-    first_id = recovery_id(mid, row['id'], m.current_revision, generation[0])
+    first_id = recovery_id(mid, row['id'], m.current_revision, generation)
     slot, requested = _recovery_slot(db, first_id, core.repo.clock())
     if not requested and slot != first_id:
         next_step = '上次补做确认已过期，未创建研究任务。你可以重新确认，按当前资料补做一次。'
@@ -97,7 +101,7 @@ def project(core, mid):
     # 等待基准的事件复核不阻止用户重建基准；其余在途工作不能重复补做。
     recovering = bool(requested or any(r['action'] != 'event_review' or not blocked for r in inflight))
     return dict(mandate_id=mid, execution_id=row['id'], job_id=row['job_id'],
-                mandate_revision=m.current_revision, generation=generation[0], reason_code=code,
+                mandate_revision=m.current_revision, generation=generation, reason_code=code,
                 reason=REASONS[code], responsibility=responsibility, impact=impact,
                 next_step='已提交后续处理，结果尚未确认；请先查看最新进度。' if recovering else next_step,
                 recovery_action=None if recovering else recovery_action, recovering=recovering,

@@ -27,60 +27,90 @@ export function useSnapshot<T>(
     [failure, setFailure] = useState<ReadFailure>(),
     [at, setAt] = useState(() => cached?.at ?? 0)
   const cycle = useRef(new ReadCycle()),
-    current = useRef({ key, data, load, options }),
+    part = useRef(new ReadCycle()),
+    current = useRef({ key, data, load, options, at }),
     timer = useRef<ReturnType<typeof setTimeout>>(),
     mounted = useRef(false)
-  current.current = { key, data, load, options }
-  const read = useCallback(async (manual = false) => {
-    if (!mounted.current || current.current.options.paused) return
-    if (cycle.current.pending) {
-      if (manual) setRefreshing(true)
-      return
-    }
-    clearTimeout(timer.current)
-    const ticket = cycle.current.begin()
-    const requestKey = current.current.key
-    setLoading(current.current.data === undefined)
-    setRefreshing(manual)
-    try {
-      const next = await current.current.load(ticket.signal)
-      if (ticket.current()) {
-        const now = Date.now() / 1000
-        writeCache(requestKey, next, now)
-        current.current.data = next
-        setData(next)
-        setAt(now)
-        setError('')
-        setFailure(undefined)
-      }
-    } catch (e) {
-      if (ticket.current()) {
-        const issue = readFailure(e)
-        setFailure(issue)
-        setError(issue.title)
-        if (issue.kind === 'access') {
-          memoryCache.clear()
-          current.current.data = undefined
-          setData(undefined)
-          setAt(0)
-        }
-      }
-    } finally {
-      if (ticket.current()) {
-        ticket.finish()
-        setLoading(false)
-        setRefreshing(false)
-        const value = current.current.data
-        const delay = value === undefined ? 30000 : current.current.options.pollMs?.(value)
-        if (delay && mounted.current)
-          timer.current = setTimeout(() => {
-            if (document.visibilityState === 'visible') void read()
-          }, delay)
-      }
+  current.current = { key, data, load, options, at }
+  const fail = useCallback((issue: ReadFailure) => {
+    setFailure(issue)
+    setError(issue.title)
+    if (issue.kind === 'access') {
+      memoryCache.clear()
+      current.current.data = undefined
+      setData(undefined)
+      setAt(0)
     }
   }, [])
+  // A targeted read must not postpone polling, replace newer writes or mark the entire list fresh.
+  const readPart = useCallback(
+    async (signal: AbortSignal, loadPart: (base: T, signal: AbortSignal) => Promise<T>) => {
+      const { data: base, key, options, at } = current.current
+      if (!mounted.current || base === undefined || cycle.current.pending || options.paused) return
+      const ticket = part.current.begin()
+      const combined = AbortSignal.any([signal, ticket.signal])
+      try {
+        const next = await loadPart(base, combined)
+        if (combined.aborted || !ticket.current() || base !== current.current.data) return
+        writeCache(key, next, at)
+        current.current.data = next
+        setData(next)
+      } catch (error) {
+        if (combined.aborted || !ticket.current()) return
+        const issue = readFailure(error)
+        if (issue.kind === 'access') fail(issue)
+        else return { base, issue }
+      } finally {
+        if (ticket.current()) ticket.finish()
+      }
+    },
+    [fail],
+  )
+  const read = useCallback(
+    async (manual = false) => {
+      if (!mounted.current || current.current.options.paused) return
+      if (cycle.current.pending) {
+        if (manual) setRefreshing(true)
+        return
+      }
+      clearTimeout(timer.current)
+      part.current.invalidate()
+      const ticket = cycle.current.begin()
+      const requestKey = current.current.key
+      setLoading(current.current.data === undefined)
+      setRefreshing(manual)
+      try {
+        const next = await current.current.load(ticket.signal)
+        if (ticket.current()) {
+          const now = Date.now() / 1000
+          writeCache(requestKey, next, now)
+          current.current.data = next
+          setData(next)
+          setAt(now)
+          setError('')
+          setFailure(undefined)
+        }
+      } catch (e) {
+        if (ticket.current()) fail(readFailure(e))
+      } finally {
+        if (ticket.current()) {
+          ticket.finish()
+          setLoading(false)
+          setRefreshing(false)
+          const value = current.current.data
+          const delay = value === undefined ? 30000 : current.current.options.pollMs?.(value)
+          if (delay && mounted.current)
+            timer.current = setTimeout(() => {
+              if (document.visibilityState === 'visible') void read()
+            }, delay)
+        }
+      }
+    },
+    [fail],
+  )
   const invalidate = useCallback(() => {
     clearTimeout(timer.current)
+    part.current.invalidate()
     cycle.current.invalidate()
     setRefreshing(false)
     setLoading(false)
@@ -111,6 +141,7 @@ export function useSnapshot<T>(
     document.addEventListener('visibilitychange', visible)
     return () => {
       mounted.current = false
+      part.current.invalidate()
       clearTimeout(timer.current)
       cycle.current.invalidate()
       document.removeEventListener('visibilitychange', visible)
@@ -128,6 +159,7 @@ export function useSnapshot<T>(
     failure,
     at,
     replace,
+    readPart,
     invalidate,
     refresh: () => void read(true),
     revalidate: () => void read(),

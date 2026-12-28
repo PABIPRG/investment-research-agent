@@ -1,10 +1,11 @@
+import { EmptyHistory } from './EmptyHistory.js'
 import { evidenceHref } from '../../source-evidence.js'
 import { AskMandate } from '../references/AskMandate.js'
 import { time } from '../model.js'
 import { MandateEvidence } from './MandateEvidence.js'
 import { researchFinding, sourceName } from '../shared/evidence-display.js'
 import css from '../Query.module.css'
-import detail from './Detail.module.css'
+import detail from './History.module.css'
 import { statuses, type MandateView, type PriceSnapshot } from './model.js'
 export function ResearchHistory({
   current,
@@ -20,13 +21,14 @@ export function ResearchHistory({
         : [],
     ),
   )
-  if (!current.executions.length) return <p className={css.note}>尚未开始研究。</p>
+  if (!current.executions.length) return <EmptyHistory section="research" current={current} />
   const record = (x: Execution, ask: boolean) => {
     const finding = researchFinding(x.result)
     const conclusion = x.research_conclusion
     const evidence = current.evidence.filter((e) => x.result?.evidence_ids?.includes(e.evidence_id))
     const references = x.result?.evidence_ids || []
     const snapshot = snapshots.get(x.execution_id)
+    const quote = snapshot && x.status === 'succeeded' ? snapshot : undefined
     const pending = ['queued', 'running'].includes(x.status)
     return (
       <article
@@ -37,33 +39,43 @@ export function ResearchHistory({
         aria-label={x.execution_id === returnExecution ? '本次回访的研究记录' : '研究记录'}
       >
         <div className={css.rowHeading}>
-          <strong>{pending ? statuses[x.status] : conclusion?.title || finding.title}</strong>
+          <strong>
+            {quote
+              ? snapshotTitle(quote)
+              : pending
+                ? statuses[x.status]
+                : conclusion?.title || finding.title}
+          </strong>
           <time className={css.note}>{time(x.updated_at)}</time>
         </div>
         <p className={conclusion ? detail.researchConclusion : css.preview}>
-          {conclusion?.body ||
-            (pending
-              ? '研究结果尚未生成，完成后再查看结论。'
-              : ['failed', 'interrupted'].includes(x.status)
-                ? '本次没有完成，完整说明与已有资料保留在下方。'
-                : finding.detail)}
+          {quote
+            ? quoteDetail(quote, x.updated_at)
+            : conclusion?.body ||
+              (pending
+                ? '研究结果尚未生成，完成后再查看结论。'
+                : ['failed', 'interrupted'].includes(x.status)
+                  ? '本次没有完成，完整说明与已有资料保留在下方。'
+                  : finding.detail)}
         </p>
         {x.result?.review_note && <p className={css.note}>{x.result.review_note}</p>}
-        <p className={css.note}>
-          {statuses[x.status] || '状态待核对'} ·{' '}
-          {x.mandate_revision ? `第 ${x.mandate_revision} 版约定` : '约定版本未记录'}
-          {current.baseline?.execution_id === x.execution_id
-            ? ' · 当前用于后续比较的参照结果'
-            : ''}{' '}
-          · {references.length} 份引用资料
-        </p>
+        {!quote && (
+          <p className={css.note}>
+            {statuses[x.status] || '状态待核对'} ·{' '}
+            {x.mandate_revision ? `第 ${x.mandate_revision} 版约定` : '约定版本未记录'}
+            {current.baseline?.execution_id === x.execution_id
+              ? ' · 当前用于后续比较的参照结果'
+              : ''}{' '}
+            · {references.length} 份引用资料
+          </p>
+        )}
         {ask && ['failed', 'interrupted'].includes(x.status) && (
           <AskMandate mandate={current.mandate.mandate_id} execution={x.execution_id} />
         )}
         <details className={css.readMore} open={x.execution_id === returnExecution}>
-          <summary>查看这次研究的内容与依据</summary>
+          <summary>{snapshot ? '查看这次检查的报价与依据' : '查看这次研究的内容与依据'}</summary>
           <div className={css.readBody}>
-            {!conclusion && (
+            {!conclusion && !quote && (
               <>
                 <h4>保存的研究摘要</h4>
                 <p>{x.result?.summary || x.result?.error || '本次没有保存研究摘要。'}</p>
@@ -95,7 +107,8 @@ export function ResearchHistory({
             )}
             <details className={css.meta}>
               <summary>排查信息（可选）</summary>
-              <p>研究编号：{x.execution_id}</p>
+              {quote && x.result?.summary && <p>{x.result.summary}</p>}
+              <p>记录编号：{x.execution_id}</p>
             </details>
           </div>
         </details>
@@ -139,6 +152,31 @@ function failureRuns(rows: Execution[]) {
     else runs.push([x])
   }
   return runs
+}
+
+function snapshotTitle(snapshot: PriceSnapshot) {
+  if (snapshot.state === 'met') return '已达到提醒条件'
+  if (snapshot.state === 'unmet') return '未达到提醒条件'
+  return '暂时无法判断是否达到条件'
+}
+
+function quoteDetail(snapshot: PriceSnapshot, checkedAt: Execution['updated_at']) {
+  const value =
+    snapshot.price == null
+      ? '缺少可核对的报价'
+      : snapshot.price +
+        (snapshot.unit === 'point' ? ' 点' : snapshot.unit === 'CNY/share' ? ' 元/股' : '')
+  const delayed = snapshot.source_stale || snapshot.delayed
+  return [
+    value,
+    delayed ? '报价过期或有延迟' : undefined,
+    snapshot.source ? sourceName(snapshot.source) : undefined,
+    snapshot.source_at && time(snapshot.source_at) !== time(checkedAt)
+      ? '报价时间 ' + time(snapshot.source_at)
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function HistoricalPrice({ snapshot }: { snapshot: PriceSnapshot }) {

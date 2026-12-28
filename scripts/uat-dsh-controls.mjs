@@ -44,10 +44,10 @@ async function mandates() {
   await theme(views.getByRole('button', { pressed: true }), { color: 'state-business-primary' })
   await views.getByRole('button', { name: '一次性研究' }).click()
   await views.getByRole('button', { name: '持续跟进' }).click()
-  const cards = page.getByRole('list', { name: '委托卡片' })
+  const cards = page.getByRole('list', { name: '委托列表' })
   const item = cards.getByRole('listitem').filter({ hasText: '待补充' }).first()
   assert.equal(await item.getByText('待补充', { exact: true }).getAttribute('data-tone'), 'warning')
-  await item.getByRole('button', { name: '详情', exact: true }).click()
+  await item.getByRole('button', { name: /详情$/ }).click()
   const nav = dialog.getByRole('navigation', { name: '委托详情分区' })
   await theme(nav.getByRole('button', { pressed: true }), { color: 'state-business-primary' })
   assert.equal(

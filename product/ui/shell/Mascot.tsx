@@ -30,49 +30,68 @@ export function Mascot({
     [ready, setReady] = useState(false),
     [failed, setFailed] = useState(false)
   useEffect(() => {
-    let cancelled = false
-    const url = new URL('api/huohuo/companion/renderer.js', document.baseURI).href
-    import(/* @vite-ignore */ url)
-      .then(async (module) => {
-        if (cancelled) return
-        const instance = await module.mount(
-          canvas.current,
-          (poster?: string) => {
-            if (poster) modelPoster = poster
-            if (!cancelled) setReady(true)
-          },
-          () => {
-            if (!cancelled) {
-              setFailed(true)
-              setReady(false)
-            }
-          },
-        )
-        if (cancelled) instance.dispose()
-        else {
-          player.current = instance
-          instance.play(requestedMotion.current)
-          instance.setVisible(requestedVisible.current)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true)
-      })
     return () => {
-      cancelled = true
       player.current?.dispose()
       player.current = undefined
     }
   }, [])
+  useEffect(() => {
+    player.current?.setVisible(visible)
+    if (!visible || player.current || failed) return
+    // Let the shell paint and the user choose a panel before loading Three.
+    let cancelled = false
+    let timer: number | undefined
+    let idle: number | undefined
+    const start = async () => {
+      if (cancelled || document.hidden || player.current) return
+      try {
+        const url = new URL('api/huohuo/companion/player.js', document.baseURI).href
+        const module = await import(/* @vite-ignore */ url)
+        if (cancelled || document.hidden || !requestedVisible.current || player.current) return
+        player.current = module.mount(
+          canvas.current,
+          requestedMotion.current,
+          (poster?: string) => {
+            if (poster) modelPoster = poster
+            setReady(true)
+          },
+          () => {
+            setFailed(true)
+            setReady(false)
+          },
+        )
+        document.removeEventListener('visibilitychange', schedule)
+      } catch {
+        if (!cancelled) setFailed(true)
+      }
+    }
+    const clear = () => {
+      window.clearTimeout(timer)
+      if (idle !== undefined) window.cancelIdleCallback(idle)
+    }
+    function schedule() {
+      clear()
+      if (document.hidden || player.current) return
+      timer = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+          idle = window.requestIdleCallback(start, { timeout: 1200 })
+        } else void start()
+      }, 1500)
+    }
+    document.addEventListener('visibilitychange', schedule)
+    schedule()
+    return () => {
+      cancelled = true
+      clear()
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [visible, failed])
   useEffect(() => {
     player.current?.play(motion)
   }, [motion])
   useEffect(() => {
     onState?.(ready ? 'ready' : failed ? 'failed' : 'loading')
   }, [ready, failed, onState])
-  useEffect(() => {
-    player.current?.setVisible(visible)
-  }, [visible])
   const turn = () => {
     const now = performance.now()
     if (now - lastTurn.current < 750 || !player.current) return

@@ -10,6 +10,21 @@ LOCAL_ONLY = {"rights":{**RIGHTS,"model":"deny","session":"deny","local":"allow"
 
 
 class AudienceTests(CheckFixture):
+    def test_summary_pages_cover_all_current_mandates_for_the_same_owner(self):
+        ids = {self.create(f"搜索测试 {i}") for i in range(51)}
+        status, first = self.call("/mandates/summaries")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(first["items"]), 50)
+        path = "/mandates/summaries/after/" + first["next_cursor"]
+        status, last = self.call(path)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(last["items"]), 1)
+        self.assertIsNone(last["next_cursor"])
+        self.assertEqual(ids, {row["mandate"]["mandate_id"] for row in first["items"] + last["items"]})
+        self.assertEqual(self.call(path, token="worker-secret")[0], 403)
+        self.assertEqual(self.core.list("other", summary=True, cursor=first["next_cursor"])["items"], [])
+        self.assertEqual(self.call("/mandates/summaries/after/invalid")[0], 400)
+
     def test_details_summaries_lists_and_history_use_the_actual_audience(self):
         self.update(self.a,scope=LOCAL_ONLY)
         mid = self.create()

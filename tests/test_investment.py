@@ -46,6 +46,8 @@ class InvestmentTest(unittest.TestCase):
         with self.core.store.transaction():self.core.investment_binding.capture('owner',mid,'fixed-run')
         row=self.core.store._connect().execute('SELECT version FROM investment_run_facts WHERE execution_id=?',('fixed-run',)).fetchone();self.assertEqual(row[0],1)
         self.bind(mid,'dynamic')
+        page = self.core.list('owner', summary=True)
+        self.assertEqual(page['items'], [self.core.get('owner', mid, summary=True)])
         with self.core.store.transaction():self.core.investment_binding.capture('owner',mid,'dynamic-run')
         row=self.core.store._connect().execute('SELECT version FROM investment_run_facts WHERE execution_id=?',('dynamic-run',)).fetchone();self.assertEqual(row[0],2)
         self.assertEqual(self.inv.snapshot('owner',1)['holdings'][0]['quantity'],10)

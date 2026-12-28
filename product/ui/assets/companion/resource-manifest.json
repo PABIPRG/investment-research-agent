@@ -13,10 +13,12 @@
     "vendor/RoomEnvironment.js": "faf5469bea1b9961e4b82d1da6a1671ec16137b6cc5b482a6d75a64a05bdc903",
     "vendor/THREE-LICENSE.txt": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601",
     "header-peek.png": "8bb965edcaf97317f489ad41c3fa6f7af76cd6adf6ea144d45067ea97fdf31c7",
-    "renderer.js": "59208e9e108e2db7c5f1112a82e5373650a545f301ce20a746249abf9a7282ee",
+    "renderer.js": "0cabe7e4f86e78a888bab86180b761ab7807af92d3043bb32ee5e2959d03778d",
     "knock-motion.js": "d93d8e18b923163932024811e147781bc25df9aef2084caddfb2e806b93afac4",
     "interaction-motion.js": "b0dbcd8a281d4132d23cd7af821fc6b6456723820e5a671a6877a3d77f2c5733",
-    "idle-poster.png": "b193ee1a04a4071d4bae37873d9d0556aab1a9551e1e519b85c5309b90f11b60"
+    "idle-poster.png": "b193ee1a04a4071d4bae37873d9d0556aab1a9551e1e519b85c5309b90f11b60",
+    "player.js": "574e1cabd32ba6f54f56c47d223383abe9ebdee3035e973ae1408725af4a952a",
+    "scene-worker.js": "d9ee3ac5f0140775d81771fd081a8eecc93e224a69700d1d76b6ffca170a8062"
   },
   "brandSha256": {
     "brand.png": "d75fdd6758157d298c57eb0aa6a8bd1092aa2a18cfa8e58a4747511179dc70e6",

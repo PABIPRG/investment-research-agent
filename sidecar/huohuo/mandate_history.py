@@ -8,31 +8,36 @@ from .notifications.presentation import decision_message, execution_conclusion
 PAGE_SIZE = 5
 
 
-def summarize(core, db, mid, view):
+def summarize(core, db, mid, view, *, facts=None):
     revision = view['mandate']['current_revision']
-    latest = db.history.latest(mid, revision)
+    latest = facts.latest if facts else db.history.latest(mid, revision)
     view['executions'] = [dict(latest)] if latest else []
     if latest:
         view['executions'][0]['result'] = {'error': latest['error']} if latest['error'] else None
     view['results'] = []
-    view['decisions'] = [d.model_dump(mode='json') for d in core.store.list_contact_decisions(mid, limit=1)]
+    decisions = ([facts.decision] if facts.decision else []) if facts else core.store.list_contact_decisions(mid, limit=1)
+    view['decisions'] = [d.model_dump(mode='json') for d in decisions]
     if latest and view['execution_mode'] == 'program_price':
-        row = db.history.stale(latest['job_id'])
-        if row:
-            view['results'] = [{'stale': bool(row[0]), 'job_id': latest['job_id'],
+        if facts:
+            stale = facts.stale
+        else:
+            row = db.history.stale(latest['job_id'])
+            stale = bool(row[0]) if row else None
+        if stale is not None:
+            view['results'] = [{'stale': stale, 'job_id': latest['job_id'],
                                 'structured_result': {'execution_id': latest['execution_id']}}]
-            for d in core.store.list_contact_decisions_for_job(latest['job_id']):
+            for d in facts.job_decisions if facts else core.store.list_contact_decisions_for_job(latest['job_id']):
                 if not any(item['decision_id'] == d.decision_id for item in view['decisions']):
                     view['decisions'].append(d.model_dump(mode='json'))
     if view['baseline']:
         view['baseline'] = {'execution_id': view['baseline'].get('execution_id')}
     view['evidence'] = []
-    view['counts'] = {
+    view['counts'] = facts.counts if facts else {
         'research': db.history.execution_count(mid)[0],
         'notifications': db.history.decision_count(mid)[0],
         'evidence': db.history.evidence_count(mid),
     }
-    states = set(db.history.states(mid, revision))
+    states = facts.states if facts else set(db.history.states(mid, revision))
     view['active_execution'] = bool(states & {'queued', 'running'})
     view['retryable_execution'] = bool(states & {'failed', 'interrupted'}) and not view['active_execution']
 

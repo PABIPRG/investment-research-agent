@@ -1,7 +1,8 @@
 """来源检查与补查的 SQLite 读写。"""
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+import json
 
 from ...repositories.records import Record
 from .base import SQLiteQueries
@@ -153,6 +154,14 @@ class Discovery(SQLiteQueries):
             WHERE principal=? AND target=? AND expires_at>?
             """,
             (principal, target, expires_at),
+        )
+
+    def checks(self, principal: str, scope_keys: Sequence[str]) -> list[Record]:
+        if not scope_keys:
+            return []
+        return self._all(
+            "SELECT * FROM source_checks WHERE principal=? AND scope_key IN (SELECT value FROM json_each(?))",
+            (principal, json.dumps(list(scope_keys))),
         )
 
     def check(self, principal, scope_key) -> Record | None:

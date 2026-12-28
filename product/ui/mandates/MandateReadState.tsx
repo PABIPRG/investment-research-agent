@@ -1,5 +1,5 @@
 import css from './MandateReadState.module.css'
-import cards from './Cards.module.css'
+import panel from '../shared/Panel.module.css'
 
 /** Visual placeholders carry no business counts or pretend research progress. */
 export function MandateLoading() {
@@ -9,36 +9,19 @@ export function MandateLoading() {
         <span className={css.dot} aria-hidden="true" />
         正在加载委托
       </div>
-      <div className={css.skeleton} aria-hidden="true">
+      <div className={`${panel.panel} ${css.skeleton}`} aria-hidden="true">
         <div className={css.toolbar}>
           <span className={css.bar} />
           <span className={css.bar} />
           <span className={css.bar} />
         </div>
-        <div className={cards.grid}>
-          {[0, 1, 2, 3, 4, 5].map((row) => (
-            <div className={`${cards.card} ${css.placeholder}`} key={row}>
-              <div className={css.placeholderTitle}>
-                <span className={css.bar} />
-                <span className={css.bar} />
-              </div>
-              <div className={css.placeholderGoal}>
-                <span className={css.bar} />
-                <span className={css.bar} />
-              </div>
-              {[0, 1, 2].map((line) => (
-                <div className={css.placeholderLine} key={line}>
-                  <span className={css.bar} />
-                  <span className={css.bar} />
-                </div>
-              ))}
-              <div className={css.placeholderFoot}>
-                <span className={css.bar} />
-                <span className={css.bar} />
-              </div>
-            </div>
-          ))}
-        </div>
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div className={css.placeholder} key={row}>
+            <span className={css.bar} />
+            <span className={css.bar} />
+            <span className={css.bar} />
+          </div>
+        ))}
       </div>
     </section>
   )

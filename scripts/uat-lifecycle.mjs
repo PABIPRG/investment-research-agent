@@ -270,10 +270,10 @@ async function fileMandate() {
 async function filingDetail() {
   await button('我的委托').first().click()
   const card = page
-    .getByRole('list', { name: '委托卡片' })
+    .getByRole('list', { name: '委托列表' })
     .getByRole('listitem')
     .filter({ has: page.getByText(filingGoal, { exact: true }) })
-  await click('详情', card)
+  await card.getByRole('button', { name: /详情$/ }).click()
 }
 async function bindFiling() {
   await settings()
@@ -292,7 +292,7 @@ async function bindFiling() {
   await closeSettings()
   await page.reload()
   await filingDetail()
-  await click('查看来源约定')
+  await click('查看或更换')
   await seen(/主用 合成披露/)
   await click('取消')
   await click('修改约定')

@@ -43,63 +43,20 @@
   height: 8px;
 }
 .placeholder {
-  min-height: 218px;
-}
-.placeholderTitle,
-.placeholderLine,
-.placeholderFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.placeholderTitle {
-  margin: 4px 0 18px;
-}
-.placeholderTitle .bar:first-child {
-  width: 40%;
-  height: 14px;
-}
-.placeholderTitle .bar:last-child {
-  width: 44px;
-  height: 22px;
-  border-radius: var(--hh-radius-pill, 999px);
-}
-.placeholderGoal {
   display: grid;
-  gap: 8px;
-  margin-bottom: 18px;
+  grid-template-columns: minmax(0, 1fr) 20%;
+  gap: 10px 16px;
+  border-top: 0.5px solid var(--hh-line);
+  padding: 16px 8px;
 }
-.placeholderGoal .bar {
-  width: 92%;
-  height: 8px;
-}
-.placeholderGoal .bar:last-child {
-  width: 65%;
-}
-.placeholderLine {
-  margin-bottom: 12px;
-}
-.placeholderLine .bar:first-child {
-  width: 28px;
-  height: 7px;
-}
-.placeholderLine .bar:last-child {
-  flex: 1;
-  height: 8px;
-}
-.placeholderFoot {
-  border-top: 1px solid var(--hh-line);
-  padding-top: 10px;
-  margin-top: auto;
-}
-.placeholderFoot .bar:first-child {
+.placeholder .bar:first-child {
   width: 40%;
-  height: 7px;
+  height: 13px;
 }
-.placeholderFoot .bar:last-child {
-  width: 28px;
-  height: 7px;
+.placeholder .bar:nth-child(2) {
+  grid-area: 1 / 2 / 3 / 3;
+  justify-self: end;
+  align-self: center;
 }
 .skeleton .bar,
 .dot {
