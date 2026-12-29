@@ -55,6 +55,12 @@ class EventRouter:
             raise ValueError(f"事件 {event_id} 不在事件表中")
         if self.source_current and not self.source_current(event_id):
             return 0
+        # 只有日程的 mandate_id 表示路由目标；其他事件可能携带同名字段但需要广播。
+        schedule_target = None
+        if envelope.hook_type == "schedule.due":
+            schedule_target = envelope.payload.get("mandate_id")
+            if not isinstance(schedule_target, str) or not schedule_target:
+                return 0  # 类型分派也会用此标识查询委托。
         from .failure_handling import RECOVERY_HOOK, valid_recovery
         if envelope.hook_type == RECOVERY_HOOK:
             core = getattr(self.store, 'mandates', None)
@@ -64,12 +70,6 @@ class EventRouter:
             return self._create_job(mandate_id=p['mandate_id'], revision=p['revision'],
                 event_id=envelope.event_id, action=p['action'],
                 dedupe_key='recovery:' + envelope.event_id, now=self._now())
-        # 只有日程的 mandate_id 表示路由目标；其他事件可能携带同名字段但需要广播。
-        schedule_target = None
-        if envelope.hook_type == "schedule.due":
-            schedule_target = envelope.payload.get("mandate_id")
-            if not isinstance(schedule_target, str) or not schedule_target:
-                return 0  # 类型分派也会用此标识查询委托。
         if self.typed_route:
             routed = self.typed_route(envelope)
             if routed is not None: return routed
