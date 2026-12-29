@@ -64,6 +64,12 @@ class EventRouter:
             return self._create_job(mandate_id=p['mandate_id'], revision=p['revision'],
                 event_id=envelope.event_id, action=p['action'],
                 dedupe_key='recovery:' + envelope.event_id, now=self._now())
+        # 只有日程的 mandate_id 表示路由目标；其他事件可能携带同名字段但需要广播。
+        schedule_target = None
+        if envelope.hook_type == "schedule.due":
+            schedule_target = envelope.payload.get("mandate_id")
+            if not isinstance(schedule_target, str) or not schedule_target:
+                return 0  # 类型分派也会用此标识查询委托。
         if self.typed_route:
             routed = self.typed_route(envelope)
             if routed is not None: return routed
@@ -73,6 +79,9 @@ class EventRouter:
         if envelope.hook_type in _BASELINE_HOOKS:
             created += self._create_baseline_job(envelope, now)
 
+        bound = envelope.payload.get("bound_mandate_id")
+        if bound is not None and not isinstance(bound, str):
+            return created  # 畸形绑定不能退化为广播。
         event_type = envelope.payload.get("event_type")
         if event_type is not None and not isinstance(event_type, str):
             event_type = None
@@ -80,6 +89,7 @@ class EventRouter:
             hook_type=envelope.hook_type,
             subject_ids=list(envelope.subject_ids),
             event_type=event_type,
+            mandate_id=schedule_target or bound or None,
         )
         feature_key = envelope.payload.get("feature_key")
         if envelope.hook_type == "investment.facts_revised" and isinstance(feature_key, str):
@@ -104,7 +114,6 @@ class EventRouter:
             dependencies = [d for d in dependencies if relevant(d)]
         seen: set[tuple[str, int]] = set()
         for dependency in dependencies:
-            bound = envelope.payload.get("bound_mandate_id")
             if bound and dependency.mandate_id != bound:
                 continue
             owner = self.store.get_mandate_internal(dependency.mandate_id)

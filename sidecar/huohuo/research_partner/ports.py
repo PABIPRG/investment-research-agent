@@ -147,6 +147,7 @@ class DependencyRepository(Protocol):
         hook_type: str,
         subject_ids: Sequence[str] | None = None,
         event_type: str | None = None,
+        mandate_id: str | None = None,
     ) -> list[TrackingDependency]: ...
 
     def list_dependencies(
