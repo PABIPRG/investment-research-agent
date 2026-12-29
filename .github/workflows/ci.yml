@@ -51,11 +51,14 @@ jobs:
           node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
 
   node:
-    name: Node.js 回归（${{ matrix.group }}）
+    name: Node.js 回归（${{ matrix.group }} ${{ matrix.shard }}/${{ matrix.shards }}）
     strategy:
       fail-fast: false
       matrix:
-        group: [compiled, modules]
+        include:
+          - { group: compiled, shard: 1, shards: 2 }
+          - { group: compiled, shard: 2, shards: 2 }
+          - { group: modules, shard: 1, shards: 1 }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -69,7 +72,9 @@ jobs:
           ./node_modules/.bin/tsc --noCheck --declaration false
           node scripts/build-chat-ui.mjs
       - name: 从源码发现并运行本组 Node.js 回归
-        run: python scripts/run-ci-tests.py node --group ${{ matrix.group }} --workers 4
+        run: >-
+          python scripts/run-ci-tests.py node --group ${{ matrix.group }} --workers 4
+          --shard ${{ matrix.shard }} --shards ${{ matrix.shards }}
 
   python:
     name: 侧车回归（分片 ${{ matrix.shard }}）
@@ -78,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - *checkout
       - name: 配置 Python 与锁文件下载缓存

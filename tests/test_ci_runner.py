@@ -58,6 +58,20 @@ class CiRunnerTests(unittest.TestCase):
             run.reset_mock()
             node("compiled", workers=4)
             run.assert_called_once_with(["node", "--test", "--test-concurrency=4", compiled], check=True)
+            run.reset_mock()
+            with self.assertRaisesRegex(SystemExit, "More shards"):
+                node("compiled", shard=1, shards=2)
+            run.assert_not_called()
+            (self.tests / "second.test.ts").touch()
+            second = Path("lib/tests/second.test.js")
+            second.touch()
+            for index in (1, 2):
+                node("compiled", workers=4, shard=index, shards=2)
+                run.assert_called_once_with(
+                    ["node", "--test", "--test-concurrency=4", f"--test-shard={index}/2", compiled, second],
+                    check=True,
+                )
+                run.reset_mock()
 
     def test_shards_partition_whole_modules_exactly_once(self):
         seen = set()

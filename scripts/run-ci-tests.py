@@ -9,7 +9,7 @@ import sys
 import unittest
 
 
-def node_tests(group, workers=None):
+def node_tests(group, workers=None, shard=1, shards=1):
     sources = sorted(Path("tests").rglob("*.test.ts"))
     compiled = [Path("lib") / path.with_suffix(".js") for path in sources]
     modules = sorted(Path("tests").rglob("*.test.mjs"))
@@ -19,9 +19,13 @@ def node_tests(group, workers=None):
     if missing:
         raise SystemExit("Missing compiled tests: " + ", ".join(missing))
     options = [f"--test-concurrency={workers}"] if workers else []
+    if shards > 1:
+        options.append(f"--test-shard={shard}/{shards}")
     for name, files in (("compiled", compiled), ("modules", modules)):
         if group is None or group == name:
-            print(f"Running {len(files)} Node test files ({name})", flush=True)
+            if shards > len(files):
+                raise SystemExit(f"More shards than {name} test files")
+            print(f"Node {name}: {len(files)} files, shard {shard}/{shards}", flush=True)
             subprocess.run(["node", "--test", *options, *files], check=True)
 
 
@@ -99,14 +103,14 @@ if __name__ == "__main__":
     python = suites.add_parser("python")
     for command in (node, python):
         command.add_argument("--workers", type=int)
-    python.add_argument("--shard", type=int, default=1)
-    python.add_argument("--shards", type=int, default=1)
+        command.add_argument("--shard", type=int, default=1)
+        command.add_argument("--shards", type=int, default=1)
     args = parser.parse_args()
     if args.workers is not None and args.workers < 1:
         parser.error("--workers must be positive")
+    if not 1 <= args.shard <= args.shards:
+        parser.error("--shard must be between 1 and --shards")
     if args.suite == "node":
-        node_tests(args.group, args.workers)
+        node_tests(args.group, args.workers, args.shard, args.shards)
     else:
-        if not 1 <= args.shard <= args.shards:
-            parser.error("--shard must be between 1 and --shards")
         python_tests(args.shard, args.shards, args.workers)
