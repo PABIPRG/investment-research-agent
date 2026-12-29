@@ -338,6 +338,8 @@ test('manual release keeps a read-only default and isolates model, npm and READM
   assert.match(jobs.build,/RELEASE_DRAFT: \$\{\{ needs\.plan\.outputs\.draft \}\}/)
   assert.match(jobs.build,/RELEASE_EVIDENCE: \$\{\{ needs\.plan\.outputs\.evidence \}\}/)
   assert.match(jobs.build,/RELEASE_MODEL_STATUS: \$\{\{ needs\.plan\.outputs\.modelStatus \}\}/)
+  assert.match(jobs.plan,/modelAttempts: \$\{\{ steps\.model\.outputs\.attempts \}\}/)
+  assert.match(jobs.build,/RELEASE_MODEL_ATTEMPTS: \$\{\{ needs\.plan\.outputs\.modelAttempts \}\}/)
   assert.match(jobs['github-release'],/RELEASE_EVIDENCE: \$\{\{ needs\.verify\.outputs\.evidence \}\}/)
   assert.doesNotMatch(jobs.build,/secrets\.|GH_TOKEN|id-token: write|不调用模型/)
   assert.match(jobs.publish,/outputs.publish == 'true'/)
