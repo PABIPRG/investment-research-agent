@@ -2,6 +2,7 @@ import { appendFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
+import { previewEligibility } from './release-auto-preview.mjs'
 
 export const packageName = '@pab-iprg/huohuo-dsh'
 export const registryUrl = 'https://registry.npmjs.org/' + encodeURIComponent(packageName)
@@ -30,10 +31,28 @@ export function compareVersions(left, right) {
   return 0
 }
 
-export function planRelease({ operation, version, ref, data }) {
-  if (ref !== 'refs/heads/main') throw Error('只能从 main 手动运行。')
+// A dist-tag can move back. Every number in the registry is still taken.
+function nextPreviewVersion(data, target) {
+  const latest = data?.['dist-tags']?.latest
+  const [major, minor, patch, serial] = validateVersion(latest)
+  const base =
+    target || (serial === Infinity ? [major, minor + 1, 0] : [major, minor, patch]).join('.')
+  if (validateVersion(base)[3] !== Infinity) throw Error('预览目标必须是 X.Y.Z。')
+  if (Object.hasOwn(data.versions, base))
+    throw Error('目标正式版已发布，请检查 RELEASE_PREVIEW_BASE。')
+  const prefix = base + '-preview.'
+  let last = 0
+  for (const value of Object.keys(data.versions)) {
+    if (value.startsWith(prefix)) last = Math.max(last, validateVersion(value)[3])
+  }
+  return prefix + (last + 1)
+}
+
+export function planRelease({ operation, version, ref, data, previewBase }) {
+  if (ref !== 'refs/heads/main') throw Error('只能从 main 运行。')
   const mode = Object.keys(operations).find((key) => operations[key] === operation)
   if (!mode) throw Error('请选择一个有效的发布操作。')
+  if (mode === 'preview' && version === '') version = nextPreviewVersion(data, previewBase)
   const pre = validateVersion(version)[3] !== Infinity
   if (mode === 'preview' && !pre) throw Error('发布预览版必须使用 X.Y.Z-preview.N。')
   if (['stable', 'resume'].includes(mode) && pre)
@@ -41,6 +60,7 @@ export function planRelease({ operation, version, ref, data }) {
   const publish = mode === 'stable' || mode === 'preview'
   const plan = {
     mode,
+    version,
     build: mode === 'dry' || publish,
     publish,
     formal: mode === 'stable' || mode === 'resume',
@@ -86,19 +106,24 @@ export function planRelease({ operation, version, ref, data }) {
   return { ...plan, promote: pre ? '' : 'latest' }
 }
 
-export async function checkGates(repository, source, api) {
+async function gateStatus(repository, source, api) {
+  let pending
   for (const workflow of ['ci.yml', 'security.yml']) {
     const path = `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&event=push&head_sha=${source}&per_page=1`
     const run = (await api(path)).workflow_runs?.[0]
-    if (
-      run?.head_sha !== source ||
-      run.head_branch !== 'main' ||
-      run.event !== 'push' ||
-      run.status !== 'completed' ||
-      run.conclusion !== 'success'
-    )
-      throw Error(`${workflow} 检查尚未通过，请先确认 main 上 ${source} 的运行结果。`)
+    if (!run) pending = workflow
+    else if (run.head_sha !== source || run.head_branch !== 'main' || run.event !== 'push')
+      return { state: 'failed', workflow }
+    else if (run.status !== 'completed') pending = workflow
+    else if (run.conclusion !== 'success') return { state: 'failed', workflow }
   }
+  return pending ? { state: 'pending', workflow: pending } : { state: 'success' }
+}
+
+export async function checkGates(repository, source, api) {
+  const { state, workflow } = await gateStatus(repository, source, api)
+  if (state !== 'success')
+    throw Error(`${workflow} 检查尚未通过，请先确认 main 上 ${source} 的运行结果。`)
 }
 
 export async function readRegistry() {
@@ -111,20 +136,83 @@ export async function readRegistry() {
   return response.json()
 }
 
-async function main(env) {
-  const { RELEASE_OPERATION: operation, RELEASE_VERSION: version, GITHUB_REF: ref } = env
-  if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') throw Error('必须手动运行发布工作流。')
+const exec = promisify(execFile)
+const github = async (path) =>
+  JSON.parse((await exec('gh', ['api', path], { timeout: 30_000 })).stdout)
+const gitOutput = async (...args) =>
+  (await exec('git', args, { maxBuffer: 20 * 1024 * 1024 })).stdout
+
+export async function resolveReleasePlan(
+  env,
+  { read = readRegistry, api = github, git = gitOutput, now, sleep } = {},
+) {
+  const {
+    GITHUB_EVENT_NAME: event,
+    GITHUB_REF: ref,
+    GITHUB_SHA: source,
+    GITHUB_REPOSITORY: repository,
+    GITHUB_RUN_ID: runId,
+  } = env
+  const auto = event === 'push'
+  if (ref !== 'refs/heads/main' || (!auto && event !== 'workflow_dispatch'))
+    throw Error('只接受 main 的手动发布或主线推送。')
+  if (
+    auto &&
+    (env.RELEASE_AUTO_PREVIEW !== 'true' ||
+      !/^[a-f0-9]{40}$/.test(source ?? '') ||
+      !/^\d+$/.test(runId ?? '') ||
+      !/^[\w.-]+\/[\w.-]+$/.test(repository ?? ''))
+  )
+    throw Error('自动预览版未开启或缺少主线运行信息。')
+  const operation = auto ? operations.preview : env.RELEASE_OPERATION
+  if (operation !== operations.preview) validateVersion(env.RELEASE_VERSION)
+  const data = operation === operations.dry ? null : await read()
+  if (auto) {
+    const { latest, next } = data['dist-tags'] ?? {}
+    if (next !== undefined) {
+      if (!next || data.versions?.[next]?.version !== next)
+        throw Error('无法核对 next 对应的版本。')
+      if (compareVersions(next, latest) > 0)
+        return { skip: 'next 上有待完成的正式发布，请先核对。' }
+    }
+  }
   const plan = planRelease({
     operation,
-    version,
+    version: auto ? '' : env.RELEASE_VERSION,
     ref,
-    data: operation === operations.dry ? null : await readRegistry(),
+    data,
+    previewBase: env.RELEASE_PREVIEW_BASE,
   })
-  if (plan.mode === 'stable') {
-    await checkGates(env.GITHUB_REPOSITORY, env.GITHUB_SHA, async (path) =>
-      JSON.parse((await promisify(execFile)('gh', ['api', path])).stdout),
-    )
+  if (plan.mode === 'stable') await checkGates(repository, source, api)
+  if (auto) {
+    const { previousLatest: latest, previousTarget: preview } = plan
+    const baseline = preview && compareVersions(preview, latest) > 0 ? preview : latest
+    const skip = await previewEligibility({
+      repository,
+      source,
+      runId,
+      baseline,
+      versions: data.versions,
+      api,
+      git,
+      now,
+      sleep,
+      gates: () => gateStatus(repository, source, api),
+    })
+    if (skip) return { skip }
   }
+  return plan
+}
+
+async function main(env) {
+  const plan = await resolveReleasePlan(env)
+  if (plan.skip) {
+    await appendFile(env.GITHUB_OUTPUT, 'mode=skip\nbuild=false\npublish=false\n')
+    await appendFile(env.GITHUB_STEP_SUMMARY, '### 跳过自动预览版\n\n' + plan.skip + '\n')
+    return
+  }
+  const { version } = plan
+  const operation = operations[plan.mode]
   await appendFile(
     env.GITHUB_OUTPUT,
     Object.entries(plan)

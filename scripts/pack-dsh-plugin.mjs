@@ -14,6 +14,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const output = resolve(process.argv[2] ?? join(root, 'artifacts/dsh-plugin'))
 const explicitVersion = process.argv[3]
 const explicitTag = process.argv[4]
+const source = process.argv[5]
 if (explicitVersion && !/^\d+\.\d+\.\d+(?:-(?:preview|next|rc)\.\d+)?$/.test(explicitVersion))
   throw new Error('插件版本须为 X.Y.Z 或 X.Y.Z-(preview|next|rc).N')
 if (explicitTag && !['preview', 'next', 'latest'].includes(explicitTag))
@@ -26,6 +27,10 @@ try {
   )
   if (explicitVersion) manifest.version = explicitVersion
   if (explicitTag) manifest.publishConfig = { access: 'public', tag: explicitTag }
+  if (explicitTag === 'preview' && source !== undefined) {
+    if (!/^[a-f0-9]{40}$/.test(source)) throw Error('预览包的源码提交无效。')
+    manifest.huohuo.previewSource = source
+  }
   if (manifest.publishConfig?.tag === 'latest' && manifest.version.includes('-'))
     throw new Error('latest 标签仅允许正式稳定版本号')
   // npm exec must use the user's DSH, not install a temporary host ahead of it on PATH.

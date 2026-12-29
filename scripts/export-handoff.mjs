@@ -36,7 +36,7 @@ async function walk(rel){for(const item of await readdir(join(root,rel),{withFil
 }}
 for(const dir of [...roots,'docs/architecture','docs/设计基线','docs/概念','docs/实现记录'])await walk(dir)
 files.push('scripts/release-plan.mjs', 'scripts/release-notes.mjs', 'scripts/release-model.mjs', 'scripts/release-readme.mjs', 'scripts/rehearse-release.mjs')
-files.push('scripts/release-context.mjs', 'docs/releases/context.md', 'docs/releases/glossary.md', 'docs/releases/style.md')
+files.push('scripts/release-auto-preview.mjs','scripts/release-context.mjs', 'docs/releases/context.md', 'docs/releases/glossary.md', 'docs/releases/style.md')
 files.push(...publicDocs)
 files.push('scripts/run-ci-tests.py', 'scripts/verify-plugin-stock-list.mjs', 'scripts/uat-bark.mjs', 'scripts/uat-push-channels.mjs')
 files.push('scripts/uat-source-controls.mjs', 'scripts/uat-source-scope.mjs', 'scripts/uat-source-interactions.mjs')
