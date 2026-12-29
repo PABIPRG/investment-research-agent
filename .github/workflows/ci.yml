@@ -54,7 +54,8 @@ jobs:
         name: 验证精选源码导出与发布脚本
         run: |
           npm run handoff
-          node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
+          tests=artifacts/handoff/investment-research-agent/tests
+          node --test "$tests/verify-npm-release.test.mjs" "$tests/github-release.test.mjs" "$tests"/release-*.test.mjs
 
   node:
     if: vars.CI_PARALLEL != 'false'

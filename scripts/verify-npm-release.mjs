@@ -1,15 +1,29 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { createHash } from 'node:crypto'
+import { appendFile } from 'node:fs/promises'
+import { packageName, registryUrl, validateVersion } from './release-plan.mjs'
 
-const packageName = '@pab-iprg/huohuo-dsh'
-const registryUrl = `https://registry.npmjs.org/${encodeURIComponent(packageName)}`
-export const releaseTags = (promoteLatest, syncNext) => [
-  'preview', ...(promoteLatest || syncNext ? ['latest'] : []), ...(syncNext ? ['next'] : []),
-]
+export function selectedTags(value) {
+  if (!['preview', 'next', 'latest', 'latest,next'].includes(value)) throw Error('未指定有效的 npm 验证标签。')
+  return value.split(',')
+}
+
+export async function checkDownload(metadata, download = fetch) {
+  const url = new URL(metadata.dist.tarball)
+  if (url.origin !== 'https://registry.npmjs.org' || url.username || url.password)
+    throw Error('安装包下载地址不是 npm 官方注册表。')
+  const response = await download(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(60_000) })
+  if (!response.ok) throw Error('下载 npm 安装包失败，HTTP ' + response.status)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if ('sha512-' + createHash('sha512').update(bytes).digest('base64') !== metadata.dist.integrity)
+    throw Error('公开下载的安装包摘要与 npm 精确版本不符。')
+  return createHash('sha256').update(bytes).digest('hex')
+}
 async function fetchMetadata() {
   // Anonymous public read: publishing credentials and npm CLI caches are not used.
   const response = await fetch(registryUrl, {
-    headers: { accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(15_000),
+    headers: { accept: 'application/json' }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
   })
   return { status: response.status, data: response.ok ? await response.json() : undefined }
 }
@@ -17,8 +31,7 @@ export async function waitForNpmRelease({ version, integrity = '', tags = ['prev
   timeoutMs = 30 * 60_000, pollMs = 15_000,
   fetchMetadata: query = fetchMetadata, now = Date.now, sleep = delay, log = console.log,
 }) {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.(0|[1-9]\d*)$/.test(version))
-    throw new Error('版本必须使用 X.Y.Z-preview.N 格式。')
+  validateVersion(version)
   const started = now(), deadline = started + timeoutMs
   let lastState = '尚未查询', attempt = 0
   while (now() < deadline) {
@@ -30,13 +43,15 @@ export async function waitForNpmRelease({ version, integrity = '', tags = ['prev
       if (status === 401 || status === 403) throw new Error(`npm 公开回读被拒绝（HTTP ${status}），请检查访问配置。`)
       if (status === 200) {
         const published = data?.versions?.[version]
+        if (published && (data.name !== packageName || published.name !== packageName))
+          throw Error('npm 回读包名与目标插件不符。')
         if (published?.dist?.integrity && integrity && published.dist.integrity !== integrity)
           throw new Error('npm 精确版本的摘要与本次上传包摘要不一致，已停止验证。请核对构建产物和版本。')
         const tagState = tags.map(tag => `${tag}=${data?.['dist-tags']?.[tag] ?? '未出现'}`).join('，')
         if (published?.version === version && published.dist?.integrity &&
             tags.every(tag => data?.['dist-tags']?.[tag] === version)) {
           log(`npm 验证通过：${version}，${integrity ? '完整性摘要一致' : '完整性摘要已读取'}，${tagState}`)
-          return
+          return published
         }
         lastState = `${published?.dist?.integrity ? '版本已公开' : '版本或摘要尚未公开'}；${tagState}`
       } else if (status === 404) lastState = 'HTTP 404，版本尚未公开，npm 可能仍在处理'
@@ -50,12 +65,12 @@ export async function waitForNpmRelease({ version, integrity = '', tags = ['prev
   throw new Error(`npm 最终验证等待超时：${lastState}。上传或标签更新不会因此撤销；请检查 npm 处理状态，勿直接重新发布同一版本。`)
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.env.PUBLISHED_THIS_RUN === 'true' && !process.env.EXPECTED_INTEGRITY) {
-    console.error('缺少本次上传包的摘要，无法验证发布产物。')
-    process.exitCode = 1
-  } else waitForNpmRelease({
-    version: process.env.RELEASE_VERSION,
-    integrity: process.env.EXPECTED_INTEGRITY,
-    tags: releaseTags(process.env.PROMOTE_LATEST === 'true', process.env.SYNC_NEXT === 'true'),
-  }).catch(error => { console.error(error.message); process.exitCode = 1 })
+  const { RELEASE_VERSION: version, EXPECTED_INTEGRITY: integrity, VERIFY_TAGS, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env
+  if (process.env.PUBLISHED_THIS_RUN !== 'false' && !integrity) throw Error('缺少上一步的安装包摘要，无法验证发布产物。')
+  const tags = selectedTags(VERIFY_TAGS)
+  const metadata = await waitForNpmRelease({ version, integrity, tags })
+  const sha256 = await checkDownload(metadata)
+  if (GITHUB_OUTPUT) await appendFile(GITHUB_OUTPUT, `integrity=${metadata.dist.integrity}\nsha256=${sha256}\n`)
+  if (GITHUB_STEP_SUMMARY) await appendFile(GITHUB_STEP_SUMMARY,
+    `### 已验证 npm ${version}（${tags.join('、')}）\n\n已核对包名、版本、公开下载和 SHA-512。安装包 SHA-256 为 ${sha256}。\n`)
 }

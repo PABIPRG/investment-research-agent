@@ -7,16 +7,17 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
+import { packageName, validateVersion, readRegistry, checkGates } from './release-plan.mjs'
+import { collectFacts, publicFacts, renderChanges, validateDraft } from './release-notes.mjs'
+export { packageName, validateVersion }
+
 const execute = promisify(execFile)
-export const packageName = '@pab-iprg/huohuo-dsh'
-export function validateVersion(version) {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.(0|[1-9]\d*)$/.test(version)) throw Error('版本必须使用 X.Y.Z-preview.N 格式。')
-}
 const digest = (bytes, algorithm, encoding = 'hex') => createHash(algorithm).update(bytes).digest(encoding)
 export function checkArtifact({ bytes, sums, version, metadata, manifest }) {
   validateVersion(version)
   const match = /^([a-f0-9]{64})  (pab-iprg-huohuo-dsh-[0-9a-z.-]+\.tgz)\n?$/.exec(sums)
   if (!match || match[1] !== digest(bytes, 'sha256')) throw Error('构建产物的 SHA256SUMS 不匹配。')
+  if (match[2] !== `pab-iprg-huohuo-dsh-${version}-${match[1].slice(0,12)}.tgz`) throw Error('安装包文件名与版本或摘要不符。')
   if (manifest.name !== packageName || manifest.version !== version || metadata.name !== packageName || metadata.version !== version) throw Error('构建产物与 npm 包身份不一致。')
   if (metadata.dist?.integrity !== `sha512-${digest(bytes, 'sha512', 'base64')}`) throw Error('构建产物与 npm 原包摘要不一致。')
   return { filename: match[2], sha256: match[1] }
@@ -28,59 +29,62 @@ export function checkSource(run, repository) {
   return run.head_sha
 }
 const tableText = value => String(value).replaceAll('|', '&#124;').replaceAll('\n', ' ')
-export function releaseBody({ version, filename, sha256, source, repository, runId, manifest, changes }) {
-  // Promotion can point at an older artifact that predates the setup command.
+export function releaseBody({ version, filename, sha256, source, repository, runId, manifest, changes, dryRun = false }) {
+  validateVersion(version)
+  const preview = version.includes('-')
   const setup = manifest.bin?.['huohuo-dsh'] === 'setup.js'
   const dsh = manifest.engines?.dsh === '*'
     ? '不限版本号，需提供火火所用的接口'
     : tableText(manifest.engines?.dsh ?? '见包内 engines')
+  const spec = `${packageName}@${version}`
   const migrate = setup && manifest.huohuo?.profileMigration === 1
-    ? `**旧版用户**请先停止使用同一 DSH 数据目录的进程，保留旧插件，运行 \`npx ${packageName}@${version} migrate\` 并确认。程序会备份、迁移记录并恢复原生 Web。没有旧安装时直接退出，已有业务记录时不会覆盖目标。见[老用户切换指南](https://github.com/${repository}/blob/${source}/docs/老用户切换指南.md)。\n\n`
+    ? `**原来用 \`dsh web\` 启动火火的用户**，如需保留旧记录，请先看[迁移说明](https://github.com/${repository}/blob/${source}/docs/老用户切换指南.md)。保留旧插件，停止使用同一数据目录的 DSH 进程，再运行 \`npx ${spec} migrate\`。确认后会先备份，再迁移和校验。目标已有记录时会停止。\n\n`
     : ''
-  const install = setup
-    ? `npx ${packageName}@${version} setup\ndsh huohuo --host 127.0.0.1`
-    : `dsh plugin --profile web add ${packageName}@${version}\ndsh web`
+  const install = setup ? `npx ${spec} setup\ndsh huohuo` : `dsh plugin --profile web add ${spec}\ndsh web`
   const update = setup
-    ? `首次安装自动创建独立的 \`huohuo\` Profile。已有安装请先停止火火，再用 \`dsh plugin --profile huohuo add ${packageName}@${version}\` 更新。仍使用旧 \`web\` 安装时，将升级命令中的 Profile 名换成 \`web\`，再运行 \`dsh web\`。setup 保留旧安装，不迁移业务数据。\n\n`
+    ? `**已经用 \`dsh huohuo\` 启动火火**，请先备份数据，留好上一版安装包。在原终端按 Ctrl+C 停止火火，更新成功后再启动。\n\n\`\`\`sh\ndsh plugin --profile huohuo add ${spec}\ndsh huohuo\n\`\`\`\n\n${migrate}首次安装用 \`setup\`，保留旧安装，不迁移旧记录。仍在旧 Profile 更新时，用 \`dsh plugin --profile web add ${spec}\`，然后运行 \`dsh web\`。\n\n`
     : ''
-  return `# 火火 ${version} · 默认安装版
+  const state = dryRun
+    ? '> 发布演练。本次没有上传 npm 包、创建 GitHub Release 或提交 README 更新。'+(preview?'预览版只更新 preview。':'')
+    : preview ? '本版发布时设为 npm 默认安装版，版本号保留 preview。'
+      : `[npm · ${spec}](https://www.npmjs.com/package/${packageName}/v/${version}) · 发布时已设为默认安装版（latest）`
+  return `# 火火 ${version}
 
-此版本已设为 npm 的默认安装版本（latest）。版本号保留 preview，不代表已转换为稳定版语义版本。
+${state}
 
-## 本次变更
+## 本次更新
 
-${changes || '本次提交未提供单独的产品更新摘要；请查看下方源码提交及关联 PR。'}
+${changes || '本次提交没有单独的更新摘要，详见源码记录。'}
 
 ## 安装与升级
 
-${migrate}请先确认已安装兼容的 DSH 和 pnpm。以下为首次安装命令。
+请先安装 DSH 和 pnpm。Node.js 版本需同时符合 DSH 和火火的要求。
+
+${update}**首次安装**
 
 \`\`\`sh
 ${install}
 \`\`\`
 
-${update}打开当前 DSH 进程打印的完整认证地址。模型在 DSH 设置中配置。
+启动后，从终端打印的完整登录地址进入火火。模型在 DSH 的设置里配置。
 
-## 下载产物与适用环境
+<details>
+<summary>下载文件、适用环境与校验值</summary>
 
-| 产物 | 适用环境 | 架构 | 交付形式 | 用途与限制 |
+| 文件 | 适用环境 | 架构 | 获取方式 | 用途与限制 |
 | --- | --- | --- | --- | --- |
-| \`${packageName}@${version}\` | DSH ${dsh}，Node ${tableText(manifest.engines?.node ?? '见包内 engines')} | JS 插件；Python 依赖按平台准备 | npm latest | 需要 DSH 宿主，不是独立桌面程序 |
-| \`${filename}\` | 与 npm 插件相同 | 同上 | 本 Release 附件 | 与 npm 原包 SHA-512 一致，可通过 dsh plugin add 安装 |
-| \`SHA256SUMS\` | 不限 | 不限 | 本 Release 附件 | 校验 tgz，非代码签名或公证 |
-| Source code ZIP / tar.gz | 开发环境 | 不适用 | GitHub 自动源码包 | 不是预构建插件 |
+| \`${spec}\` | DSH ${dsh}，Node.js ${tableText(manifest.engines?.node ?? '见包内 engines')} | JS 插件，Python 依赖按平台准备 | ${dryRun?'待发布':'npm'} | 需安装 DSH，不是独立桌面程序 |
+| \`${filename}\` | 与 npm 插件相同 | 同上 | ${dryRun?'本次构建':'Release 附件'} | 可通过 dsh plugin add 安装 |
+| \`SHA256SUMS\` | 支持 SHA-256 校验 | 不限 | ${dryRun?'本次构建':'Release 附件'} | 校验安装包完整性，不提供代码签名 |
+| Source code ZIP / tar.gz | 开发环境 | 按构建平台 | GitHub 源码包 | 需要自行构建 |
 
-## 数据与升级边界
+- [源码 ${source}](https://github.com/${repository}/commit/${source})${runId ? ` · [原始构建](https://github.com/${repository}/actions/runs/${runId})` : ''}
+- SHA-256 为 \`${sha256}\`。
+- ${dryRun?'本次仅核对本地构建。':'已核对 npm 精确版本、标签和公开下载，Release 安装包与 npm 原包的 SHA-512 一致。'}这些检查不代表新的各平台原生安装、真实模型、通知或线上业务验收。
 
-业务数据保存在当前 DSH Profile 的 huohuo-data。升级前保留备份及兼容的旧包；同一 Profile 重装保留数据。数据库版本不兼容时会拒绝启动，不自动用旧数据覆盖。旧独立产品的 ~/.huohuo 不会自动迁移。服务器批量更新仍需由管理员执行，不由本 Release 自动部署。
+</details>
 
-## 来源与验证
-
-- 源码提交：[${source}](https://github.com/${repository}/commit/${source})。
-- 原始构建：[Actions #${runId}](https://github.com/${repository}/actions/runs/${runId})。
-- 本次流程已验证 npm 精确版本、所选标签及公开包下载；Release 附件再次与 npm 精确版本摘要核对。
-- SHA-256：\`${sha256}\`。
-- 这些自动检查不代表新的各平台原生安装、真实模型、通知或线上业务验收；对应范围请查看该源码提交中的验证记录。
+**数据与回退**　业务记录在当前 DSH Profile 的 huohuo-data 里。在同一 Profile 重装会保留数据。回退前请核对旧版能否读取当前数据库。遇到不兼容的迁移，请保留原数据和备份。旧独立程序的 ~/.huohuo 不会自动迁移。服务器需要管理员自行更新。
 `
 }
 
@@ -97,11 +101,9 @@ async function tagCommit(repository, tag) {
   if (object && object.type !== 'commit') throw Error('Release 标签没有指向可确认的源码提交。')
   return object?.sha
 }
-async function publicMetadata(version) {
-  const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(packageName)}`, { cache: 'no-store', signal: AbortSignal.timeout(30_000) })
-  if (!response.ok) throw Error(`npm 回读失败：HTTP ${response.status}`)
-  const data = await response.json()
-  if (data['dist-tags']?.latest !== version) throw Error('npm latest 已改变，停止创建过时的默认版本 Release。')
+async function publicMetadata(version, tag = 'latest') {
+  const data = await readRegistry()
+  if (data.name !== packageName || data['dist-tags']?.[tag] !== version) throw Error('npm 标签已改变，停止处理过时的发布。')
   return data.versions?.[version] ?? {}
 }
 async function originalArtifact({ version, repository, runId, publishedThisRun, root, metadata }) {
@@ -182,6 +184,7 @@ export async function ensureRelease({ repository, tag, source, title, notesFile,
     if ((latestTag && latestTag !== source) || (!existing.draft && latestTag !== source))
       throw Error('已有标签指向其他源码或缺失，已停止；不会覆盖标签。')
     await io.ensureAssets(repository, existing, files)
+    await io.beforePublish?.()
     if (existing.draft) await io.publish(repository, id)
     else await io.markLatest(repository, id)
     const result = await readWithRetry(`Release ${id} 最终回读`, async () => {
@@ -239,52 +242,95 @@ export function releaseIO(run = command) {
   return io
 }
 
-export async function main(env = process.env) {
+async function factsFor(repository, source, version) {
+  const releases = JSON.parse(await command('gh', ['api','--paginate','--slurp',`repos/${repository}/releases?per_page=100`])).flat()
+  return collectFacts({source,version,releases,run:command})
+}
+
+export function reviewedChanges(repository,facts,serialized) {
+  let draft = null
+  if (serialized) {
+    try {
+      const packet = JSON.parse(serialized)
+      if (packet.source !== facts.source || packet.previous !== facts.previous) throw Error()
+      draft = validateDraft(facts,packet)
+    } catch { console.warn('模型结果的来源或格式不符，保留本版已核实的记录。') }
+  }
+  return renderChanges(repository,facts,draft).changes
+}
+
+export async function main(env = process.env, stage = 'publish') {
   const version = env.RELEASE_VERSION, repository = env.GITHUB_REPOSITORY, runId = env.GITHUB_RUN_ID
+  const dry = env.RELEASE_DRY_RUN === 'true'
   validateVersion(version)
-  if (env.GITHUB_REF !== 'refs/heads/main' || env.PROMOTE_LATEST !== 'true' || !/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+$/.test(runId ?? ''))
-    throw Error('仅允许 main 的 latest 提升流程创建 Release。')
+  if (env.GITHUB_REF !== 'refs/heads/main' || !/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+$/.test(runId ?? '') ||
+      !['check-source','facts','publish'].includes(stage) ||
+      (!dry && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.RELEASE_MODE !== 'formal' || version.includes('-'))))
+    throw Error('仅允许 main 的正式发布流程创建 Release。')
+  if (stage === 'facts') {
+    // Retries keep the wording of any existing draft or public release.
+    if (await releaseIO().findRelease(repository, 'huohuo-dsh-v'+version)) return
+    const facts = await factsFor(repository,env.RELEASE_SOURCE,version)
+    const verified = await publicFacts(facts,repository,async number => JSON.parse(await command('gh',[
+      'api',`repos/${repository}/pulls/${number}`,'--jq',
+      '{title, merged, base: .base.repo.full_name, ref: .base.ref, private: .base.repo.private, sha: .merge_commit_sha}',
+    ])))
+    if (verified.history.length) {
+      await writeFile(join(env.RUNNER_TEMP,'release-facts.json'), JSON.stringify(verified),{mode:0o600})
+      await appendFile(env.GITHUB_OUTPUT,'ready=true\n')
+    }
+    return
+  }
   const root = await mkdtemp(join(tmpdir(), 'huohuo-github-release-'))
   try {
-    console.log(`正在核对 npm 默认版本 ${version} 与原始 Actions 产物。`)
-    const metadata = await publicMetadata(version)
-    const artifact = await originalArtifact({ version, repository, runId, publishedThisRun: env.PUBLISHED_THIS_RUN === 'true', root, metadata })
+    const checking = stage === 'check-source'
+    const tag = checking && env.VERIFY_TAGS === 'next' ? 'next' : 'latest'
+    const metadata = await publicMetadata(version,tag)
+    const origin = checking ? undefined : env.ORIGINAL_RUN
+    if (origin && !/^\d+$/.test(origin)) throw Error('构建编号无效。')
+    const artifact = await originalArtifact({ version, repository, runId:origin || runId,
+      publishedThisRun:Boolean(origin) || env.PUBLISHED_THIS_RUN === 'true', root, metadata })
+    if ((!dry && (artifact.sha256 !== env.EXPECTED_SHA256 || artifact.manifest.publishConfig?.tag !== 'next')) ||
+        (checking && env.PUBLISHED_THIS_RUN === 'true' && artifact.source !== env.GITHUB_SHA) ||
+        (env.RELEASE_SOURCE && artifact.source !== env.RELEASE_SOURCE))
+      throw Error('原始安装包或源码与验包结果不一致。')
     console.log(`原始安装包已验证，源码提交：${artifact.source}。`)
-    const tag = `huohuo-dsh-v${version}`
-    const releases = JSON.parse(await command('gh', ['api', '--paginate', '--slurp', `repos/${repository}/releases?per_page=100`])).flat()
-    let previous
-    for (const release of releases) {
-      if (release.draft || release.tag_name === tag || !/^huohuo-dsh-v\d+\.\d+\.\d+-preview\.\d+$/.test(release.tag_name)) continue
-      try {
-        await command('git', ['merge-base', '--is-ancestor', `refs/tags/${release.tag_name}`, artifact.source])
-        previous = release.tag_name; break
-      } catch (error) { if (error.code !== 1 && error.code !== 128) throw error }
+    if (checking) {
+      await command('git',['merge-base','--is-ancestor',artifact.source,env.GITHUB_SHA])
+      const tagged = await tagCommit(repository, 'huohuo-dsh-v'+version)
+      if (tagged && tagged !== artifact.source) throw Error('已有版本标签指向其他源码，不能切换默认版本。')
+      if (tag === 'next') await checkGates(repository,artifact.source,api)
+      await appendFile(env.GITHUB_OUTPUT,`source=${artifact.source}\noriginalRun=${artifact.runId}\n`)
+      return
     }
-    // Summaries are maintained with source; historical packages use their actual commit range.
-    let highlights = ''
-    const notePath = 'docs/releases/current.md'
-    const tracked = (await command('git', ['ls-tree', '--name-only', artifact.source, '--', notePath])).trim()
-    if (tracked) highlights = await command('git', ['show', `${artifact.source}:${notePath}`])
-    const range = previous ? `${previous}..${artifact.source}` : artifact.source
-    const commits = await command('git', ['log', '--first-parent', '--max-count=60', '--format=- %s (%h)', range])
-    const changes = [highlights.trim(), previous ? `### 自 ${previous} 以来的提交\n\n${commits}` : `### 源码提交记录（最多 60 条）\n\n${commits}`].filter(Boolean).join('\n\n')
-    const body = releaseBody({ version, ...artifact, repository, changes })
+    if (!dry && (!origin || !env.RELEASE_SOURCE || !env.EXPECTED_SHA256))
+      throw Error('缺少原始构建、源码或验包记录。')
+    const releaseTag = `huohuo-dsh-v${version}`
+    const facts = await factsFor(repository,artifact.source,version)
+    const changes = reviewedChanges(repository,facts,env.RELEASE_DRAFT)
+    const body = releaseBody({ version, ...artifact, repository, changes, dryRun:dry })
     const notesFile = join(root, 'release-notes.md')
     await writeFile(notesFile, body)
     await publicMetadata(version)
-    if (env.RELEASE_DRY_RUN === 'true') {
+    if (dry) {
       if (!env.RELEASE_PREVIEW_DIR) throw Error('预览需要指定独立输出目录。')
       await mkdir(env.RELEASE_PREVIEW_DIR, { recursive: true, mode: 0o700 })
       await copyFile(notesFile, join(env.RELEASE_PREVIEW_DIR, 'release-notes.md'))
-      await writeFile(join(env.RELEASE_PREVIEW_DIR, 'release-preview.json'), JSON.stringify({ version, tag, source: artifact.source, originalRun: artifact.runId, filename: artifact.filename, sha256: artifact.sha256, published: false }, null, 2))
-      console.log('Release 预览已生成；未创建标签、Release 或上传附件。')
+      await writeFile(join(env.RELEASE_PREVIEW_DIR, 'release-preview.json'), JSON.stringify({ version, tag:releaseTag,
+        source:artifact.source, originalRun:artifact.runId, filename:artifact.filename, sha256:artifact.sha256, published:false },null,2))
       return
     }
     const io = releaseIO()
-    const url = await ensureRelease({ repository, tag, source: artifact.source, title: `火火 ${version} · 默认安装版`, notesFile,
-      files: [artifact.file, join(artifact.directory, 'SHA256SUMS')] }, io)
-    if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `\n### GitHub Release 已就绪\n\n- [${version}](${url})\n- 原始源码：${artifact.source}\n- 附件与 npm 原包一致；未执行服务器部署。\n`)
+    io.beforePublish = async () => {
+      if ((await publicMetadata(version)).dist?.integrity !== metadata.dist.integrity)
+        throw Error('公开安装包的摘要发生变化，停止发布。')
+    }
+    const url = await ensureRelease({ repository, tag:releaseTag, source:artifact.source, title:`火火 ${version}`, notesFile,
+      files:[artifact.file,join(artifact.directory,'SHA256SUMS')] }, io)
+    if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `\n### GitHub Release 已就绪\n\n- [${version}](${url})\n- 原始源码：${artifact.source}\n- 附件与 npm 原包一致。未执行服务器部署。\n`)
     console.log(`GitHub Release 已就绪：${url}`)
   } finally { await rm(root, { recursive: true, force: true }) }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(error => { console.error(error.message); process.exitCode = 1 })
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.env,process.argv[2]).catch(error => { console.error(error.message); process.exitCode = 1 })
+}
