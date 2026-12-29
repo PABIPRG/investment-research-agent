@@ -15,43 +15,168 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: 构建与回归测试
+  package:
+    if: vars.CI_PARALLEL != 'false'
+    env: &release_node
+      CI_NODE_VERSION: '24.15.0'
+    name: 源码、类型、插件包与精选导出
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: 检出源码
+      - &checkout
+        name: 检出源码
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - name: 配置 Node.js
+      - &node
+        name: 配置 Node.js
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: '24.15.0'
-      - name: 配置 Python
+          node-version: ${{ env.CI_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: npm-shrinkwrap.json
+      - &python
+        id: runtime
+        name: 配置 Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: 安装依赖
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          python -m pip install -r sidecar/locks/requirements.linux-x64.lock
-      - name: 检查、构建并打包
+      - &npm
+        name: 安装 Node.js 依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - &build
+        name: 检查、构建并打包
         run: |
           npm run check:source
           npm run build
-          npm run plugin:pack
-      - name: 发现并运行前端、宿主、独立端口与重复启动、安装和发行回归
-        run: python scripts/run-ci-tests.py node
-      - name: 验证精选源码导出与发布脚本
+          node scripts/pack-dsh-plugin.mjs
+      - &handoff
+        name: 验证精选源码导出与发布脚本
         run: |
           npm run handoff
           node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
-      - name: 发现并运行全部侧车回归（含研报文档解析）
-        env:
+
+  node:
+    if: vars.CI_PARALLEL != 'false'
+    # Prefer the hosted tool cache for tests. Packaging stays on the release version.
+    env:
+      CI_NODE_VERSION: '^24.8.0'
+    name: Node.js 回归（${{ matrix.group }} ${{ matrix.shard }}/${{ matrix.shards }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: compiled, shard: 1, shards: 2 }
+          - { group: compiled, shard: 2, shards: 2 }
+          - { group: modules, shard: 1, shards: 1 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *node
+      - *python
+      - *npm
+      # The package job checks the generated files and runs the full typed build on this SHA.
+      - name: 生成测试用 JavaScript 与客户端
+        run: |
+          ./node_modules/.bin/tsc --noCheck --declaration false
+          node scripts/build-chat-ui.mjs
+      - name: 从源码发现并运行本组 Node.js 回归
+        run: >-
+          python scripts/run-ci-tests.py node --group ${{ matrix.group }} --workers 4
+          --shard ${{ matrix.shard }} --shards ${{ matrix.shards }}
+
+  python:
+    if: vars.CI_PARALLEL != 'false'
+    name: 侧车回归（分片 ${{ matrix.shard }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - *checkout
+      - *python
+      - name: 恢复 Linux 侧车依赖包
+        id: wheels
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sidecar-wheels
+          key: sidecar-wheels-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.python-version }}-${{ hashFiles('sidecar/locks/requirements.linux-x64.lock') }}
+      - name: 按当前锁文件准备依赖包
+        if: steps.wheels.outputs.cache-hit != 'true'
+        run: >-
+          python -m pip wheel --disable-pip-version-check
+          --wheel-dir "$RUNNER_TEMP/sidecar-wheels" -r sidecar/locks/requirements.linux-x64.lock
+      - name: 离线安装侧车依赖
+        run: >-
+          python -m pip install --disable-pip-version-check --no-compile --no-index
+          --find-links "$RUNNER_TEMP/sidecar-wheels" -r sidecar/locks/requirements.linux-x64.lock
+      - name: 发现全部侧车测试并运行当前分片
+        env: &sidecar_env
           PYTHONPATH: sidecar:tests
           HTTP_PROXY: http://127.0.0.1:1
           HTTPS_PROXY: http://127.0.0.1:1
           ALL_PROXY: http://127.0.0.1:1
           NO_PROXY: 127.0.0.1,localhost,::1
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: python scripts/run-ci-tests.py python --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --workers 4
+      - name: 由首个分片保存依赖包
+        if: success() && matrix.shard == 1 && steps.wheels.outputs.cache-hit != 'true' && steps.wheels.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sidecar-wheels
+          key: ${{ steps.wheels.outputs.cache-primary-key }}
+
+  # Select this path before scheduling any shards. Never retry a failed shard in serial mode.
+  serial:
+    if: vars.CI_PARALLEL == 'false'
+    name: 串行全量构建与回归
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: *release_node
+    steps:
+      - *checkout
+      - *node
+      - *python
+      - *npm
+      - name: 按 Linux 锁文件安装侧车依赖
+        run: python -m pip install -r sidecar/locks/requirements.linux-x64.lock
+      - *build
+      - name: 运行全部 Node.js 回归
+        run: python scripts/run-ci-tests.py node
+      - *handoff
+      - name: 运行全部侧车回归
+        env: *sidecar_env
         run: python scripts/run-ci-tests.py python
+
+  # Keep the original check name. Only the inactive path may be skipped.
+  verify:
+    name: 构建与回归测试
+    needs: [package, node, python, serial]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - name: 核对全部作业结果
+        env:
+          MODE: ${{ vars.CI_PARALLEL == 'false' && 'serial' || 'parallel' }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          NODE_RESULT: ${{ needs.node.result }}
+          PYTHON_RESULT: ${{ needs.python.result }}
+          SERIAL_RESULT: ${{ needs.serial.result }}
+        run: |
+          echo "mode=$MODE package=$PACKAGE_RESULT node=$NODE_RESULT python=$PYTHON_RESULT serial=$SERIAL_RESULT"
+          if [ "$MODE" = serial ]; then
+            test "$SERIAL_RESULT" = success
+            test "$PACKAGE_RESULT" = skipped
+            test "$NODE_RESULT" = skipped
+            test "$PYTHON_RESULT" = skipped
+          else
+            test "$SERIAL_RESULT" = skipped
+            test "$PACKAGE_RESULT" = success
+            test "$NODE_RESULT" = success
+            test "$PYTHON_RESULT" = success
+          fi
