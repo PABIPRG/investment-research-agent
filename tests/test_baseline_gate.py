@@ -1,15 +1,15 @@
 """没有成功基准的事件必须等待；恢复后不能丢失已保存的来源。"""
 import unittest
-from test_followup import FollowupTests
+import test_followup
 
 
 class BaselineGateTests(unittest.TestCase):
-    setUp = FollowupTests.setUp
-    tearDown = FollowupTests.tearDown
-    create = FollowupTests.create
-    document = FollowupTests.document
-    result = FollowupTests.result
-    jobs = FollowupTests.jobs
+    setUp = test_followup.FollowupTests.setUp
+    tearDown = test_followup.FollowupTests.tearDown
+    create = test_followup.FollowupTests.create
+    document = test_followup.FollowupTests.document
+    result = test_followup.FollowupTests.result
+    jobs = test_followup.FollowupTests.jobs
 
     def test_failed_baseline_keeps_source_event_waiting_across_restart(self):
         self.create()
