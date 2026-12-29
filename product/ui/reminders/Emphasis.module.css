@@ -1,0 +1,42 @@
+.graded[data-reminder-level] {
+  --cue: var(--hh-muted);
+  gap: 12px;
+}
+.graded[data-reminder-level='risk'] {
+  --cue: color-mix(in srgb, var(--hh-danger) 70%, var(--hh-ink));
+}
+.graded[data-reminder-level='opportunity'] {
+  --cue: var(--hh-warning);
+}
+.priority {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--cue);
+  margin-bottom: 6px;
+}
+.priority span {
+  font-size: 12px;
+  margin-left: 4px;
+  color: var(--hh-muted);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 12px;
+  color: var(--hh-muted);
+  font-variant-numeric: tabular-nums;
+}
+.facts strong {
+  display: block;
+  margin-top: 1px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--hh-ink);
+  overflow-wrap: anywhere;
+}
+.facts > :first-child strong {
+  color: var(--cue);
+}

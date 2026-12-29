@@ -1,6 +1,6 @@
 {
   "designVersion": "1.4",
-  "revision": "r7-home-idle-poster",
+  "revision": "r9-character-motion",
   "threeRevision": "180",
   "origin": "保留既有 12 动作 GLB；采用已批准的放大镜扒栏图标和暖橙柔粉腮红，母版见 design/huohuo",
   "sha256": {
@@ -13,12 +13,19 @@
     "vendor/RoomEnvironment.js": "faf5469bea1b9961e4b82d1da6a1671ec16137b6cc5b482a6d75a64a05bdc903",
     "vendor/THREE-LICENSE.txt": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601",
     "header-peek.png": "8bb965edcaf97317f489ad41c3fa6f7af76cd6adf6ea144d45067ea97fdf31c7",
-    "renderer.js": "0cabe7e4f86e78a888bab86180b761ab7807af92d3043bb32ee5e2959d03778d",
-    "knock-motion.js": "d93d8e18b923163932024811e147781bc25df9aef2084caddfb2e806b93afac4",
+    "renderer.js": "f5584ba2024ebb4845a01828b557e054fae565ae71d27a00d9f613077c2f43e7",
+    "knock-motion.js": "a5be131b692690f422bfe4d841887030b2748fd551737a39bf8f9f1a4c3047a0",
     "interaction-motion.js": "b0dbcd8a281d4132d23cd7af821fc6b6456723820e5a671a6877a3d77f2c5733",
     "idle-poster.png": "b193ee1a04a4071d4bae37873d9d0556aab1a9551e1e519b85c5309b90f11b60",
     "player.js": "574e1cabd32ba6f54f56c47d223383abe9ebdee3035e973ae1408725af4a952a",
-    "scene-worker.js": "d9ee3ac5f0140775d81771fd081a8eecc93e224a69700d1d76b6ffca170a8062"
+    "scene-worker.js": "d9ee3ac5f0140775d81771fd081a8eecc93e224a69700d1d76b6ffca170a8062",
+    "study-motion.js": "38b9857d235e8364b015fd46793374508d6acb38a0ac86a3264037e4caeaf48e",
+    "conversation-tracks.js": "6f4a561afb7faec0838f05fdef4f05f1dbe988d5403d3efab7b51a64b29c4934",
+    "research-tracks.js": "bc4e536670cd06c7c1d049be5a182a91aace9d07cffa0c438e668f1516f4a421",
+    "reminder-tracks.js": "8c4c8c9df2bff16218ae33b1a828e8096a868809bf7b50cbc48f26184dbf08a1",
+    "motion-sampling.js": "c063dd04f5bcb2ffacd51edd498a6fc776cfe19f027917b8f62d1381d99387a7",
+    "motion-rig.js": "1adea0e8ae3dd9af3543fb33ab66bc78a17688affd37eec6c2f9f1ea8f674559",
+    "motion-pose.js": "e6b57c262fffe04c0cef878ded683f51ea32abe996f1ceb2617b601a34a91e3d"
   },
   "brandSha256": {
     "brand.png": "d75fdd6758157d298c57eb0aa6a8bd1092aa2a18cfa8e58a4747511179dc70e6",

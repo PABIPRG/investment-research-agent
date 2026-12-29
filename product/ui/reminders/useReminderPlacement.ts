@@ -4,11 +4,13 @@ import { viewportChange, visibleViewport } from '../shared/visibleViewport.js'
 const conversation = '[data-huohuo-conversation]'
 const home = conversation + '[data-arrival="true"]'
 
+export const shortViewport = () => visibleViewport().height <= 660
+
 /** Keep the primary action available on short screens and during confirmation. */
 export function useCompactReminder() {
   const [compact, setCompact] = useState(false)
   useLayoutEffect(() => {
-    let short = visibleViewport().height <= 660
+    let short = shortViewport()
     const update = () =>
       setCompact(
         !!document.querySelector(
@@ -17,7 +19,7 @@ export function useCompactReminder() {
           (short && !!document.querySelector(conversation)),
       )
     const resize = () => {
-      short = visibleViewport().height <= 660
+      short = shortViewport()
       update()
     }
     const observer = new MutationObserver(update)

@@ -132,7 +132,8 @@
   overflow: visible;
 }
 .conversation:not([data-quiet='true']) .native {
-  --hh-chat-gutter: 64px;
+  /* Keep the text column fixed as the actor moves to the wider question pose. */
+  --hh-chat-gutter: var(--hh-chat-actor-width);
 }
 .native :global(.EvIC1a_column[data-chat-flow]) {
   width: min(calc(100% - 32px), calc(var(--hh-chat-width) + var(--hh-chat-gutter)));
@@ -246,12 +247,8 @@
   .conversation[data-arrival='true'] .native {
     width: calc(100% - 24px);
   }
-  .conversation:not([data-quiet='true']) .native {
-    --hh-chat-gutter: 40px;
-  }
-  .conversation[data-question='true']
-    .native
-    :global([data-content-phase='active'] [data-composer-seat]) {
+  /* The avatar sits above the editor, so phones can use the full input width. */
+  .native :global([data-content-phase='active'] [data-composer-seat]) {
     padding-left: 0;
   }
 }

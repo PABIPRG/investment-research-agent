@@ -28,6 +28,41 @@
   background: transparent;
   pointer-events: none;
 }
+.layer[data-risk-focus]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--hh-danger) 58%, transparent),
+    inset 0 0 clamp(22px, 4vw, 62px) color-mix(in srgb, var(--hh-danger) 32%, transparent);
+  animation: perimeter 1050ms ease-out;
+}
+@keyframes perimeter {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  53% {
+    opacity: 0.6;
+  }
+}
+.layer[data-risk-focus] .card[data-reminder-level='risk'] {
+  animation: settle 1080ms ease-out;
+}
+@keyframes settle {
+  0%,
+  100% {
+    outline: 0 solid transparent;
+  }
+  45% {
+    outline: 4px solid color-mix(in srgb, var(--hh-danger) 25%, transparent);
+  }
+}
 .actor {
   position: absolute;
   width: 240px;
@@ -175,6 +210,16 @@ button.headerBadge {
 button.headerBadge:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
+@media (max-width: 374px) {
+  button.headerBadge:is([data-reminder-level='risk'], [data-reminder-level='opportunity']) span {
+    display: none;
+  }
+}
+.badge[data-reminder-level='risk'],
+button.headerBadge[data-reminder-level='risk'] {
+  color: color-mix(in srgb, var(--hh-danger) 72%, var(--hh-ink));
+  font-weight: 600;
+}
 @container (max-height: 420px) {
   .layer .card {
     max-height: calc(100% - 32px);
@@ -226,6 +271,9 @@ button.headerBadge:hover {
   .actor[data-moving='true'] {
     transition: none;
   }
+  .layer[data-risk-focus]::before,
+  .layer[data-risk-focus] .card[data-reminder-level='risk'],
+  .badge,
   .card {
     animation: none;
   }
