@@ -13,7 +13,7 @@ class RuntimeCapabilitiesApiTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.service=Service({'host':'127.0.0.1','port':0,'principal':'alice','user_token':'user','worker_token':'worker','database':str(Path(self.tmp.name)/'state.db')})
-        self.thread=threading.Thread(target=self.service.serve_forever,daemon=True);self.thread.start()
+        self.thread=threading.Thread(target=self.service.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True);self.thread.start()
         self.source=FakeSource();self.service.industry_chain.seed.http_get=self.source
     def tearDown(self):
         self.service.shutdown();self.thread.join();self.service.server_close();self.service.mandates.store.close();self.tmp.cleanup()

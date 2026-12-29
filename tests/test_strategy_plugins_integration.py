@@ -605,7 +605,7 @@ class PluginHttpTests(unittest.TestCase):
                                'database': str(Path(self.tmp.name) / 'api.sqlite'),
                                'principal': 'alice', 'instance_id': 'plugin-http-tests',
                                'user_token': 'test-user', 'worker_token': 'test-worker'})
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
         self.client = build_opener(ProxyHandler({}))
         from source_fixtures import directory

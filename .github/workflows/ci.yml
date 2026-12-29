@@ -47,7 +47,7 @@ jobs:
       - &build
         name: 检查、构建并打包
         run: |
-          npm run check
+          npm run check:source
           npm run build
           node scripts/pack-dsh-plugin.mjs
       - &handoff

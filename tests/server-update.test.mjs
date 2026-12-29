@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import { join, dirname } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import plugin from '../packages/dsh-plugin/package.json' with { type: 'json' }
 
 const scriptContent = fs.readFileSync(new URL('../scripts/server/update-huohuo', import.meta.url), 'utf8')
 const pkg = '@pab-iprg/huohuo-dsh'
-test('systemd wrapper separates package installation from readiness and preserves existing data', { skip: process.platform === 'win32' }, t => {
+test('systemd wrapper separates package installation from readiness and preserves existing data', { skip: process.platform === 'win32', concurrency: 4 }, async t => {
 const testRoot = fs.mkdtempSync(join(tmpdir(), 'huohuo-update-test-'))
 t.after(() => fs.rmSync(testRoot, { recursive: true, force: true }))
 const fixtureProgram = String.raw`
@@ -84,7 +84,7 @@ if(cmd==='systemctl'){
 }
 `
 
-function scenario(name, settings = {}) {
+async function scenario(name, settings = {}) {
   const { instance = 'xx', target = '0.1.0-preview.15', old = '0.1.0-preview.14',
     source = old, running = old, mode = 'ok', requested, profileName='web', argv=profileName+' --host 127.0.0.1 --port 3789 --no-open' } = settings
   const root = join(testRoot, name)
@@ -138,17 +138,28 @@ function scenario(name, settings = {}) {
     .replace('backup_root=/var/backups/huohuo-trial', 'backup_root=' + join(root, 'backups'))
     .replace('ready_timeout=900', 'ready_timeout=1'))
   const args = requested !== undefined || instance !== 'xx' ? [instance, ...(requested ? [requested] : [])] : []
-  const result = spawnSync('/bin/bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, FIXTURE_CONF: config, FIXTURE_LOG: log } })
+  const env = { ...process.env, FIXTURE_CONF: config, FIXTURE_LOG: log }
+  const result = await new Promise((resolve, reject) => {
+    const child = execFile('/bin/bash', [script, ...args], { env }, (error, stdout, stderr) => {
+      // Nonzero exits are part of the failure scenarios. Never accept a launch error or signal.
+      if (error && !Number.isInteger(error.code)) return reject(error)
+      resolve({ status: error?.code ?? 0, stdout, stderr })
+    })
+    // The mock runuser reads stdin through EOF, as it did with spawnSync.
+    child.stdin.end()
+  })
   const events = fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)
   assert.equal(fs.readFileSync(join(profile, 'huohuo-data/preserved.txt'), 'utf8'), 'instance data')
   return { ...result, events, active: fs.readFileSync(active, 'utf8'), root }
 }
 const names = result => result.events.map(entry => entry[0])
+const scenarios = []
 function checked(name, settings, expected, check) {
-  const result = scenario(name, settings)
-  assert.deepEqual(names(result), expected, result.stdout + result.stderr)
-  check(result)
-  console.log('PASS ' + name)
+  scenarios.push(t.test(name, async () => {
+    const result = await scenario(name, settings)
+    assert.deepEqual(names(result), expected, result.stdout + result.stderr)
+    check(result)
+  }))
 }
 checked('prerelease-host', {host:'0.2.2-rc.5',range:'>=0.2.1-rc.2 <0.3.0-0',profileName:'huohuo'}, ['view','stop','backup','install','start'], result => {
   assert.equal(result.status, 0, result.stderr)
@@ -239,4 +250,5 @@ checked('same-version-preparation-failed',{old:'0.1.0-preview.15',running:'',mod
   assert.match(r.stderr,/未创建重复备份/)
   assert.match(r.stdout,/跳过备份和重复安装/)
 })
+await Promise.all(scenarios)
 })

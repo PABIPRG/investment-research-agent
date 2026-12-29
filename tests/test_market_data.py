@@ -187,7 +187,9 @@ class MarketServiceTests(unittest.TestCase):
 
 
 def load_tests(loader, suite, pattern):
-    # The existing CI market-data entry also owns brief composition regressions.
+    # Full discovery already loads these modules. Keep the focused market-data suite intact.
+    if pattern in ("test_*.py", "test*.py"):
+        return suite
     for module in (
         'test_brief_technical', 'test_brief_sections', 'test_brief_nested_sources',
         'test_market_extensions', 'test_market_brief_basis', 'test_market_news_calendar',

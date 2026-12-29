@@ -74,7 +74,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: 检查并构建插件
         run: |
-          npm run check
+          npm run check:source
           npm run build
       - name: 检查安装和发行包边界
         run: >
