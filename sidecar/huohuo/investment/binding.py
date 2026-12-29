@@ -56,7 +56,10 @@ class InvestmentBinding:
             snap=CollectionProvider(self.investment,principal).read_snapshot(binding['collection'],binding['bound_version'] if binding['mode']=='fixed' else None)
             version=snap['fact_version'];members=snap['members'];collection=binding['collection'];mode=binding['mode']
         else:
-            version=self.investment.read(principal)['version'];members=[];collection=mode=None
+            # 未绑定集合时只固定事实版本，领取任务时再按该版本读取快照。
+            row=db.investment.current_version(principal)
+            version=row['version'] if row is not None else 0
+            members=[];collection=mode=None
         db.investment.capture(principal, execution_id, version, collection, mode, canonical(members))
         return str(version)
     def publish(self):
