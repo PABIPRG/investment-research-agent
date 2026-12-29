@@ -68,7 +68,9 @@ jobs:
         with:
           python-version: '3.13'
       - name: 安装 pip-audit
-        run: python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+        run: >-
+          python -m pip --isolated install --disable-pip-version-check --no-compile
+          --index-url https://pypi.org/simple pip-audit==2.10.1
       - name: 并行审计各平台和插件的 Python 依赖锁
         shell: bash
         run: |
