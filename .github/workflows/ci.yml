@@ -90,7 +90,7 @@ jobs:
       - *python
       - name: 恢复 Linux 侧车依赖包
         id: wheels
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sidecar-wheels
           key: sidecar-wheels-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.python-version }}-${{ hashFiles('sidecar/locks/requirements.linux-x64.lock') }}
@@ -113,6 +113,12 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
         run: python scripts/run-ci-tests.py python --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --workers 4
+      - name: 由首个分片保存依赖包
+        if: success() && matrix.shard == 1 && steps.wheels.outputs.cache-hit != 'true' && steps.wheels.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sidecar-wheels
+          key: ${{ steps.wheels.outputs.cache-primary-key }}
 
   # Keep the original check name. A failed or skipped dependency must never pass it.
   verify:
