@@ -39,7 +39,7 @@ class DeliverablesApiTests(unittest.TestCase):
             self.assertEqual(result["status"],"ok")
             self.quote_day = result["data"]["items"][0]["as_of"]
             finish(self.server.repo,g,run,"alice","chat",key,"query_market",result)
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
 
     def tearDown(self):

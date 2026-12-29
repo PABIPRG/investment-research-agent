@@ -56,7 +56,7 @@ class CheckFixture(Agreements):
         self.service.server_close()
         self.store.close()
         self.service = Service(cfg)
-        self.thread = Thread(target=self.service.serve_forever,daemon=True)
+        self.thread = Thread(target=self.service.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
         self.core = self.service.mandates
         self.store = self.core.store

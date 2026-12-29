@@ -19,7 +19,8 @@ class ApiTests(unittest.TestCase):
                                 "host": "127.0.0.1", "port": 0, "principal": "owner", "user_token": "user-secret",
                                 "worker_token": "worker-secret", "database": str(Path(self.temp.name) / "test.db")},
                                researcher=lambda scope: {"scope": scope, "status": "ok", "values": {"price": "12.1"}})
-        self.thread = threading.Thread(target=self.service.serve_forever, daemon=True)
+        # Keep the real HTTP lifecycle without a half-second shutdown wait per fixture.
+        self.thread = threading.Thread(target=self.service.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
         self.url = f"http://127.0.0.1:{self.service.server_port}"
 
