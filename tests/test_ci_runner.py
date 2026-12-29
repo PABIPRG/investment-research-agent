@@ -55,6 +55,9 @@ class CiRunnerTests(unittest.TestCase):
             run.reset_mock()
             node(None)
             self.assertEqual(commands, [call.args[0] for call in run.call_args_list])
+            run.reset_mock()
+            node("compiled", workers=4)
+            run.assert_called_once_with(["node", "--test", "--test-concurrency=4", compiled], check=True)
 
     def test_shards_partition_whole_modules_exactly_once(self):
         seen = set()

@@ -9,7 +9,7 @@ import sys
 import unittest
 
 
-def node_tests(group):
+def node_tests(group, workers=None):
     sources = sorted(Path("tests").rglob("*.test.ts"))
     compiled = [Path("lib") / path.with_suffix(".js") for path in sources]
     modules = sorted(Path("tests").rglob("*.test.mjs"))
@@ -18,10 +18,11 @@ def node_tests(group):
     missing = [str(path) for path in compiled if not path.is_file()]
     if missing:
         raise SystemExit("Missing compiled tests: " + ", ".join(missing))
+    options = [f"--test-concurrency={workers}"] if workers else []
     for name, files in (("compiled", compiled), ("modules", modules)):
         if group is None or group == name:
             print(f"Running {len(files)} Node test files ({name})", flush=True)
-            subprocess.run(["node", "--test", *files], check=True)
+            subprocess.run(["node", "--test", *options, *files], check=True)
 
 
 def cases(suite):
@@ -96,15 +97,16 @@ if __name__ == "__main__":
     node = suites.add_parser("node")
     node.add_argument("--group", choices=("compiled", "modules"))
     python = suites.add_parser("python")
-    python.add_argument("--workers", type=int)
+    for command in (node, python):
+        command.add_argument("--workers", type=int)
     python.add_argument("--shard", type=int, default=1)
     python.add_argument("--shards", type=int, default=1)
     args = parser.parse_args()
+    if args.workers is not None and args.workers < 1:
+        parser.error("--workers must be positive")
     if args.suite == "node":
-        node_tests(args.group)
+        node_tests(args.group, args.workers)
     else:
-        if args.workers is not None and args.workers < 1:
-            parser.error("--workers must be positive")
         if not 1 <= args.shard <= args.shards:
             parser.error("--shard must be between 1 and --shards")
         python_tests(args.shard, args.shards, args.workers)

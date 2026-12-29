@@ -69,7 +69,7 @@ jobs:
           ./node_modules/.bin/tsc --noCheck --declaration false
           node scripts/build-chat-ui.mjs
       - name: 从源码发现并运行本组 Node.js 回归
-        run: python scripts/run-ci-tests.py node --group ${{ matrix.group }}
+        run: python scripts/run-ci-tests.py node --group ${{ matrix.group }} --workers 4
 
   python:
     name: 侧车回归（分片 ${{ matrix.shard }}）
@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - *checkout
       - name: 配置 Python 与锁文件下载缓存
