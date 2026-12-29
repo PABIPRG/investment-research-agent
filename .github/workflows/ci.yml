@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   package:
+    env:
+      CI_NODE_VERSION: '24.15.0'
     name: 源码、类型、插件包与精选导出
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -29,7 +31,7 @@ jobs:
         name: 配置 Node.js
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: '24.15.0'
+          node-version: ${{ env.CI_NODE_VERSION }}
           cache: npm
           cache-dependency-path: npm-shrinkwrap.json
       - &python
@@ -52,6 +54,9 @@ jobs:
           node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
 
   node:
+    # Prefer the hosted tool cache for tests. Packaging stays on the release version.
+    env:
+      CI_NODE_VERSION: '^24.8.0'
     name: Node.js 回归（${{ matrix.group }} ${{ matrix.shard }}/${{ matrix.shards }}）
     strategy:
       fail-fast: false
