@@ -15,43 +15,104 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: 构建与回归测试
+  package:
+    name: 源码、类型、插件包与精选导出
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: 检出源码
+      - &checkout
+        name: 检出源码
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - name: 配置 Node.js
+      - &node
+        name: 配置 Node.js
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24.15.0'
-      - name: 配置 Python
+          cache: npm
+          cache-dependency-path: npm-shrinkwrap.json
+      - &python
+        name: 配置 Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: 安装依赖
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          python -m pip install -r sidecar/locks/requirements.linux-x64.lock
+      - &npm
+        name: 安装 Node.js 依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: 检查、构建并打包
         run: |
           npm run check
           npm run build
-          npm run plugin:pack
-      - name: 发现并运行前端、宿主、独立端口与重复启动、安装和发行回归
-        run: python scripts/run-ci-tests.py node
+          node scripts/pack-dsh-plugin.mjs
       - name: 验证精选源码导出与发布脚本
         run: |
           npm run handoff
           node --test artifacts/handoff/investment-research-agent/tests/verify-npm-release.test.mjs artifacts/handoff/investment-research-agent/tests/github-release.test.mjs
-      - name: 发现并运行全部侧车回归（含研报文档解析）
+
+  node:
+    name: Node.js 回归（${{ matrix.group }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [compiled, modules]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *node
+      - *python
+      - *npm
+      # The package job checks the generated files and runs the full typed build on this SHA.
+      - name: 生成测试用 JavaScript 与客户端
+        run: |
+          ./node_modules/.bin/tsc --noCheck --declaration false
+          node scripts/build-chat-ui.mjs
+      - name: 从源码发现并运行本组 Node.js 回归
+        run: python scripts/run-ci-tests.py node --group ${{ matrix.group }}
+
+  python:
+    name: 侧车回归（分片 ${{ matrix.shard }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - name: 配置 Python 与锁文件下载缓存
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: sidecar/locks/requirements.linux-x64.lock
+      - name: 安装侧车依赖
+        run: python -m pip install --disable-pip-version-check --no-compile -r sidecar/locks/requirements.linux-x64.lock
+      - name: 发现全部侧车测试并运行当前分片
         env:
           PYTHONPATH: sidecar:tests
           HTTP_PROXY: http://127.0.0.1:1
           HTTPS_PROXY: http://127.0.0.1:1
           ALL_PROXY: http://127.0.0.1:1
           NO_PROXY: 127.0.0.1,localhost,::1
-        run: python scripts/run-ci-tests.py python
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: python scripts/run-ci-tests.py python --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --workers 4
+
+  # Keep the original check name. A failed or skipped dependency must never pass it.
+  verify:
+    name: 构建与回归测试
+    needs: [package, node, python]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - name: 核对全部作业结果
+        env:
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          NODE_RESULT: ${{ needs.node.result }}
+          PYTHON_RESULT: ${{ needs.python.result }}
+        run: |
+          echo "package=$PACKAGE_RESULT node=$NODE_RESULT python=$PYTHON_RESULT"
+          test "$PACKAGE_RESULT" = success && test "$NODE_RESULT" = success && test "$PYTHON_RESULT" = success
