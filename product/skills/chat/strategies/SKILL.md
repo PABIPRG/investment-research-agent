@@ -6,10 +6,11 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 
 ## 先确认要测什么
 
-- 先用 `read_strategy_records` 查当前实例的已有策略、最新版本和样本外记录。能确定用户指的是哪一项就复用，不重复创建。仅说“帮我测一个贵州茅台最近40天”且没有明确规则时，先问“想用哪条已有策略，还是新建什么买卖规则？40 天按自然日还是交易日算？”首轮只问这两点中仍缺少的部分，别一次列出全部配置。口径明确后自行换算日期并展示范围，其他歧义在选择规则后再问。可提供选项，不默认套用示例，不自行决定阈值、比较符、周期、退出时点或扩大区间。
-- `backtest` 只传最新 `strategy_id`、`revision`、`start_date`、`end_date`（YYYY-MM-DD，固定 v2 篮子可另传完整 `costs`）。结束日不能在未来，结束日减起始日须为 40–1095 个自然日。含首尾共 40 天只相差 39 天。六模板固定篮子还需至少 40 根有效日线，资产池需至少 40 个共同交易日。区间不足先说明并征求调整，不能偷换口径或用其他规则绕过。
-- 新建前用 `search_securities` 核对证券，按候选原样带回 `securities[].security` 的 `entity_id/instrument_key/identity_version`，有歧义先选择，不编造身份。规则讨论无需先做公司研究。明确名称、假设、方向和执行开关。`manage_strategy` 只发起预览，保存候选和回测各等一次原生确认。拒绝后停止，不用普通文本代替确认。
-- `invalid_request` 指明字段。仅在预览失败且原意明确时按回执纠正一次，仍失败或条件不清就停下说明。冲突先查最新版本，提交冲突带 request_key 或提交结果 `unconfirmed` 时用 `read_strategy_records({request_key})` 查回执，禁止重放。业务报错不得使用文件工具翻查安装目录、源码、配置或发布清单，也不需要另读参考文件。
+- 用 `read_strategy_records` 查已有策略、最新版本和样本外记录，能复用就不重建。“测茅台最近40天”先问缺少的两点：用哪条策略或新建什么买卖规则？按自然日还是交易日？明确后换算并展示日期。其余歧义选定规则后再问，不默认套用示例、阈值、比较符、周期或退出时点。
+- `backtest` 只传最新 `strategy_id`、`revision`、`start_date`、`end_date`（YYYY-MM-DD，固定 v2 篮子可另传完整 `costs`）。不含未来日期，起止至少相差 40 个自然日（含首尾 40 天只差 39 天），最长 7 年，按结束日倒推，闰日取 2 月 28 日。六模板固定篮子至少 40 根有效日线，资产池至少 40 个共同交易日。不足先征求调整，不擅自改区间或规则。
+- 沪深 A 股 5/15/30/60 分钟前复权（BaoStock）最早 2020-01-02。未绑定且起点距最近收盘日超 45 天时使用，近期和 1 分钟用新浪未复权。计划按回溯天数选源，已绑定按约定。缺数据不截短、不拼接。
+- 新建前用 `search_securities` 核实并原样传回 `securities[].security` 的 `entity_id/instrument_key/identity_version`，有歧义先选。讨论规则无需先研究公司。明确名称、假设、方向和执行开关。`manage_strategy` 发起预览，保存和回测分别等原生确认，拒绝即停，普通文本无效。
+- `invalid_request` 指明字段。仅预览失败且原意明确时按回执修正一次，仍失败或有歧义则停下说明。冲突查最新版本，提交冲突带 request_key 或结果 `unconfirmed` 时用 `read_strategy_records({request_key})` 查回执，禁止重放。业务报错不得翻查安装目录、源码、配置或发布清单，无需另读文件。
 
 ## 选择创建方式
 
@@ -19,7 +20,7 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 
 ### 完整调用示例
 
-仅在用户明确指定这套规则时使用。日线收盘上穿 20 根均线减两倍标准差的下轨后买入，上穿中轨后退出，都在下一根开盘成交。示例关闭四个执行开关。代码和名称只示范结构，实际调用先核实并补回当次证券身份。
+仅在用户指定时使用。日线收盘上穿下轨（20 根均线减两倍标准差）买入，上穿中轨退出，均在下一根开盘成交。示例关闭四个执行开关，实际调用先核实并补回证券身份。
 
 ```json
 {
@@ -61,7 +62,7 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 
 ## 计划、来源与通知
 
-- 先查 automation。默认计划可纳入新保存策略，用户关闭或自定义后不扩大。用 schedule 调整，payload 含 revision、enabled、daily_time（北京时间 16:00–23:59）、strategy_ids、actions、retest_days（1–365）、lookback_days（40–1095）、event_candidates、archive_recall。停用沿用当前字段并设 enabled=false，历史保留。用 next_at_local 和 timezone 报告下次时间，投影字段不提交。
+- 先查 automation。默认计划可纳入新保存策略，用户关闭或自定义后不扩大。用 schedule 调整，payload 含 revision、enabled、daily_time（北京时间 16:00–23:59）、strategy_ids、actions、retest_days（1–365）、lookback_days（40–2557 个自然日，执行时最多回溯 7 年）、event_candidates、archive_recall。停用沿用当前字段并设 enabled=false，历史保留。用 next_at_local 和 timezone 报告下次时间，投影字段不提交。
 - 新建时先核对推荐来源和必要用途，扩大范围由用户在原生界面另行选择，不能替用户传 bind_sources。保存后核对 source_bind.status，bound 表示已确认来源，skipped、changed、failed 按 reason 说明下一步，不承诺已经回测或开始跟踪。查看 automation.source_issues 区分后台关闭、未加入计划、来源待确认与原有来源失效。多条策略都待确认时，可在「验证与演进」筛选后一起核对。
 - 若有 source_members，启用须明确选择可回测策略，actions 必含 backtest，可按需另选 shadow。两个候选开关都设 false，不发起 evolve、apply 或后台候选采集。旧计划字段不能证明正在运行。用 read_data_sources 的 view=agreements 逐个查看，manage_data_sources 的 action=bind 确认日历及对应周期行情。改约后区分排队与完成，移出成员只解除该成员约定。
 - 按策略查 simulation_members。backtest 要按当前约定重测，confirm 等待通过 shadow 确认起点，active 才能沿用。未就绪先查来源、计划、日历、周期和复权。停止跟踪保留模拟记录，删除另行确认并保留审计快照。

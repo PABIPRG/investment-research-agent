@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from ..research_entities.toolbox.context import ToolContext, ToolUnavailable, records_from_frame
 from ..research_entities.adapters.storage_memory import InMemoryEntityRepository
 from ..execution import digest
+from ..market.history_window import MAX_DAILY_ROWS, MINUTE_PERIODS, QFQ_FROM, QFQ_PERIODS, minute_adjustment
 
 
 def completed_day(clock):
@@ -43,7 +44,7 @@ class History:
             # No stock API or NAV fallback. Market ID is taken from trusted binding.
             try:
                 params={'secid':('1' if exchange=='SSE' else '0')+'.'+code,'klt':101,'fqt':0,
-                        'beg':start.replace('-',''),'end':end.replace('-',''),'lmt':1100,
+                        'beg':start.replace('-',''),'end':end.replace('-',''),'lmt':MAX_DAILY_ROWS,
                         'fields1':'f1,f2,f3,f4,f5,f6','fields2':'f51,f52,f53,f54,f55,f56,f57'}
                 raw=self.ctx.http_get('https://push2his.eastmoney.com/api/qt/stock/kline/get',params)
                 data=raw.get('data') or {}
@@ -168,22 +169,22 @@ class History:
         frame=self.ctx.call_akshare('index_zh_a_hist',symbol='000300',period='daily',start_date=start.replace('-',''),end_date=end.replace('-',''))
         return {'records':records_from_frame(frame,latest_first=False),'source':'akshare.index_zh_a_hist','adjustment':'none'}
     def intraday(self,code,start,end,timeframe):
-        periods={'1m':'1','5m':'5','15m':'15','30m':'30','60m':'60'}
-        if timeframe not in periods:raise ToolUnavailable('不支持的盘中 K 线周期')
+        if timeframe not in MINUTE_PERIODS:raise ToolUnavailable('不支持的盘中 K 线周期')
         if self.gateway is not None:
             from .data import intraday_response
             return intraday_response(self,code,start,end,timeframe)
         # 近期45个自然日直接走快速近期源；更长历史才调用可能限频的 BaoStock。
-        recent=(datetime.now(timezone.utc).date()-timedelta(days=45)).isoformat()
-        if timeframe=='30m' and '2020-01-02'<=start<recent:
+        age = (datetime.now(timezone.utc).date() - date.fromisoformat(start)).days
+        if start >= QFQ_FROM and minute_adjustment(timeframe, age) == "qfq":
             from ..market.baostock_minute import fetch as fetch_baostock
             try:
                 rows=fetch_baostock(code,date.fromisoformat(start),date.fromisoformat(end),timeframe)
-                if rows:return {'records':rows,'source':'baostock:stock.zh.a.30m.qfq','adjustment':'qfq'}
+                if rows:return {'records':rows,'source':f'baostock:stock.zh.a.{timeframe}.qfq','adjustment':'qfq'}
+                raise ValueError('empty minute response')
             except Exception:
-                raise ToolUnavailable('30 分钟历史来源 BaoStock 本次不可用或超时；长期窗口未回退到仅近期的未复权来源，本次未计算策略结果') from None
+                raise ToolUnavailable(f'{MINUTE_PERIODS[timeframe]} 分钟历史来源 BaoStock 本次不可用或超时，长期窗口未回退到仅近期的未复权来源，本次未计算策略结果') from None
         symbol=('sh' if code.startswith(('6','9')) else 'sz')+code
-        frame=self.ctx.call_akshare('stock_zh_a_minute',symbol=symbol,period=periods[timeframe],adjust='',timeout=30)
+        frame=self.ctx.call_akshare('stock_zh_a_minute',symbol=symbol,period=MINUTE_PERIODS[timeframe],adjust='',timeout=30)
         return {'records':records_from_frame(frame,limit=20000,latest_first=False),
                 'source':'akshare.stock_zh_a_minute','adjustment':'none'}
     def _members(self,upstream,params):
@@ -242,12 +243,13 @@ class History:
         return current_snapshot(self.ctx,name,clock)
     def data_sources(self):
         from ..market.sector_membership import sources
-        return {'intraday_30m':{
-                    'historical':{'provider':'BaoStock','adjustment':'qfq','verified_from':'2020-01-02',
-                        'timeframe':'30m','bar_label':'区间结束时间（10:00 表示 09:30–10:00）',
+        minutes = {f'intraday_{period}':{
+                    'historical':{'provider':'BaoStock','adjustment':'qfq','verified_from':QFQ_FROM,
+                        'timeframe':period,'bar_label':'区间结束时间',
                         'availability':'公开匿名服务，无可用性 SLA；失败或超窗时不出结果'},
                     'recent_fallback':{'provider':'新浪（经 AkShare）','adjustment':'none',
-                        'availability':'仅近期，仅作短窗口回退，不用于长期回测'}},
+                        'availability':'仅适用于近期短窗口，不用于长期回测'}} for period in QFQ_PERIODS}
+        return {**minutes,
                 'theme_current':{'source':'同花顺概念完整当前页','historical_backtest':False,'future_shadow':True,
                     'notice':'只解析当前名单，不能回填历史日期；匹配歧义或分页不完整时拒绝。'},**sources()}
 
@@ -270,7 +272,7 @@ def collect(provider,instrument,start,end,clock,*,requires_volume=False):
                             or not response.get('volume_unit_evidence')):raise ToolUnavailable('成交量单位未经核验，不能运行放量突破；未猜测单位或乘100')
     rows=response['records']
     if not rows:raise ToolUnavailable('所选期间没有可用的日线行情，请调整日期；本次未生成结果')
-    if len(rows)>1100:raise ToolUnavailable('日线超过 1100 根，请缩短回测期间；本次未生成结果')
+    if len(rows)>MAX_DAILY_ROWS:raise ToolUnavailable('日线超过 7 年窗口的条数上限，未生成结果')
     aliases={'open':'开盘','high':'最高','low':'最低','close':'收盘','volume':'成交量'}
     clean={};previous=None;duplicates=0;cutoff=completed_day(clock)
     for row in rows:

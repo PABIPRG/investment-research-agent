@@ -789,7 +789,8 @@ def shadow_result(strategy, docs, provider, today, clock):
             # Current membership can start forward only. Earlier bars warm up
             # indicators, never positions or returns.
             target = provider.gateway.current.approved.target
-            start = (today-timedelta(days=target.detail["lookback_days"])).isoformat()
+            from ..market.history_window import planned_start
+            start = planned_start(today, target.detail["lookback_days"]).isoformat()
     else:
         start = (today - timedelta(days=1095)).isoformat()
     end = today.isoformat()

@@ -1,3 +1,5 @@
+import { lookbackLabel } from './strategy-limits.js'
+
 /** Public contract shared by chat and settings. Authorization lives in the sidecar. */
 export const operations = {
   switch: '切换到约定备源',
@@ -375,7 +377,7 @@ export function simulationChange(detail: Target['detail']) {
   if (detail.forward_only) {
     return '暂停模拟，单独保留旧记录' + through + '。切换来源后请重新确认模拟起点，收益分开计算。'
   }
-  const window = detail.lookback_days ? '近 ' + detail.lookback_days + ' 天' : '原定区间'
+  const window = detail.lookback_days ? '近 ' + lookbackLabel(detail.lookback_days) : '原定区间'
   return (
     '暂停模拟，单独保留旧记录' +
     through +

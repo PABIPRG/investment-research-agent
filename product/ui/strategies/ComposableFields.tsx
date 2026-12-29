@@ -75,9 +75,9 @@ export function ComposableFields({
         </div>
         {intraday && (
           <p className={form.hint}>
-            {value.timeframe === '30m'
-              ? '近期可用新浪未复权行情，较早的历史区间使用 BaoStock 前复权行情。已约定来源的任务按约定执行。'
-              : '仅支持新浪近期未复权行情。区间内缺少 K 线时无法完成回测。'}
+            {value.timeframe === '1m'
+              ? '仅支持新浪近期未复权行情。区间内缺少 K 线时无法完成回测。'
+              : '起始日距最近收盘日超过 45 天时，使用 BaoStock 前复权行情，最早从 2020-01-02 开始。近期使用新浪未复权行情。已绑定的策略按约定执行。'}
           </p>
         )}
         {value.conditions.map((item, index) => (

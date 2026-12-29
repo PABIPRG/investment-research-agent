@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { simulationChange, strategyBindingNotice } from '../product/source-agreements.js'
-import { backtestRange } from '../product/ui/strategies/backtest-range.js'
+import { backtestRange, earliestBacktestStart } from '../product/ui/strategies/backtest-range.js'
 import {
   buildComposableRule,
   initialComposition,
@@ -60,6 +60,26 @@ test('回测默认日期按北京时间，历史名单不越界，分钟策略�
   assert.deepEqual(date, { start: '2025-03-04', end: '2025-06-30', max: '2025-06-30' })
 })
 
+test('最长回测按结束日倒推七年，分钟覆盖起点和名单有效期仍生效', () => {
+  assert.equal(earliestBacktestStart('2024-02-29'), '2017-02-28')
+  assert.equal(earliestBacktestStart('2027-03-01'), '2020-03-01')
+  for (const timeframe of ['5m', '15m', '30m', '60m']) {
+    const s = { rule: { timeframe } } as Strategy
+    assert.equal(earliestBacktestStart('2026-12-28', s), '2020-01-02')
+    assert.equal(earliestBacktestStart('2027-07-03', s), '2020-07-03')
+  }
+  assert.equal(
+    earliestBacktestStart('2026-12-28', { rule: { timeframe: '1m' } } as Strategy),
+    undefined,
+  )
+  assert.equal(
+    earliestBacktestStart('2026-12-28', {
+      universe: { valid_from: '2025-02-04' },
+    } as Strategy),
+    '2025-02-04',
+  )
+})
+
 test('当前板块与历史名单的创建、绑定与换源说明符合各自的使用范围', () => {
   const strategy = { universe: { historical_backtest: false, future_shadow: true } } as Strategy
   const ok = { run: { status: 'completed' }, strategy }
@@ -91,6 +111,7 @@ test('当前板块与历史名单的创建、绑定与换源说明符合各自�
   assert.match(note, /2026-04-03.*重新确认模拟起点/)
   assert.match(strategyBindingNotice({ history_only: true }), /有效期.*不能开启当前跟踪/)
   assert.match(strategyBindingNotice({ shadow: true, lookback_days: 180 }), /复核近 180 天/)
+  assert.match(strategyBindingNotice({ shadow: true, lookback_days: 2557 }), /复核近 7 年/)
   assert.match(
     resultNotice({ ...ok, strategy: { universe: { historical_backtest: true } } }, 'create'),
     /有效期内回测/,

@@ -50,6 +50,48 @@ class StrategyFixture(Agreements):
 
 
 class PeriodicTests(StrategyFixture):
+    def test_maximum_scheduled_daily_window_dates_and_bars_are_not_truncated(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        from huohuo.strategies.schedule import DEFAULT, read
+        from source_fixtures import calendar
+        from test_source_gateway import Synthetic, bar
+        # A seven-year window containing just one leap day. The input ceiling is
+        # 2,557 days, but using it literally here would request an extra day.
+        today = date(2023, 3, 1)
+        with patch.object(self.strategies, "today", return_value=today):
+            self.store.source_gateway.completed_cutoff = lambda: today.isoformat()
+            days = [(today-timedelta(days=d)).isoformat() for d in range(2557, -1, -1)]
+            calendar(self.registry, days, "owner")
+            provider = Synthetic(self.registry, read=lambda req, _: [bar(day,10+i/100)
+                                 for i,day in enumerate(req.expected_sessions)])
+            sid = self.strategy("七年定期验证")["id"]
+            current = read(self.strategies,"owner")
+            payload = {k:current[k] for k in DEFAULT}
+            payload.update(lookback_days=2557, strategy_ids=[sid], actions=["backtest"])
+            self.strategy_command("schedule",payload)
+            self.bind_strategy(sid,self.a)
+            self.assertTrue(self.enqueue(sid))
+            result = self.strategies.background_tick("owner")
+            self.assertEqual(result["run"]["status"],"completed",result["run"].get("error"))
+            request = provider.calls[0][0]
+            self.assertEqual((request.start_date,request.end_date),("2016-03-01","2023-03-01"))
+            records = self.strategies.read("owner",sid)["runs"]
+            completed = next(record for record in records if record["id"] == result["run"]["id"])
+            self.assertEqual(completed["evidence"][0]["bars"],2557)
+            report = completed["result"]["backtest"]
+            curve = report["extended_backtest"]["equity_curve"]
+            self.assertEqual(curve["in"]["date"] + curve["out"]["date"], list(request.expected_sessions))
+            code, view = self.call("/strategies", headers={"X-Huohuo-Strategy-View":"summary"})
+            self.assertEqual(code, 200)
+            summary = next(item for item in view["strategies"] if item["id"] == sid)["backtest"]
+            self.assertNotIn("equity_curve", summary["extended_backtest"])
+            for group in (summary, summary["buy_and_hold"]):
+                for basis in ("net", "gross"):
+                    for part in ("in", "out"):
+                        self.assertEqual(set(group[basis][part]), {"summary", "fees"})
+            self.assertEqual(summary["net"]["out"]["summary"],report["net"]["out"]["summary"])
+
     def schedule(self, members, enabled=True):
         from huohuo.strategies.schedule import DEFAULT,read
         current = read(self.strategies,"owner")

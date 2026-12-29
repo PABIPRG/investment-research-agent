@@ -1,4 +1,4 @@
-"""Baostock 30 分钟历史线适配器。
+"""BaoStock 5、15、30、60 分钟历史线适配器。
 
 公开 SDK 只允许连接固定匿名端点；不接收凭据、任意主机或任意查询。
 返回的 ``time`` 是区间结束标签（例如 10:00 表示 09:30–10:00），适配器
@@ -19,13 +19,23 @@ from datetime import date, datetime
 
 from .baostock_daily import HOST, PORT, symbol
 from .contracts import CN, security_code
+from .history_window import MAX_DAILY_ROWS, QFQ_FROM, QFQ_PERIODS, earliest_start
 
-DEADLINE = 40
+DEADLINE = 240
 FIELDS = ("date", "time", "code", "open", "high", "low", "close", "volume", "amount", "adjustflag")
-# 策略回测的上限为 1095 个自然日；30 分钟约 8 根/交易日，留足节假日与源端新增根数。
-MAX_ROWS = 8_000
-SUPPORTED = {"30m": "30"}
+SUPPORTED = QFQ_PERIODS
+# 单个交易日最多 48 根，保留 JSON 时间戳、五个数值及协议头的空间。
+MAX_ROWS = MAX_DAILY_ROWS * 48
+MAX_RESPONSE_BYTES = MAX_ROWS * 256 + 1024
 ADJUSTMENTS = {"2": "qfq", "3": "none"}
+
+
+def validate_window(start, end, timeframe, adjustment="2"):
+    if timeframe not in SUPPORTED or adjustment not in ADJUSTMENTS:
+        raise ValueError("unsupported Baostock minute options")
+    if (type(start) is not date or type(end) is not date or start > end
+            or start.isoformat() < QFQ_FROM or start < earliest_start(end)):
+        raise ValueError("invalid Baostock minute window")
 
 
 def _number(value, field):
@@ -59,7 +69,8 @@ def _read_rows(sdk, sym, start, end, frequency, adjustment):
     if result.error_code != "0":
         raise ValueError("Baostock minute query unavailable")
     rows = []
-    for _ in range(MAX_ROWS + 1):
+    row_limit = ((end - start).days + 1) * (240 // int(frequency))
+    for _ in range(row_limit + 1):
         if not result.next():
             break
         values = result.get_row_data()
@@ -88,14 +99,7 @@ def _read_rows(sdk, sym, start, end, frequency, adjustment):
 
 def read_sdk(sdk, code, start, end, timeframe="30m", *, adjustment="2"):
     """在隔离子进程中使用公开 SDK；供假 SDK 单测和正式 worker 共用。"""
-    if timeframe not in SUPPORTED:
-        raise ValueError("Baostock 只接入了 30 分钟历史线")
-    if adjustment not in ADJUSTMENTS:
-        raise ValueError("unsupported Baostock adjustment")
-    if not isinstance(start, date) or not isinstance(end, date) or start > end:
-        raise ValueError("invalid Baostock minute window")
-    if (end - start).days > 1095:
-        raise ValueError("Baostock minute window exceeds 1095 days")
+    validate_window(start, end, timeframe, adjustment)
     sym = symbol(security_code(code))
     logged_in = False
     try:
@@ -103,7 +107,13 @@ def read_sdk(sdk, code, start, end, timeframe="30m", *, adjustment="2"):
         if login.error_code != "0":
             raise ValueError("Baostock public anonymous login unavailable")
         logged_in = True
-        return _read_rows(sdk, sym, start, end, SUPPORTED[timeframe], adjustment)
+        # 一次登录，按不相交的自然年顺序读取。SDK 在各段内分页，失败时整段丢弃。
+        rows = []
+        for year in range(start.year, end.year + 1):
+            first = max(start, date(year, 1, 1))
+            last = min(end, date(year, 12, 31))
+            rows.extend(_read_rows(sdk, sym, first, last, SUPPORTED[timeframe], adjustment))
+        return rows
     finally:
         if logged_in:
             sdk.logout()
@@ -112,14 +122,7 @@ def read_sdk(sdk, code, start, end, timeframe="30m", *, adjustment="2"):
 def fetch(code, start, end, timeframe="30m", *, adjustment="2"):
     """有界子进程调用。失败统一抛出 ValueError，由行情编排决定是否明确回退。"""
     security_code(code)
-    if timeframe not in SUPPORTED:
-        raise ValueError("Baostock 只接入了 30 分钟历史线")
-    if adjustment not in ADJUSTMENTS:
-        raise ValueError("unsupported Baostock adjustment")
-    if not isinstance(start, date) or not isinstance(end, date) or start > end:
-        raise ValueError("invalid Baostock minute window")
-    if (end - start).days > 1095:
-        raise ValueError("Baostock minute window exceeds 1095 days")
+    validate_window(start, end, timeframe, adjustment)
     request = {
         "code": code,
         "start": start.isoformat(),
@@ -136,7 +139,7 @@ def fetch(code, start, end, timeframe="30m", *, adjustment="2"):
             text=True,
             timeout=DEADLINE + 2,
         )
-        if not result.returncode and len(result.stdout) <= 2_000_000:
+        if not result.returncode and len(result.stdout) <= MAX_RESPONSE_BYTES:
             try:
                 rows = json.loads(result.stdout)
             except ValueError:
@@ -160,10 +163,7 @@ def worker():
     end = date.fromisoformat(request["end"])
     timeframe = request["timeframe"]
     adjustment = request["adjustment"]
-    if timeframe not in SUPPORTED or adjustment not in ADJUSTMENTS:
-        raise ValueError("invalid Baostock minute options")
-    if start > end or (end - start).days > 1095:
-        raise ValueError("invalid Baostock minute window")
+    validate_window(start, end, timeframe, adjustment)
     security_code(code)
     watchdog = threading.Timer(DEADLINE, lambda: os._exit(124))
     watchdog.daemon = True

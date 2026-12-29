@@ -58,7 +58,7 @@ BUILTIN_PROVIDER_SPECS: tuple[ProviderMeta, ...] = (
         default_enabled=True,
         default_priority=20,
         rate_limit_domain="baostock",
-        description="BaoStock 公开免费证券数据（日线、30 分钟线与指数）。",
+        description="BaoStock 公开免费证券数据（A 股日线、5/15/30/60 分钟前复权线与指数日线）。",
         docs_url="http://www.baostock.com/",
     ),
     ProviderMeta(

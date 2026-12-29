@@ -85,6 +85,52 @@ class ComposedSources(StrategyFixture):
         self.assertIn("volume",result["backtest"]["source_validation"]["bar_fields"])
         self.assertEqual(self.command_for(sid,"shadow")["run"]["status"],"completed")
 
+    def test_new_intervals_use_the_bound_provider_and_preserve_complete_reports(self):
+        def bars(req, _):
+            step = int(req.params["timeframe"][:-1])
+            return [dict(bar(day,10+i/1000),timestamp=f"{day}T{m//60:02}:{m%60:02}:00+08:00")
+                    for i,day in enumerate(req.expected_sessions)
+                    for t in (570,780) for m in range(t+step,t+121,step)]
+        self.stock.read = bars
+        for period in ("5m", "15m", "60m"):
+            with self.subTest(period=period):
+                sid = self.create(period)
+                target = self.target(sid)
+                self.bind_minutes(target,[n for n in target["needs"] if n["required"]])
+                result = self.command_for(sid, "backtest", start_date=self.days[-90], end_date=self.days[-1])
+                self.assertEqual(result["run"]["status"], "completed", result["run"]["error"])
+                request = self.stock.calls[-1][0]
+                self.assertEqual((request.connection_ids, request.adjustment, request.params["timeframe"]),
+                                 ((self.daily,), "qfq", period))
+                self.assertEqual(result["run"]["evidence"][0]["bars"], 90 * (240 // int(period[:-1])))
+                self.assertIn("equity_curve", result["backtest"]["extended_backtest"])
+                headers = {"X-Huohuo-Strategy-View": "summary"}
+                code, view = self.call("/strategies", headers=headers)
+                self.assertEqual(code, 200)
+                summary = next(item for item in view["strategies"] if item["id"] == sid)["backtest"]
+                self.assertNotIn("equity_curve", summary["extended_backtest"])
+                self.assertNotIn("completed_trades", summary)
+                self.assertEqual(summary["out_of_sample"], result["backtest"]["out_of_sample"])
+                run = next(item for item in view["runs"] if item["id"] == result["run"]["id"])
+                self.assertNotIn("equity_curve", run["result"]["backtest"]["extended_backtest"])
+                self.assertIn("equity_curve", self.docs.get("strategies",sid)["backtest"]["extended_backtest"])
+
+    def test_missing_bar_in_the_middle_of_5m_history_rejects_the_whole_result(self):
+        def incomplete(req, _):
+            rows = [dict(bar(day,10),timestamp=f"{day}T{m//60:02}:{m%60:02}:00+08:00")
+                    for day in req.expected_sessions
+                    for t in (570,780) for m in range(t+5,t+121,5)]
+            del rows[len(rows)//2]
+            return rows
+        self.stock.read = incomplete
+        sid = self.create("5m")
+        target = self.target(sid)
+        self.bind_minutes(target,[n for n in target["needs"] if n["required"]])
+        result = self.command_for(sid,"backtest",start_date=self.days[-90],end_date=self.days[-1])
+        self.assertEqual(result["run"]["status"], "failed")
+        self.assertIn("未完整覆盖",result["run"]["error"])
+        self.assertFalse(self.docs.get("strategies",sid)["backtest"])
+
     def snapshot(self):
         return {"index_code":"970035","canonical_name":"深证光伏","index_name":"深证光伏",
                 "members":[{"code":"600519","name":"贵州茅台"}],"snapshot_kind":"current_snapshot",

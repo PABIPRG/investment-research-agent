@@ -71,12 +71,14 @@
       "transport": "plain_tcp_public",
       "endpoint": "public-api.baostock.com:10030",
       "authentication": "only SDK public anonymous protocol constants; no user credentials",
-      "timeframes": ["30m"],
+      "timeframes": ["5m", "15m", "30m", "60m"],
       "fields": "date,time,code,open,high,low,close,volume,amount,adjustflag",
       "adjustflag": "2 (forward adjusted) default; 3 raw also parsed",
       "timestamp_semantics": "bar range end in Asia/Shanghai",
       "verified_first_session": "2020-01-02",
-      "availability": "public anonymous service without SLA; bounded query and one delayed retry"
+      "max_calendar_years": 7,
+      "deadline_seconds": 240,
+      "availability": "Public anonymous service without SLA. One login per window with sequential yearly queries and paged responses."
     },
     "cni_sector_history": {
       "indexes": {

@@ -46,6 +46,18 @@ def row(**changes):
 
 
 class BaostockTests(unittest.TestCase):
+    def test_explicit_strategy_window_keeps_every_day_and_limits_recent_reads(self):
+        start = datetime(2019, 12, 28)
+        dates = [(start + timedelta(days=i)).date().isoformat() for i in range(2558)]
+        client = sdk([row(date=d) for d in dates])
+        result = read_sdk(client, '600519', len(dates), start_date=dates[0], end_date=dates[-1])
+        self.assertEqual([r['date'] for r in result], dates)
+        client = sdk([])
+        for args in ({}, dict(start_date="2019-12-27", end_date=dates[-1])):
+            with self.assertRaises(ValueError):
+                read_sdk(client, '600519', len(dates), **args)
+        client.login.assert_not_called()
+
     def test_anonymous_readonly_qfq_query_and_units(self):
         client = sdk([row()])
         result = read_sdk(client, '600519', 20)

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ..contracts import Invalid
 from ..execution import Conflict, digest
+from ..market.history_window import minute_adjustment, planned_start
 from ..research_partner.contact_rules import quote_fields
 from ..research_partner.price_execution import eligible
 from .contracts import DataRequest
@@ -158,7 +159,7 @@ def strategy_needs(record, plan):
     if timeframe == "1d":
         needs = [need("daily_ohlcv",asset=a,adjustment="qfq" if a=="a_share" else "none") for a in sorted(assets)]
     else:
-        adjustment = "qfq" if timeframe == "30m" and plan["lookback_days"] > 45 else "none"
+        adjustment = minute_adjustment(timeframe, plan["lookback_days"])
         needs = [need("intraday_ohlcv", adjustment=adjustment)]
     needs.extend([need("trading_calendar"), need("index_daily",asset="index",required=False)])
     return needs
@@ -186,10 +187,9 @@ def draft_strategy(registry, principal, record, plan=None):
     shadow = bool(meta) or record.get("status") == "shadow"
     limits = {}
     if band := record.get("universe"):
-        from datetime import timedelta
         from ..strategies.validation import membership_issue
         today = service.today()
-        start = (today-timedelta(days=plan["lookback_days"])).isoformat()
+        start = planned_start(today, plan["lookback_days"]).isoformat()
         limits = {"forward_only":not band.get("historical_backtest"),
                   "history_only":not band.get("future_shadow"),
                   "can_revalidate":bool("backtest" in plan["actions"] and not

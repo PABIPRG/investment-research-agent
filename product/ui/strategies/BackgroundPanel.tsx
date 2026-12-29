@@ -1,4 +1,5 @@
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { lookbackLabel } from '../../strategy-limits.js'
 import { StatusTag } from '../shared/StatusTag.js'
 import {
   actionLabels,
@@ -53,7 +54,7 @@ export function BackgroundPanel({
           </h2>
           <p className={css.note}>
             工作日 {plan.daily_time}（北京时间） · 回测间隔 {plan.retest_days} 天 · 样本{' '}
-            {plan.lookback_days} 天
+            {lookbackLabel(plan.lookback_days)}
           </p>
           <p className={css.note}>
             {(plan.source_actions ?? policy.actions)

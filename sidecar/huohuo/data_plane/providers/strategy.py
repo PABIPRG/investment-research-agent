@@ -8,7 +8,7 @@ from ..transport import before_http, guarded_worker
 
 def minutes(provider, request):
     from ...market.contracts import security_code
-    from ...strategies.data import MINUTE_PERIODS
+    from ...market.history_window import MINUTE_PERIODS, QFQ_FROM
     from ...strategies.composable import normalize_bars
     code = security_code(request.symbol)
     timeframe = request.params.get("timeframe")
@@ -18,11 +18,16 @@ def minutes(provider, request):
         raise ProviderUnavailableError("分钟行情的证券、周期或日期无效")
     adapter = provider.meta.provider_id
     if (adapter, request.upstream, request.adjustment) == ("baostock", "baostock", "qfq"):
-        if timeframe != "30m" or start < "2020-01-02":
-            raise ProviderUnavailableError("该时段没有已核实的 30 分钟前复权行情")
+        from ...market.baostock_minute import DEADLINE, MAX_RESPONSE_BYTES, validate_window
+        try:
+            validate_window(date.fromisoformat(start), date.fromisoformat(end), timeframe)
+        except ValueError:
+            raise ProviderUnavailableError(
+                f"BaoStock 前复权分钟行情支持 5、15、30、60 分钟，自 {QFQ_FROM} 起，每次最多 7 年"
+            ) from None
         rows = guarded_worker("baostock_minute", dict(code=code, start=start, end=end, timeframe=timeframe),
-                              timeout=30,limit=8_000_000)
-        endpoint = "baostock:stock.zh.a.30m.qfq"
+                              timeout=DEADLINE,limit=MAX_RESPONSE_BYTES)
+        endpoint = f"baostock:stock.zh.a.{timeframe}.qfq"
     elif (adapter, request.upstream, request.adjustment) == ("akshare", "sina", "none"):
         symbol = ("sh" if code.startswith("6") else "sz") + code
         rows = provider._call("stock_zh_a_minute", dict(symbol=symbol,period=MINUTE_PERIODS[timeframe],adjust=""))

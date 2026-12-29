@@ -1,8 +1,7 @@
-import { backtestRange } from './backtest-range.js'
+import { BacktestDates } from './BacktestDates.js'
 import { DirectorySetupBoundary } from '../data-sources/DirectorySettings.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DetailPanel, revealDialogAlert } from '../DetailPanel.js'
-import { DatePicker } from '../shared/DatePicker.js'
 import { StrategyConfirmation, confirmationLabel } from './StrategyConfirmation.js'
 import { request, errorText, ApiError } from '../shared/api.js'
 import { ScheduleForm } from './ScheduleForm.js'
@@ -83,7 +82,6 @@ export function CommandDialog({
       setBusy(false)
     }
   }
-  const { start, end, max } = backtestRange(edit.strategy)
   return (
     <DetailPanel
       compact
@@ -160,28 +158,7 @@ export function CommandDialog({
               <p>
                 <strong>{edit.strategy?.name}</strong> · 用最后约 30% 的行情单独检验策略
               </p>
-              <label>
-                开始日期
-                <DatePicker
-                  name="start"
-                  required
-                  min={edit.strategy?.universe?.valid_from}
-                  max={max}
-                  defaultValue={start}
-                  disabled={busy}
-                />
-              </label>
-              <label>
-                结束日期
-                <DatePicker
-                  name="end"
-                  min={edit.strategy?.universe?.valid_from}
-                  max={max}
-                  required
-                  defaultValue={end}
-                  disabled={busy}
-                />
-              </label>
+              <BacktestDates strategy={edit.strategy} busy={busy} />
               {edit.strategy?.definition_version === 2 && (
                 <div className={form.grid}>
                   {[
@@ -218,7 +195,7 @@ export function CommandDialog({
                 </div>
               )}
               <p className={css.note}>
-                可选择 40 至 1095 个自然日。
+                起止日期至少相差 40 个自然日，最长 7 年。实际可用区间取决于行情覆盖。
                 {edit.strategy?.kind === 'composable'
                   ? edit.strategy.universe
                     ? ` 名单有效期为 ${edit.strategy.universe.valid_from} 至 ${edit.strategy.universe.valid_to}。费用按策略规则计算。`
@@ -280,9 +257,11 @@ export function CommandDialog({
       )}
       {busy && (
         <p className={local.busyStatus} role="status">
-          {preview
-            ? '正在处理。关闭窗口不会取消操作，可以在近期操作记录里查看结果。'
-            : '正在准备操作说明…'}
+          {!preview
+            ? '正在准备操作说明…'
+            : edit.action === 'backtest'
+              ? '正在回测，长区间分钟行情可能需要几分钟。关闭窗口不会取消回测，可在近期操作记录里查看结果。'
+              : '正在处理。关闭窗口不会取消操作，可以在近期操作记录里查看结果。'}
         </p>
       )}
     </DetailPanel>
