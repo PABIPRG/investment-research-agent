@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 import unittest
 from datetime import date, datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from openpyxl import Workbook
 
@@ -82,6 +82,83 @@ class BaostockMinuteTests(unittest.TestCase):
         self.assertEqual(result["source"], "baostock:stock.zh.a.30m.qfq")
         self.assertEqual(result["adjustment"], "qfq")
 
+    def test_managed_provider_checks_the_window_and_preserves_each_actual_period(self):
+        from huohuo.data_plane import DataRequest, ProviderUnavailableError
+        from huohuo.data_plane.providers.baostock import BaoStockProvider
+        provider = BaoStockProvider()
+        def read(period, start="2020-01-02", end="2027-01-02"):
+            return provider.fetch(DataRequest("intraday_ohlcv","600519",adjustment="qfq",
+                upstream="baostock",start_date=start,end_date=end,params={"timeframe":period}),{})
+        with patch("huohuo.data_plane.providers.strategy.guarded_worker") as worker:
+            for minutes in (5, 15, 30, 60):
+                period = f"{minutes}m"
+                stamp = datetime.fromisoformat("2020-01-02T09:30:00+08:00") + timedelta(minutes=minutes)
+                worker.return_value = [dict(timestamp=stamp.isoformat(),open=10,high=11,low=9,close=10,volume=100)]
+                response = read(period)
+                self.assertEqual(worker.call_args.args,("baostock_minute",dict(code="600519",
+                                  start="2020-01-02",end="2027-01-02",timeframe=period)))
+                self.assertEqual(response.source_endpoint,f"baostock:stock.zh.a.{period}.qfq")
+                self.assertEqual(response.records[0]["timestamp"], stamp.isoformat())
+            worker.reset_mock()
+            for args in (("1m",), ("5m","2020-01-01","2020-03-30"), ("60m","2020-01-02","2027-01-03")):
+                with self.assertRaises(ProviderUnavailableError):
+                    read(*args)
+            worker.assert_not_called()
+
+    def test_all_four_periods_use_one_login_and_contiguous_bounded_queries(self):
+        start, end = date(2020, 1, 2), date(2027, 1, 2)
+        for minutes in (5, 15, 30, 60):
+            with self.subTest(minutes=minutes):
+                sdk = self.Sdk()
+                def query(symbol, fields, **kwargs):
+                    day = kwargs["start_date"]
+                    stamp = datetime.fromisoformat(day+"T09:30") + timedelta(minutes=minutes)
+                    return self.Result([[day, stamp.strftime("%Y%m%d%H%M%S000"), symbol,
+                        "10", "11", "9", "10", "100", "1000", "2"]])
+                sdk.query_history_k_data_plus = Mock(side_effect=query)
+                rows = read_sdk(sdk, "600519", start, end, f"{minutes}m")
+                cursor = start
+                self.assertGreater(len(rows), 1)
+                for row, call in zip(rows, sdk.query_history_k_data_plus.call_args_list, strict=True):
+                    self.assertEqual(call.kwargs["frequency"], str(minutes))
+                    self.assertEqual(call.kwargs["adjustflag"], "2")
+                    self.assertEqual(call.kwargs["start_date"], cursor.isoformat())
+                    self.assertEqual(row["timestamp"][:10], cursor.isoformat())
+                    cursor = date.fromisoformat(call.kwargs["end_date"]) + timedelta(days=1)
+                self.assertEqual(cursor, end + timedelta(days=1))
+                self.assertEqual(len(sdk.calls), 1)
+                self.assertTrue(sdk.logged_out)
+
+    def test_window_and_period_rejected_before_login_and_later_page_failure_is_fatal(self):
+        start = date(2020, 1, 2)
+        for period, end in (("1m", start), ("5m", date(2027, 1, 3)), ("30m", date(2027, 1, 3))):
+            sdk = self.Sdk()
+            with self.assertRaises(ValueError):
+                read_sdk(sdk, "600519", start, end, period)
+            self.assertFalse(sdk.calls)
+        sdk = self.Sdk()
+        failed = self.Result([])
+        failed.error_code = "unavailable"
+        sdk.query_history_k_data_plus = Mock(side_effect=[self.Result([]), failed])
+        with self.assertRaisesRegex(ValueError, "query unavailable"):
+            read_sdk(sdk, "600519", start, date(2027, 1, 2), "5m")
+        self.assertTrue(sdk.logged_out)
+
+    def test_legacy_history_and_source_description_keep_period_and_price_basis(self):
+        history = History()
+        for period in ("5m", "15m", "30m", "60m"):
+            with self.subTest(period=period), patch("huohuo.market.baostock_minute.fetch", return_value=[{}]), \
+                    patch.object(history.ctx, "call_akshare") as recent:
+                result = history.intraday("600519", "2022-01-03", "2023-01-03", period)
+                self.assertEqual(result["source"], f"baostock:stock.zh.a.{period}.qfq")
+                self.assertEqual(history.data_sources()["intraday_"+period]["historical"]["timeframe"], period)
+                recent.assert_not_called()
+        with patch("huohuo.market.baostock_minute.fetch", return_value=[]), \
+                patch.object(history.ctx, "call_akshare") as recent:
+            with self.assertRaises(ToolUnavailable):
+                history.intraday("600519", "2022-01-03", "2023-01-03", "15m")
+            recent.assert_not_called()
+
     def test_recent_30m_uses_fast_recent_provider_without_waiting_for_baostock(self):
         history = History()
         start = (datetime.now(timezone.utc).date() - timedelta(days=10)).isoformat()
@@ -116,6 +193,66 @@ class BaostockMinuteTests(unittest.TestCase):
 
 
 class CoverageTests(unittest.TestCase):
+    def test_seven_calendar_years_across_leap_years_and_schedule_boundaries(self):
+        from huohuo.contracts import Invalid
+        from huohuo.strategies.schedule import DEFAULT
+        from huohuo.strategies.validation import validate
+        today = date(2030, 12, 31)
+        for start, end in (("2020-01-02", "2027-01-02"), ("2021-03-01", "2028-03-01"),
+                           ("2020-02-29", "2027-02-28"), ("2017-02-28", "2024-02-29"),
+                           ("2019-03-01", "2026-03-01"), ("2024-01-01", "2024-02-10")):
+            payload = dict(strategy_id="test", revision=1, start_date=start, end_date=end)
+            self.assertEqual(validate("backtest", payload, today), payload)
+        for start, end in (("2020-01-01", "2027-01-02"), ("2020-02-29", "2027-03-01"),
+                           ("2017-02-27", "2024-02-29"), ("2020-03-01", "2027-03-02"),
+                           ("2024-01-01", "2024-02-09"), ("2030-01-01", "2031-01-01")):
+            with self.subTest(start=start, end=end), self.assertRaises(Invalid):
+                validate("backtest", dict(strategy_id="test", revision=1, start_date=start, end_date=end), today)
+        self.assertEqual(validate("schedule", dict(DEFAULT, lookback_days=2557), today)["lookback_days"], 2557)
+        with self.assertRaises(Invalid):
+            validate("schedule", dict(DEFAULT, lookback_days=2558), today)
+
+    def test_unbound_and_plan_agree_at_45_day_boundary_and_keep_one_minute_recent(self):
+        from types import SimpleNamespace
+        from huohuo.data_plane.agreement_targets import strategy_needs
+        end = date(2026, 12, 28)
+        gateway = SimpleNamespace(current=None, _completed_cutoff=lambda: end.isoformat(), fetch=Mock())
+        gateway.fetch.return_value = Mock(records=[], source_endpoint="", provider_id="", adjustment="", volume_unit="")
+        history = History(gateway, "owner")
+        history._sessions = lambda *_: [end.isoformat()]
+        for period in ("1m", "5m", "15m", "30m", "60m"):
+            for count in (45, 46, 365):
+                with self.subTest(period=period, count=count):
+                    start = (end - timedelta(days=count)).isoformat()
+                    expected = "qfq" if period != "1m" and count > 45 else "none"
+                    record = dict(securities=[{}], kind="composable", rule=dict(timeframe=period))
+                    self.assertEqual(strategy_needs(record, {"lookback_days":count})[0]["adjustment"], expected)
+                    history.intraday("600519", start, end.isoformat(), period)
+                    self.assertEqual(gateway.fetch.call_args.args[0].adjustment, expected)
+        gateway.fetch.reset_mock()
+        with self.assertRaisesRegex(ToolUnavailable, "2020-01-02"):
+            history.intraday("600519", "2019-12-31", "2020-05-01", "5m")
+        gateway.fetch.assert_not_called()
+
+    def test_approved_short_window_stays_adjusted_and_old_recent_grant_cannot_expand(self):
+        from types import SimpleNamespace as Obj
+        end = "2026-12-28"
+        need = dict(capability="intraday_ohlcv", adjustment="qfq")
+        run = Obj(approved=Obj(target=Obj(needs=[need])))
+        gateway = Obj(current=run, _completed_cutoff=lambda: end, fetch=Mock())
+        gateway.fetch.return_value = Mock(records=[], source_endpoint="", provider_id="", adjustment="qfq",volume_unit="")
+        history = History(gateway, "owner")
+        history._sessions = lambda *_:[end]
+        for period in ("5m", "15m", "30m", "60m"):
+            need["adjustment"] = "qfq"
+            history.intraday("600519", "2026-11-18", end, period)
+            self.assertEqual(gateway.fetch.call_args.args[0].adjustment, "qfq")
+            need["adjustment"] = "none"
+            gateway.fetch.reset_mock()
+            with self.assertRaisesRegex(ToolUnavailable, "不能拼接"):
+                history.intraday("600519", "2025-01-02", end, period)
+            gateway.fetch.assert_not_called()
+
     def test_truncated_source_window_is_rejected_instead_of_backtesting_a_fragment(self):
         class Provider:
             def intraday(self, *_args):

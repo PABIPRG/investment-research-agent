@@ -332,8 +332,9 @@ def validate(action,payload,today,*,plugin_manifest=None):
                 raise Invalid(f'payload.{key} 请填写有效日期 YYYY-MM-DD') from None
 
         start, end = parse_date('start_date'), parse_date('end_date')
-        if not 40<=(end-start).days<=1095 or end>today:
-            raise Invalid('回测范围须为 40–1095 天，按 end_date 减 start_date 的自然日差计算，不能包含未来日期')
+        from ..market.history_window import earliest_start
+        if (end-start).days < 40 or start < earliest_start(end) or end > today:
+            raise Invalid('回测起止日期至少相差 40 个自然日，最长 7 年，不能包含未来日期')
     if action=='backtest' and 'costs' in payload:
         from .calculations import cost_assumption
         payload={**payload,'costs':cost_assumption(payload['costs'])}

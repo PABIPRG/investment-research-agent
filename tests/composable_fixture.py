@@ -12,7 +12,7 @@ def assemble(service, root, stack):
     owner = service.config["principal"]
     registry = service.data_plane_registry
     today = service.strategies.today()
-    days = [(today-timedelta(days=i)).isoformat() for i in range(1100,-1,-1)]
+    days = [(today-timedelta(days=i)).isoformat() for i in range(2600,-1,-1)]
     service.data_plane_gateway.completed_cutoff = lambda: days[-1]
     calendar(registry,days,owner,grant_default=False)
     stamp = root/"composable.seeded"
@@ -21,19 +21,20 @@ def assemble(service, root, stack):
             grant(registry,cid,owner,rights=RIGHTS)
         stamp.touch()
 
-    def bars(sessions):
-        return [dict(bar(day,10+i/30+(0.5 if i%6==2 else 0)),
+    def bars(sessions, step):
+        times = [f"{m//60:02d}:{m%60:02d}" for opening in (570,780)
+                 for m in range(opening+step, opening+121, step)]
+        return [dict(bar(day,10+(i%24)/30+(0.5 if i%6==2 else 0)),
                      timestamp=day+"T"+t+"+08:00",volume=3000 if i%6==1 else 1000)
-                for i,day in enumerate(sessions)
-                for t in ("10:00","10:30","11:00","11:30","13:30","14:00","14:30","15:00")]
+                for i,day in enumerate(sessions) for t in times]
 
     def minute(payload):
-        assert payload["function"]=="stock_zh_a_minute" and payload["kwargs"]["period"]=="30"
-        return {"records":bars(days[-46:])}
+        assert payload["function"]=="stock_zh_a_minute"
+        return {"records":bars(days[-46:],int(payload["kwargs"]["period"]))}
 
     def approved_minutes(worker, payload, **kwargs):
-        assert worker == "baostock_minute" and payload["timeframe"] == "30m"
-        return bars([d for d in days if payload["start"] <= d <= payload["end"]])
+        assert worker == "baostock_minute" and payload["timeframe"] in ("5m", "15m", "30m", "60m")
+        return bars([d for d in days if payload["start"] <= d <= payload["end"]],int(payload["timeframe"][:-1]))
 
     class FixtureBaoStock(Synthetic):
         def fetch(self, request, config):

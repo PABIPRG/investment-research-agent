@@ -173,6 +173,7 @@ test('可组合规则参数列出六项必填、退出和执行格式，内置�
   ) as any
   const payload = tool.parameters.properties.payload
   const rule = payload.properties.rule
+  assert.equal(payload.properties.lookback_days.maximum, 2557)
   assert.deepEqual(rule.required, [
     'version',
     'timeframe',

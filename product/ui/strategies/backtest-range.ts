@@ -1,4 +1,17 @@
+import { MAX_BACKTEST_YEARS } from '../../strategy-limits.js'
 import type { Strategy } from './model.js'
+
+export function earliestBacktestStart(end: string, strategy?: Strategy) {
+  const period = strategy?.rule?.timeframe
+  if (!end || period === '1m') return
+  // Both the sidecar and this shortcut use the end-date anniversary, including leap days.
+  const date = new Date(end)
+  date.setUTCFullYear(date.getUTCFullYear() - MAX_BACKTEST_YEARS)
+  if (end.endsWith('-02-29')) date.setUTCDate(0)
+  const yearLimit = date.toISOString().slice(0, 10)
+  const sourceLimit = period && period !== '1d' ? '2020-01-02' : ''
+  return [yearLimit, sourceLimit, strategy?.universe?.valid_from ?? ''].sort().at(-1)
+}
 
 // Use the market date even when the browser is in a different time zone.
 export function backtestRange(strategy?: Strategy, now = Date.now()) {

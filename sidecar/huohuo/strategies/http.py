@@ -72,10 +72,51 @@ def _selectors(body):
     return sector, universe
 
 
+def _strategy_view(handler, result):
+    """Only the list and chat clients opt into summaries. Keep stored receipts and digests intact."""
+    if handler.headers.get("X-Huohuo-Strategy-View") != "summary":
+        return result
+
+    def comparisons(group):
+        # Fixed baskets keep four copies of the replay (strategy/benchmark, gross/net).
+        view = dict(group)
+        for key in ("gross", "net"):
+            if key in group:
+                view[key] = {part: {k: v for k, v in path.items() if k in ("summary", "fees")}
+                             for part, path in group[key].items()}
+        return view
+
+    def summary(item):
+        report = item.get("backtest") or {}
+        extended = report.get("extended_backtest") or {}
+        if extended.get("engine_version") not in ("composable-v1", "strategy-date-aligned-v2"):
+            return item
+        compact = {k: v for k, v in report.items() if k != "completed_trades"}
+        compact["extended_backtest"] = {k: v for k, v in extended.items() if k != "equity_curve"}
+        if report.get("buy_and_hold"):
+            compact = comparisons(compact)
+            compact["buy_and_hold"] = comparisons(report["buy_and_hold"])
+        return {**item, "backtest": compact}
+
+    def run(row):
+        return {**row, "result": summary(row["result"])} if row.get("result") else row
+
+    view = dict(summary(result))
+    if result.get("strategy"):
+        view["strategy"] = summary(result["strategy"])
+    if result.get("run"):
+        view["run"] = run(result["run"])
+    if "strategies" in result:
+        view["strategies"] = [summary(item) for item in result["strategies"]]
+    if "runs" in result:
+        view["runs"] = [run(row) for row in result["runs"]]
+    return view
+
+
 def handle(handler, parts):
     api = handler.server.strategies; principal = handler.server.config['principal']
     if handler.command == 'GET' and parts == ['strategies']:
-        return handler.reply(200, api.read(principal))
+        return handler.reply(200, _strategy_view(handler, api.read(principal)))
     if handler.command == 'GET' and parts == ['strategies', 'plugins']:
         return handler.reply(200, {'plugins': api.plugins.list_plugins(principal)})
     if handler.command != 'POST':
@@ -121,7 +162,7 @@ def handle(handler, parts):
             else:
                 result = api.read(principal, body.get('strategy_id'), body.get('request_key'))
                 result.update(membership)
-            result = project(api.store,principal,session,result,sources)
+            result = project(api.store,principal,session,_strategy_view(handler, result),sources)
         return handler.reply(200, result)
     if parts == ['strategies', 'cancel']:
         return handler.reply(200, api.cancel(principal, body))
@@ -135,5 +176,5 @@ def handle(handler, parts):
             return handler.reply(200,api.prepare(principal,session,body,chat=chat is not None))
         result = api.commit(principal, session, body)
         from .sources import project
-        return handler.reply(200, project(api.store,principal,chat,result))
+        return handler.reply(200, project(api.store,principal,chat,_strategy_view(handler, result)))
     raise Invalid('未知策略操作')

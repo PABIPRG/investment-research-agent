@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from ..contracts import Invalid, canonical
 from ..execution import Conflict
+from ..market.history_window import MAX_LOOKBACK_DAYS, MAX_YEARS
 from .validation import exact, identifier
 
 ZONE = ZoneInfo('Asia/Shanghai')
@@ -28,7 +29,7 @@ def validate_policy(value):
     actions = value['actions']
     if not isinstance(actions, list) or not actions or any(not isinstance(x, str) or x not in ACTIONS for x in actions) or len(set(actions)) != len(actions):
         raise Invalid('后台只能运行回测、影子验证和生成预案')
-    for key, low, high in [('retest_days', 1, 365), ('lookback_days', 40, 1095)]:
+    for key, low, high in [('retest_days', 1, 365), ('lookback_days', 40, MAX_LOOKBACK_DAYS)]:
         if type(value[key]) is not int or not low <= value[key] <= high: raise Invalid('后台验证间隔或样本天数无效')
     return {**value, 'strategy_ids': sorted(ids), 'actions': sorted(actions)}
 
@@ -59,13 +60,15 @@ def prepare(service, docs, payload):
         scope(docs,payload)
     names = '、'.join(docs.get('strategies', sid)['name'] for sid in payload['strategy_ids']) or '以后保存的策略'
     if not payload['enabled']: return '停止策略后台计划；取消未开始的任务，已在途结果不会写入。保留既有验证记录。'
+    days = payload["lookback_days"]
+    window = f"{MAX_YEARS} 年" if days == MAX_LOOKBACK_DAYS else f"{days} 天"
     if getattr(service.store,"source_gateway",None):
         shadow = "只更新已单独确认起点的模拟记录。" if "shadow" in payload["actions"] else "不自动更新模拟。"
         return (f"按北京时间 {payload['daily_time']} 定期回测 {names}，间隔 {payload['retest_days']} 天，"
-                f"每次核对 {payload['lookback_days']} 天。新增或改变范围的成员要确认资料源后才能运行。" + shadow)
+                f"每次核对 {window}。新增或改变范围的成员要确认资料源后才能运行。" + shadow)
     features = '、'.join({'backtest': '定期回测', 'shadow': '收盘后影子验证', 'evolve': '生成并执行演进结果'}[a] for a in payload['actions'])
     return (f"启用策略后台计划：{names}；工作日北京时间 {payload['daily_time']}，{features}；"
-            f"回测间隔 {payload['retest_days']} 天、样本 {payload['lookback_days']} 天。"
+            f"回测间隔 {payload['retest_days']} 天、样本 {window}。"
             + ('按上述时间独立读取所选证券新闻，最多 20 只；来源失败单独记录，再由 DSH 生成待确认候选建议。' if payload['event_candidates'] else '')
             + ('允许召回适配当前市场环境的归档建议。' if payload['archive_recall'] else '')
             + ('候选建议需确认后采用；开启自动应用的新策略会在程序核验后执行演进结果。' if payload['event_candidates'] or payload['archive_recall'] or 'evolve' in payload['actions'] else ''))

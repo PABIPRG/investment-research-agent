@@ -9,6 +9,10 @@ from .legacy.runtime import runtime,settings
 from .calculations import backtest,shadow_result,MODEL_NOTE
 from . import market, signals
 
+# 七年 5 分钟行情约 8 万根，公开 SDK 单只需顺序读取 40 多页。
+# 页面、聊天和后台计算的请求时限须覆盖这里的取数和结果写入。
+STRATEGY_BUDGET = 270
+
 def _bind_created(service, docs, sid, plan):
     """Bind recommended sources after save. Failure leaves the strategy unbound."""
     from ..data_plane.agreement_targets import lookup
@@ -55,7 +59,7 @@ def _execution(service,docs,preview,run,payload,authorize):
     if not target:
         if preview["action"] != "backtest":
             raise Invalid("请先核对模拟所需的资料源")
-        with gateway.execution(actions=STRATEGY,budget=90) as sources:
+        with gateway.execution(actions=STRATEGY,budget=STRATEGY_BUDGET) as sources:
             sources.owner = "backtest/"+run
             yield sources
         return
@@ -67,7 +71,7 @@ def _execution(service,docs,preview,run,payload,authorize):
             return False
         except (Conflict,Invalid):
             return True
-    with execution(gateway,target,budget=90,cancelled=cancelled) as sources:
+    with execution(gateway,target,budget=STRATEGY_BUDGET,cancelled=cancelled) as sources:
         from .tracking import ContinuityBreak, pause
         if not authorize and payload["source_stamp"]["scope"] != target.scope_key:
             raise Conflict("来源约定已变化，请重新确认")

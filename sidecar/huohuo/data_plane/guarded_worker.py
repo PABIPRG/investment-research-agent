@@ -52,7 +52,8 @@ def _bao(payload, permit, *, minute=False):
     if (constants.BAOSTOCK_SERVER_IP,constants.BAOSTOCK_SERVER_PORT) != (HOST,PORT):
         raise ValueError("unexpected provider")
     context.apiKey = "0"
-    socket.setdefaulttimeout(2)
+    # 长区间分钟线的分页响应与独立分钟读取器使用相同的超时，整次查询仍由父进程限时。
+    socket.setdefaulttimeout(8 if minute else 2)
     send = sockets.send_msg
     def guarded(msg):
         permit()

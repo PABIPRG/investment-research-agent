@@ -1,8 +1,9 @@
 """策略计算适配器：任务、租约和恢复全部来自委托核心。"""
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from ..execution import Conflict
+from ..market.history_window import planned_start
 from .storage import Documents
 from .legacy import evolution
 from .legacy.runtime import runtime
@@ -22,7 +23,7 @@ def _eligible(service, docs, action, sid, policy, *, revalidate=False):
     if value.get("universe"):
         from .validation import membership_issue
         today = service.today()
-        start = (today-timedelta(days=policy["lookback_days"])).isoformat() if action == "backtest" else None
+        start = planned_start(today, policy["lookback_days"]).isoformat() if action == "backtest" else None
         issue = membership_issue(value["universe"],action,start,today.isoformat())
         if issue:
             return issue
@@ -69,7 +70,9 @@ def run(service, principal, jid, token):
             from .event_sources import scope as event_scope,gaps
             payload['securities']=event_scope(docs,policy,allow_partial=True)
             payload['event_gaps']=gaps(docs,policy)
-        if action=='backtest': payload.update(start_date=(service.today()-timedelta(days=policy['lookback_days'])).isoformat(),end_date=service.today().isoformat())
+        if action=='backtest':
+            today = service.today()
+            payload.update(start_date=planned_start(today, policy['lookback_days']).isoformat(), end_date=today.isoformat())
     def authorize(): tasks.bound(principal,jid,token)
     def complete(receipt):
         tasks.complete(principal,jid,token,receipt)

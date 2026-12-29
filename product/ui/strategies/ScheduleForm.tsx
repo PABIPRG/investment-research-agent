@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MAX_LOOKBACK_DAYS } from '../../strategy-limits.js'
 import type { Strategy, StrategySchedule } from './model.js'
 import form from '../Form.module.css'
 import css from '../Business.module.css'
@@ -150,12 +151,12 @@ export function ScheduleForm({
               </label>
             </div>
             <label>
-              回测样本长度（自然日）
+              回测样本长度（40–{MAX_LOOKBACK_DAYS} 个自然日，最多 7 年）
               <input
                 type="number"
                 required
                 min={40}
-                max={1095}
+                max={MAX_LOOKBACK_DAYS}
                 value={value.lookback_days}
                 disabled={busy}
                 onChange={(e) => change('lookback_days', draftNumber(e.currentTarget))}

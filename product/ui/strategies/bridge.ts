@@ -1,3 +1,5 @@
+import { STRATEGY_EXECUTION_TIMEOUT_MS } from '../../strategy-limits.js'
+
 /** Owner-authenticated transport, fixed commands and server-owned UI session. */
 export const strategyPaths = [
   '/api/huohuo/strategies',
@@ -80,7 +82,7 @@ export function createStrategyBridge(address: string, token: string) {
         const { operation, ...payload } = body
         path += '/' + operation
         body = operation === 'cancel' ? payload : { ...payload, session_id: 'ui-strategy-owner' }
-        timeout = 115000
+        timeout = operation === 'commit' ? STRATEGY_EXECUTION_TIMEOUT_MS : 115000
       }
     } else if (request.method === 'GET' && url.pathname === strategyPaths[2] && !url.search) {
       path = '/strategies/plugins'
@@ -122,7 +124,11 @@ export function createStrategyBridge(address: string, token: string) {
       const r = await fetch(new URL(path, base), {
         method: body === undefined ? 'GET' : 'POST',
         redirect: 'error',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          ...(!pluginRoute && { 'X-Huohuo-Strategy-View': 'summary' }),
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]),
       })

@@ -50,6 +50,8 @@ def _sample(c, cap, up, now, market=None):
                        else "交易日历" if cap == "trading_calendar" else "最新快讯")
     if cap == "sector_membership":
         label = params["name"] + " · 当前成分"
+    if cap == "intraday_ohlcv":
+        label += " · 30 分钟样本"
     if window:
         label += f" · {start.isoformat()} 至 {end.isoformat()}"
     if cap in ("market_scan","research_table","hk_quote","company_universe"):

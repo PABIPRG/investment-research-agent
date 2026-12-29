@@ -4,11 +4,11 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 
 from ..execution import digest
+from ..market.history_window import MINUTE_PERIODS, QFQ_FROM, QFQ_PERIODS, minute_adjustment
 from ..research_entities.toolbox.context import ToolUnavailable
 from .composable import normalize_bars
 
 
-MINUTE_PERIODS = {"1m": "1", "5m": "5", "15m": "15", "30m": "30", "60m": "60"}
 # A 股春节等连续休市可跨 10 个自然日；大于该边界说明来源截断了请求窗口，
 # 而不是正常休市。个股长期停牌同样不能静默当作全窗口可交易证券。
 MAX_BOUNDARY_GAP_DAYS = 14
@@ -72,23 +72,23 @@ def load_strategy_bars(provider, code, start, end, timeframe, clock, *, require_
 
 def intraday_response(history, code, start, end, timeframe):
     """One price basis for the whole interval, including a scheduled replay."""
-    from datetime import timedelta
     from ..data_plane import DataRequest, DataPlaneError, ProviderUnavailableError
     from ..market.contracts import security_code
     security_code(code)
     gateway = history.gateway
     cutoff = gateway._completed_cutoff()
-    recent = (date.fromisoformat(cutoff)-timedelta(days=45)).isoformat()
-    basis = "qfq" if timeframe == "30m" and start < recent else "none"
+    age = (date.fromisoformat(cutoff) - date.fromisoformat(start)).days
+    default = minute_adjustment(timeframe, age)
+    basis = default
     run = gateway.current
     if run and run.approved:
         need = next((n for n in run.approved.target.needs if n["capability"]=="intraday_ohlcv"),None)
         if not need:
             raise ToolUnavailable("请先核对分钟行情来源")
         basis = need["adjustment"]
-    if basis == "qfq" and (timeframe != "30m" or start < "2020-01-02"):
-        raise ToolUnavailable("所选范围没有已核实的 30 分钟前复权行情")
-    if timeframe == "30m" and basis == "none" and start < recent:
+    if basis == "qfq" and (timeframe not in QFQ_PERIODS or start < QFQ_FROM):
+        raise ToolUnavailable(f"BaoStock 仅支持自 {QFQ_FROM} 起的 5、15、30、60 分钟前复权行情")
+    if basis == "none" and default == "qfq":
         raise ToolUnavailable("当前约定为近期未复权行情，不能拼接更早的前复权行情")
     days = history._sessions(start,end)
     if not days or days[-1] > cutoff:

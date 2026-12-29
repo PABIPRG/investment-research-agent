@@ -16,7 +16,6 @@ const pass = (text) => console.log('通过', text)
 const stock = '影石创新 · 量价观察'
 const board = '光伏 · 当前名单'
 const past = '光伏 · 历史名单'
-const seen = (pattern) => page.getByText(pattern).last().waitFor()
 const title = (value) => button(value).first()
 const box = dlg.getByPlaceholder(/光伏板块/)
 const picker = dlg.getByLabel('证券名称或代码', { exact: true })
@@ -80,6 +79,28 @@ async function verifyMenu(name, backtest, canConfirmStart) {
 async function run(name, history = false) {
   await verifyMenu(name, true, false)
   await act('运行回测').first().click()
+  if (!history) {
+    const shortcut = dlg.getByRole('button', { name: /^从 \d{4}-\d{2}-\d{2} 开始$/ })
+    const start = dlg.locator('input[name=start]')
+    const end = await dlg.locator('input[name=end]').inputValue()
+    const first = (await shortcut.innerText()).split(' ')[1]
+    assert.ok(first >= '2020-01-02' && Date.parse(end) - Date.parse(first) > 1095 * 86400000)
+    await shortcut.click()
+    assert.equal(await start.inputValue(), first)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot('minute-dates-mobile')
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await dlg.getByText(first, { exact: true }).click()
+    const picker = page.getByRole('dialog', { name: '选择日期', exact: true })
+    for (let i = 0; i < 2; i++) await picker.getByRole('button', { name: '上一年' }).click()
+    await picker.getByRole('button', { name: '1', exact: true }).click()
+    await act('预览回测范围').click()
+    await dlg.getByText(/最长 7 年，不能包含未来日期/).waitFor()
+    assert.equal(await dlg.locator('input[name=end]').inputValue(), end)
+    await shortcut.click()
+    assert.equal(await start.inputValue(), first)
+    pass('七年上限拦截超窗请求，保留结束日并可恢复到分钟行情起点')
+  }
   await act('预览回测范围').click()
   await act('开始回测').waitFor()
   const review = await dlg.innerText()
@@ -88,7 +109,8 @@ async function run(name, history = false) {
   if (history) assert.match(review, /仅用于回测/)
   await shot(history ? 'history-costs' : 'minute-costs')
   await act('开始回测').click()
-  await seen(/回测完成。打开「策略规则」/)
+  if (!history) await dlg.getByRole('status').filter({ hasText: '正在回测' }).waitFor()
+  await page.getByText(/回测完成。打开「策略规则」/).last().waitFor({ timeout: 45000 })
   await act('策略规则').click()
   await dlg.getByText('模拟交易是怎么算的').click()
   assert.doesNotMatch(await dlg.innerText(), /没有扣除交易费用|下个交易日的开盘价/)
@@ -210,8 +232,11 @@ async function minutes() {
   await create(stock)
   await picker.fill('影石创新')
   await dlg.getByRole('option').filter({ hasText: '688775' }).first().click()
-  await dlg.getByRole('combobox', { name: /K 线周期/ }).click()
-  await dlg.getByRole('option', { name: '30 分钟' }).click()
+  for (const minutes of [1, 30, 60, 15, 5]) {
+    await dlg.getByRole('combobox', { name: /K 线周期/ }).click()
+    await dlg.getByRole('option', { name: minutes + ' 分钟', exact: true }).click()
+    await dlg.getByText(minutes === 1 ? /仅支持新浪近期/ : /BaoStock 前复权行情/).waitFor()
+  }
   await dlg.getByLabel('按已收盘日线计算').first().check()
   await act('添加条件').click()
   await act('移除条件 3').click()
@@ -241,7 +266,7 @@ async function minutes() {
   await commission.fill('2.5')
   await page.setViewportSize({ width: 1440, height: 960 })
   const summary = await preview()
-  assert.match(summary, /30 分钟/)
+  assert.match(summary, /5 分钟/)
   assert.match(summary, /已完成日线/)
   assert.doesNotMatch(summary, /深证光伏|持仓收益率/)
   await shot('stock-review')
@@ -263,6 +288,26 @@ async function historical() {
   await save(past)
   await run(past, true)
 }
+async function scheduleLimits() {
+  const panel = page.locator('summary').filter({ hasText: '系统运行与记录' })
+  await panel.click()
+  await title('后台设置').click()
+  const length = dlg.getByRole('spinbutton', { name: /回测样本长度/ })
+  await length.fill('2558')
+  await act('预览后台约定').click()
+  assert.ok(await length.evaluate((input) => input.validity.rangeOverflow))
+  await length.fill('2557')
+  await scroll(length)
+  await shot('schedule-length')
+  await act('预览后台约定').click()
+  await dlg.getByText(/每次核对 7 年/).waitFor()
+  await act('返回修改').click()
+  assert.equal(await length.inputValue(), '2557')
+  await page.keyboard.press('Escape')
+  await dlg.waitFor({ state: 'hidden' })
+  await panel.click()
+  pass('后台样本长度拦截 2558 天，2557 天按七年预览，返回修改保留天数')
+}
 async function verifyStored() {
   for (const name of [stock, board, past]) await title(name).waitFor()
   const row = page.getByRole('row').filter({ has: title(past) })
@@ -273,6 +318,7 @@ async function verifyStored() {
   await page.keyboard.press('Escape')
   await verifyMenu(stock, true, true)
   await act('策略规则').click()
+  assert.match(await dlg.innerText(), /5 分钟/)
   assert.match(await dlg.innerText(), /按已完成日线/)
   assert.match(await dlg.innerText(), /佣金 2.5 基点/)
   pass('进程重启后 3 条策略、名单用途、费用、跨周期规则和回测状态保留')
@@ -286,6 +332,7 @@ try {
     await current()
     await minutes()
     await historical()
+    await scheduleLimits()
   }
   assert.deepEqual(errors, [])
 } catch (e) {

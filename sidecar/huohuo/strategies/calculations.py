@@ -1,5 +1,6 @@
 """回测与持续影子计算；交易日对齐，失败不伪造现金收益。"""
 from datetime import date,timedelta
+from ..market.history_window import earliest_start
 from ..research_entities.toolbox.context import ToolUnavailable
 from .history import collect
 from .legacy import strategies as calc, shadow, backtest_engine, regime
@@ -85,8 +86,8 @@ def _history_start(strategy,docs,today):
     old = docs.get('shadows','meta:'+strategy['id']) or {}
     origin = (strategy.get('backtest') or {}).get('source_validation') or {}
     start = old.get('history_from') or origin.get('from') or (today-timedelta(days=1095)).isoformat()
-    if (today-date.fromisoformat(start)).days > 1095:
-        raise ToolUnavailable('模拟历史超过1095天上限，请重新核对回测和起点')
+    if date.fromisoformat(start) < earliest_start(today):
+        raise ToolUnavailable('模拟历史超过 7 年上限，请重新核对回测和起点')
     return start
 
 
@@ -163,7 +164,8 @@ def _costed_portfolio(frames,costs,*,baseline=False):
     for code,path in paths.items():
         rows+=calc.trades_to_decision_rows(path['trades'],code,'利好')
     summary=backtest_engine.compute_summary(rows,engine_version='strategy-date-aligned-v2');summary['portfolio']=stats
-    return {'summary':summary,'curve':calc._trim_curve(curve,1100),'per_symbol':paths,'fees':sum(p['fees'] for p in paths.values())}
+    # collect 已校验完整窗口；把曲线保留到本地回执，展示摘要时才省略。
+    return {'summary':summary,'curve':curve,'per_symbol':paths,'fees':sum(p['fees'] for p in paths.values())}
 
 
 def backtest(strategy,payload,provider,clock,*,plugin_registry=None,principal=None):
@@ -271,12 +273,12 @@ def _shadow_v2(strategy,docs,provider,today,clock,*,plugin_registry=None,princip
     # 插件版本/内容指纹必须进入轨迹签名：升级插件必然开启新 trajectory_id，绝不拼接旧净值。
     if strategy.get('plugin_ref'):basis['plugin_ref']=strategy['plugin_ref']
     # Freeze the warmup anchor too: a sliding window changes RSI and the historical prefix.
-    # At the existing 1095-day bound fail explicitly; never silently restart or extend it.
+    # At the history bound fail explicitly; never silently restart or extend it.
     same_basis=old and all(old.get('signature',{}).get(k)==v for k,v in basis.items())
     start=old.get('history_from') if same_basis else None
     origin = (strategy.get("backtest") or {}).get("source_validation") or {}
     start=start or origin.get("from") or (today-timedelta(days=365)).isoformat()
-    if (today-date.fromisoformat(start)).days>1095:raise ToolUnavailable('影子历史超过1095天上限，需要明确建立新版本轨迹')
+    if date.fromisoformat(start) < earliest_start(today):raise ToolUnavailable('影子历史超过 7 年上限，需要明确建立新版本轨迹')
     frames={};evidence=[]
     for item in strategy['securities']:
         rows,ev=collect(provider,item,start,today.isoformat(),clock,requires_volume=_requires_volume(strategy))

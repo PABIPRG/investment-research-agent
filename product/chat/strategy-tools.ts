@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { MAX_LOOKBACK_DAYS, STRATEGY_EXECUTION_TIMEOUT_MS } from '../strategy-limits.js'
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 export const strategyToolNames = [
   'read_strategy_records',
@@ -234,7 +235,7 @@ const fields = {
     items: { type: 'string', enum: ['backtest', 'shadow', 'evolve'] },
   },
   retest_days: { type: 'integer', minimum: 1, maximum: 365 },
-  lookback_days: { type: 'integer', minimum: 40, maximum: 1095 },
+  lookback_days: { type: 'integer', minimum: 40, maximum: MAX_LOOKBACK_DAYS },
   event_candidates: { type: 'boolean' },
   archive_recall: { type: 'boolean' },
 }
@@ -548,7 +549,11 @@ export function createStrategyTools(
         const r = await fetch(new URL('/strategies/' + path, base), {
           method: 'POST',
           redirect: 'error',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'X-Huohuo-Strategy-View': 'summary',
+          },
           body: JSON.stringify(body),
           signal: AbortSignal.any([exec.signal, AbortSignal.timeout(timeout)]),
         })
@@ -664,7 +669,7 @@ export function createStrategyTools(
                 request_key: key,
                 ...(grantSources ? { bind_sources: bindSources } : {}),
               },
-              110000,
+              STRATEGY_EXECUTION_TIMEOUT_MS,
             ),
           ),
         )

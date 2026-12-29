@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
-"""BaoStock 适配器（L1）：日线与指数日线，复用既有隔离子进程只读查询通道。
+"""BaoStock 适配器（L1）：A 股日线、分钟线与指数日线。
 
 复权映射：不复权 → adjustflag "3"，前复权 → "2"；指数日线只支持不复权。
-``baostock_daily.fetch_daily`` 要求 lookback 在 20..250，内部自动收紧，
-返回后再按精确 [start_date, end_date] 窗口裁剪。
+近期查询仍限制为 250 根。受管回测根据明确的起止日请求完整窗口。
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import time
 from typing import Any, Callable
 
 from ..contracts import ContractMismatchError, DataRequest, DataResponse, ProviderUnavailableError
 from ...market.baostock_daily import fetch_daily as _default_fetch_daily
+from ...market.history_window import MAX_DAILY_ROWS
 from .common import builtin_meta, estimate_lookback_bars, normalize_ohlcv_records
 
 _ADJUSTMENT_FLAGS = {"none": "3", "qfq": "2"}
 
 
 class BaoStockProvider:
-    """BaoStock：daily_ohlcv（A 股）与 index_daily（指数）。"""
+    """BaoStock：A 股日线、前复权分钟线和指数日线。"""
 
     def __init__(
         self,
@@ -71,9 +71,12 @@ class BaoStockProvider:
         try:
             from ..transport import active, guarded_worker
             if active() and self._fetcher is _default_fetch_daily:
+                if request.strict_window and request.start_date and request.end_date:
+                    days = (date.fromisoformat(request.end_date) - date.fromisoformat(request.start_date)).days + 1
+                    lookback = max(20, min(MAX_DAILY_ROWS, days))
                 rows = guarded_worker("baostock",{"code":symbol,"lookback":lookback,"indices":indices,
                     "adjustment":adjustment,"start_date":request.start_date,"end_date":request.end_date},
-                    timeout=8,limit=200_000)
+                    timeout=8,limit=1_000_000 if lookback > 250 else 200_000)
             else:
                 rows = self._fetcher(symbol, lookback, indices=indices, adjustment=adjustment)
         except Exception as exc:

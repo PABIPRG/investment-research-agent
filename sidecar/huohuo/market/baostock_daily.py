@@ -10,6 +10,7 @@ import threading
 from datetime import datetime, timedelta
 
 from .contracts import CN, bounded_int, number, security_code
+from .history_window import MAX_DAILY_ROWS, earliest_start
 from .process import utf8_process_env
 
 DEADLINE = 6
@@ -38,8 +39,8 @@ def _query(sdk, sym, lookback, start, end, adjustment="2"):
     if result.error_code != '0':
         raise ValueError('Baostock daily query unavailable')
     rows = []
-    # 日历窗口最多 521 天；防止提供方错误地无限翻页。
-    for _ in range(522):
+    # 每个自然日最多一根，另读一次判断是否已正常结束分页。
+    for _ in range((end - start).days + 2):
         if not result.next():
             break
         values = result.get_row_data()
@@ -61,10 +62,11 @@ def read_sdk(sdk, code, lookback, *, indices=False, adjustment="2", start_date=N
     """由隔离子进程调用；公开 SDK 日线价格元/股、成交量股、成交额元、换手率%。"""
     if adjustment not in {'2', '3'}: raise ValueError('unsupported adjustment')
     sym = symbol(code, indices)
-    lookback = bounded_int(lookback, 20, 250, 'lookback')
+    explicit = bool(start_date and end_date)
+    lookback = bounded_int(lookback, 20, MAX_DAILY_ROWS if explicit else 250, 'lookback')
     end = datetime.strptime(end_date,"%Y-%m-%d").date() if end_date else datetime.now(CN).date()
     start = datetime.strptime(start_date,"%Y-%m-%d").date() if start_date else end - timedelta(days=lookback * 2 + 20)
-    if not 0 <= (end-start).days <= 520:
+    if start > end or start < earliest_start(end) or (not explicit and (end-start).days > 520):
         raise ValueError("unsupported Baostock history window")
     logged_in = False
     try:
