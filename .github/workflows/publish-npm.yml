@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: 发布操作
+        description: 发布操作（演练也会按配置调用模型，可能产生费用）
         type: choice
         required: true
         default: 仅演练（不发布）
@@ -37,10 +37,11 @@ jobs:
   plan:
     name: 核对操作、版本和发布条件
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       build: ${{ steps.plan.outputs.build }}
@@ -50,6 +51,9 @@ jobs:
       promote: ${{ steps.plan.outputs.promote }}
       previousLatest: ${{ steps.plan.outputs.previousLatest }}
       previousTarget: ${{ steps.plan.outputs.previousTarget }}
+      evidence: ${{ steps.facts.outputs.evidence }}
+      draft: ${{ steps.model.outputs.draft }}
+      modelStatus: ${{ steps.model.outputs.status || (steps.model.outcome == 'failure' && 'unknown') || steps.facts.outputs.status || 'facts-unavailable' }}
     steps:
       - name: 只允许从 main 手动运行
         run: |
@@ -76,6 +80,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_OPERATION: ${{ inputs.operation }}
         run: node scripts/release-plan.mjs
+      - name: 核对演练的上一版和公开变更
+        id: facts
+        if: steps.plan.outputs.mode == 'dry'
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MODE: dry
+          RELEASE_SOURCE: ${{ github.sha }}
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          RELEASE_AI_ENABLED: ${{ vars.RELEASE_AI_ENABLED }}
+        run: node scripts/create-github-release.mjs facts
+      - &model
+        name: 按配置生成双语发布摘要（只读）
+        id: model
+        if: steps.facts.outcome == 'success' && steps.facts.outputs.status == 'ready'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          RELEASE_AI_ENABLED: ${{ vars.RELEASE_AI_ENABLED }}
+          RELEASE_AI_ENDPOINT: ${{ vars.RELEASE_AI_ENDPOINT }}
+          RELEASE_AI_MODEL: ${{ vars.RELEASE_AI_MODEL }}
+          RELEASE_AI_KEY: ${{ secrets.RELEASE_AI_KEY }}
+        run: node scripts/release-notes.mjs
 
   build:
     name: 构建并校验发布包
@@ -133,8 +162,12 @@ jobs:
           printf 'filename=%s\nsha256=%s\n' "$filename" "$sha256" >> "$GITHUB_OUTPUT"
           printf '### 发布包构建\n\n- 源码提交 %s\n- 安装包 %s\n- SHA-256 %s\n' \
             "$GITHUB_SHA" "$filename" "$sha256" >> "$GITHUB_STEP_SUMMARY"
-      - name: 生成离线演练样稿（不调用模型）
+      - name: 核对摘要并生成演练样稿
         if: needs.plan.outputs.mode == 'dry'
+        env:
+          RELEASE_EVIDENCE: ${{ needs.plan.outputs.evidence }}
+          RELEASE_DRAFT: ${{ needs.plan.outputs.draft }}
+          RELEASE_MODEL_STATUS: ${{ needs.plan.outputs.modelStatus }}
         run: node scripts/rehearse-release.mjs artifacts/npm-release/package-report.json "$RUNNER_TEMP/npm-release/preview"
       - name: 保存安装包、校验文件和演练结果
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -300,6 +333,7 @@ jobs:
       pull-requests: read
     outputs:
       draft: ${{ steps.model.outputs.draft }}
+      evidence: ${{ steps.facts.outputs.evidence }}
     steps:
       - *checkout
       - *node
@@ -319,19 +353,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_MODE: formal
           RELEASE_SOURCE: ${{ needs.verify-package.outputs.source }}
-        run: node scripts/create-github-release.mjs facts
-      - name: 可选的双语摘要（无发布权限）
-        id: model
-        if: steps.facts.outcome == 'success' && steps.facts.outputs.ready == 'true'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
           RELEASE_AI_ENABLED: ${{ vars.RELEASE_AI_ENABLED }}
-          RELEASE_AI_ENDPOINT: ${{ vars.RELEASE_AI_ENDPOINT }}
-          RELEASE_AI_MODEL: ${{ vars.RELEASE_AI_MODEL }}
-          RELEASE_AI_KEY: ${{ secrets.RELEASE_AI_KEY }}
-        run: node scripts/release-notes.mjs
+        run: node scripts/create-github-release.mjs facts
+      - *model
 
   github-release:
     name: 发布 GitHub Release 和原始安装包
@@ -356,6 +381,7 @@ jobs:
           ORIGINAL_RUN: ${{ needs.verify-package.outputs.originalRun }}
           EXPECTED_SHA256: ${{ needs.verify-package.outputs.sha256 }}
           RELEASE_DRAFT: ${{ needs.verify.outputs.draft }}
+          RELEASE_EVIDENCE: ${{ needs.verify.outputs.evidence }}
         run: node scripts/create-github-release.mjs
 
   readme:

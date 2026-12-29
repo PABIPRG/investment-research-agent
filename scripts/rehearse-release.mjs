@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, appendFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
-import { releaseBody, checkArtifact } from './create-github-release.mjs'
-import { collectFacts, renderChanges } from './release-notes.mjs'
+import { releaseBody, checkArtifact, reviewedChanges } from './create-github-release.mjs'
+import { collectFacts } from './release-notes.mjs'
 import { readmePaths, updateReadmes } from './release-readme.mjs'
 import { packageName, validateVersion } from './release-plan.mjs'
 import { createHash } from 'node:crypto'
@@ -12,13 +12,113 @@ import { createHash } from 'node:crypto'
 const exec = promisify(execFile)
 const run = async (bin, args) => (await exec(bin, args, { maxBuffer: 20 * 1024 * 1024 })).stdout
 
-// Purely local. The previous tag is an estimate until the live workflow can
-// check GitHub's published release list and npm's public tarball.
+const requestStatus = {
+  generated: '模型已返回文案，本次复核未采用',
+  empty: '模型未返回可用文案',
+  failed: '请求失败或回复未通过检查',
+  disabled: '摘要功能已关闭',
+  'not-public': '仓库非公开',
+  'no-base': '找不到上一版',
+  'no-eligible-pr': '没有通过筛选的公开 PR',
+  'not-configured': '模型配置不可用',
+  'facts-unavailable': '未能读取发布记录',
+  offline: '本地离线演练',
+  unknown: '未取得调用结果',
+}
+
+// This renderer never needs a credential. In Actions, the read-only job provides
+// the public release base and the validated draft. Local runs stay offline.
+export async function rehearsedNotes({
+  version,
+  repository,
+  source,
+  run,
+  manual,
+  evidence,
+  serialized,
+  modelStatus = 'offline',
+}) {
+  let base
+  if (evidence) {
+    try {
+      const proof = JSON.parse(evidence)
+      if (
+        proof.source === source &&
+        (proof.previous === null || typeof proof.previous === 'string')
+      )
+        base = proof.previous
+    } catch {
+      /* Fall back to local tags without accepting the draft. */
+    }
+  }
+  const tags =
+    base === undefined
+      ? (await run('git', ['tag', '--list', 'huohuo-dsh-v*'])).trim().split('\n')
+      : base
+        ? [base]
+        : []
+  const releases = tags.map((tag_name) => ({ tag_name, draft: false, prerelease: false }))
+  const facts = await collectFacts({ source, version, releases, run, localManual: manual })
+  if (!Object.hasOwn(requestStatus, modelStatus)) modelStatus = 'unknown'
+  const modelCalled =
+    modelStatus === 'unknown' ? null : ['generated', 'failed', 'empty'].includes(modelStatus)
+  return {
+    ...reviewedChanges(
+      repository,
+      facts,
+      modelStatus === 'generated' ? serialized : null,
+      evidence,
+    ),
+    facts,
+    baseSource: base === undefined ? 'local-tags' : 'github',
+    modelCalled,
+    modelStatus,
+  }
+}
+
+export function rehearsalSummary(result, { changes, highlight }) {
+  const {
+    coverage,
+    entries,
+    modelUsed,
+    baseSource,
+    previousTagEstimate,
+    modelStatus,
+    readmePreview,
+  } = result
+  const list = (prs) => prs.map((n) => '#' + n).join('、')
+  const base = previousTagEstimate?.replace(/^huohuo-dsh-v/, '')
+  const source = baseSource === 'github' ? 'GitHub 发布记录' : '本地标签估算'
+  return [
+    '## 演练结果',
+    '',
+    base
+      ? `从 ${base} 到本次构建，共合入 ${entries} 项改动（${source}）。`
+      : '未找到可供对比的上一版。',
+    '本次未发布。完整样稿在演练附件的 `preview/` 目录里。',
+    '',
+    modelUsed ? '- 已采用模型摘要。' : '- ' + requestStatus[modelStatus] + '。',
+    ...(coverage.manual.length ? ['- ' + list(coverage.manual) + ' 保留手写文案。'] : []),
+    ...(coverage.model.length ? ['- ' + list(coverage.model) + ' 的正文由模型生成。'] : []),
+    ...(coverage.fallback.length ? ['- ' + list(coverage.fallback) + ' 已按合入记录补齐。'] : []),
+    '',
+    ...(readmePreview && highlight ? ['### 首页预览', '', highlight.zh, '', highlight.en, ''] : []),
+    '## Release 正文预览',
+    '',
+    changes.split('<details>')[0].trim(),
+    '',
+  ].join('\n')
+}
+
 export async function rehearse({
   reportPath,
   output,
   repository = 'PABIPRG/investment-research-agent',
   asOf = new Date().toISOString(),
+  evidence,
+  serialized,
+  modelStatus,
+  summaryPath,
 }) {
   if (!output || !reportPath) throw Error('请提供本次打包报告和演练输出目录。')
   const { name, version, tarball, sha256 } = JSON.parse(await readFile(reportPath, 'utf8'))
@@ -43,18 +143,17 @@ export async function rehearse({
     sums: sha256 + '  ' + basename(tarball),
   })
   const source = (await run('git', ['rev-parse', 'HEAD'])).trim()
-  const releases = (await run('git', ['tag', '--list', 'huohuo-dsh-v*']))
-    .trim()
-    .split('\n')
-    .map((tag_name) => ({ tag_name, draft: false, prerelease: false }))
-  const facts = await collectFacts({
+  const notes = await rehearsedNotes({
     source,
     version,
-    releases,
+    repository,
     run,
-    localManual: await readFile('docs/releases/current.md', 'utf8'),
+    evidence,
+    serialized,
+    modelStatus,
+    manual: await readFile('docs/releases/current.md', 'utf8'),
   })
-  const { changes, highlight } = renderChanges(repository, facts, null)
+  const { facts, changes, highlight, coverage, modelCalled, modelUsed, baseSource } = notes
   const body = releaseBody({
     version,
     ...artifact,
@@ -77,14 +176,19 @@ export async function rehearse({
     version,
     source,
     previousTagEstimate: facts.previous,
+    baseSource,
     entries: facts.history.length,
     ...artifact,
     readmePreview: !preview,
     asOf,
     published: false,
-    modelCalled: false,
+    modelCalled,
+    modelUsed,
+    modelStatus: notes.modelStatus,
+    coverage,
   }
   await write('release-preview.json', JSON.stringify(result, null, 2) + '\n')
+  if (summaryPath) await appendFile(summaryPath, rehearsalSummary(result, notes))
   return result
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -93,6 +197,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       reportPath: process.argv[2],
       output: process.argv[3],
       repository: process.env.GITHUB_REPOSITORY,
+      evidence: process.env.RELEASE_EVIDENCE,
+      serialized: process.env.RELEASE_DRAFT,
+      modelStatus: process.env.RELEASE_MODEL_STATUS,
+      summaryPath: process.env.GITHUB_STEP_SUMMARY,
     }),
   )
 }
