@@ -29,6 +29,9 @@ const descriptions = {
   duplicate_ref: '重复引用了同一条 PR',
   number_mismatch: '中英文数字不一致',
   number_source: '数字在引用的 PR 中没有依据',
+  guide: '发布文案参考资料未通过检查',
+  terminology: '固定术语的英文译法不符，请按术语表保留市场名称和复权方向',
+  example: '照搬了往期范例，请根据本版 PR 重新表述',
 }
 
 // https://docs.bigmodel.cn/cn/api/api-code — 429 also covers permanent account errors.

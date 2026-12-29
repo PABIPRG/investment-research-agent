@@ -255,7 +255,9 @@ async function prepareSummary(env, run) {
   const facts = await collectFacts({source,version,releases,run})
   const disabled = env.RELEASE_AI_ENABLED !== 'true' ? 'disabled'
     : env.REPOSITORY_VISIBILITY !== 'public' ? 'not-public'
-    : !facts.previous ? 'no-base' : null
+    : !facts.previous ? 'no-base' : facts.guide?.invalid ? 'invalid-guide' : null
+  if (disabled === 'invalid-guide')
+    console.warn('::warning title=已跳过模型摘要::请检查发布文案的产品背景、术语表和写作范例。')
   const verified = disabled ? {source,previous:facts.previous,history:[]} :
     await publicFacts(facts, repository, async number => JSON.parse(await run('gh', [
       'api',`repos/${repository}/pulls/${number}`,'--jq',

@@ -184,7 +184,9 @@ test('only filtered public titles leave the process, the response has to cite th
     assert.equal(opts.redirect, 'error')
     assert.equal(opts.headers.Authorization, 'Bearer ' + config.key)
     const body = JSON.parse(opts.body)
-    assert.deepEqual(JSON.parse(body.messages[1].content), [{ id: 'P97', title: change.title }])
+    assert.deepEqual(JSON.parse(body.messages[1].content), {
+      changes: [{ id: 'P97', title: change.title }],
+    })
     assert.doesNotMatch(
       opts.body,
       /private|example.org|internal.invalid|test-value|并行执行持续集成|owner\/repo/,
@@ -441,7 +443,7 @@ test('only short user-facing extracts and known feature labels accompany checked
   }
   let payload
   const draft = await draftNotes(verified, config, async (_, opts) => {
-    payload = JSON.parse(JSON.parse(opts.body).messages[1].content)
+    payload = JSON.parse(JSON.parse(opts.body).messages[1].content).changes
     return respond(data)
   })
   assert.deepEqual(payload[0], {

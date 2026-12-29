@@ -22,6 +22,7 @@ const requestStatus = {
   'no-base': '找不到上一版',
   'no-eligible-pr': '没有通过筛选的公开 PR',
   'not-configured': '模型配置不可用',
+  'invalid-guide': '产品背景、术语表或写作范例未通过检查',
   'facts-unavailable': '未能读取发布记录',
   offline: '本地离线演练',
   unknown: '未取得调用结果',
@@ -85,9 +86,15 @@ export async function rehearsedNotes({
 function warning({ modelStatus, modelUsed, modelReviewIssue }) {
   if (
     modelUsed ||
-    !['generated', 'failed', 'empty', 'not-configured', 'unknown', 'facts-unavailable'].includes(
-      modelStatus,
-    )
+    ![
+      'generated',
+      'failed',
+      'empty',
+      'not-configured',
+      'invalid-guide',
+      'unknown',
+      'facts-unavailable',
+    ].includes(modelStatus)
   )
     return null
   return (
