@@ -38,7 +38,7 @@ jobs:
           python -m pip install -r sidecar/locks/requirements.linux-x64.lock
       - name: 检查、构建并打包
         run: |
-          npm run check
+          npm run check:source
           npm run build
           npm run plugin:pack
       - name: 发现并运行前端、宿主、独立端口与重复启动、安装和发行回归
