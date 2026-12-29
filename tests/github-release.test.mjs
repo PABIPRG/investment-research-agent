@@ -19,7 +19,9 @@ test('release attachment must be the same exact version and bytes as npm and the
   assert.throws(() => checkArtifact({ ...artifact(), metadata: {...metadata, dist:{integrity:'sha512-other'}} }), /npm 原包摘要/)
   assert.throws(() => checkArtifact({ ...artifact(), manifest: {...manifest, version:'0.1.0-preview.1'} }), /身份/)
   assert.throws(() => checkArtifact({ ...artifact(), sums:`${sha256}  ../../package.tgz\n` }), /SHA256SUMS/)
-  for (const bad of ['0.1.0', '0.1.0-preview.01', '$(command)', '../version']) assert.throws(() => validateVersion(bad))
+  assert.throws(() => checkArtifact({ ...artifact(), sums:artifact().sums.replace(version,'0.1.0') }), /文件名/)
+  validateVersion('0.1.0')
+  for (const bad of ['0.01.0', '0.1.0-preview.01', '$(command)', '../version']) assert.throws(() => validateVersion(bad))
 })
 test('source comes from the original main publishing run, never the later promotion commit or a fork', () => {
   const run = {event:'workflow_dispatch',head_branch:'main',path:'.github/workflows/publish-npm.yml',head_sha:source,
@@ -54,6 +56,12 @@ test('publish only after draft and verified assets; repeat does not overwrite pu
   assert.deepEqual(f.calls.map(x=>x[0]),['draft','assets','publish','assets','latest'])
 })
 const httpError = status => Object.assign(new Error(`request failed (HTTP ${status})`), {stderr:`gh: request failed (HTTP ${status})`})
+test('a change of default version during asset upload stops a stale publication', async () => {
+  const f = fixture()
+  f.io.beforePublish = async () => { throw Error('latest changed') }
+  await assert.rejects(ensureRelease(options, f.io), /latest changed/)
+  assert.deepEqual(f.calls.map(x => x[0]), ['draft', 'assets'])
+})
 test('new draft uses its returned ID even when the release list never shows it', async () => {
   const f=fixture();let lists=0
   f.io.findRelease=async()=>{lists++;return undefined}
@@ -300,12 +308,37 @@ test('only artifacts advertising migration explain the old Web switch and pin th
   assert.ok(!body({}).includes(command))
   assert.ok(body({huohuo:{profileMigration:1}}).includes(command))
 })
-test('workflow gates GitHub Release after latest promotion and final npm verification, with scoped permissions', async () => {
+test('formal release and local rehearsal use different claims and pin commands to the actual manifest', () => {
+  const input={version:'0.1.0',source,filename,repository,sha256,runId:42,manifest:{...manifest,version:'0.1.0',bin:{'huohuo-dsh':'setup.js'}}}
+  const published=releaseBody(input), dry=releaseBody({...input,dryRun:true})
+  assert.match(published,/默认安装版/)
+  assert.doesNotMatch(published,/保留 preview/)
+  assert.match(dry,/发布演练/)
+  assert.doesNotMatch(dry,/已设为默认|已核对 npm 精确版本/)
+  assert.match(published,/huohuo-dsh@0\.1\.0 setup/)
+})
+test('manual release keeps a read-only default and isolates model, npm and README permissions', async () => {
   const yaml=await readFile(new URL('../.github/workflows/publish-npm.yml',import.meta.url),'utf8')
-  const job=yaml.split('\n  github-release:')[1]
-  assert.ok(job)
-  for(const value of ['inputs.promote_latest', "needs.promote.result == 'success'", "needs.verify.result == 'success'", 'contents: write', 'actions: read', 'fetch-depth: 0', 'node scripts/create-github-release.mjs']) assert.ok(job.includes(value),value)
+  const { operations } = await import('../scripts/release-plan.mjs')
+  const jobs = Object.fromEntries([...yaml.matchAll(/^  ([a-z-]+):\n(    name:[\s\S]*?)(?=^  [a-z-]+:|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]))
+  assert.match(yaml,/type: choice/)
+  assert.ok(yaml.includes('default: '+operations.dry))
+  for(const name of Object.values(operations)) assert.ok(yaml.includes('- '+name))
+  assert.doesNotMatch(yaml,/type: boolean|inputs\.(?:promote_latest|sync_next|publish)\b/)
   assert.equal((yaml.match(/group: huohuo-npm-preview/g)||[]).length,1)
-  assert.ok(!job.includes('id-token: write'))
   assert.ok(yaml.indexOf('concurrency:') < yaml.indexOf('jobs:'))
+  assert.match(jobs.build,/rehearse-release.mjs/)
+  assert.match(jobs.publish,/outputs.publish == 'true'/)
+  assert.match(jobs['verify-package'],/check-source/)
+  assert.match(jobs.promote,/verify-package/)
+  assert.match(jobs.verify,/needs.promote.result == 'success'/)
+  assert.match(jobs['github-release'],/needs.verify.result == 'success'/)
+  assert.match(jobs['github-release'],/outputs.formal == 'true'/)
+  assert.match(jobs.readme,/needs.github-release.result == 'success'/)
+  const withValue=text=>Object.keys(jobs).filter(k=>jobs[k].includes(text))
+  assert.deepEqual(withValue('id-token: write'),['publish','promote'])
+  assert.deepEqual(withValue('contents: write'),['github-release','readme'])
+  assert.deepEqual(withValue('pull-requests: write'),['readme'])
+  assert.deepEqual(withValue('secrets.RELEASE_AI_KEY'),['verify'])
+  assert.equal((yaml.match(/id-token: write/g)||[]).length,2)
 })

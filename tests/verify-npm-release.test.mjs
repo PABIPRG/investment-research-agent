@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { waitForNpmRelease, releaseTags } from '../scripts/verify-npm-release.mjs'
+import { waitForNpmRelease, checkDownload, selectedTags } from '../scripts/verify-npm-release.mjs'
 
 const version = '0.1.0-preview.18'
 const integrity = 'sha512-example'
 const ready = () => ({ status: 200, data: {
-  versions: { [version]: { version, dist: { integrity } } },
+  name: '@pab-iprg/huohuo-dsh', versions: { [version]: { name: '@pab-iprg/huohuo-dsh', version, dist: { integrity } } },
   'dist-tags': { preview: version, latest: version, next: version },
 } })
 function fixture(responses) {
@@ -63,11 +63,30 @@ test('tag-only verification still requires a published version with an integrity
   await waitForNpmRelease({ ...f.options, integrity: '' })
   assert.equal(f.calls(), 2)
 })
-test('verify only the selected tags, retaining latest when syncing next alone', () => {
-  assert.deepEqual(releaseTags(false, false), ['preview'])
-  assert.deepEqual(releaseTags(true, false), ['preview', 'latest'])
-  assert.deepEqual(releaseTags(false, true), ['preview', 'latest', 'next'])
-  assert.deepEqual(releaseTags(true, true), ['preview', 'latest', 'next'])
+test('stable checks ignore preview, promotion checks both next and latest, resume can check latest only', async () => {
+  assert.deepEqual(selectedTags('preview'),['preview'])
+  assert.deepEqual(selectedTags('next'),['next'])
+  assert.deepEqual(selectedTags('latest'),['latest'])
+  assert.deepEqual(selectedTags('latest,next'),['latest','next'])
+  for (const bad of ['','other','latest,preview','latest,next,preview',undefined]) assert.throws(()=>selectedTags(bad))
+  const stable = ready()
+  stable.data['dist-tags'].latest = '0.1.0'
+  stable.data.versions['0.1.0'] = {...stable.data.versions[version], version:'0.1.0'}
+  const options = {...fixture([stable]).options, version:'0.1.0', tags:['latest']}
+  assert.equal((await waitForNpmRelease(options)).version,'0.1.0')
+  stable.data.versions['0.1.0'].name = 'other'
+  await assert.rejects(waitForNpmRelease(options),/包名/)
+})
+test('public download must match the immutable registry tarball and the original build digest', async () => {
+  const { createHash } = await import('node:crypto')
+  const bytes = Buffer.from('original package')
+  const integrity = 'sha512-'+createHash('sha512').update(bytes).digest('base64')
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const tarball = 'https://registry.npmjs.org/@pab-iprg/huohuo-dsh/-/huohuo-dsh-0.1.0.tgz'
+  const metadata = {dist:{tarball,integrity}}
+  assert.equal(await checkDownload(metadata,async () => new Response(bytes)), sha256)
+  await assert.rejects(checkDownload(metadata,async () => new Response('changed')),/摘要/)
+  await assert.rejects(checkDownload({...metadata,dist:{tarball:'https://example.com/a'}},async()=>assert.fail()),/地址/)
 })
 test('the default verification window accepts availability delayed beyond five minutes', async () => {
   const f = fixture([ready()])
