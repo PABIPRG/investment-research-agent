@@ -14,6 +14,15 @@ export interface Reminder {
   signal_id?: string
   preview_token?: string
   persistent?: boolean
+  emphasis?: {
+    level: 'risk' | 'opportunity' | 'clue'
+    reason: 'stop_loss' | 'take_profit' | 'low_buy' | 't_watch' | 'price_condition'
+    value: number
+    line: number
+    source_at: number
+    expires_at: number
+    focus: boolean
+  }
 }
 export function interactionMatches(row: Reminder, sessionId: string, callId: string) {
   return row.kind === 'attention' && row.session_id === sessionId && row.interaction_id === callId

@@ -354,7 +354,7 @@ class Notifications:
             if self.store.repositories.notifications.responded(principal, ident):continue
             if not visible_notification(self.store,row):
                 continue
-            message=decision_message(self.store,row['decision_id'])
+            message=decision_message(self.store,row['decision_id'],app_context=(self.core,row,now))
             persistent=bool(self.store.repositories.notifications.prompt(row['decision_id'], principal))
             items.append({'id':ident,'kind':'mandate','persistent':persistent,**message,'mandate_id':row['mandate_id'],'decision_id':row['decision_id'],'created_at':row['updated_at']})
         if active:

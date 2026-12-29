@@ -5,6 +5,8 @@ from ..market.contracts import UNITS
 from ..market.brief_basis import validate_brief_basis
 from ..index_quotes import is_index
 
+QUOTE_CONTACT_SECONDS = 180
+
 
 def fresh_for_contact(document, scope, now, calendar=None):
     raw, data = document.get('raw', {}), document.get('values', {})
@@ -30,7 +32,7 @@ def fresh_for_contact(document, scope, now, calendar=None):
         from .market_sources import market_input, quote_price_usable
         raw = market_input(document)
         rows = data.get('items', [])
-        if not quote_price_usable(raw, scope) or data != raw.get('data') or not age(rows[0].get('as_of'),180):
+        if not quote_price_usable(raw, scope) or data != raw.get('data') or not age(rows[0].get('as_of'), QUOTE_CONTACT_SECONDS):
             return False
         if is_index(scope):
             from .source_adapters import quote_session_date

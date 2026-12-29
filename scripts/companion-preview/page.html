@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>火火 · 动作状态图</title>
+    <style>
+      {{style}}
+    </style>
+  </head>
+  <body>
+    <main id="preview">
+      <section class="layer" id="stage" aria-label="火火实时动作">
+        <header>
+          <span class="live" id="status">正在加载火火</span>
+          <div class="sizes" role="group" aria-label="形象尺寸">
+            <button data-size="old" aria-pressed="false">原尺寸</button>
+            <button data-size="now" aria-pressed="true">新尺寸</button>
+            <button data-size="detail" aria-pressed="false">放大看</button>
+          </div>
+        </header>
+        <div class="scene">
+          <button
+            class="actor"
+            type="button"
+            id="turn"
+            aria-label="让火火转一圈"
+            title="点火火转一圈"
+          >
+            <span id="figure">
+              <img src="data:image/png;base64,{{poster}}" alt="" id="poster" />
+              <canvas id="model" width="240" height="280" aria-hidden="true"></canvas>
+            </span>
+          </button>
+          <div class="script">
+            <div id="copy" aria-live="polite" aria-atomic="true">
+              <div id="research">
+                <h1 id="pose">转笔想问题</h1>
+                <p id="line">我先想想，从哪几份资料查起。</p>
+              </div>
+              <div class="card graded" id="notice" hidden>
+                <div class="priority">
+                  <strong id="level"></strong><span id="pace"></span>
+                  <button aria-label="收起提醒，回到之前的状态" title="收起提醒" id="close">
+                    {{icon:x}}
+                  </button>
+                </div>
+                <h2 id="message"></h2>
+                <div class="facts" id="facts">
+                  <div>触发价<strong id="price"></strong></div>
+                  <div>止损线<strong>9.40 元</strong></div>
+                </div>
+                <p id="detail"></p>
+              </div>
+            </div>
+            <div class="beat" id="beat">
+              <svg viewBox="0 0 168 42" preserveAspectRatio="none" aria-hidden="true">
+                <path class="base" d="M0,30 H168"></path>
+                <path id="wave"></path>
+                <circle id="dot" cx="0" cy="30" r="3.5"></circle>
+              </svg>
+              <span id="peak"></span>
+            </div>
+          </div>
+        </div>
+        <footer>
+          <div class="buttons">
+            <button id="pause">
+              <span id="playing">{{icon:pause}}暂停</span
+              ><span id="paused" hidden>{{icon:play}}播放</span>
+            </button>
+            <button id="replay">{{icon:rotate-ccw}}<span id="again">重播</span></button>
+          </div>
+          <span id="scale"></span>
+        </footer>
+        <p id="fallback" hidden>3D 暂不可用，当前显示静态形象。请用支持 WebGL 2 的浏览器打开。</p>
+        <noscript>请启用 JavaScript 查看动作。</noscript>
+      </section>
+      <section class="group" aria-labelledby="study-title">
+        <header>
+          <h2 id="study-title">研究对话</h2>
+          <button id="tour" class="route">
+            <span>{{icon:play}}连播研究</span><span hidden>{{icon:square}}停止连播</span>
+          </button>
+        </header>
+        <div class="nodes study" id="study"><svg aria-hidden="true"></svg></div>
+      </section>
+      <section class="group" aria-labelledby="alert-title">
+        <header>
+          <h2 id="alert-title">分级提醒</h2>
+          <button id="compare" class="route">
+            <span>{{icon:play}}对比提醒</span><span hidden>{{icon:square}}停止对比</span>
+          </button>
+        </header>
+        <div class="nodes alerts" id="alerts"><svg aria-hidden="true"></svg></div>
+      </section>
+      <div class="note">
+        <span>模拟场景，不发送通知</span><span id="trail" aria-live="polite"></span>
+      </div>
+    </main>
+    <script id="asset" type="application/octet-stream">
+      {{model}}
+    </script>
+    <script>
+      {{script}}
+    </script>
+    <!-- {{licenses}} -->
+  </body>
+</html>

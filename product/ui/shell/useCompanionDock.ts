@@ -68,6 +68,8 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
       const body = el.querySelector<HTMLElement>('[data-huohuo-chat-body]')
       if (!body || view !== 'chat') return
       const bodyRect = body.getBoundingClientRect()
+      // An absolute dock starts inside the left gutter reserved for scrolling.
+      const bodyLeft = bodyRect.left + body.clientLeft
       const arrival = el.querySelector<HTMLElement>('[data-huohuo-arrival]')
       if (history.waiting && (blank || !openState || openState === 'loading')) {
         el.dataset.companionPositioned = 'true'
@@ -105,7 +107,7 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
         const rect = marker.getBoundingClientRect()
         const height = rect.height
         const top = rect.top - bodyRect.top + body.scrollTop
-        const left = rect.left - bodyRect.left
+        const left = rect.left - bodyLeft
         set(body, '--hh-arrival-left', left)
         set(body, '--hh-greet-start', body.clientWidth / 2 - left - rect.width / 2)
         set(body, '--hh-arrival-top', top)
@@ -116,11 +118,7 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
           const origin = welcomeTransition()
           if (dock && origin) {
             const width = dock.offsetWidth
-            set(
-              body,
-              '--hh-return-x',
-              origin.x + origin.width / 2 - bodyRect.left - left - width / 2,
-            )
+            set(body, '--hh-return-x', origin.x + origin.width / 2 - bodyLeft - left - width / 2)
             set(
               body,
               '--hh-return-y',
@@ -177,28 +175,30 @@ export function useCompanionDock(root: RefObject<HTMLDivElement>, state: DockSta
       const sizing = getComputedStyle(el)
       const width = parseFloat(sizing.getPropertyValue('--hh-dock-width'))
       const height = parseFloat(sizing.getPropertyValue('--hh-dock-height'))
+      const composerTop =
+        pending || !composer ? undefined : composer.getBoundingClientRect().top - bodyRect.top
       const point = question
         ? {
-            left: Math.max(4, rect.left - bodyRect.left - width * 0.15),
+            left: Math.max(4, rect.left - bodyLeft - width * 0.15),
             top: Math.max(8, rect.top - bodyRect.top - height * 0.7),
           }
         : dockPoint({
-            x: rect.left - bodyRect.left,
+            x: rect.left - bodyLeft,
             y: (anchor?.kind === 'user' && !question ? rect.bottom + 12 : rect.top) - bodyRect.top,
             bodyWidth: body.clientWidth,
             bodyHeight: body.clientHeight,
             width,
             height,
-            composerTop:
-              pending || !composer
-                ? undefined
-                : composer.getBoundingClientRect().top - bodyRect.top,
+            composerTop,
           })
       followReply(anchor?.turn, !pending && !history.active)
       set(body, '--hh-dock-left', point.left)
       set(body, '--hh-dock-top', point.top)
       el.dataset.companionTarget = question ? 'question' : anchor?.key
-      el.dataset.companionPositioned = 'true'
+      // A tall draft with the keyboard up may leave no room above the input.
+      el.dataset.companionPositioned = String(
+        composerTop === undefined || point.top + height <= composerTop,
+      )
       const model = el.querySelector<HTMLElement>('[data-companion-model]')?.dataset.companionModel
       history.move(question ? 'question' : 'response', model)
     }

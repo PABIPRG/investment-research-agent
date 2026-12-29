@@ -1,4 +1,5 @@
 """出处 UI 回放：真实来源范围、证据持久化，固定合成资料，零外部请求。"""
+import os
 import runpy
 import time
 from pathlib import Path
@@ -38,6 +39,13 @@ class EvidenceService(api.Service):
         if config.get('provider') != 'huohuo-test' or config.get('host') != '127.0.0.1':
             raise ValueError('出处回放仅用于本地合成实例')
         super().__init__(config)
+        if os.environ.get('HUOHUO_MOTION_UAT') == '1':
+            # Keep real DSH calls in progress without any upstream requests or invented facts.
+            def study(principal, session, call_id, tool_id, arguments):
+                assert tool_id in ('financials_lookup', 'announcement_search', 'research_batch')
+                time.sleep(3)
+                return {'status': 'unavailable', 'error': '动作合成验收，无真实市场数据。'}
+            self.research_tools.run = study
         # 在本次临时实例里为合成读取器设置会话用途，使用正式网关登记来源。
         registry = self.data_plane_registry
         registry.register(AkShareProvider(caller=synthetic_read))

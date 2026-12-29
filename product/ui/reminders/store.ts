@@ -2,6 +2,7 @@ import { productFetch } from '../transport.js'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { observeInteraction } from './interaction.js'
 import { acknowledge, ingest, interactionMatches, type Feed, type ReminderState } from './model.js'
+import { emphasisFor, newFocus, reminderHead } from './emphasis.js'
 const listeners = new Set<() => void>()
 let state: ReminderState = { scope: '', seen: [], pending: [] }
 let owned = false,
@@ -10,6 +11,9 @@ let owned = false,
 let release: (() => void) | undefined,
   claiming = false,
   lastFeed: Feed | undefined
+let resuming = true
+let focusCandidate: string | undefined
+let expiryTimer: ReturnType<typeof setTimeout> | undefined
 let snapshot = { ...state, owned }
 // Suppress only the closed card while a pre-answer feed can still be in flight.
 // The server remains authoritative. A discarded reply can make a card answerable again.
@@ -31,6 +35,11 @@ function emit() {
     (row) => !closed.some(({ sessionId, callId }) => interactionMatches(row, sessionId, callId)),
   )
   snapshot = { ...state, pending, owned }
+  clearTimeout(expiryTimer)
+  const now = Date.now() / 1000
+  const cue = owned && emphasisFor(reminderHead(pending, now), now)
+  if (cue && listeners.size)
+    expiryTimer = setTimeout(emit, Math.min(2147483647, Math.ceil((cue.expires_at - now) * 1000)))
   for (const fn of listeners) fn()
 }
 function cached(scope: string): { seen: string[]; pending: string[] } {
@@ -52,6 +61,7 @@ function persist() {
   } catch {}
 }
 function relinquish() {
+  focusCandidate = undefined
   release?.()
   release = undefined
   owned = false
@@ -102,6 +112,7 @@ async function claim() {
 export async function refreshReminders() {
   if (busy || document.hidden) return
   busy = true
+  let synchronized = false
   try {
     const response = await productFetch('api/huohuo/app-notifications', {
       cache: 'no-store',
@@ -117,6 +128,7 @@ export async function refreshReminders() {
     if (!response.ok) return
     const feed: Feed = await response.json()
     if (!/^[a-f0-9]{32}$/.test(feed.scope) || !Array.isArray(feed.items)) return
+    focusCandidate = newFocus(state, feed, resuming || document.hidden, Date.now() / 1000)
     if (state.scope !== feed.scope) {
       if (state.scope) closed = []
       relinquish()
@@ -132,12 +144,15 @@ export async function refreshReminders() {
       state = ingest(state, feed, true, saved.pending)
     } else state = ingest(state, feed)
     lastFeed = feed
+    synchronized = true
     persist()
     emit()
     void claim()
   } catch {
     /* Keep a pending prompt on a temporary outage; never invent or resend one. */
   } finally {
+    resuming = !synchronized || document.hidden
+    if (resuming) focusCandidate = undefined
     busy = false
   }
 }
@@ -172,8 +187,10 @@ function sync(event: StorageEvent) {
   void claim()
 }
 function visibility() {
-  if (document.hidden) relinquish()
-  else {
+  if (document.hidden) {
+    resuming = true
+    relinquish()
+  } else {
     void refreshReminders()
     void claim()
   }
@@ -203,6 +220,7 @@ function subscribe(fn: () => void) {
   return () => {
     listeners.delete(fn)
     if (!listeners.size) {
+      resuming = true
       clearInterval(timer)
       relinquish()
       window.removeEventListener('storage', sync)
@@ -218,6 +236,18 @@ export function useInteractionEnd(pending: unknown) {
 }
 export function useReminders() {
   return useSyncExternalStore(subscribe, () => snapshot)
+}
+
+/** Spend the one live opportunity even if the user is busy. Never replay after a modal. */
+export function consumeFocus(id: string) {
+  if (!owned || id !== focusCandidate) return false
+  focusCandidate = undefined
+  // With no exclusive lock or no durable storage, stay with the ordinary risk card.
+  if (!navigator.locks || document.hidden) return false
+  const key = 'focus:' + id
+  if (reminderPresented(key)) return false
+  markReminderPresented(key)
+  return reminderPresented(key)
 }
 
 export function reminderPresented(id: string) {

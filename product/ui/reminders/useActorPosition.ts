@@ -38,13 +38,17 @@ export function useActorPosition(
       if (options.reminder && options.corner && !atWelcome) {
         const card = document.querySelector<HTMLElement>('[data-huohuo-reminder]')
         if (!card) return
-        const rect = card.getBoundingClientRect(),
-          height = Math.min(144, innerHeight * 0.22)
-        set(
-          Math.min(innerWidth - 96, rect.right - 136),
-          Math.max(8, rect.top - height + 34),
-          height,
-        )
+        const rect = card.getBoundingClientRect()
+        const body = conversation?.querySelector('[data-huohuo-chat-body]')
+        const top = Math.max(8, (body?.getBoundingClientRect().top ?? 0) + 4)
+        // Preserve the header and favour the facts on a short screen.
+        const anchorY = card.dataset.reminderLevel === 'opportunity' ? 0.86 : 0.81
+        const height = Math.min(189, innerHeight * 0.28, (rect.top - top) / anchorY)
+        if (height < 48) {
+          if (actor.style.visibility !== 'hidden') actor.style.visibility = 'hidden'
+          return
+        }
+        set(rect.right - (height * 240) / 280 - 12, rect.top - height * anchorY, height)
         return
       }
       if (options.chat && anchor && getComputedStyle(anchor).visibility !== 'hidden') {

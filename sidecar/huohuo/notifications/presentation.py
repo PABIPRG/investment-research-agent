@@ -110,7 +110,7 @@ def name_for(revision):
     return text(label or scope.get('name') or scope.get('entity_id', '').split(':')[-1] or '这项研究', 32)
 
 
-def decision_message(store, decision_id, *, research_only=False):
+def decision_message(store, decision_id, *, research_only=False, app_context=None):
     db = store.repositories
     d = db.notifications.decision(decision_id)
     revision = store.get_revision(d['mandate_id'], d['mandate_revision'])
@@ -129,6 +129,26 @@ def decision_message(store, decision_id, *, research_only=False):
         results = [(row, value) for row, value in results if
                    d['evidence_ref'] == row['evidence_batch_id'] or d['evidence_ref'] in value.get('evidence_ids', [])]
     saved, result = results[0] if len(results) == 1 else (None, {})
+    message = _render_decision(store, d, revision, name, condition, saved, result, research_only)
+    if app_context and saved and message:
+        from .emphasis import price_emphasis
+        cue = price_emphasis(*app_context, d, revision, result)
+        if cue:
+            message['emphasis'] = cue
+            position = revision.basis.get('position_risk')
+            if position and position.get('name'):
+                name = f"{text(position['name'], 32)}（{position['ticker']}）"
+            if cue['reason'] == 'stop_loss':
+                action = '跌破' if cue['value'] < cue['line'] else '触及'
+                message['title'] = f'{name}{action}止损线'
+            elif cue['reason'] == 'take_profit':
+                message['title'] = f'{name}触及止盈线'
+            elif cue['reason'] == 'low_buy':
+                message['title'] = f'{name}到达低吸观察价'
+    return message
+
+
+def _render_decision(store, d, revision, name, condition, saved, result, research_only):
     metrics=result.get('metrics')
     entry = metrics.get('price') if isinstance(metrics,dict) else None
     if not isinstance(entry,dict):entry={}
@@ -163,7 +183,7 @@ def decision_message(store, decision_id, *, research_only=False):
     if d['reason_code'] == 'due_reminder' or (saved and saved['run_id'] == 'reminder:' + d['job_id']):
         return None if research_only else {'title': f'{name}：到约好的提醒时间了', 'body': text(revision.goal, 160)}
     if revision.scope.get('operation') == 'market_brief':
-        return brief_message(db, name, revision.scope, saved, result)
+        return brief_message(store.repositories, name, revision.scope, saved, result)
     if not result.get('price_snapshot'):
         completed = saved and saved['outcome'] == 'completed' and not saved['stale']
         summary = result.get('summary') if completed and rule_kind(condition) != 'numeric' else None
