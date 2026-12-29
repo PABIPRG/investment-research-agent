@@ -1,17 +1,28 @@
-import { configureAction } from './knock-motion.js'
+import { createMotionPlayer, studyRig } from './study-motion.js'
 import { createInteraction } from './interaction-motion.js'
 import * as THREE from './vendor/three.module.js'
 import { GLTFLoader } from './vendor/GLTFLoader.js'
 import { RoomEnvironment } from './vendor/RoomEnvironment.js'
+
+export function frameCompanion(camera, width, height) {
+  camera.left = (-4.65 * width) / height / 2
+  camera.right = -camera.left
+  camera.top = 2.325
+  camera.bottom = -camera.top
+  camera.far = 100
+  camera.position.set(0, 2.05, 9)
+  camera.lookAt(0, 1.7, 0)
+  camera.updateProjectionMatrix()
+}
+
 /** One canvas per mounted companion. Caller owns lifetime and observed motion. */
 export function mount(canvas, view, onReady, onError, attributes = canvas) {
   let dead = false,
     frame = 0,
     last = 0,
-    mixer,
+    actions,
     model,
     eyes = [],
-    active,
     motion = view.motion,
     ready = false,
     sighTime = 0,
@@ -28,13 +39,11 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.96
   const scene = new THREE.Scene(),
-    camera = new THREE.OrthographicCamera(-2, 2, 2.325, -2.325, 0.1, 100)
+    camera = new THREE.OrthographicCamera()
   // Rotate the actual model in 3D; never flip the 2D canvas into a flat line.
   const pivot = new THREE.Group()
   const interaction = createInteraction(pivot, attributes)
   scene.add(pivot)
-  camera.position.set(0, 2.05, 9)
-  camera.lookAt(0, 1.7, 0)
   let env
   function lightRoom() {
     const pmrem = new THREE.PMREMGenerator(renderer)
@@ -55,7 +64,6 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
   const fill = new THREE.DirectionalLight(0xffb378, 1)
   fill.position.set(4, 3, -2)
   scene.add(fill)
-  const clips = {}
   const stop = () => {
     cancelAnimationFrame(frame)
     frame = 0
@@ -78,7 +86,8 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
     if (dead || !view.visible || view.reduced || !ready) return
     const dt = Math.min((t - (last || t)) / 1000, 0.05)
     last = t
-    mixer.update(dt)
+    interaction.tick(dt)
+    actions.tick(dt)
     if (motion === 'sigh') {
       sighTime = Math.min(sighTime + dt, 1.6)
       const progress = sighTime / 1.6
@@ -95,7 +104,6 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
       attributes.dataset.sighProgress = String(progress)
       if (progress === 1) play('idle')
     }
-    interaction.tick(dt)
     draw()
     frame = requestAnimationFrame(tick)
   }
@@ -108,9 +116,7 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
     const { width: w, height: h } = view
     if (!w || !h) return
     renderer.setSize(w, h, false)
-    camera.left = (-4.65 * w) / h / 2
-    camera.right = -camera.left
-    camera.updateProjectionMatrix()
+    frameCompanion(camera, w, h)
   }
   function play(name) {
     const changed = motion !== name
@@ -124,39 +130,7 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
       sighTime = 0
       attributes.dataset.sighCount = String(Number(attributes.dataset.sighCount || 0) + 1)
     }
-    const clipName =
-      name === 'sigh'
-        ? 'cautious'
-        : ['thinking', 'working'].includes(name)
-          ? 'thinking_notes'
-          : name
-    const next = clips[clipName]
-    if (!next) return
-    const offset = name === 'thinking' ? 3.7 : name === 'working' ? 0.8 : 0
-    attributes.dataset.motion = name
-    attributes.dataset.clip = clipName
-    if (next === active) {
-      if (changed) {
-        next.time = offset
-        mixer.update(0)
-        draw()
-      }
-      return
-    }
-    const old = active
-    active = next
-    configureAction(next, name, attributes, THREE.LoopOnce, THREE.LoopRepeat)
-      .reset()
-      .setEffectiveWeight(1)
-      .play()
-    next.time = offset
-    if (old) old.crossFadeTo(next, 0.25, false)
-    if (view.reduced) {
-      mixer.stopAllAction()
-      next.play()
-      next.time = offset || Math.min(next.getClip().duration * 0.3, 1)
-      mixer.update(0)
-    }
+    actions.play(name, view.reduced, view.variant)
     resume()
   }
   function update(next) {
@@ -165,11 +139,16 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
     if (previous.visible !== view.visible || previous.reduced !== view.reduced) stop()
     if (previous.reduced !== view.reduced) {
       if (view.reduced) interaction.reset()
-      active = null
     }
     if (ready && (previous.width !== view.width || previous.height !== view.height)) resize()
-    if (previous.motion !== view.motion || previous.reduced !== view.reduced) play(view.motion)
-    else if (view.visible && ready) resume()
+    if (
+      previous.motion !== view.motion ||
+      previous.reduced !== view.reduced ||
+      previous.take !== view.take
+    ) {
+      if (view.motion === 'sigh') sighTime = 0
+      play(view.motion)
+    } else if (view.visible && ready) resume()
   }
   function lost(e) {
     e.preventDefault()
@@ -182,7 +161,7 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
     dead = true
     stop()
     canvas.removeEventListener('webglcontextlost', lost)
-    mixer?.stopAllAction()
+    actions?.stop()
     model?.traverse((o) => {
       if (o.isMesh) {
         o.geometry.dispose()
@@ -206,7 +185,8 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
       }
       model = gltf.scene
       eyes = ['EyeLeft', 'EyeRight'].map((name) => model.getObjectByName(name)).filter(Boolean)
-      pivot.add(model)
+      const pose = studyRig(THREE, model)
+      pivot.add(pose)
       model.traverse((o) => {
         if (!o.isMesh) return
         o.frustumCulled = false
@@ -265,13 +245,15 @@ export function mount(canvas, view, onReady, onError, attributes = canvas) {
             }
             o.material.customProgramCacheKey = () => 'huohuo-warm-cheeks-r3-color'
           }
+        } else if (o.name === 'PencilShaft') {
+          // Separate the exposed shaft from the orange hand at chat scale.
+          o.material.color.set(0x963723)
         } else if (o.name.startsWith('Eye')) {
           o.material.color.set(0x25120b)
           o.material.roughness = 0.16
         }
       })
-      mixer = new THREE.AnimationMixer(model)
-      gltf.animations.forEach((c) => (clips[c.name] = mixer.clipAction(c)))
+      actions = createMotionPlayer(THREE, model, pose, gltf.animations, attributes)
       ready = true
       resize()
       play(motion)

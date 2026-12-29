@@ -4,9 +4,14 @@ export type CompanionMotion =
   | 'listening'
   | 'thinking'
   | 'working'
+  | 'finance'
+  | 'filings'
+  | 'comparison'
   | 'speaking'
   | 'awaiting_reply'
   | 'gentle_knock'
+  | 'cautious'
+  | 'discovery'
   | 'sigh'
 export function companionMotion(input: {
   failed?: boolean

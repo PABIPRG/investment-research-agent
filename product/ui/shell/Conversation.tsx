@@ -27,7 +27,8 @@ import introCss from './Intro.module.css'
 import css from './Conversation.module.css'
 import questionsCss from './Questions.module.css'
 import { isHistoryTransition } from './history-transition.js'
-import { presentCompanion } from './companion-presentation.js'
+import { usePresentCompanion } from './companion-presentation.js'
+import { studyLabel, useStudy } from './useStudy.js'
 import type { Actions } from './types.js'
 import { ViewTabs } from './ViewTabs.js'
 import { useConversationFeedback } from './useConversationFeedback.js'
@@ -170,14 +171,13 @@ export function Conversation(props: ChatRuntime & Actions) {
     failed,
     draft: input?.draft,
   })
-  useLayoutEffect(() => {
-    presentCompanion({
-      motion,
-      arrival: intro && blank && !isHistoryTransition(props.sessionId),
-      visible: !needsWorkspace && !quiet && view === 'chat',
-    })
-    return () => presentCompanion({ motion: 'idle', arrival: false, visible: false })
-  }, [motion, intro, blank, quiet, view, needsWorkspace, props.sessionId])
+  const visible = !needsWorkspace && !quiet && view === 'chat'
+  const study = useStudy(props, root, visible && motion === 'working')
+  usePresentCompanion({
+    motion: study?.motion ?? motion,
+    arrival: intro && blank && !isHistoryTransition(props.sessionId),
+    visible,
+  })
   return (
     <PreviewContext.Provider value={props.preview}>
       <View.Provider value={view}>
@@ -204,7 +204,7 @@ export function Conversation(props: ChatRuntime & Actions) {
               </div>
               {phase && (
                 <span className={css.muted} role="status" data-huohuo-progress={phase}>
-                  {t(`chat.${phase}`)}
+                  {study ? studyLabel(study, t) : t(`chat.${phase}`)}
                 </span>
               )}
             </header>

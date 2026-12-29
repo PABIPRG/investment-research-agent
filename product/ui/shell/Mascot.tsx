@@ -120,7 +120,7 @@ export function Mascot({
       data-motion={motion}
       data-companion-model={ready ? 'ready' : failed ? 'failed' : 'loading'}
       role="img"
-      aria-label={`火火 · ${{ sigh: '轻叹后继续陪你', idle: '在这里', listening: '聆听', thinking: '咬笔思考', working: '查阅与整理资料', speaking: '回应中', awaiting_reply: '等待你的回答', gentle_knock: '轻敲窗户' }[motion]}`}
+      aria-label={`火火 · ${{ sigh: '轻叹后继续陪你', idle: '在这里', listening: '聆听', thinking: '思考中', working: '查阅与整理资料', speaking: '回应中', awaiting_reply: '等待你的回答', gentle_knock: '轻敲窗户', cautious: '请核对持仓风险', discovery: '发现重点线索', finance: '核对财务数据', filings: '查阅公告', comparison: '对照公司资料' }[motion]}`}
     >
       <canvas ref={canvas} data-model-visible={ready && !failed} />
       <img

@@ -1,13 +1,14 @@
 :global([data-huohuo-conversation]) {
-  --hh-arrival-width: 96px;
-  --hh-arrival-height: 112px;
-  --hh-dock-width: 54px;
-  --hh-dock-height: 62px;
+  --hh-arrival-width: 132px;
+  --hh-arrival-height: 154px;
+  --hh-chat-actor-width: 84px;
+  --hh-dock-width: var(--hh-chat-actor-width);
+  --hh-dock-height: 98px;
 }
 :global([data-huohuo-conversation][data-question='true']) {
-  --hh-dock-width: 74px;
-  --hh-dock-height: 86px;
-  --hh-question-space: 68px;
+  --hh-dock-width: 102px;
+  --hh-dock-height: 119px;
+  --hh-question-space: 92px;
 }
 .dock {
   position: absolute;
@@ -45,6 +46,23 @@
 }
 .mascot {
   position: relative;
+}
+:global([data-huohuo-conversation] [data-hh-study][data-chat-running] > span:last-child),
+:global([data-huohuo-conversation] [data-chat-call-id][data-hh-study]) {
+  border-radius: var(--hh-radius-sm);
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 5%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-huohuo-conversation] [data-hh-study][data-chat-running] > span:last-child),
+  :global([data-huohuo-conversation] [data-chat-call-id][data-hh-study]) {
+    animation: locate 780ms ease-out;
+  }
+}
+@keyframes locate {
+  from {
+    background-color: color-mix(in srgb, currentColor 15%, transparent);
+  }
 }
 .mascot canvas,
 .mascot img {
@@ -126,15 +144,15 @@
 }
 @media (max-width: 600px) {
   :global([data-huohuo-conversation]) {
-    --hh-arrival-width: 72px;
-    --hh-arrival-height: 84px;
-    --hh-dock-width: 36px;
-    --hh-dock-height: 44px;
+    --hh-arrival-width: 96px;
+    --hh-arrival-height: 112px;
+    --hh-chat-actor-width: 60px;
+    --hh-dock-height: 70px;
   }
   :global([data-huohuo-conversation][data-question='true']) {
-    --hh-dock-width: 54px;
-    --hh-dock-height: 64px;
-    --hh-question-space: 52px;
+    --hh-dock-width: 78px;
+    --hh-dock-height: 91px;
+    --hh-question-space: 72px;
   }
   .dock {
     left: var(--hh-dock-left, 4px);

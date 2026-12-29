@@ -32,7 +32,9 @@ const legacyLayout=process.argv.includes('--legacy-layout')
 if(legacyLayout&&(!process.argv.includes('--strategy')||strategyKit))throw Error('旧布局回放需要独立 --strategy 实例')
 if(failures&&!process.argv.includes('--serve'))throw Error('失败分支验收需要 --serve')
 const homeArrival=process.argv.includes('--home-arrival-uat')
-const evidence=homeArrival||process.argv.includes('--evidence')
+const motionUat=process.argv.includes('--motion-uat')
+if(motionUat&&(process.argv.length!==3||process.env.HUOHUO_SMOKE_REUSE))throw Error('火火动作验收须使用全新独立的合成实例')
+const evidence=homeArrival||motionUat||process.argv.includes('--evidence')
 const feedbackUat=process.argv.includes('--conversation-feedback-uat')
 const onboardingUat=process.argv.includes('--source-onboarding-uat')
 const agreements=onboardingUat||feedbackUat||process.argv.includes('--source-agreements')
@@ -51,12 +53,12 @@ const stockList=lifecycle||composable||process.argv.includes('--stock-list')
 if((lifecycle||composable)&&(sources||deliverables||security||strategyMode||business||lifecycle&&composable))throw Error('联合验收需要独立实例')
 const renameUat=process.argv.includes('--session-rename-uat')
 const mandateCreate=process.argv.includes('--mandate-create-uat')
-const exitOnInputClose=mandateCreate||intraday||feedbackUat||strategyChat||notificationUat||homeArrival
+const exitOnInputClose=mandateCreate||intraday||feedbackUat||strategyChat||notificationUat||homeArrival||motionUat
 const entityConfirmation=sources||stockList||process.argv.includes('--entity-confirmation')||renameUat||mandateCreate
 // Browser suites supply their own checks and close the isolated fixture via stdin.
 const browserSuite=onboardingUat||strategyKit||verifySources||(verifyUI&&composable)
 if(entityConfirmation&&!exitOnInputClose&&!browserSuite&&!renameUat&&!process.argv.includes('--serve'))throw Error('实体确认验收需要 --serve')
-if(evidence&&!homeArrival&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
+if(evidence&&!homeArrival&&!motionUat&&!process.argv.includes('--serve'))throw Error('出处回放需要 --serve')
 const activityExtra=Number(process.env.HUOHUO_ACTIVITY_EXTRA??3)
 if(activity)assert.ok(Number.isInteger(activityExtra)&&activityExtra>=3&&activityExtra<=12,'合成待处理项数量须为3至12')
 if(activity&&!process.argv.includes('--serve'))throw Error('动态页验收需要 --serve')
@@ -112,6 +114,7 @@ const proof=join(instance,'proof.jsonl'),report=join(instance,'report.json')
 const env={...(channelsUat?{HUOHUO_CHANNELS_UAT:'1'}:{}),...(nativeFilesUat?{HUOHUO_NATIVE_FIXTURE:instance}:{}),...(mandateCreate?{HUOHUO_INDEX_UAT:'1'}:{}),PATH:process.env.PATH,HOME:join(instance,'home'),TMPDIR:join(instance,'tmp'),LANG:'en_US.UTF-8',PYTHONUTF8:'1',DSH_TELEMETRY_DISABLED:'1',DSH_HOME:config.dsh_home,HUOHUO_SKILLS_PROOF:proof,HUOHUO_SKILLS_REPORT:report,...(lifecycle?{HUOHUO_LIFECYCLE:'1'}:{})}
 await mkdir(env.TMPDIR,{recursive:true});await mkdir(env.HOME,{recursive:true})
 if(onboardingUat)env.HUOHUO_SOURCE_ONBOARDING='1'
+if(motionUat)env.HUOHUO_MOTION_UAT='1'
 // workerLoop 在本进程装配 DSH；组合回放同样必须使用隔离 HOME 和无密钥环境。
 if(migration){
  process.env.HOME=env.HOME;process.env.TMPDIR=env.TMPDIR
@@ -160,6 +163,7 @@ try{
   else if(reuse)await import('./uat-deliverables-restart.mjs')
   else await import('./uat-deliverables.mjs')
  }
+ else if(motionUat){const {verifyMotion}=await import('./uat-companion-motion.mjs');await verifyMotion(out)}
  else if(homeArrival){process.env.HUOHUO_SMOKE_OUT=out;await import('./uat-home-arrival.mjs')}
  else if(intraday){const {verifyIntraday}=await import('./uat-intraday.mjs');await verifyIntraday(out)}
  else if(keep){console.log('内部回放环境已就绪：仅接受回放编号，不支持自然语言或填写真实 API Key。用户冒烟请使用 docs/启动指引.md 的持久实例入口。回放入口存于 artifacts/skills-smoke/runtime.json；Ctrl+C 只停止本次服务。');if(!controller.signal.aborted)await new Promise(r=>controller.signal.addEventListener('abort',r,{once:true}));if(workerError)throw workerError}
