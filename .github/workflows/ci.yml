@@ -180,3 +180,17 @@ jobs:
             test "$NODE_RESULT" = success
             test "$PYTHON_RESULT" = success
           fi
+      - name: 并行失败时提示如何临时切回串行
+        if: >-
+          failure() && !cancelled() && vars.CI_PARALLEL != 'false' &&
+          !contains(needs.*.result, 'cancelled')
+        run: |
+          {
+            echo '### ⚠️ 并行 CI 执行失败'
+            echo
+            echo '请先查看失败作业的日志。若怀疑并发冲突、资源不足或分片异常，可临时切回串行全量测试。'
+            echo
+            printf '1. 打开[仓库变量设置](%s/%s/settings/variables/actions)，选择 **Variables**。\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY"
+            echo '2. 新建或编辑仓库变量 `CI_PARALLEL`，将值设为 `false` 并保存。'
+            echo '3. 本仓库后续新触发的 PR 和主线 CI 将串行运行。排查结束后，将 `CI_PARALLEL` 改回 `true` 即可恢复并行。'
+          } >> "$GITHUB_STEP_SUMMARY"
