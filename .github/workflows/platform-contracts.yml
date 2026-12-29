@@ -43,8 +43,8 @@ jobs:
       - name: 安装 Node.js 依赖
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: 运行源码检查
-        run: npm run check
-      - name: 构建火火插件
+        run: npm run check:source
+      - name: 类型检查并构建火火插件
         run: npm run build
       - name: 测试火火独立端口、重复启动与异常退出恢复
         run: node --test lib/tests/huohuo-launch.test.js lib/tests/profile-instance.test.js
@@ -53,4 +53,4 @@ jobs:
       - name: 测试宿主模型边界、后台归属与研究历史
         run: node --test lib/tests/host-model.test.js lib/tests/worker-loop.test.js lib/tests/query-bridge.test.js lib/tests/query-model.test.js lib/tests/research-pagination.test.js
       - name: 打包火火插件
-        run: npm run plugin:pack
+        run: node scripts/pack-dsh-plugin.mjs
