@@ -61,7 +61,18 @@ function fixtures(log, existing = false) {
         return args[2] && path.includes(source)
           ? 'product/ui/assets/companion/motion.js\0'
           : 'product/ui/strategies/form.ts\0'
+      if (args[0] === 'ls-tree' && args[1] === '-l') {
+        assert.equal(args[2], source)
+        return args
+          .slice(4)
+          .map((file) => '100644 blob ' + source + '   1234\t' + file)
+          .join('\n')
+      }
       if (args[0] === 'ls-tree') return 'docs/releases/current.md'
+      if (args[0] === 'show' && !args[1].endsWith('current.md')) {
+        assert.equal(args[1].slice(0, 41), source + ':')
+        return readFile(new URL('../' + args[1].slice(41), import.meta.url), 'utf8')
+      }
       if (args[0] === 'show') return manual
     }
     assert.fail('Unexpected command ' + bin + ' ' + path)
@@ -412,15 +423,51 @@ test('the final review distinguishes missing step output from invalid evidence o
   }
 })
 
+test('a partial guide stops the model step before looking up PRs and preserves the release fallback', async (t) => {
+  for (const mode of ['dry', 'formal']) {
+    const log = [],
+      read = fixtures(log)
+    const env = await setup(t, { RELEASE_MODE: mode })
+    const run = (bin, args) =>
+      bin === 'git' && args[0] === 'ls-tree' && args[1] === '-l'
+        ? '100644 blob ' + source + '   1234\tdocs/releases/style.md'
+        : read(bin, args)
+    await main(env, 'facts', run)
+    const { status, evidence } = await output(env)
+    assert.equal(status, 'invalid-guide')
+    assert.deepEqual(JSON.parse(evidence).allowed, [])
+    assert.doesNotMatch(log.join('\n'), /pulls\//)
+    await assert.rejects(readFile(join(env.RUNNER_TEMP, 'release-facts.json')), { code: 'ENOENT' })
+    const preview = await rehearsedNotes({
+      version: env.RELEASE_VERSION,
+      repository: repo,
+      source,
+      run,
+      manual,
+      evidence,
+      modelStatus: status,
+    })
+    assert.equal(preview.modelCalled, false)
+    assert.deepEqual(preview.coverage, { manual: [97], model: [], fallback: [99] })
+    assert.match(
+      rehearsalSummary({ ...preview, entries: 2, previousTagEstimate: previous }, preview),
+      /WARNING.*术语表/s,
+    )
+  }
+})
+
 test('dry and formal read-only jobs verify the same public facts and use the same accepted bilingual draft', async (t) => {
   for (const mode of ['dry', 'formal']) {
     const log = [],
       run = fixtures(log),
-      env = await setup(t, { RELEASE_MODE: mode })
+      env = await setup(t, {
+        RELEASE_MODE: mode,
+        GITHUB_SHA: mode === 'formal' ? 'c'.repeat(40) : source,
+      })
     await main(env, 'facts', run)
     const { status, evidence } = await output(env)
     assert.equal(status, 'ready')
-    assert.doesNotMatch(evidence, /测试|火火|owner|topic/)
+    assert.doesNotMatch(evidence, /测试|火火|owner|topic|glossary|examples/)
     assert.match(evidence, /12/)
     assert.doesNotMatch(log.join('\n'), /--method|npm |publish |upload/)
     let request
@@ -430,7 +477,9 @@ test('dry and formal read-only jobs verify the same public facts and use the sam
     })
     assert.equal(request.model, 'glm-5.3-flash')
     assert.match(request.messages[1].content, /12 个新动作/)
-    assert.doesNotMatch(request.messages[1].content, /测试|\.js|owner|test-only|Backtest/)
+    const { guide, changes } = JSON.parse(request.messages[1].content)
+    assert.ok(guide.product.length && guide.examples.length && guide.glossary.length)
+    assert.doesNotMatch(JSON.stringify(changes), /测试|\.js|owner|test-only|Backtest/)
     const result = await output(env)
     const preview = await rehearsedNotes({
       version: env.RELEASE_VERSION,
@@ -446,6 +495,11 @@ test('dry and formal read-only jobs verify the same public facts and use the sam
     assert.equal(preview.modelUsed, true)
     assert.equal(preview.baseSource, 'github')
     assert.equal(preview.facts.previous, previous)
+    assert.deepEqual(preview.facts.guide, guide)
+    assert.doesNotMatch(
+      await readFile(env.GITHUB_OUTPUT, 'utf8'),
+      /glossary|examples|forward-adjusted/,
+    )
     assert.deepEqual(preview.coverage, { manual: [97], model: [99], fallback: [] })
     assert.equal(preview.highlight.zh, reply.headline.zh)
     const details = {
