@@ -14,6 +14,7 @@ from typing import Callable
 from .errors import Conflict
 from .models import EventEnvelope, ResearchJob
 from .ports import BusinessStore
+from .research_priority import PriorityCache, score_for as research_score
 
 _BASELINE_HOOKS = {"mandate.created", "mandate.requirements_completed", "mandate.resumed"}
 
@@ -39,17 +40,18 @@ class EventRouter:
 
     def route(self, limit: int = 100) -> int:
         claimed = self.store.claim_inbox(limit=limit, now=self._now())
+        priority_cache: PriorityCache = {}
         created = 0
         for record in claimed:
             try:
-                created += self._route_one(record.event_id)
+                created += self._route_one(record.event_id, priority_cache=priority_cache)
             except Exception as exc:
                 self.store.mark_inbox(record.event_id, "failed", str(exc))
             else:
                 self.store.mark_inbox(record.event_id, "processed")
         return created
 
-    def _route_one(self, event_id: str) -> int:
+    def _route_one(self, event_id: str, *, priority_cache: PriorityCache | None = None) -> int:
         envelope = self.store.get_event(event_id)
         if envelope is None:
             raise ValueError(f"事件 {event_id} 不在事件表中")
@@ -63,7 +65,7 @@ class EventRouter:
             p = envelope.payload
             return self._create_job(mandate_id=p['mandate_id'], revision=p['revision'],
                 event_id=envelope.event_id, action=p['action'],
-                dedupe_key='recovery:' + envelope.event_id, now=self._now())
+                dedupe_key='recovery:' + envelope.event_id, now=self._now(), priority_cache=priority_cache)
         if self.typed_route:
             routed = self.typed_route(envelope)
             if routed is not None: return routed
@@ -71,7 +73,7 @@ class EventRouter:
         created = 0
 
         if envelope.hook_type in _BASELINE_HOOKS:
-            created += self._create_baseline_job(envelope, now)
+            created += self._create_baseline_job(envelope, now, priority_cache=priority_cache)
 
         event_type = envelope.payload.get("event_type")
         if event_type is not None and not isinstance(event_type, str):
@@ -128,6 +130,7 @@ class EventRouter:
                 action=action,
                 dedupe_key=self.event_key(envelope, owner) if self.event_key else f"job:{envelope.event_id}:{dependency.mandate_id}:{dependency.revision}",
                 now=now,
+                priority_cache=priority_cache,
             )
         return created
 
@@ -143,7 +146,9 @@ class EventRouter:
             return None
         return _ACTION_BY_MODE.get(envelope.payload.get("mode"), "periodic_check")
 
-    def _create_baseline_job(self, envelope: EventEnvelope, now: datetime) -> int:
+    def _create_baseline_job(
+        self, envelope: EventEnvelope, now: datetime, *, priority_cache: PriorityCache | None
+    ) -> int:
         mandate_id = envelope.payload.get("mandate_id")
         revision = envelope.payload.get("revision")
         if not isinstance(mandate_id, str) or not isinstance(revision, int):
@@ -168,6 +173,7 @@ class EventRouter:
             action="baseline_review",
             dedupe_key=key,
             now=now,
+            priority_cache=priority_cache,
         )
 
     def _create_job(
@@ -179,11 +185,10 @@ class EventRouter:
         action: str,
         dedupe_key: str,
         now: datetime,
+        priority_cache: PriorityCache | None,
     ) -> int:
-        from .research_priority import score_for as research_score
-
         mandate = self.store.get_mandate_internal(mandate_id)
-        priority = research_score(self.store, mandate, revision, action) if mandate else None
+        priority = research_score(self.store, mandate, revision, action, cache=priority_cache) if mandate else None
         job = ResearchJob(
             job_id=f"JOB_{secrets.token_hex(16)}",
             mandate_id=mandate_id,
