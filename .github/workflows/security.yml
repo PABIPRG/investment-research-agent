@@ -55,18 +55,9 @@ jobs:
         run: npm audit --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org --audit-level=high
 
   python:
-    name: Python 依赖漏洞检查（${{ matrix.lock }}）
+    name: Python 依赖漏洞检查
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        lock:
-          - sidecar/requirements.lock
-          - sidecar/locks/requirements.linux-x64.lock
-          - sidecar/locks/requirements.win32-x64.lock
-          - product/dsh-plugin/requirements.lock
-          - product/dsh-plugin/build-requirements.lock
     steps:
       - name: 检出源码
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -78,7 +69,34 @@ jobs:
           python-version: '3.13'
       - name: 安装 pip-audit
         run: python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
-      - name: 审计锁定的 Python 依赖
-        env:
-          AUDIT_LOCK: ${{ matrix.lock }}
-        run: python -m pip_audit --disable-pip --no-deps --strict --progress-spinner off --timeout 30 --requirement "$AUDIT_LOCK"
+      - name: 并行审计各平台和插件的 Python 依赖锁
+        shell: bash
+        run: |
+          set -euo pipefail
+          locks=(
+            sidecar/requirements.lock
+            sidecar/locks/requirements.linux-x64.lock
+            sidecar/locks/requirements.win32-x64.lock
+            product/dsh-plugin/requirements.lock
+            product/dsh-plugin/build-requirements.lock
+          )
+          # Separate caches and reports so that overlapping pins stay independent.
+          pids=()
+          for i in "${!locks[@]}"; do
+            python -m pip_audit --disable-pip --no-deps --strict --progress-spinner off \
+              --timeout 30 --requirement "${locks[i]}" --cache-dir "$RUNNER_TEMP/audit-cache-$i" \
+              >"$RUNNER_TEMP/audit-$i.log" 2>&1 &
+            pids+=("$!")
+          done
+
+          status=0
+          for i in "${!locks[@]}"; do
+            echo "::group::${locks[i]}"
+            if ! wait "${pids[i]}"; then
+              echo "::error file=${locks[i]}::Python 依赖审计失败"
+              status=1
+            fi
+            cat "$RUNNER_TEMP/audit-$i.log"
+            echo "::endgroup::"
+          done
+          exit "$status"
