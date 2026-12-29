@@ -135,7 +135,7 @@ async function main(env) {
     env.GITHUB_STEP_SUMMARY,
     `### ${operation} · ${version}\n\n- 源码 ${env.GITHUB_SHA}\n` +
       (plan.mode === 'dry'
-        ? '- 本次只上传演练附件，不写入 npm、Release 或 README。\n'
+        ? '- 按仓库配置调用模型生成样稿，可能产生费用。只上传演练附件，不写入 npm、Release 或 README。\n'
         : `- 当前 latest 为 ${plan.previousLatest}。本次先核对 ${plan.tag}。${plan.promote ? '随后更新 ' + plan.promote + '。' : ''}\n`),
   )
   if (

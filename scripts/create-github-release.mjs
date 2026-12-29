@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
 import { packageName, validateVersion, readRegistry, checkGates } from './release-plan.mjs'
-import { collectFacts, publicFacts, renderChanges, validateDraft } from './release-notes.mjs'
+import { collectFacts, modelEvidence, publicFacts, renderChanges, validateDraft } from './release-notes.mjs'
 export { packageName, validateVersion }
 
 const execute = promisify(execFile)
@@ -242,45 +242,60 @@ export function releaseIO(run = command) {
   return io
 }
 
-async function factsFor(repository, source, version) {
-  const releases = JSON.parse(await command('gh', ['api','--paginate','--slurp',`repos/${repository}/releases?per_page=100`])).flat()
-  return collectFacts({source,version,releases,run:command})
+async function releasesFor(repository, run) {
+  return JSON.parse(await run('gh', ['api','--paginate','--slurp',`repos/${repository}/releases?per_page=100`])).flat()
 }
 
-export function reviewedChanges(repository,facts,serialized) {
+async function prepareSummary(env, run) {
+  const { GITHUB_REPOSITORY: repository, RELEASE_SOURCE: source, RELEASE_VERSION: version } = env
+  const releases = await releasesFor(repository, run)
+  // Never regenerate existing release wording during recovery.
+  if (env.RELEASE_MODE === 'formal' && releases.some(r => r.tag_name === 'huohuo-dsh-v'+version)) return
+  const facts = await collectFacts({source,version,releases,run})
+  const disabled = env.RELEASE_AI_ENABLED !== 'true' ? 'disabled'
+    : env.REPOSITORY_VISIBILITY !== 'public' ? 'not-public'
+    : !facts.previous ? 'no-base' : null
+  const verified = disabled ? {source,previous:facts.previous,history:[]} :
+    await publicFacts(facts, repository, async number => JSON.parse(await run('gh', [
+      'api',`repos/${repository}/pulls/${number}`,'--jq',
+      '{title, body, merged, base: .base.repo.full_name, ref: .base.ref, private: .base.repo.private, sha: .merge_commit_sha}',
+    ])))
+  const status = disabled ?? (verified.history.length ? 'ready' : 'no-eligible-pr')
+  if (status === 'ready')
+    await writeFile(join(env.RUNNER_TEMP,'release-facts.json'),JSON.stringify(verified),{mode:0o600,flag:'wx'})
+  await appendFile(env.GITHUB_OUTPUT,'status='+status+'\nevidence='+JSON.stringify(modelEvidence(verified))+'\n')
+  if (env.GITHUB_STEP_SUMMARY)
+    await appendFile(env.GITHUB_STEP_SUMMARY,`本次合入 ${facts.history.length} 项，其中 ${verified.history.length} 项通过模型输入筛选。\n`)
+}
+
+export function reviewedChanges(repository,facts,serialized,evidence) {
   let draft = null
   if (serialized) {
     try {
       const packet = JSON.parse(serialized)
       if (packet.source !== facts.source || packet.previous !== facts.previous) throw Error()
-      draft = validateDraft(facts,packet)
+      draft = validateDraft(facts,packet,JSON.parse(evidence))
     } catch { console.warn('模型结果的来源或格式不符，保留本版已核实的记录。') }
   }
-  return renderChanges(repository,facts,draft).changes
+  return renderChanges(repository,facts,draft)
 }
 
-export async function main(env = process.env, stage = 'publish') {
+export async function main(env = process.env, stage = 'publish', read = command) {
   const version = env.RELEASE_VERSION, repository = env.GITHUB_REPOSITORY, runId = env.GITHUB_RUN_ID
   const dry = env.RELEASE_DRY_RUN === 'true'
   validateVersion(version)
-  if (env.GITHUB_REF !== 'refs/heads/main' || !/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+$/.test(runId ?? '') ||
-      !['check-source','facts','publish'].includes(stage) ||
-      (!dry && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.RELEASE_MODE !== 'formal' || version.includes('-'))))
-    throw Error('仅允许 main 的正式发布流程创建 Release。')
+  if (env.GITHUB_REF !== 'refs/heads/main' || !/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+$/.test(runId ?? ''))
+    throw Error('仅允许从 main 运行发布流程。')
+  const formal = env.RELEASE_MODE === 'formal' && !version.includes('-')
   if (stage === 'facts') {
-    // Retries keep the wording of any existing draft or public release.
-    if (await releaseIO().findRelease(repository, 'huohuo-dsh-v'+version)) return
-    const facts = await factsFor(repository,env.RELEASE_SOURCE,version)
-    const verified = await publicFacts(facts,repository,async number => JSON.parse(await command('gh',[
-      'api',`repos/${repository}/pulls/${number}`,'--jq',
-      '{title, merged, base: .base.repo.full_name, ref: .base.ref, private: .base.repo.private, sha: .merge_commit_sha}',
-    ])))
-    if (verified.history.length) {
-      await writeFile(join(env.RUNNER_TEMP,'release-facts.json'), JSON.stringify(verified),{mode:0o600})
-      await appendFile(env.GITHUB_OUTPUT,'ready=true\n')
-    }
-    return
+    const rehearsal = env.RELEASE_MODE === 'dry' && env.RELEASE_SOURCE === env.GITHUB_SHA
+    if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || (!formal && !rehearsal) || !/^[a-f0-9]{40}$/.test(env.RELEASE_SOURCE ?? ''))
+      throw Error('只能为主线演练或已核对的正式版本提取公开变更。')
+    return prepareSummary(env, read)
   }
+  if (!['check-source','publish'].includes(stage) || env.RELEASE_MODE === 'dry' ||
+      (!dry && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || !formal)))
+    throw Error('仅允许 main 的正式发布流程创建 Release。')
   const root = await mkdtemp(join(tmpdir(), 'huohuo-github-release-'))
   try {
     const checking = stage === 'check-source'
@@ -306,8 +321,8 @@ export async function main(env = process.env, stage = 'publish') {
     if (!dry && (!origin || !env.RELEASE_SOURCE || !env.EXPECTED_SHA256))
       throw Error('缺少原始构建、源码或验包记录。')
     const releaseTag = `huohuo-dsh-v${version}`
-    const facts = await factsFor(repository,artifact.source,version)
-    const changes = reviewedChanges(repository,facts,env.RELEASE_DRAFT)
+    const facts = await collectFacts({source:artifact.source,version,releases:await releasesFor(repository,command),run:command})
+    const {changes} = reviewedChanges(repository,facts,env.RELEASE_DRAFT,env.RELEASE_EVIDENCE)
     const body = releaseBody({ version, ...artifact, repository, changes, dryRun:dry })
     const notesFile = join(root, 'release-notes.md')
     await writeFile(notesFile, body)
