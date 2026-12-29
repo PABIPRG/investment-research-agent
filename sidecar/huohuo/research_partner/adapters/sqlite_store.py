@@ -1007,6 +1007,7 @@ class SqliteBusinessStore:
         hook_type: str,
         subject_ids: Sequence[str] | None = None,
         event_type: str | None = None,
+        mandate_id: str | None = None,
     ) -> list[TrackingDependency]:
         if subject_ids is not None and len(subject_ids) > 200:
             raise InvalidRequest("单次事件的主体数量不能超过 200")
@@ -1016,6 +1017,9 @@ class SqliteBusinessStore:
             "WHERE d.active = 1 AND m.status = 'tracking' AND d.hook_type = ?"
         )
         params: list[Any] = [hook_type]
+        if mandate_id is not None:
+            sql += " AND d.mandate_id = ?"
+            params.append(mandate_id)
         if subject_ids is not None:
             if not subject_ids:
                 # 无主体事件只能命中“全局依赖”，不能拼出非法的 IN ()。
