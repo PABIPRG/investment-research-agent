@@ -10,7 +10,7 @@ class StrategyApi(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory()
   self.server=Service({'host':'127.0.0.1','port':0,'database':str(Path(self.tmp.name)/'api.sqlite'),
       'principal':'alice','instance_id':'strategy-api-tests','user_token':'test-user','worker_token':'test-worker'})
-  self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
+  self.thread=threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True);self.thread.start()
   self.client=build_opener(ProxyHandler({}))
 
  def tearDown(self):
