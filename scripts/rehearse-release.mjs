@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { releaseBody, checkArtifact, reviewedChanges } from './create-github-release.mjs'
 import { collectFacts } from './release-notes.mjs'
+import { describeAttempt, readAttempts } from './release-model.mjs'
 import { readmePaths, updateReadmes } from './release-readme.mjs'
 import { packageName, validateVersion } from './release-plan.mjs'
 import { createHash } from 'node:crypto'
@@ -13,7 +14,7 @@ const exec = promisify(execFile)
 const run = async (bin, args) => (await exec(bin, args, { maxBuffer: 20 * 1024 * 1024 })).stdout
 
 const requestStatus = {
-  generated: '模型已返回文案，本次复核未采用',
+  generated: '生成的摘要没有覆盖需要展示的产品变化',
   empty: '模型未返回可用文案',
   failed: '请求失败或回复未通过检查',
   disabled: '摘要功能已关闭',
@@ -37,6 +38,7 @@ export async function rehearsedNotes({
   evidence,
   serialized,
   modelStatus = 'offline',
+  modelAttempts,
 }) {
   let base
   if (evidence) {
@@ -59,21 +61,40 @@ export async function rehearsedNotes({
         : []
   const releases = tags.map((tag_name) => ({ tag_name, draft: false, prerelease: false }))
   const facts = await collectFacts({ source, version, releases, run, localManual: manual })
-  if (!Object.hasOwn(requestStatus, modelStatus)) modelStatus = 'unknown'
+  if (typeof modelStatus !== 'string' || !Object.hasOwn(requestStatus, modelStatus))
+    modelStatus = 'unknown'
   const modelCalled =
     modelStatus === 'unknown' ? null : ['generated', 'failed', 'empty'].includes(modelStatus)
+  const draft = modelStatus === 'generated' ? serialized : null
+  const reviewed = reviewedChanges(repository, facts, draft, evidence)
   return {
-    ...reviewedChanges(
-      repository,
-      facts,
-      modelStatus === 'generated' ? serialized : null,
-      evidence,
-    ),
+    ...reviewed,
+    modelReviewIssue:
+      modelStatus === 'generated' && !reviewed.modelUsed
+        ? (reviewed.modelReviewIssue ??
+          (draft ? requestStatus.generated : '构建步骤未收到已生成的文案'))
+        : undefined,
     facts,
     baseSource: base === undefined ? 'local-tags' : 'github',
     modelCalled,
     modelStatus,
+    modelAttempts: modelCalled === false ? [] : readAttempts(modelAttempts),
   }
+}
+
+function warning({ modelStatus, modelUsed, modelReviewIssue }) {
+  if (
+    modelUsed ||
+    !['generated', 'failed', 'empty', 'not-configured', 'unknown', 'facts-unavailable'].includes(
+      modelStatus,
+    )
+  )
+    return null
+  return (
+    '本次演练未采用模型摘要。' +
+    (modelReviewIssue ?? requestStatus[modelStatus]) +
+    '，请核对备用文案再发布。'
+  )
 }
 
 export function rehearsalSummary(result, { changes, highlight }) {
@@ -89,15 +110,18 @@ export function rehearsalSummary(result, { changes, highlight }) {
   const list = (prs) => prs.map((n) => '#' + n).join('、')
   const base = previousTagEstimate?.replace(/^huohuo-dsh-v/, '')
   const source = baseSource === 'github' ? 'GitHub 发布记录' : '本地标签估算'
+  const alert = warning(result)
   return [
     '## 演练结果',
     '',
+    ...(alert ? ['> [!WARNING]', '> **' + alert + '**', ''] : []),
     base
       ? `从 ${base} 到本次构建，共合入 ${entries} 项改动（${source}）。`
       : '未找到可供对比的上一版。',
     '本次未发布。完整样稿在演练附件的 `preview/` 目录里。',
     '',
-    modelUsed ? '- 已采用模型摘要。' : '- ' + requestStatus[modelStatus] + '。',
+    ...(alert ? [] : [modelUsed ? '- 已采用模型摘要。' : '- ' + requestStatus[modelStatus] + '。']),
+    ...(result.modelAttempts ?? []).map((a, i) => '- ' + describeAttempt(a, i)),
     ...(coverage.manual.length ? ['- ' + list(coverage.manual) + ' 保留手写文案。'] : []),
     ...(coverage.model.length ? ['- ' + list(coverage.model) + ' 的正文由模型生成。'] : []),
     ...(coverage.fallback.length ? ['- ' + list(coverage.fallback) + ' 已按合入记录补齐。'] : []),
@@ -118,6 +142,7 @@ export async function rehearse({
   evidence,
   serialized,
   modelStatus,
+  modelAttempts,
   summaryPath,
 }) {
   if (!output || !reportPath) throw Error('请提供本次打包报告和演练输出目录。')
@@ -151,6 +176,7 @@ export async function rehearse({
     evidence,
     serialized,
     modelStatus,
+    modelAttempts,
     manual: await readFile('docs/releases/current.md', 'utf8'),
   })
   const { facts, changes, highlight, coverage, modelCalled, modelUsed, baseSource } = notes
@@ -185,10 +211,18 @@ export async function rehearse({
     modelCalled,
     modelUsed,
     modelStatus: notes.modelStatus,
+    modelReviewIssue: notes.modelReviewIssue,
+    modelAttempts: notes.modelAttempts,
     coverage,
   }
   await write('release-preview.json', JSON.stringify(result, null, 2) + '\n')
-  if (summaryPath) await appendFile(summaryPath, rehearsalSummary(result, notes))
+  if (summaryPath) {
+    await appendFile(summaryPath, rehearsalSummary(result, notes))
+    // The request step already annotates failed, empty and unconfigured requests.
+    const alert = warning(result)
+    if (alert && ['generated', 'unknown', 'facts-unavailable'].includes(result.modelStatus))
+      console.warn('::warning title=请核对演练文案::' + alert)
+  }
   return result
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -200,6 +234,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       evidence: process.env.RELEASE_EVIDENCE,
       serialized: process.env.RELEASE_DRAFT,
       modelStatus: process.env.RELEASE_MODEL_STATUS,
+      modelAttempts: process.env.RELEASE_MODEL_ATTEMPTS,
       summaryPath: process.env.GITHUB_STEP_SUMMARY,
     }),
   )

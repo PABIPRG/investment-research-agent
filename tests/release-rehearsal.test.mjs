@@ -103,6 +103,315 @@ const config = {
 const mock = (data) =>
   new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(data) } }] }))
 
+const glm = {
+  ...config,
+  RELEASE_AI_ENDPOINT: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+}
+const httpError = (status, code, retryAfter = '0') =>
+  new Response(
+    JSON.stringify({ error: { code, message: 'unsafe-model-text\n::error::test-only' } }),
+    {
+      status,
+      headers: { 'Retry-After': retryAfter },
+    },
+  )
+
+async function modelRun(t, responses, settings = glm) {
+  const env = await setup(t, settings)
+  const run = fixtures([])
+  await main(env, 'facts', run)
+  const { evidence } = await output(env)
+  await writeFile(env.GITHUB_OUTPUT, '')
+  const requests = []
+  await runModel(env, (url, opts) => {
+    requests.push({ ...opts, url: url.href })
+    return responses[requests.length - 1]()
+  })
+  const result = await output(env)
+  const preview = await rehearsedNotes({
+    version: env.RELEASE_VERSION,
+    repository: repo,
+    source,
+    run,
+    manual,
+    evidence,
+    serialized: result.draft,
+    modelStatus: result.status,
+    modelAttempts: result.attempts,
+  })
+  const summary = rehearsalSummary(
+    { ...preview, entries: 2, previousTagEstimate: previous },
+    preview,
+  )
+  const reported = [
+    await readFile(env.GITHUB_OUTPUT, 'utf8'),
+    await readFile(env.GITHUB_STEP_SUMMARY, 'utf8'),
+    summary,
+  ].join('\n')
+  assert.doesNotMatch(
+    reported,
+    /unsafe-model-text|test-only|::error::|model\.example|open\.bigmodel|secret-marker/,
+  )
+  return { result, preview, requests, summary, reported }
+}
+
+test('the Coding Plan base and full URL use only its dedicated route, including retries', async (t) => {
+  const base = 'https://open.bigmodel.cn/api/coding/paas/v4'
+  const full = base + '/chat/completions'
+  for (const endpoint of [base, base + '/', full]) {
+    const { requests, preview, summary } = await modelRun(
+      t,
+      [() => httpError(503), () => mock(reply)],
+      { ...glm, RELEASE_AI_ENDPOINT: endpoint },
+    )
+    assert.deepEqual(
+      requests.map((x) => x.url),
+      [full, full],
+    )
+    assert.deepEqual(
+      preview.modelAttempts.map((a) => a.endpoint),
+      ['glm-coding-plan', 'glm-coding-plan'],
+    )
+    assert.match(summary, /智谱 Coding Plan 接口/)
+    assert.doesNotMatch(summary, /智谱标准接口/)
+  }
+  const denied = await modelRun(t, [() => httpError(429, '1315')], {
+    ...glm,
+    RELEASE_AI_ENDPOINT: full,
+  })
+  assert.equal(denied.requests.length, 1)
+  assert.match(denied.summary, /智谱 1315.*套餐/)
+  assert.equal(denied.preview.modelUsed, false)
+})
+
+test('explicit standard and custom endpoints stay distinct without exposing endpoint details', async (t) => {
+  const { requests, summary } = await modelRun(t, [() => mock(reply)])
+  assert.equal(requests[0].url, glm.RELEASE_AI_ENDPOINT)
+  assert.match(summary, /智谱标准接口/)
+  const other = { ...config, RELEASE_AI_ENDPOINT: 'https://model.example/api/coding/paas/v4' }
+  const custom = await modelRun(t, [() => httpError(429, '1113'), () => mock(reply)], other)
+  assert.deepEqual(
+    custom.requests.map((x) => x.url),
+    [other.RELEASE_AI_ENDPOINT, other.RELEASE_AI_ENDPOINT],
+  )
+  assert.equal(custom.preview.modelUsed, true)
+  assert.doesNotMatch(custom.reported, /智谱|1113|账户欠费/)
+})
+
+test('a transient GLM error retries once with the same facts and deadline, and keeps both outcomes', async (t) => {
+  const { preview, requests, summary } = await modelRun(t, [
+    () => httpError(429, '1302'),
+    () => mock(reply),
+  ])
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].signal, requests[1].signal)
+  assert.equal(requests[0].body, requests[1].body)
+  assert.equal(preview.modelUsed, true)
+  assert.deepEqual(
+    preview.modelAttempts.map((a) => a.reason),
+    ['rate_limit', 'ok'],
+  )
+  assert.equal(preview.modelAttempts[0].httpStatus, 429)
+  assert.equal(preview.modelAttempts[0].providerCode, '1302')
+  assert.ok(preview.modelAttempts.every((a) => Number.isInteger(a.elapsedMs) && a.elapsedMs >= 0))
+  assert.match(summary, /HTTP 429.*1302/)
+  assert.match(summary, /已采用模型摘要/)
+  assert.doesNotMatch(summary, /\[!WARNING\]/)
+  assert.deepEqual(preview.coverage, { manual: [97], model: [99], fallback: [] })
+})
+
+test('authentication, quota and long Retry-After never trigger another paid request', async (t) => {
+  for (const [status, code, expected] of [
+    [401, 'secret-marker', 'http'],
+    [400, '1211', 'model_unknown'],
+    [429, 1113, 'billing'],
+    [429, '1308', 'quota'],
+    [403, 'secret-marker', 'http'],
+    [503, 'secret-marker', 'http'],
+  ]) {
+    const { preview, requests, summary, result } = await modelRun(t, [
+      () => httpError(status, code, status === 503 ? '120' : '0'),
+    ])
+    assert.equal(requests.length, 1)
+    assert.equal(result.draft, undefined)
+    assert.equal(preview.modelStatus, 'failed')
+    assert.deepEqual(
+      preview.modelAttempts.map((a) => a.reason),
+      [expected],
+    )
+    assert.match(summary, new RegExp('HTTP ' + status))
+    assert.match(summary, /\[!WARNING\]/)
+    assert.deepEqual(preview.coverage, { manual: [97], model: [], fallback: [99] })
+  }
+})
+
+test('a rejected headline is repaired using only the error category and the original public facts', async (t) => {
+  const { preview, requests, summary } = await modelRun(t, [
+    () => mock({ ...reply, headline: { ...reply.headline, en: 'unsafe-model-text 42' } }),
+    () => mock(reply),
+  ])
+  assert.equal(requests.length, 2)
+  assert.doesNotMatch(requests[1].body, /unsafe-model-text|test-only|测试 95/)
+  const [first, retry] = requests.map((x) => JSON.parse(x.body).messages)
+  assert.deepEqual(first[1], retry[1])
+  assert.match(retry[0].content, /上次.*数字/)
+  assert.equal(preview.modelAttempts[0].reason, 'number_mismatch')
+  assert.equal(preview.modelAttempts[0].field, 'headline')
+  assert.match(summary, /首页.*数字/)
+  assert.equal(preview.highlight.zh, reply.headline.zh)
+})
+
+test('malformed replies and validation failures are distinguished without printing any rejected text', async (t) => {
+  const item = reply.items[0]
+  for (const [response, reason, field] of [
+    [() => new Response('unsafe-model-text'), 'response_json'],
+    [() => new Response('{}'), 'missing_content'],
+    [
+      () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: 'unsafe-model-text' } }] })),
+      'content_json',
+    ],
+    [() => mock({ items: [null] }), 'kind', 'items[0]'],
+    [() => mock({ items: [{ ...item, refs: ['secret-marker'] }] }), 'refs', 'items[0]'],
+    [() => mock({ items: [item, item] }), 'duplicate_ref', 'items[1]'],
+    [() => mock({ items: [{ ...item, zh: '火火'.repeat(70) }] }), 'length', 'items[0]'],
+    [
+      () => mock({ items: [{ ...item, zh: '增加 37 个动作。', en: '37 moves.' }] }),
+      'number_source',
+      'items[0]',
+    ],
+    [
+      () => {
+        throw new Error('unsafe-model-text')
+      },
+      'network',
+    ],
+  ]) {
+    const { preview, requests, summary } = await modelRun(t, [response, response])
+    assert.equal(requests.length, 2, reason)
+    assert.deepEqual(
+      preview.modelAttempts.map((a) => a.reason),
+      [reason, reason],
+    )
+    assert.equal(preview.modelAttempts[0].field, field)
+    assert.equal(preview.modelUsed, false)
+    assert.match(summary, /\[!WARNING\]/)
+    assert.match(summary, /第 2 次/)
+    assert.match(summary, /#99 已按合入记录补齐/)
+  }
+})
+
+test('an expired deadline stops immediately, without forwarding error text to the runner', async (t) => {
+  const controller = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => controller.signal)
+  const { preview, requests, summary } = await modelRun(t, [
+    () => {
+      controller.abort(new DOMException('unsafe-model-text', 'TimeoutError'))
+      controller.signal.throwIfAborted()
+    },
+  ])
+  assert.equal(requests.length, 1)
+  assert.equal(preview.modelAttempts[0].reason, 'timeout')
+  assert.match(summary, /超时/)
+})
+
+test('Actions warns once on final failure, never on recovered or intentionally skipped requests', async (t) => {
+  const warnings = t.mock.method(console, 'warn', () => {})
+  const settings = { ...glm, GITHUB_ACTIONS: 'true' }
+  await modelRun(t, [() => httpError(503), () => mock(reply)], settings)
+  assert.equal(warnings.mock.callCount(), 0)
+  await modelRun(t, [() => httpError(503), () => httpError(429, 1113)], settings)
+  assert.equal(warnings.mock.callCount(), 1)
+  const [message] = warnings.mock.calls[0].arguments
+  assert.match(message, /^::warning title=.*第 2 次.*HTTP 429.*1113.*欠费/)
+  assert.doesNotMatch(message, /unsafe-model-text|test-only|::error::|open\.bigmodel|\n/)
+  for (const modelStatus of ['disabled', 'offline', 'not-public', 'no-base', 'no-eligible-pr']) {
+    const result = await rehearsedNotes({
+      version: '0.1.0',
+      repository: repo,
+      source,
+      run: fixtures([]),
+      manual,
+      modelStatus,
+    })
+    assert.deepEqual(result.modelAttempts, [])
+    assert.doesNotMatch(rehearsalSummary(result, result), /\[!WARNING\]/)
+  }
+})
+
+test('content filtering, oversize replies and a valid empty draft stop without redrafting', async (t) => {
+  for (const [response, reason] of [
+    [
+      () => new Response(JSON.stringify({ choices: [{ finish_reason: 'content_filter' }] })),
+      'filtered',
+    ],
+    [() => new Response('x'.repeat(64001)), 'response_size'],
+    [() => mock({ items: [], headline: null }), 'empty'],
+  ]) {
+    const { preview, requests, summary } = await modelRun(t, [response])
+    assert.equal(requests.length, 1)
+    assert.equal(preview.modelAttempts[0].reason, reason)
+    assert.equal(preview.modelUsed, false)
+    assert.match(summary, /\[!WARNING\]/)
+  }
+})
+
+test('untrusted diagnostics never reach rehearsal output, and a discarded draft is conspicuous', async () => {
+  for (const modelAttempts of [
+    'unsafe-model-text',
+    JSON.stringify([{ reason: 'unsafe-model-text', elapsedMs: 10 }]),
+    JSON.stringify([{ reason: 'http', httpStatus: 'unsafe-model-text', elapsedMs: 10 }]),
+    JSON.stringify([{ reason: 'ok', providerCode: 'unsafe-model-text', elapsedMs: 10 }]),
+    JSON.stringify([{ reason: 'text', field: 'unsafe-model-text', elapsedMs: 10 }]),
+    JSON.stringify([{ reason: 'ok', endpoint: 'unsafe-model-text', elapsedMs: 10 }]),
+    JSON.stringify([{ reason: 'ok', raw: 'unsafe-model-text', elapsedMs: 10 }]),
+  ]) {
+    const preview = await rehearsedNotes({
+      version: '0.1.0',
+      repository: repo,
+      source,
+      run: fixtures([]),
+      manual,
+      modelAttempts,
+      modelStatus: 'generated',
+      evidence: JSON.stringify({ source, previous, allowed: [] }),
+      serialized: JSON.stringify({ ...reply, source: sha97, previous }),
+    })
+    assert.equal(preview.modelUsed, false)
+    assert.doesNotMatch(JSON.stringify(preview), /unsafe-model-text/)
+    assert.match(preview.modelReviewIssue, /源码提交或上一版/)
+    assert.match(rehearsalSummary(preview, preview), /\[!WARNING\]/)
+  }
+})
+
+test('the final review distinguishes missing step output from invalid evidence or copy', async (t) => {
+  const env = await setup(t)
+  const run = fixtures([])
+  await main(env, 'facts', run)
+  const { evidence } = await output(env)
+  const draft = JSON.stringify({ ...reply, source, previous })
+  for (const [serialized, proof, why] of [
+    ['', evidence, /未收到.*文案/],
+    [draft, 'unsafe-model-text', /来源记录/],
+    [draft.replace('12 new moves', '13 new moves'), evidence, /正文第 1 条.*数字不一致/],
+  ]) {
+    const preview = await rehearsedNotes({
+      version: '0.1.0',
+      repository: repo,
+      source,
+      run,
+      manual,
+      evidence: proof,
+      serialized,
+      modelStatus: 'generated',
+    })
+    assert.equal(preview.modelUsed, false)
+    assert.match(preview.modelReviewIssue, why)
+    assert.match(rehearsalSummary(preview, preview), why)
+    assert.doesNotMatch(JSON.stringify(preview), /unsafe-model-text|13 new moves/)
+  }
+})
+
 test('dry and formal read-only jobs verify the same public facts and use the same accepted bilingual draft', async (t) => {
   for (const mode of ['dry', 'formal']) {
     const log = [],

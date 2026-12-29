@@ -2,6 +2,7 @@ import { appendFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compareVersions, validateVersion } from './release-plan.mjs'
+import { describeAttempt, DraftError, requestDraft } from './release-model.mjs'
 
 const prefix = 'huohuo-dsh-v'
 const kinds = ['新增', '改进', '修复']
@@ -262,10 +263,10 @@ export function modelEvidence(facts) {
 }
 
 export function validateDraft(facts, draft, evidence = modelEvidence(facts)) {
-  const invalid = () => {
-    throw Error('更新摘要的内容或引用不符合要求。')
+  const invalid = (reason, field) => {
+    throw new DraftError(reason, field)
   }
-  if (evidence.source !== facts.source || evidence.previous !== facts.previous) invalid()
+  if (evidence.source !== facts.source || evidence.previous !== facts.previous) invalid('range')
   const candidates = new Set(eligible(facts).map((c) => c.id))
   const allowed = new Map(
     evidence.allowed.filter((x) => candidates.has(x.id)).map((x) => [x.id, x.numbers]),
@@ -285,46 +286,45 @@ export function validateDraft(facts, draft, evidence = modelEvidence(facts)) {
         draft.spotlight < draft.items.length)
     )
   )
-    invalid()
-  function check({ refs, zh, en }, used) {
+    invalid('shape')
+  function check({ refs, zh, en }, used, field) {
+    if (zh?.length > 120 || en?.length > 320) invalid('length', field)
+    if (!copyOK(zh, en)) invalid('text', field)
+    if (!Array.isArray(refs) || !refs.length) invalid('refs', field)
     if (
-      !copyOK(zh, en) ||
       directive.test(zh + ' ' + en) ||
-      !Array.isArray(refs) ||
-      !refs.length ||
       /已验证|实测|验收|真机|保证|收益率|生产环境|全部通过|自动迁移|安全|权限|授权|升级命令|无需配置|送达|\b(?:npm|npx|dsh|curl|wget|sudo|powershell|bash|sh)\s|guarantee|verified|tested|certified|permission|delivered/i.test(
         zh + ' ' + en,
       )
     )
-      invalid()
+      invalid('claim', field)
     for (const id of refs) {
-      if (!allowed.has(id) || used.has(id)) invalid()
+      if (!allowed.has(id)) invalid('refs', field)
+      if (used.has(id)) invalid('duplicate_ref', field)
       used.add(id)
     }
     const sourceNumbers = refs.flatMap((id) => allowed.get(id))
-    if (
-      numbers(zh).join() !== numbers(en).join() ||
-      numbers(zh).some((n) => !sourceNumbers.includes(n))
-    )
-      invalid()
+    if (numbers(zh).join() !== numbers(en).join()) invalid('number_mismatch', field)
+    if (numbers(zh).some((n) => !sourceNumbers.includes(n))) invalid('number_source', field)
     return { refs, zh, en }
   }
   const used = new Set()
-  const items = draft.items.map((item) => {
-    if (!kinds.includes(item.kind)) invalid()
-    return { kind: item.kind, ...check(item, used) }
+  const items = draft.items.map((item, i) => {
+    const field = 'items[' + i + ']'
+    if (!kinds.includes(item?.kind)) invalid('kind', field)
+    return { kind: item.kind, ...check(item, used, field) }
   })
   const result = { items: items.filter((item) => !item.refs.some((id) => fixed.has(id))) }
   if (draft.spotlight !== undefined) result.spotlight = draft.spotlight
   if (draft.headline != null) {
-    const headline = check(draft.headline, new Set())
-    if (headline.refs.length > 3) invalid()
+    const headline = check(draft.headline, new Set(), 'headline')
+    if (headline.refs.length > 3) invalid('refs', 'headline')
     result.headline = headline
   }
   return result
 }
 
-export async function draftNotes(facts, config, send = fetch) {
+export async function draftNotes(facts, config, send = fetch, onAttempt = () => {}) {
   const input = eligible(facts).map(({ id, title, areas, summary, headlineOnly }) => ({
     id,
     title,
@@ -335,33 +335,26 @@ export async function draftNotes(facts, config, send = fetch) {
   const { enabled, visibility, endpoint, model, key } = config
   if (enabled !== 'true' || visibility !== 'public' || !input.length || !model || !key || !endpoint)
     return null
-  try {
-    const url = new URL(endpoint)
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
-      return null
-    const useLowEffort = model === 'glm-5.3-flash' || model === 'glm-5.3'
-    const response = await send(url, {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(90_000),
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({
-        model,
-        ...(useLowEffort ? { reasoning_effort: 'low' } : {}),
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: instructions },
-          { role: 'user', content: JSON.stringify(input) },
-        ],
-      }),
-    })
-    if (!response.ok) return null
-    const result = await response.text()
-    if (result.length > 64_000) return null
-    return validateDraft(facts, JSON.parse(JSON.parse(result).choices[0].message.content))
-  } catch {
+  const url = URL.parse(endpoint)
+  if (url?.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
     return null
-  } // Do not log service errors, prompts, or credentials.
+  const useLowEffort = model === 'glm-5.3-flash' || model === 'glm-5.3'
+  return requestDraft({
+    url,
+    key,
+    send,
+    onAttempt,
+    validate: (draft) => validateDraft(facts, draft),
+    body: {
+      model,
+      ...(useLowEffort ? { reasoning_effort: 'low' } : {}),
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: instructions },
+        { role: 'user', content: JSON.stringify(input) },
+      ],
+    },
+  })
 }
 
 // Keep the exact bilingual line with the published notes. A later README retry
@@ -474,7 +467,7 @@ export function renderChanges(repository, facts, draft) {
 
 export async function runModel(env, send = fetch) {
   const facts = JSON.parse(await readFile(join(env.RUNNER_TEMP, 'release-facts.json'), 'utf8'))
-  let called = false
+  const attempts = []
   const draft = await draftNotes(
     facts,
     {
@@ -484,19 +477,20 @@ export async function runModel(env, send = fetch) {
       model: env.RELEASE_AI_MODEL,
       key: env.RELEASE_AI_KEY,
     },
-    (...args) => {
-      called = true
-      return send(...args)
-    },
+    send,
+    (attempt) => attempts.push(attempt),
   )
-  const status = !called
+  const status = !attempts.length
     ? 'not-configured'
     : !draft
       ? 'failed'
       : draft.items.length || draft.headline
         ? 'generated'
         : 'empty'
-  await appendFile(env.GITHUB_OUTPUT, 'status=' + status + '\n')
+  await appendFile(
+    env.GITHUB_OUTPUT,
+    'status=' + status + '\nattempts=' + JSON.stringify(attempts) + '\n',
+  )
   if (status === 'generated')
     await appendFile(
       env.GITHUB_OUTPUT,
@@ -504,14 +498,18 @@ export async function runModel(env, send = fetch) {
         JSON.stringify({ source: facts.source, previous: facts.previous, ...draft }) +
         '\n',
     )
+  const message = {
+    generated: '已生成摘要，等待随安装包复核。',
+    failed: '模型摘要生成失败，将保留手写条目并按合入记录补齐。',
+    empty: '模型未返回可用条目，将保留手写条目并按合入记录补齐。',
+    'not-configured': '未调用模型。请核对开关、仓库可见性、接口、模型名和密钥配置。',
+  }[status]
+  const lines = attempts.map(describeAttempt)
+  if (env.GITHUB_ACTIONS === 'true' && status !== 'generated')
+    console.warn('::warning title=未生成发布摘要::' + message + (lines.at(-1) ?? ''))
   await appendFile(
     env.GITHUB_STEP_SUMMARY,
-    {
-      generated: '已调用模型，摘要通过来源和格式检查。\n',
-      failed: '已尝试调用模型，请求失败或返回内容未通过核对。改用手写条目和合入标题。\n',
-      empty: '模型未返回可用条目。改用手写条目和合入标题。\n',
-      'not-configured': '未调用模型。请核对开关、仓库可见性、接口、模型名和密钥配置。\n',
-    }[status],
+    [message, '', ...lines.map((line) => '- ' + line), ''].join('\n'),
   )
 }
 

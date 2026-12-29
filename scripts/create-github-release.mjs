@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 
 import { packageName, validateVersion, readRegistry, checkGates } from './release-plan.mjs'
 import { collectFacts, modelEvidence, publicFacts, renderChanges, validateDraft } from './release-notes.mjs'
+import { DraftError } from './release-model.mjs'
 export { packageName, validateVersion }
 
 const execute = promisify(execFile)
@@ -272,10 +273,15 @@ export function reviewedChanges(repository,facts,serialized,evidence) {
   let draft = null
   if (serialized) {
     try {
-      const packet = JSON.parse(serialized)
-      if (packet.source !== facts.source || packet.previous !== facts.previous) throw Error()
-      draft = validateDraft(facts,packet,JSON.parse(evidence))
-    } catch { console.warn('模型结果的来源或格式不符，保留本版已核实的记录。') }
+      const packet = JSON.parse(serialized), proof = JSON.parse(evidence)
+      if (packet.source !== facts.source || packet.previous !== facts.previous) throw new DraftError('range')
+      draft = validateDraft(facts,packet,proof)
+    } catch (error) {
+      // Parser exceptions can contain the input. Only our own fixed validation messages are public.
+      const modelReviewIssue = error instanceof DraftError ? error.message : '生成的文案或来源记录不完整'
+      console.warn(modelReviewIssue + '，保留本版已核实的记录。')
+      return { ...renderChanges(repository,facts,null), modelReviewIssue }
+    }
   }
   return renderChanges(repository,facts,draft)
 }

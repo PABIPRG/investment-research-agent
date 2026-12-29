@@ -54,6 +54,7 @@ jobs:
       evidence: ${{ steps.facts.outputs.evidence }}
       draft: ${{ steps.model.outputs.draft }}
       modelStatus: ${{ steps.model.outputs.status || (steps.model.outcome == 'failure' && 'unknown') || steps.facts.outputs.status || 'facts-unavailable' }}
+      modelAttempts: ${{ steps.model.outputs.attempts }}
     steps:
       - name: 只允许从 main 手动运行
         run: |
@@ -168,6 +169,7 @@ jobs:
           RELEASE_EVIDENCE: ${{ needs.plan.outputs.evidence }}
           RELEASE_DRAFT: ${{ needs.plan.outputs.draft }}
           RELEASE_MODEL_STATUS: ${{ needs.plan.outputs.modelStatus }}
+          RELEASE_MODEL_ATTEMPTS: ${{ needs.plan.outputs.modelAttempts }}
         run: node scripts/rehearse-release.mjs artifacts/npm-release/package-report.json "$RUNNER_TEMP/npm-release/preview"
       - name: 保存安装包、校验文件和演练结果
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
