@@ -1,7 +1,7 @@
 import json
 import unittest
 from datetime import datetime, timedelta, timezone
-from test_followup import FollowupTests
+import test_followup
 from huohuo.contracts import Invalid
 from huohuo.research_partner.contact_rules import compile_rule
 from huohuo.research_partner.conditions import evaluate_condition
@@ -10,9 +10,9 @@ from huohuo.research_partner.schedules import ScheduleService
 
 
 class ContactRulesTests(unittest.TestCase):
-    setUp = FollowupTests.setUp
-    tearDown = FollowupTests.tearDown
-    create = FollowupTests.create
+    setUp = test_followup.FollowupTests.setUp
+    tearDown = test_followup.FollowupTests.tearDown
+    create = test_followup.FollowupTests.create
 
     def test_missing_operand_does_not_turn_and_true(self):
         scope = {'operation': 'market_quote'}

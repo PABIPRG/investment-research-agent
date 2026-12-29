@@ -1,10 +1,10 @@
 """旧偏好资产在同一投资事实中的行为回归，不读取旧账户。"""
 import copy
-from test_risk_questionnaire import RiskQuestionnaireTest
+import test_risk_questionnaire
 from huohuo.contracts import Invalid
 
 
-class RiskInheritanceTest(RiskQuestionnaireTest):
+class RiskInheritanceTest(test_risk_questionnaire.RiskQuestionnaireTest):
     def test_manual_adjust_preserves_inferred_answers_and_versions_budget(self):
         self.commit(self.inv.preview('owner', self.body()))
         original = self.inv.read('owner')['risk_profile']

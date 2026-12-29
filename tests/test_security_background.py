@@ -8,15 +8,16 @@ from huohuo.execution import Conflict
 from huohuo.strategies.storage import Documents
 from huohuo.strategies import market, validation
 from huohuo.strategies.calculations import shadow_result
-from test_security_strategy import StrategyLifecycle, instrument, response
+import test_security_strategy
+from test_security_strategy import instrument, response
 from test_strategy_domain import bars
 
 class SecurityFixture:
-    setUp=StrategyLifecycle.setUp
-    tearDown=StrategyLifecycle.tearDown
-    prepare=StrategyLifecycle.prepare
-    command=StrategyLifecycle.command
-    candidate=StrategyLifecycle.candidate
+    setUp=test_security_strategy.StrategyLifecycle.setUp
+    tearDown=test_security_strategy.StrategyLifecycle.tearDown
+    prepare=test_security_strategy.StrategyLifecycle.prepare
+    command=test_security_strategy.StrategyLifecycle.command
+    candidate=test_security_strategy.StrategyLifecycle.candidate
 class SecurityBackground(SecurityFixture,unittest.TestCase):
     def test_etf_shadow_uses_costed_open_position_and_unknown_environment(self):
         s=self.command('create',self.candidate())['strategy']
