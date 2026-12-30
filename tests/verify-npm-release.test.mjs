@@ -43,6 +43,15 @@ test('a different immutable integrity fails immediately without retrying or publ
   await assert.rejects(waitForNpmRelease({ ...f.options, integrity: 'sha512-other' }), /摘要不一致/)
   assert.equal(f.calls(), 1)
 })
+test('a newly published preview must expose the original commit for the next comparison', async () => {
+  const item = ready(), previewSource = 'a'.repeat(40)
+  const options = { ...fixture([item]).options, previewSource }
+  await assert.rejects(waitForNpmRelease(options), /预览包.*源码/)
+  item.data.versions[version].huohuo = { previewSource: 'b'.repeat(40) }
+  await assert.rejects(waitForNpmRelease(options), /预览包.*源码/)
+  item.data.versions[version].huohuo.previewSource = previewSource
+  assert.equal((await waitForNpmRelease(options)).version, version)
+})
 test('authentication failures are explicit, rather than hidden as publication delays', async () => {
   for (const status of [401, 403]) {
     const f = fixture([{ status }])

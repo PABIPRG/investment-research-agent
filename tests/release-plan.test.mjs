@@ -66,6 +66,35 @@ test('strict versions, correct ordering and no cross-channel promotion', () => {
   for (const mode of ['stable', 'resume']) assert.throws(() => plan(mode, before), /正式/)
 })
 
+test('only preview can omit its version, selecting the next unused number in the target series', () => {
+  const number = (data, previewBase) =>
+    planRelease({
+      operation: operations.preview,
+      version: '',
+      ref: 'refs/heads/main',
+      data,
+      previewBase,
+    }).version
+  assert.equal(number(meta()), '0.1.0-preview.61')
+  assert.equal(number(meta(version, version)), '0.2.0-preview.1')
+  const data = meta('0.1.1', '0.1.1', '0.2.0-preview.9')
+  data.versions['0.2.0-preview.18'] = { version: '0.2.0-preview.18' }
+  data.versions['0.2.0-preview.10'] = { version: '0.2.0-preview.10' }
+  assert.equal(number(data), '0.2.0-preview.19')
+  assert.equal(number(meta('0.2.0', '0.2.0', '0.2.0-preview.19')), '0.3.0-preview.1')
+  assert.equal(number(meta('1.9.7', '1.9.7')), '1.10.0-preview.1')
+  assert.equal(number(data, '1.0.0'), '1.0.0-preview.1')
+  assert.equal(plan('preview', '0.2.0-preview.22', data).version, '0.2.0-preview.22')
+  for (const base of ['0.1.1', '0.1.0', '0.2.0-preview.2', '0.2', 'not a version', ' '])
+    assert.throws(() => number(data, base))
+  for (const mode of ['dry', 'stable', 'resume', 'sync']) assert.throws(() => plan(mode, ''))
+  assert.throws(() => number(meta('0.2.0', '0.2.0', '0.4.0-preview.1')), /预览/)
+  assert.throws(() => number(meta('0.1.0', '0.1.0', '0.2.0-preview.9007199254740991')))
+  assert.throws(() => number(meta('0.9007199254740991.0', '0.9007199254740991.0')))
+  data.versions['0.2.0'] = { version: '0.2.0' }
+  assert.throws(() => number(data), /已发布|已存在/)
+})
+
 test('an actual release stages a new version on next and preview stays independent', () => {
   const stable = plan('stable')
   assert.equal(stable.tag, 'next')

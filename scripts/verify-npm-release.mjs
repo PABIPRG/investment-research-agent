@@ -27,7 +27,7 @@ async function fetchMetadata() {
   })
   return { status: response.status, data: response.ok ? await response.json() : undefined }
 }
-export async function waitForNpmRelease({ version, integrity = '', tags = ['preview'],
+export async function waitForNpmRelease({ version, integrity = '', tags = ['preview'], previewSource,
   timeoutMs = 30 * 60_000, pollMs = 15_000,
   fetchMetadata: query = fetchMetadata, now = Date.now, sleep = delay, log = console.log,
 }) {
@@ -50,6 +50,8 @@ export async function waitForNpmRelease({ version, integrity = '', tags = ['prev
         const tagState = tags.map(tag => `${tag}=${data?.['dist-tags']?.[tag] ?? '未出现'}`).join('，')
         if (published?.version === version && published.dist?.integrity &&
             tags.every(tag => data?.['dist-tags']?.[tag] === version)) {
+          if (previewSource && published.huohuo?.previewSource !== previewSource)
+            throw Error('npm 预览包的源码提交缺失或与本次构建不符，请核对已上传的包。')
           log(`npm 验证通过：${version}，${integrity ? '完整性摘要一致' : '完整性摘要已读取'}，${tagState}`)
           return published
         }
@@ -68,7 +70,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { RELEASE_VERSION: version, EXPECTED_INTEGRITY: integrity, VERIFY_TAGS, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env
   if (process.env.PUBLISHED_THIS_RUN !== 'false' && !integrity) throw Error('缺少上一步的安装包摘要，无法验证发布产物。')
   const tags = selectedTags(VERIFY_TAGS)
-  const metadata = await waitForNpmRelease({ version, integrity, tags })
+  const previewSource = VERIFY_TAGS === 'preview' ? process.env.GITHUB_SHA : undefined
+  const metadata = await waitForNpmRelease({ version, integrity, tags, previewSource })
   const sha256 = await checkDownload(metadata)
   if (GITHUB_OUTPUT) await appendFile(GITHUB_OUTPUT, `integrity=${metadata.dist.integrity}\nsha256=${sha256}\n`)
   if (GITHUB_STEP_SUMMARY) await appendFile(GITHUB_STEP_SUMMARY,
