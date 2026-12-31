@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -227,7 +228,7 @@ test('an older installed plugin triggers a warning and an explicit upgrade hint,
     else
       assert.match(
         result.update,
-        tarball ? /dsh plugin .*"\$pkg"/ : /dsh plugin .*@0\.1\.0-preview\.58/,
+        tarball ? /npx "file:\$pkg" update --tarball "\$pkg"/ : /npx .*@0\.1\.0-preview\.58 update/,
       )
     assert.doesNotMatch(result.update ?? '', /@latest|<本次|\/tmp\//)
   }
@@ -364,4 +365,254 @@ test('a concurrent profile appearing during installation wins even when empty', 
     /huohuo/,
   )
   assert.deepEqual(readdirSync(target), [])
+})
+
+function installFixture(t) {
+  const f = fixture(t)
+  const directory = join(f.home, 'candidate')
+  const root = join(f.target, 'huohuo-data')
+  const path = join(f.target, 'node_modules', name)
+  const steps = []
+  function candidate(version) {
+    mkdirSync(directory, { recursive: true })
+    const next = { ...content, version }
+    const id = digest(JSON.stringify(next))
+    write(join(directory, 'package.json'), { name, version, engines: { dsh: '*' } })
+    write(join(directory, 'component-release.json'), { format: 1, ...next, id })
+    writeFileSync(join(directory, 'host.js'), '')
+    writeFileSync(join(directory, 'cordis.patch.yml'), '[]')
+    return { version, id, dsh: '*' }
+  }
+  const current = () => JSON.parse(read(join(path, 'package.json'))).version
+  const run = (args, home) => {
+    if (home !== f.home || args[0] === '--version') return f.run(args, home)
+    if (args[0] === 'plugin') {
+      steps.push('switch')
+      assert.ok(existsSync(join(root, 'runtime-owner.lock')))
+      const installed = JSON.parse(read(join(directory, 'package.json')))
+      assert.deepEqual(args, [
+        'plugin',
+        '--profile',
+        'huohuo',
+        'add',
+        '--ignore-scripts',
+        '--save-exact',
+        name + '@' + installed.version,
+      ])
+      for (const file of readdirSync(directory))
+        writeFileSync(join(path, file), read(join(directory, file)))
+    }
+    return dump
+  }
+  const prepare = async ({ root: data, packageDirectory }) => {
+    assert.equal(data, join(realpathSync(f.target), 'huohuo-data'))
+    assert.ok(existsSync(join(root, 'runtime-owner.lock')))
+    assert.ok(existsSync(join(f.target, '.huohuo-launch.lock')))
+    assert.equal(packageDirectory, directory)
+    steps.push('prepare')
+  }
+  const controller = new AbortController()
+  const install = async (operation, opts = {}) => {
+    const { installProfile } = await import('../lib/distribution/profile-install.js')
+    return installProfile({
+      operation,
+      home: f.home,
+      packageDirectory: directory,
+      signal: controller.signal,
+      run,
+      prepare,
+      report: () => {},
+      ...opts,
+    })
+  }
+  candidate(release.version)
+  return {
+    ...f,
+    root,
+    directory,
+    path,
+    steps,
+    candidate,
+    current,
+    install,
+    controller,
+    prepare,
+    run,
+  }
+}
+
+test('setup prepares the final path without running a service and can retry interrupted preparation', async (t) => {
+  const f = installFixture(t)
+  await assert.rejects(
+    f.install('setup', {
+      prepare: async () => {
+        throw Error('网络中断')
+      },
+    }),
+    /网络中断/,
+  )
+  assert.equal(f.current(), release.version)
+  await f.install('setup')
+  assert.deepEqual(f.steps, ['prepare'])
+  for (const file of [
+    'active-release.json',
+    'instance.json',
+    'business.sqlite3',
+    'runtime-owner.lock',
+  ])
+    assert.equal(existsSync(join(f.root, file)), false)
+  write(join(f.root, 'active-release.json'), { release: content })
+  await f.install('setup')
+  f.candidate('0.1.0-preview.58')
+  await f.install('setup')
+  assert.deepEqual(f.steps, ['prepare'])
+  assert.equal(f.current(), release.version)
+})
+
+test('update prepares the pinned target before DSH changes the live profile, and does not activate it', async (t) => {
+  const f = installFixture(t)
+  await f.setup()
+  mkdirSync(f.root)
+  const active = join(f.root, 'active-release.json')
+  write(active, { release: content, environment: 'old' })
+  const old = read(active)
+  writeFileSync(join(f.root, 'business.sqlite3'), 'untouched')
+  const next = f.candidate('0.1.0-preview.58')
+  await f.install('update', {
+    prepare: async (args) => {
+      assert.equal(f.current(), release.version)
+      await f.prepare(args)
+    },
+  })
+  assert.deepEqual(f.steps, ['prepare', 'switch'])
+  assert.equal(f.current(), next.version)
+  assert.equal(read(active), old)
+  assert.equal(read(join(f.root, 'business.sqlite3')), 'untouched')
+  await f.install('update')
+  assert.deepEqual(f.steps, ['prepare', 'switch', 'prepare'])
+  assert.equal(existsSync(join(f.target, '.huohuo-launch.lock')), false)
+})
+
+test('preparation failure, cancellation, incompatible migration or concurrent replacement cannot switch the plugin', async (t) => {
+  for (const reason of ['offline', 'cancel', 'incompatible', 'replaced', 'changed-target']) {
+    const f = installFixture(t)
+    await f.setup()
+    mkdirSync(f.root)
+    f.candidate('0.1.0-preview.58')
+    const active = join(f.root, 'active-release.json')
+    write(active, {
+      release: { ...content, migrations: reason === 'incompatible' ? { old: 'old' } : {} },
+    })
+    const old = read(active)
+    await assert.rejects(
+      f.install('update', {
+        prepare: async (args) => {
+          await f.prepare(args)
+          if (reason === 'offline') throw Error('网络中断')
+          if (reason === 'cancel') f.controller.abort()
+          if (reason === 'replaced') writeFileSync(join(f.path, 'host.js'), 'other writer')
+          if (reason === 'changed-target') writeFileSync(join(f.directory, 'host.js'), 'changed')
+        },
+      }),
+      undefined,
+      reason,
+    )
+    assert.deepEqual(f.steps, reason === 'incompatible' ? [] : ['prepare'])
+    assert.equal(f.current(), release.version)
+    assert.equal(read(active), old)
+    assert.equal(existsSync(join(f.root, 'runtime-owner.lock')), false)
+    assert.equal(existsSync(join(f.target, '.huohuo-launch.lock')), false)
+  }
+})
+
+test('update refuses missing, redirected, busy, migrating, downgraded and mismatched local installs', async (t) => {
+  for (const reason of [
+    'missing',
+    'link',
+    'busy',
+    'launching',
+    'migration',
+    'downgrade',
+    'tarball',
+    'same-version',
+  ]) {
+    const f = installFixture(t)
+    if (reason !== 'missing') await f.setup()
+    f.candidate(reason === 'downgrade' ? '0.1.0-preview.56' : '0.1.0-preview.58')
+    if (reason === 'link') symlinkSync(f.directory, f.root, 'junction')
+    if (reason === 'busy') {
+      mkdirSync(f.root)
+      write(join(f.root, 'runtime-owner.lock'), {})
+    }
+    if (reason === 'launching') write(join(f.target, '.huohuo-launch.lock'), {})
+    if (reason === 'migration') write(join(f.profiles, '.huohuo-migration.json'), {})
+    if (reason === 'tarball') writeFileSync(join(f.home, 'wrong.tgz'), 'unrelated package')
+    if (reason === 'same-version') {
+      f.candidate(release.version)
+      const other = { ...content, migrations: { rewritten: 'bad' } }
+      write(join(f.directory, 'component-release.json'), {
+        format: 1,
+        ...other,
+        id: digest(JSON.stringify(other)),
+      })
+    }
+    await assert.rejects(
+      f.install('update', reason === 'tarball' ? { tarball: join(f.home, 'wrong.tgz') } : {}),
+      undefined,
+      reason,
+    )
+    assert.deepEqual(f.steps, [], reason)
+    if (reason === 'missing') assert.equal(existsSync(f.target), false)
+    else assert.equal(f.current(), release.version)
+  }
+})
+
+test('a failed DSH switch or a mismatching installed version is never reported as a successful update', async (t) => {
+  for (const failed of [false, true]) {
+    const f = installFixture(t)
+    await f.setup()
+    f.candidate('0.1.0-preview.58')
+    await assert.rejects(
+      f.install('update', {
+        run: (args, home) => {
+          if (args[0] !== 'plugin') return f.run(args, home)
+          if (failed) throw Error('DSH add error')
+          return ''
+        },
+      }),
+      /DSH|核对/,
+    )
+    assert.deepEqual(f.steps, ['prepare'])
+    assert.equal(existsSync(join(f.root, 'runtime-owner.lock')), false)
+  }
+})
+
+test('a local archive changed after validation cannot replace the live plugin', async (t) => {
+  const f = installFixture(t)
+  await f.setup()
+  f.candidate('0.1.0-preview.58')
+  const tarball = join(f.home, 'candidate.tgz')
+  writeFileSync(tarball, 'original')
+  const run = (args, home) => {
+    const result = f.run(args, home)
+    if (home !== f.home && args[0] === 'plugin') {
+      const plugin = join(home, 'profiles/huohuo/node_modules', name)
+      for (const file of readdirSync(f.directory))
+        writeFileSync(join(plugin, file), read(join(f.directory, file)))
+    }
+    return result
+  }
+  await assert.rejects(
+    f.install('update', {
+      tarball,
+      run,
+      prepare: async (args) => {
+        await f.prepare(args)
+        writeFileSync(tarball, 'different')
+      },
+    }),
+    /发生变化/,
+  )
+  assert.deepEqual(f.steps, ['prepare'])
+  assert.equal(f.current(), release.version)
 })

@@ -63,7 +63,7 @@ const areas = [
   [
     '安装与更新',
     'installation and updates',
-    /^distribution\/(?:profile-setup|plugin-environment|dependency-reuse)\./,
+    /^distribution\/(?:profile-(?:cli|install|setup)|plugin-(?:environment|preparation)|dependency-reuse)\./,
   ],
 ]
 

@@ -60,6 +60,11 @@ test('a semantically unchanged lock reuses the completed slot even when its raw 
   const ready = await prepareEnvironment({ ...f.options, command })
   assert.equal(ready.environment, old.environment)
   assert.equal(f.commands.some(args => args.includes('install') || args.includes('venv')), false)
+  f.commands.length = 0
+  const started = await prepareEnvironment({ ...f.options, command, startup: true })
+  assert.equal(started.environment, old.environment)
+  assert.ok(f.commands.some(args => args[1]?.includes('import huohuo.server')))
+  assert.equal(f.commands.some(args => args.includes('check') || args.includes('install')), false)
 })
 
 test('changed artifacts install separately, reuse only unchanged contracts and leave the previous slot untouched on failure', async t => {
@@ -157,7 +162,7 @@ test('preparation publishes the dependency count before the first install', asyn
     if (args.includes('install')) events.push('install')
   } })
   assert.deepEqual(events.slice(2), [
-    ['numpy', 'requests'], { stage: '下载并校验业务依赖', dependencyCount: 2 }, 'install', 'install',
+    ['numpy', 'requests'], { stage: '准备并校验业务依赖', dependencyCount: 2 }, 'install', 'install',
     { stage: '检查依赖版本与可用性', dependencyCount: 2, dependenciesInstalled: true },
   ])
 })
@@ -230,7 +235,7 @@ test('a failed count does not stop installation, but cancellation during the cou
     if (onStdout) { onStdout('["numpy","requests"]\n'); throw Error('count unavailable') }
     await f.options.command(cmd, args)
   } })
-  assert.deepEqual(events[2], { stage: '下载并校验业务依赖', dependencyCount: undefined })
+  assert.deepEqual(events[2], { stage: '准备并校验业务依赖', dependencyCount: undefined })
 
   const cancelled = await fixture(t)
   await assert.rejects(prepareEnvironment({ ...cancelled.options, signal: abort.signal, command: async (cmd, args, onStdout) => {
@@ -412,4 +417,93 @@ test('dependency completion is published only after both installs succeed and be
     if (args.includes('install')) throw Error('failed installation')
   } }), /failed installation/)
   assert.ok(!states.includes(true))
+})
+
+test('a managed interpreter survives archive cleanup without contacting any download source', async t => {
+  if (process.platform === 'linux' && !(process.report.getReport() as any).header?.glibcVersionRuntime) return t.skip('managed Python requires glibc')
+  const f = await fixture(t)
+  const sha256 = digest('installed')
+  const artifact = { url: 'https://unreachable.invalid/python', sha256, downloadBytes: 1024, expandedBytes: 1024, executable: 'python', build: 'fixture' }
+  await writeFile(join(f.pkg, 'python-catalog.json'), JSON.stringify({ format: 1, platforms: { [process.platform + '-' + process.arch]: artifact } }))
+  const dir = join(f.root, 'runtimes', sha256)
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'complete.json'), JSON.stringify({ sha256 }))
+  let requests = 0
+  await prepareEnvironment({ ...f.options, managed: true, fetcher: async () => { requests++; throw Error('offline') } })
+  assert.equal(requests, 0)
+  assert.ok(f.commands.some(args => args[1]?.includes('sys.version_info')))
+  await assert.rejects(prepareEnvironment({ ...f.options, managed: true, preserveCompleted: true,
+    fetcher: async () => { requests++; throw Error('offline') },
+    command: async () => { throw Error('unavailable') } }), /托管 Python/)
+  assert.equal(requests, 0)
+  assert.equal(JSON.parse(await readFile(join(dir, 'complete.json'), 'utf8')).sha256, sha256)
+})
+
+test('a healthy startup verifies installed versions and imports locally without running pip or reinstalling', async t => {
+  const f = await fixture(t)
+  const command = async (cmd: string, args: string[], output?: (chunk: string) => void) => {
+    await f.options.command(cmd, args)
+    if (args[1] === dependencyContractRunner) output?.(JSON.stringify({ fixture: digest('fixture') }))
+  }
+  await prepareEnvironment({ ...f.options, command })
+  f.commands.length = 0
+  const options = { ...f.options, command, startup: true, onPreparationRequired: () => assert.fail('unneeded preparation') }
+  await prepareEnvironment(options)
+  assert.equal(f.commands.length, 1)
+  assert.match(f.commands[0][1], /Dependency versions differ/)
+  assert.match(f.commands[0][1], /import huohuo.server/)
+  assert.equal(f.commands.some(args => args.includes('install') || args.includes('check')), false)
+})
+
+test('a candidate import failure never quarantines the active environment during preflight', async t => {
+  const f = await fixture(t)
+  const old = await prepareEnvironment(f.options)
+  const path = join(f.root, 'environments', old.environment, 'complete.json')
+  const before = await readFile(path)
+  const options = { ...f.options, preserveCompleted: true, command: async (cmd: string, args: string[]) => {
+    if (args[1] === environmentProbeRunner) throw Error('candidate import failed')
+    await f.options.command(cmd, args)
+  } }
+  await assert.rejects(prepareEnvironment(options))
+  assert.deepEqual(await readFile(path), before)
+  assert.deepEqual(await readdir(join(f.root, 'environments')), [old.environment])
+})
+
+test('legacy receipts are enriched once and a broken local probe triggers bounded repair', async t => {
+  const f = await fixture(t)
+  const ready = await prepareEnvironment(f.options)
+  const marker = join(f.root, 'environments', ready.environment, 'complete.json')
+  let damaged = false, repairs = 0
+  const command = async (cmd: string, args: string[], output?: (chunk: string) => void) => {
+    await f.options.command(cmd, args)
+    if (args[1] === dependencyContractRunner) output?.(JSON.stringify({ fixture: digest('fixture') }))
+    if (damaged && args[1]?.includes('import huohuo.server')) throw Error('missing module')
+    if (args[1] === 'venv') damaged = false
+  }
+  const options = { ...f.options, command, startup: true, onPreparationRequired: () => { repairs++ } }
+  await prepareEnvironment(options)
+  assert.equal(JSON.parse(await readFile(marker, 'utf8')).contract.fixture, digest('fixture'))
+  assert.equal(repairs, 0)
+  damaged = true
+  f.commands.length = 0
+  await prepareEnvironment(options)
+  assert.equal(repairs, 1)
+  assert.equal(f.commands.filter(args => args.includes('venv')).length, 1)
+  f.commands.length = 0
+  await prepareEnvironment(options)
+  assert.equal(f.commands.length, 1)
+  assert.equal(repairs, 1)
+})
+
+test('preflight never replaces an active or previous slot whose receipt was lost', async t => {
+  for (const pointer of ['active-release.json', 'previous-release.json']) {
+    const f = await fixture(t)
+    const { environment } = await prepareEnvironment(f.options)
+    const dir = join(f.root, 'environments', environment)
+    await rm(join(dir, 'complete.json'))
+    await writeFile(join(dir, 'pyvenv.cfg'), 'previously usable')
+    await writeFile(join(f.root, pointer), JSON.stringify({ environment }))
+    await assert.rejects(prepareEnvironment({ ...f.options, preserveCompleted: true }), /完成记录缺失/)
+    assert.equal(await readFile(join(dir, 'pyvenv.cfg'), 'utf8'), 'previously usable')
+  }
 })

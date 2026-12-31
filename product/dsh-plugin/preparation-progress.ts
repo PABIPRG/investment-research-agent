@@ -129,14 +129,18 @@ export function preparationFailure(detail: PreparationDetail | undefined, timeou
   if (timeout) return '本次准备步骤已超过 10 分钟，已停止。请检查网络后重试；已下载的缓存和业务数据保留。'
   return ({ 'incomplete-download': '依赖下载中断，未收到完整文件。自动重试未成功，请重试准备；已下载缓存和业务数据保留。', network: '依赖下载连接失败。请检查网络后重试；已下载缓存和业务数据保留。', integrity: '下载内容未通过摘要校验，已停止安装。请重试；持续失败时需检查安装包与下载来源。', 'incomplete-lock': '业务依赖锁缺少完整版本或摘要，已停止安装。请更新火火插件后重试。', 'missing-distribution': '下载源没有提供当前 Python 或平台所需的锁定依赖。请保留日志并检查此候选支持的平台。', compatibility: '当前 Python 或平台没有匹配的依赖包。请保留日志并检查此候选支持的平台。', space: '磁盘空间不足，准备已停止。请释放空间后重试，业务数据保留。' } as const)[detail?.failure as NonNullable<PreparationDetail['failure']>] ?? '业务环境准备未完成。请重试；详细原因已保存到本地准备日志，业务数据保留。'
 }
-export type PreparationMode = 'install' | 'upgrade' | 'startup'
+export type PreparationMode = 'install' | 'upgrade' | 'startup' | 'repair'
+const preparationCopy = {
+  install: ['首次安装火火', '首次安装需要准备运行组件，完成后进入工作空间。'],
+  upgrade: ['正在补齐新版火火的依赖', '正在准备新版本，已有业务数据保留。'],
+  repair: ['正在修复火火运行环境', '正在补齐本地运行组件，已有业务数据保留。'],
+  startup: ['正在启动火火', '正在检查已有环境，完成后进入工作空间。'],
+} as const
 export function preparationView(detail?: PreparationDetail, now = Date.now(), dependenciesInstalled = false, total?: number, context: { mode?: PreparationMode; reused?: number } = {}) {
-  const title = context.mode === 'install' ? '首次安装火火' : context.mode === 'upgrade' ? '正在准备火火升级' : context.mode === 'startup' ? '正在启动火火' : '正在准备火火'
+  const [title, hint] = context.mode ? preparationCopy[context.mode] : ['正在准备火火', '正在检查运行状态。']
   const notice = context.reused && context.mode === 'upgrade'
-    ? `已复用 ${context.reused} 个依赖${total === undefined ? '。' : `，需准备 ${total} 个。`}`
-    : context.mode === 'install' ? '首次安装需要准备运行组件，完成后进入工作空间。'
-      : context.mode === 'upgrade' ? '正在准备新版本，已有业务数据保留。'
-        : context.mode === 'startup' ? '正在检查已有环境，完成后进入工作空间。' : '正在检查运行状态。'
+    ? `已复用 ${context.reused} 个依赖` + (total ? `，需准备 ${total} 个。优先使用本地缓存。` : '。')
+    : hint
   const complete = dependenciesInstalled
     ? context.mode === 'startup' ? '已有依赖检查完成'
       : context.mode === 'upgrade' ? `本次依赖已准备完成${total === undefined ? '' : `（${total}/${total}）`}`

@@ -803,3 +803,15 @@ test('rerunning setup after migration does not flag the preserved Web backup as 
   assert.equal(result.legacyWeb, false)
   assert.ok(existsSync(f.config.database))
 })
+
+test('a prepared but never launched setup can receive old data without replacing its dependencies', async (t) => {
+  const f = fixture(t)
+  install(f.target, 'huohuo', current)
+  for (const dir of ['environments', 'cache', 'runtimes'])
+    mkdirSync(join(f.data, dir), { recursive: true })
+  writeFileSync(join(f.data, 'environments/owned'), 'prepared')
+  writeFileSync(join(f.data, 'prepare.log'), 'prepared')
+  assert.equal((await f.migrate()).status, 'migrated')
+  assert.equal(read(join(f.data, 'instance.json')).principal, f.config.principal)
+  assert.equal(readFileSync(join(f.data, 'environments/owned'), 'utf8'), 'prepared')
+})

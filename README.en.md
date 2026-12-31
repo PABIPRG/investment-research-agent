@@ -45,7 +45,7 @@ npm install -g @deepseek-ai/dsh pnpm@10.20.0
 npx @pab-iprg/huohuo-dsh@latest setup
 ```
 
-Once setup succeeds, run this command to [open Huohuo](#first-visit). It’s the only command you’ll need for future launches.
+In this source build, `setup` prepares and verifies Python and the research dependencies in the terminal. You can rerun it if interrupted. Once setup succeeds, run this command to [open Huohuo](#first-visit). It’s the only command you’ll need for future launches.
 
 ```sh
 dsh huohuo
@@ -75,7 +75,7 @@ To use a fixed port, start Huohuo with a command such as `dsh huohuo --port 3180
 ### First visit
 
 1. Open the complete URL printed in your terminal, including `?token=…`. The browser removes the token from the address after authentication.
-2. Wait for initial preparation. DSH Web will show the Huohuo workspace. If preparation fails or is cancelled, retry from the page.
+2. Open the Huohuo workspace. Older installation methods or a damaged local environment may require additional dependencies. If preparation fails or is cancelled, retry from the page.
 3. Add your API key in Settings → Models (「设置 → 模型」), then select a model in Chat (「对话」). Try: “Find revenue and net profit attributable to shareholders in Kweichow Moutai's 2025 annual report, with sources.” Open the cited sources to check the answer.
 
 ## What you can do
@@ -118,16 +118,16 @@ Further reading in Chinese: [Strategy guide](docs/策略能力使用指南.md) �
 
 ## Updates
 
-Check [version compatibility](#version-compatibility) before updating. Press Ctrl+C to stop Huohuo. Update the plugin in the `huohuo` profile and restart it after the update succeeds.
+Check [version compatibility](#version-compatibility) and press Ctrl+C in the original terminal to stop Huohuo. **For versions with `update`**, run the first command and wait for it to succeed before restarting. Check the [release instructions](https://github.com/PABIPRG/investment-research-agent/releases) for published versions.
 
 ```sh
-dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
+npx @pab-iprg/huohuo-dsh@latest update
 dsh huohuo
 ```
 
-If your old plugin no longer loads after a DSH upgrade, update the plugin directly. Neither `npm update -g` nor `setup` updates the plugin in an existing profile. Open the complete URL, including its token, printed by the new process.
+`update` prepares the target version’s dependencies before asking DSH to update the dedicated `huohuo` profile. If dependencies are unchanged, it reuses the existing environment. Otherwise, it reuses verified files and cached packages where possible. If preparation fails or you cancel it, you can still start the old plugin and retry `update` later. Open the complete authentication URL printed by the new process.
 
-When you upgrade the source build, Huohuo reuses the existing environment if dependencies are unchanged. Otherwise, it creates a separate environment, copies verified dependencies that have not changed and installs the rest. Full preparation remains the fallback when safe reuse is unavailable; the previous environment and business data are preserved. The preparation page distinguishes first installation, upgrade preparation and ordinary startup. Older environments without reuse records may still need one full preparation. [Updates and rollback (Chinese)](packages/dsh-plugin/README.md)
+If the target version lacks `update`, run `dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest` and then `dsh huohuo`. Direct DSH updates may need to install dependencies on the first launch. Neither `setup` nor `npm update -g` upgrades an existing plugin. [Updates and rollback (Chinese)](packages/dsh-plugin/README.md)
 
 ## Background operation and data
 
@@ -206,7 +206,7 @@ npx "file:$pkg" setup --tarball "$pkg"
 dsh huohuo
 ```
 
-To test an upgrade of an existing dedicated Huohuo profile, append a test version higher than the installed version to the pack command. The default build number comes from the source template. Stop Huohuo, replace the `npx` step above with `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`, and restart after the update succeeds.
+To test an upgrade of an existing dedicated Huohuo profile, append a test version higher than the installed version to the pack command. The default build number comes from the source template. Stop Huohuo, replace the `npx` step above with `npx "file:$pkg" update --tarball "$pkg"`, and restart after the update succeeds.
 
 The following technical documents are currently in Chinese:
 
