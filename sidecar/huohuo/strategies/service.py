@@ -453,7 +453,10 @@ class Strategies:
                         elif target.detail.get("history_only"):
                             after = "确认来源后只能在名单有效期内回测。"
                         else:
-                            after = "确认来源后仍需回测，不会立即开始跟踪。"
+                            after = "确认来源后，历史回测达标且后台影子验证开启时，自动以回测截止日建立模拟起点，积累样本后自动评估进化。"
+                            source_detail["auto_shadow"] = True
+                            if "review" in source_detail:
+                                source_detail["review"].append(["自动影子验证", after])
                         rec["after_binding"] = after
                         summary += " " + after
                         if "review" in source_detail:

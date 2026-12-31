@@ -217,6 +217,22 @@ def active(docs, target):
         return False
 
 
+def automatic_origin(docs, target):
+    """Only a new, explicitly approved strategy may bootstrap an empty trajectory."""
+    strategy = docs.get("strategies", target.id) or {}
+    report = strategy.get("backtest") or {}
+    if (strategy.get("auto_shadow") is not True or docs.get("shadows","meta:"+target.id)
+            or strategy.get("status") != "active" or strategy.get("evolve",{}).get("state") == "retired"
+            or report.get("verification_status") != "passed" or report.get("thresholds_pass") is not True
+            or not report.get("source_validation") or forward_only(strategy)):
+        return None
+    try:
+        verified(docs,strategy,target)
+    except Invalid:
+        return None
+    return strategy.get("backtest_run")
+
+
 def readiness(docs, target):
     strategy = docs.get("strategies",target.id)
     if forward_only(strategy):

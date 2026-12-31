@@ -779,3 +779,13 @@ test('stopped, rejected, and history-only strategies never enter source recovery
     )
   }
 })
+
+import { backtestOutcome, grade, explanationFor } from '../product/ui/strategies/backtest-outcome.js'
+test('历史结论独立于后台资格，失败不冒充未达标',()=>{
+ const s=strategy({verification_status:'passed',backtest:{}})
+ assert.equal(backtestOutcome(s,[]).verdict,'达标')
+ assert.equal(backtestOutcome(s,[{strategy_id:s.id,action:'backtest',status:'failed',error:'行情不可用'} as any]).verdict,'回测失败')
+ assert.equal(grade({verification_status:'passed'}),'待核实')
+ assert.equal(grade({verification_status:'insufficient'}),'样本不足')
+ assert.match(explanationFor({verification_status:'not_passed',out_of_sample:{n_evaluated:19,win_rate_pct:null}}),/有效胜率/)
+})

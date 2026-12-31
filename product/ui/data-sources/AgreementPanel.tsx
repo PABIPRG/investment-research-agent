@@ -181,6 +181,12 @@ export function AgreementPanel(props: Props) {
         : '委托与策略的资料源'
   const frame = (body: ReactNode, footer: ReactNode) => (
     <DetailPanel title={title} close={quit} stableHeight="tall" deferReminders footer={footer}>
+      {kind === 'strategy' && !receipt && (
+        <p>
+          {recommend ? '本次核对 ' + recommend.length + ' 条策略的行情来源。' : ''}
+          来源用于回测与后台模拟。更换来源会保留历史回测和原模拟分段，新来源需要重新核验。仅确认下方列出的范围。
+        </p>
+      )}
       <div className={css.stack} ref={top}>
         {error && (
           <p role="alert" className={css.warning}>

@@ -37,6 +37,19 @@ class SimulationTests(Removal, StrategyFixture):
         self.assertEqual(code, status, result)
         return result
 
+    def test_approved_origin_runs_once(self):
+        with self.store.transaction():
+            strategy = self.docs.get("strategies",self.sid)
+            self.docs.set("strategies",self.sid,{**strategy,"auto_shadow":True})
+        self.assertTrue(self.enqueue(self.sid))
+        with patch("huohuo.strategies.calculations.calc._verification_outcome", return_value=("passed",True,"通过")):
+            receipt = self.strategies.background_tick("owner")
+        self.assertTrue(receipt.get("shadow_job"),str(receipt["run"].get("error")))
+        shadow = self.strategies.background_tick("owner")
+        self.assertEqual(shadow["run"]["status"],"completed",shadow["run"].get("error"))
+        self.assertTrue(self.docs.get("shadows","meta:"+self.sid)["trajectory_id"])
+        self.assertEqual(shadow["evolution"]["status"], "waiting_data")
+
     def start(self):
         self.assertTrue(self.enqueue(self.sid))
         run = self.strategies.background_tick("owner")

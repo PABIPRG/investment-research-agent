@@ -91,3 +91,5 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 - 退出项固定 `{"id":"target","when":...,"fill":"next_open|close"}`；仅退出条件可用 `{"op":"position","field":"return"}`（另支持 bars/entry_price/close），return 表示相对实际入场价的收益率。“收益率低于5%”是 `<0.05`，不是亏损5%。确认摘要必须完整显示规则、费用、股数和有效范围。
 
 组合条件只纳入沪深 A 股。研究对象选显式 `securities` 或 `universe:{name, 可选 as_of}`。显式股票沿用核实过的证券身份。先查询可用 `read_strategy_records({universe_name, universe_as_of?})`，名称如“光伏板块”“航天板块”“CPO板块”。国证官方别名走历史调样重建，只有 `historical_backtest=true` 且请求落在成员有效区间内才能回测；同花顺其他主题只读取完整当前名单，`snapshot_kind=current_snapshot` 只能等待快照日之后完成的新 K 线正向跟踪，不能回填历史。项目只支持沪深 A 股/场内基金，其他交易场所会列入 `excluded_members`，例如CPO来源50只时只能如实称纳入49只。固定名单不随调样自动换仓。
+
+创建或回测后，用正式回执中的策略编号调用 open_product_view（view=evolution，strategy_id 为该编号，回测时另传本次 run.id 作为 run_id），原样给出「验证与演进」链接。多个策略分别生成。禁止猜编号。区分回测执行失败、样本不足、未达标和达标，模拟是否启动以实际记录为准。

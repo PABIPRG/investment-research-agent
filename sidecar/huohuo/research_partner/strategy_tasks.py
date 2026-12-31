@@ -43,7 +43,11 @@ class StrategyTasks:
             target = lookup(gateway.registry,principal,"strategy/"+sid)
             docs = Documents(self.store,principal)
             segment = None
-            if action == "shadow":
+            if action == "shadow" and payload.get("origin_run"):
+                from ..strategies.tracking import automatic_origin
+                if automatic_origin(docs,target) != payload["origin_run"]:
+                    return None
+            elif action == "shadow":
                 from ..strategies.tracking import active
                 if not active(docs,target):
                     return None

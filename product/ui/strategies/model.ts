@@ -126,6 +126,7 @@ export type Strategy = {
   legacy_source_id?: string
   evolve?: { state?: string; tier?: number; note?: string }
   verification_status: string
+  auto_shadow?: boolean
   backtest: any
   execution_policy?: {
     paper_trade: boolean

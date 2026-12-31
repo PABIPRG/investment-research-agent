@@ -1,3 +1,4 @@
+import { grade, explanationFor } from './backtest-outcome.js'
 import { actionLabels, type StrategySignal } from './model.js'
 export function resultNotice(result: any, action: string) {
   const { run } = result
@@ -24,7 +25,14 @@ export function resultNotice(result: any, action: string) {
       return '评估完成，有新的调整建议。你可以先查看详情，再决定是否采纳。'
     return result.evolution.data_note || '评估完成，这次没有新的调整建议。'
   }
-  if (result.backtest) return '回测完成。打开「策略规则」可以查看回测结果和用到的行情。'
+  if (result.backtest)
+    return [
+      '历史回测完成 · ' + grade(result.backtest),
+      explanationFor(result.backtest),
+      result.shadow_job ? '影子验证已排队' : '',
+    ]
+      .filter(Boolean)
+      .join('。')
   if (action === 'shadow') {
     const signals = result.signal_loop?.signals ?? []
     const counts = ['buy', 'sell']

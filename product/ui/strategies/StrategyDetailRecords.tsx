@@ -14,14 +14,20 @@ import local from './StrategyDetails.module.css'
 
 const samplesFields = ['行情时段', '模拟交易', '胜率', '平均每笔收益', '组合收益', '最大回撤']
 
-function BacktestDetails({ strategy: s }: { strategy: Strategy }) {
+export function BacktestDetails({
+  strategy: s,
+  expanded,
+}: {
+  strategy: Strategy
+  expanded?: boolean
+}) {
   const backtest = backtestRecordState(s)
   const explanation = backtestExplanation({
     ...s.backtest,
     verification_status: s.verification_status,
   })
   return (
-    <details data-backtest-report className={local.disclosure}>
+    <details open={expanded} data-backtest-report className={local.disclosure}>
       <summary>回测结果 · {backtest.label}</summary>
       <div className={local.disclosureBody}>
         {backtest.completed && (

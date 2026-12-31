@@ -19,6 +19,8 @@ export function searchStrategyInventory(items: StrategyInventoryItem[], query: s
   }
   const matches = items.filter((item) => {
     if (needle === '风险警示') return item.riskWarning
+    if (['达标', '未达标', '未回测', '回测失败', '样本不足', '回测中'].includes(needle))
+      return needle === item.verdict
     const haystack = [
       item.strategy.name,
       item.strategyType,

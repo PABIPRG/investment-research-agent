@@ -1,3 +1,4 @@
+import { backtestOutcome } from './backtest-outcome.js'
 import { strategyWorkflowLabels, type StrategyWorkflowBand } from './strategy-route.js'
 export { strategyWorkflowLabels, type StrategyWorkflowBand } from './strategy-route.js'
 import { actionablePreview, outdatedPreview, adjustmentNotice } from './strategy-preview.js'
@@ -26,6 +27,8 @@ export type StrategyInventoryItem = SourceRecovery & {
   nextAction: string
   nextLabel: string
   runningAction?: string
+  verdict: string
+  explanation: string
   statusText: string
   upgraded: boolean
   evaluated: boolean
@@ -61,6 +64,11 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
         ['pending', 'running'].includes(run.status),
     )
     const running = jobs.find((job) => job.status === 'running') ?? jobs[0]
+    const { verdict, explanation } = backtestOutcome(strategy, view.runs, running)
+    const automatic =
+      strategy.auto_shadow && simulation === 'confirm' && plan?.actions.includes('shadow')
+    const blocked = automatic && verdict !== '达标'
+    const starting = automatic && running?.action === 'shadow'
     const band: StrategyWorkflowBand =
       strategy.status === 'rejected'
         ? 'rejected'
@@ -85,7 +93,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
         r.status === 'completed' &&
         (r.strategy_id === strategy.id || r.subjects?.includes(strategy.id)),
     )
-    const needed = progress.remainingShadowDays > 0 ? 'shadow' : 'evolve'
+    const needed = progress.remainingShadowDays > 0 || strategy.auto_shadow ? 'shadow' : 'evolve'
     const automated =
       !waitingForSource &&
       view.automation?.enabled &&
@@ -98,6 +106,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       if (historyOnly && band === 'pending') nextAction = 'backtest'
       else if (band === 'pending' && !waitingForSource && simulation === 'backtest')
         nextAction = 'backtest'
+      else if (blocked) nextAction = 'backtest'
       else if (band === 'pending' && !waitingForSource && simulation === 'confirm')
         nextAction = 'shadow'
       else if (actionCount) nextAction = 'proposal'
@@ -190,28 +199,31 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       ...recovered,
       managedSources: !!plan?.source_members,
       simulation,
-      stateLabel:
-        historyOnly && band === 'pending'
-          ? running
-            ? '回测中'
-            : '已回测'
-          : paused
-            ? sourceIssue === 'missing_permission'
-              ? '缺少使用权限'
-              : sourceIssue === 'unavailable'
-                ? '资料源不可用'
-                : sourceIssue === 'background_off'
-                  ? '后台验证已关闭'
-                  : sourceIssue === 'not_enrolled'
-                    ? '未加入后台'
-                    : '尚未确认资料源'
-            : band !== 'pending'
-              ? strategyWorkflowLabels[band]
-              : simulation === 'confirm'
-                ? '待确认起点'
-                : running?.status === 'running'
-                  ? '回测中'
-                  : '待重新回测',
+      stateLabel: starting
+        ? '影子验证启动中'
+        : blocked && !paused
+          ? '未进入影子验证'
+          : historyOnly && band === 'pending'
+            ? running
+              ? '回测中'
+              : '已回测'
+            : paused
+              ? sourceIssue === 'missing_permission'
+                ? '缺少使用权限'
+                : sourceIssue === 'unavailable'
+                  ? '资料源不可用'
+                  : sourceIssue === 'background_off'
+                    ? '后台验证已关闭'
+                    : sourceIssue === 'not_enrolled'
+                      ? '未加入后台'
+                      : '尚未确认资料源'
+              : band !== 'pending'
+                ? strategyWorkflowLabels[band]
+                : simulation === 'confirm'
+                  ? '待确认起点'
+                  : running?.status === 'running'
+                    ? '回测中'
+                    : '待核对验证依据',
       actionCount,
       outdated,
       upgraded,
@@ -219,7 +231,7 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
       nextAction,
       nextLabel:
         sourceAction === 'bind'
-          ? '使用推荐来源'
+          ? '核对行情来源'
           : sourceAction === 'grant'
             ? '确认授权'
             : sourceAction === 'switch'
@@ -242,7 +254,15 @@ export function strategyInventory(view: StrategyView): StrategyInventoryItem[] {
                           ? '重新评估'
                           : actionLabels[nextAction],
       runningAction: running?.action,
-      statusText,
+      verdict,
+      explanation,
+      statusText: starting
+        ? '已安排模拟起点，等待后台回执。'
+        : blocked && !paused
+          ? explanation || '尚无可自动跟踪的达标报告。'
+          : !paused && !running && band === 'pending' && simulation === 'backtest'
+            ? '当前来源缺少有效验证依据，历史结果保留。'
+            : statusText,
       nav: Number.isFinite(attribution?.nav) ? attribution.nav : null,
       returnPct: Number.isFinite(attribution?.return_pct) ? attribution.return_pct : null,
       maxDrawdownPct: Number.isFinite(attribution?.max_drawdown_pct)

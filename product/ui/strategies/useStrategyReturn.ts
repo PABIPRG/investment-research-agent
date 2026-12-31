@@ -6,13 +6,13 @@ import type { StrategyReturnTarget } from './strategy-return.js'
 function parseTarget(value: unknown): StrategyReturnTarget | undefined {
   if (!value || typeof value !== 'object') return undefined
   const params = new URLSearchParams({ 'huohuo-view': 'evolution' })
-  for (const key of ['strategy', 'signal', 'preview'] as const) {
+  for (const key of ['strategy', 'signal', 'preview', 'run'] as const) {
     const field = (value as Record<string, unknown>)[key]
     if (typeof field === 'string') params.set(key, field)
   }
   const parsed = parseProductLink('#' + params.toString())
   return parsed?.strategy
-    ? { strategy: parsed.strategy, signal: parsed.signal, preview: parsed.preview }
+    ? { strategy: parsed.strategy, run: parsed.run, signal: parsed.signal, preview: parsed.preview }
     : undefined
 }
 function initialTarget() {
