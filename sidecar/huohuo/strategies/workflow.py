@@ -120,7 +120,10 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_s
                 today = service.today()
                 if sources:
                     from datetime import date
-                    if authorize and (not tracking.active(docs,target)
+                    if authorize and payload.get("origin_run"):
+                        if tracking.automatic_origin(docs,target) != payload["origin_run"]:
+                            raise Invalid(tracking.RECHECK)
+                    elif authorize and (not tracking.active(docs,target)
                             or docs.get("shadows","meta:"+sid)["trajectory_id"] != payload.get("segment")):
                         raise Invalid(tracking.RECHECK)
                     prior = docs.get("shadows","meta:"+sid)
@@ -205,9 +208,13 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_s
                         refs.extend(membership_inputs(service.store,docs.principal,preview["id"],payload,preview["session"]))
                         gateway.ledger.bind(docs.principal,preview["session"],"definition",sid,refs,
                                             definition_proof(payload),role="filter")
+                    saved = json.loads(preview["payload"]) if isinstance(preview.get("payload"), str) else preview
                     strategy={**payload,'revision':1,'status':'candidate','verification_status':'insufficient',
                         'backtest':{},'source':'user_confirmed_hypothesis','created_at':stamp,'updated_at':stamp,
                         'evolve':{'state':'active','tier':1}}
+                    if (saved.get("auto_shadow") is True and bind_sources is not False
+                            and (bind_sources is True or not saved.get("source_plan",{}).get("grants"))):
+                        strategy["auto_shadow"] = True
                     source_type='research:'+payload['source_refs'][0]['tool'] if payload['source_refs'] else 'user_hypothesis'
                     strategy['gene']=genome.gene_for(strategy['kind'],strategy['params'],strategy['symbols'],
                                                     strategy['direction'],event_type=source_type,
@@ -258,12 +265,20 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_s
                 elif action=='delete':
                     from .deletion import delete_strategy
                     result['deleted']=delete_strategy(service,docs,sid,stamp)
-                elif action in ('evolve','apply'):
+                # Evaluate only the approved member after an actual background checkpoint.
+                assess = bool(action == 'shadow' and sources and target and authorize and result.get('snapshot')
+                          and strategy.get('auto_shadow') is True and not tracking.forward_only(strategy)
+                          and strategy.get('verification_status') == 'passed'
+                          and strategy.get('backtest',{}).get('thresholds_pass') is True)
+                if assess:
+                    from .validation import check_scope
+                    check_scope(docs,sid)
+                if action in ('evolve','apply') or assess:
                     before=docs.all('strategies')
                     pool_scope=payload.get('scope')=='pool'
                     result['evolution']=evolution.evolve(docs,apply=action=='apply',preview_token=payload.get('preview_token'),strategy_id=sid,plugin_registry=getattr(service,'plugins',None))
                     auto_apply=(
-                        action=='evolve'
+                        (action=='evolve' or assess)
                         and not pool_scope
                         and isinstance(strategy,dict)
                         and (strategy.get('execution_policy') or {}).get('evolution_notifications') is True
@@ -283,7 +298,7 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_s
                             'applied_at':applied.get('applied_at'),
                             'action_count':len(applied.get('actions') or []),
                         }
-                    if (action=='evolve' and result['evolution'].get('actions')
+                    if ((action=='evolve' or assess) and result['evolution'].get('actions')
                             and getattr(service.store,'notifications',None) is not None):
                         notifications=service.store.notifications
                         if pool_scope:
@@ -382,6 +397,13 @@ def execute(service,docs,preview,run,payload,authorize=None,finalize=None,bind_s
                     'skipped' if result.get('skipped') else 'completed', canonical(result), service.clock(),
                     run,
                 )
+                if action == "backtest" and sources and target and tracking.automatic_origin(docs,target):
+                    from .schedule import read
+                    policy = read(service,docs.principal)
+                    if policy["enabled"] and "shadow" in policy["actions"] and sid in policy["strategy_ids"]:
+                        day = service.today().isoformat()
+                        result["shadow_job"] = service.tasks.enqueue(docs.principal,policy,"shadow",
+                            "origin:"+run,{"day":day,"strategy_id":sid,"origin_run":run})
                 receipt={'strategy':strategy,'run':service.run_view(db.strategies.run(run)),**result}
                 if preview.get('id'):db.strategies.commit_preview(canonical(receipt), preview['id'])
                 if finalize: finalize(receipt)

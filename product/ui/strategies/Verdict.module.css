@@ -1,0 +1,12 @@
+.result[data-verdict] {
+  display: block;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.result[data-verdict='达标'] {
+  color: light-dark(#08744e, #62dbab);
+}
+.result[data-verdict='未达标'],
+.result[data-verdict='回测失败'] {
+  color: light-dark(#b22d32, #ff9999);
+}

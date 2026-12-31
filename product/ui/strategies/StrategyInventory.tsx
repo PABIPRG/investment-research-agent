@@ -1,3 +1,4 @@
+import verdictStyle from './Verdict.module.css'
 import { ReturnValue } from './ReturnValue.js'
 import { viewportChange } from '../shared/visibleViewport.js'
 import { StatusTag } from '../shared/StatusTag.js'
@@ -122,8 +123,8 @@ export function StrategyInventory({ view, open, edit, recover, batch }: Inventor
         {recoverable.length > 1 && (
           <button className={local.pendingBtn} onClick={() => batch(recoverable.slice(0, 100))}>
             {recoverable.length > 100
-              ? '核对前 100 条推荐来源'
-              : `核对 ${recoverable.length} 条推荐来源`}
+              ? '核对前 100 条策略的行情来源'
+              : `核对 ${recoverable.length} 条策略的行情来源`}
           </button>
         )}
         <SearchInput
@@ -131,7 +132,7 @@ export function StrategyInventory({ view, open, edit, recover, batch }: Inventor
           aria-label="搜索策略或证券"
           aria-description="输入完整策略 ID 可查看整个策略家族"
           value={query}
-          placeholder="策略 ID、名称或证券代码"
+          placeholder="名称、证券、达标或未达标"
           onChange={(e) => {
             const next = e.target.value
             setQuery(next)
@@ -206,6 +207,13 @@ export function StrategyInventory({ view, open, edit, recover, batch }: Inventor
                   <td data-label="策略类型">{item.strategyType}</td>
                   <StrategySecuritiesCell strategy={item.strategy} />
                   <td data-label="当前状态">
+                    <strong
+                      className={verdictStyle.result}
+                      data-verdict={item.verdict}
+                      title={item.explanation}
+                    >
+                      历史回测 · {item.verdict}
+                    </strong>
                     <div className={local.stateLine}>
                       <strong className={local.state} data-state={item.band}>
                         <span

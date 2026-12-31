@@ -1,3 +1,4 @@
+import verdictStyle from './Verdict.module.css'
 import { ReturnValue } from './ReturnValue.js'
 import { Button, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { recentEvolution } from './strategy-evolution.js'
@@ -8,7 +9,7 @@ import { StrategyRoute } from './StrategyRoute.js'
 import { StrategyTrend } from './StrategyTrend.js'
 import { SimulationHistory } from './SimulationHistory.js'
 import { strategyRoute } from './strategy-route.js'
-import { backtestConclusion } from './strategy-records.js'
+
 import { pct, type Strategy, type StrategyView } from './model.js'
 import type { StrategyInventoryItem } from './strategy-progress.js'
 import detailsCss from './StrategyDetails.module.css'
@@ -62,6 +63,15 @@ export function StrategyOverview({
   return (
     <>
       <div className={local.routePanel}>
+        <div className={local.latest} role="status">
+          <strong className={verdictStyle.result} data-verdict={item.verdict}>
+            历史回测 · {item.verdict}
+          </strong>
+          <span>
+            {item.explanation}{' '}
+            {s.backtest?.ran_at && '报告时间 ' + new Date(s.backtest.ran_at).toLocaleString()}
+          </span>
+        </div>
         <details
           className={`${detailsCss.disclosure} ${local.routeSection}`}
           open
@@ -119,9 +129,9 @@ export function StrategyOverview({
       )}
       {(!s.universe || s.universe.historical_backtest) &&
         (item.band === 'tracking' || item.band === 'pending') &&
-        ['insufficient', 'not_passed'].includes(s.verification_status) && (
+        s.backtest?.out_of_sample && (
           <p className={local.warningNotice}>
-            <span>回测结果 · {backtestConclusion(s.verification_status)}</span>
+            <span>最近保存的历史报告</span>
             <button className={local.inlineLink} onClick={showRules}>
               查看回测
             </button>

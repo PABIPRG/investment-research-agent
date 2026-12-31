@@ -126,7 +126,9 @@ function description(edit: Edit, payload: any) {
               ? '重新回测不会恢复跟踪。'
               : strategy?.universe && !strategy.universe.future_shadow
                 ? '这份历史名单仅用于回测。'
-                : '开始新一段模拟前还需确认起点。'}
+                : strategy?.auto_shadow
+                  ? '按约定来源达标且后台影子计划开启时，自动建立首次模拟起点。'
+                  : '开始新一段模拟前还需确认起点。'}
             回测只模拟买卖，不会下单。
           </p>
         </>

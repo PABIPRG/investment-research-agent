@@ -4,9 +4,10 @@ import { DetailPanel } from '../DetailPanel.js'
 import { ViewSwitch } from '../shared/ViewSwitch.js'
 import { serializeEntityContext } from '../selection/context-extract.js'
 import { StrategyDetailHeader } from './StrategyDetailHeader.js'
+
 import { StrategyOverview } from './StrategyOverview.js'
 import { StrategyTrades } from './StrategyTrades.js'
-import { StrategyDetailRecords } from './StrategyDetailRecords.js'
+import { StrategyDetailRecords, BacktestDetails } from './StrategyDetailRecords.js'
 import { StrategyProposal } from './StrategyProposal.js'
 import { EvolutionProgress } from './EvolutionProgress.js'
 import { useEvolutionRecords } from './useEvolutionRecords.js'
@@ -66,6 +67,10 @@ export function StrategyDetails({
   const workflow = items.find((i) => i.strategy.id === s.id)!
   const preview = ownPreview(view, s.id)
   const runs = view.runs.filter((r) => r.strategy_id === s.id || r.subjects?.includes(s.id))
+  const requested = returnTarget?.strategy === s.id ? returnTarget.run : undefined
+  const linked = runs.find(
+    (r) => r.id === requested && r.strategy_id === s.id && r.action === 'backtest',
+  )
   const signals = (view.strategy_signals ?? []).filter((p) => p.strategy_id === s.id)
   useEffect(() => {
     const targetTab = strategyReturnTab(returnTarget, s.id)
@@ -169,6 +174,28 @@ export function StrategyDetails({
             onChange={setTab}
           />
           <div ref={records} className={local.stack} data-detail-content>
+            {requested && (
+              <section aria-label="对话关联回测">
+                <h3>对话中的这次回测</h3>
+                {linked?.result?.backtest ? (
+                  <BacktestDetails
+                    expanded
+                    strategy={{
+                      ...s,
+                      backtest: linked.result.backtest,
+                      verification_status: linked.result.backtest.verification_status,
+                    }}
+                  />
+                ) : (
+                  <p>
+                    {linked?.error ||
+                      (linked
+                        ? '尚无完整报告'
+                        : '近期记录中未找到这次回测。下方展示策略当前状态。')}
+                  </p>
+                )}
+              </section>
+            )}
             {feedback && (
               <p className={local.feedback} role="status">
                 {feedback}

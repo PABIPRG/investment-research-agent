@@ -26,3 +26,10 @@ test('延迟读取DSH公开入口，避免工具注册时捕获旧监听地址',
  const result=await tool.execute({view:'notifications'},exec) as any
  assert.equal(result.url,'https://huohuo.example.com/#huohuo-view=notifications')
 })
+
+test('策略入口携带原始策略编号', async()=>{
+ const strategy_id='STR_'+'c'.repeat(24)
+ const run_id='SRN_'+'1'.repeat(32)
+ const result=await createNavigationTools('http://127.0.0.1:18000','fixture','https://huohuo.example.com')[0].execute({view:'evolution',strategy_id,run_id},exec) as any
+ assert.equal(result.url,'https://huohuo.example.com/#huohuo-view=evolution&strategy='+strategy_id+'&run='+run_id)
+})

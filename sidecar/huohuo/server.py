@@ -54,6 +54,12 @@ class Service(ThreadingHTTPServer):
         # 先取得本实例端口；重复启动不得迁移数据库或中断现有任务。
         super().__init__((config["host"], config["port"]), Handler)
         try:
+            # Load native numerical DLLs before Windows begins creating request
+            # threads. A first import inside a backtest can block Thread.start.
+            if os.name == "nt":
+                from importlib.util import find_spec
+                if find_spec("numpy") is not None:
+                    __import__("numpy")
             self.repo = Repository(Path(config["database"]), storage_factory=storage_factory)
             self.mandates = Mandates(self.repo, config.get("instance_id", config["principal"]))
             self.repo.recover(abandoned=True)

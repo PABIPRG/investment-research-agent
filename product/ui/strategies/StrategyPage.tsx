@@ -43,12 +43,7 @@ export function StrategyPage() {
     (signal) => request('strategies', undefined, signal),
     {
       paused: !!edit,
-      pollMs: (data) =>
-        data.runs.some((r) => r.status === 'running')
-          ? 3000
-          : data.automation?.enabled && !data.automation.source_status
-            ? 60000
-            : undefined,
+      pollMs: (data) => (data.runs.some((r) => r.status === 'running') ? 3000 : 15000),
     },
   )
   const view = snapshot.data,
@@ -231,6 +226,11 @@ export function StrategyPage() {
             <BackgroundPanel view={view} edit={openEdit} embedded />
             <RunHistory view={view} open={openStrategy} embedded />
           </details>
+          {navigation.target &&
+            !navigation.details.length &&
+            navigation.target.strategy !== 'pool' && (
+              <p role="status">当前账户找不到链接中的策略。请核对策略是否已删除或已切换实例。</p>
+            )}
           {navigation.details.map((strategy, index) => (
             <StrategyDetails
               key={strategy.id}
@@ -252,7 +252,7 @@ export function StrategyPage() {
               sources={sources}
               configure={configure}
               close={() => setSources(undefined)}
-              refresh={() => refresh((n) => n + 1)}
+              refresh={snapshot.refresh}
             />
           )}
         </>

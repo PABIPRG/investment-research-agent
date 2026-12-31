@@ -15,6 +15,7 @@ export function parseProductLink(hash: string): {
   execution?: string
   session?: string
   attention?: string
+  run?: string
   strategy?: string
   signal?: string
   preview?: string
@@ -34,6 +35,7 @@ export function parseProductLink(hash: string): {
           'execution',
           'session',
           'attention',
+          'run',
           'strategy',
           'signal',
           'preview',
@@ -68,8 +70,17 @@ export function parseProductLink(hash: string): {
   )
     return null
   if (params.has('signal') && params.has('preview')) return null
+  if (
+    params.has('run') &&
+    (!strategy ||
+      strategy === 'pool' ||
+      params.has('signal') ||
+      params.has('preview') ||
+      !/^SRN_[a-f0-9]{32}$/.test(params.get('run')!))
+  )
+    return null
   const extra: Record<string, string> = {}
-  for (const key of ['strategy', 'signal', 'preview'])
+  for (const key of ['strategy', 'signal', 'preview', 'run'])
     if (params.get(key)) extra[key] = params.get(key)!
   for (const key of ['decision', 'execution', 'session', 'attention']) {
     const value = params.get(key)

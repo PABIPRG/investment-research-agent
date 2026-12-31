@@ -135,6 +135,8 @@ class StrategyRecovery(Agreements):
         sid = result["strategy"]["id"]
         issue = self.strategies.read("owner")["automation"]["source_issues"][sid]
         self.assertTrue(preview["source_plan"]["ready"])
+        self.assertIn("自动以回测截止日", preview["summary"])
+        self.assertTrue(result["strategy"]["auto_shadow"])
         self.assertEqual(result["source_bind"]["status"], "bound")
         self.assertEqual(issue["status"], "ready")
         self.assertNotIn("conn_", preview["summary"])
