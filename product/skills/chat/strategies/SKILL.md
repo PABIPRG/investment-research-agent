@@ -6,47 +6,37 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 
 ## 先确认要测什么
 
-- 用 `read_strategy_records` 查已有策略、最新版本和样本外记录，能复用就不重建。“测茅台最近40天”先问缺少的两点：用哪条策略或新建什么买卖规则？按自然日还是交易日？明确后换算并展示日期。其余歧义选定规则后再问，不默认套用示例、阈值、比较符、周期或退出时点。
-- `backtest` 只传最新 `strategy_id`、`revision`、`start_date`、`end_date`（YYYY-MM-DD，固定 v2 篮子可另传完整 `costs`）。不含未来日期，起止至少相差 40 个自然日（含首尾 40 天只差 39 天），最长 7 年，按结束日倒推，闰日取 2 月 28 日。六模板固定篮子至少 40 根有效日线，资产池至少 40 个共同交易日。不足先征求调整，不擅自改区间或规则。
-- 沪深 A 股 5/15/30/60 分钟前复权（BaoStock）最早 2020-01-02。未绑定且起点距最近收盘日超 45 天时使用，近期和 1 分钟用新浪未复权。计划按回溯天数选源，已绑定按约定。缺数据不截短、不拼接。
-- 新建前用 `search_securities` 核实并原样传回 `securities[].security` 的 `entity_id/instrument_key/identity_version`，有歧义先选。讨论规则无需先研究公司。明确名称、假设、方向和执行开关。`manage_strategy` 发起预览，保存和回测分别等原生确认，拒绝即停，普通文本无效。
-- `invalid_request` 指明字段。仅预览失败且原意明确时按回执修正一次，仍失败或有歧义则停下说明。冲突查最新版本，提交冲突带 request_key 或结果 `unconfirmed` 时用 `read_strategy_records({request_key})` 查回执，禁止重放。业务报错不得翻查安装目录、源码、配置或发布清单，无需另读文件。
+- 用 `read_strategy_records` 查已有策略、最新版本和样本外记录，能复用就不重建。“测茅台最近40天”先问用哪条策略或新建什么买卖规则、按自然日还是交易日，再换算并展示日期。选定规则后再澄清其余歧义，不默认套用示例、阈值、比较符、周期或退出时点。
+- `backtest` 只传最新 `strategy_id`、`revision`、`start_date`、`end_date`（YYYY-MM-DD，固定 v2 篮子可另传完整 `costs`）。日期不超今天，起止相差至少40个自然日（含首尾40天只差39天），从结束日倒推最多7年，闰日取2月28日。六模板固定篮子至少40根有效日线，资产池至少40个共同交易日。不足先征求调整，不擅改区间或规则。
+- 沪深 A 股未绑定且起点距最近收盘日超45天，5/15/30/60分钟用 BaoStock 前复权（最早2020-01-02），近期和1分钟用新浪未复权。计划按回溯天数选源，已绑定按约定。缺数据不截短、不拼接。
+- 新建前用 `search_securities` 核实，歧义先选，原样传 `securities[].security` 的 `entity_id/instrument_key/identity_version`。讨论规则无需研究公司。明确名称、假设、方向和执行开关，用 `manage_strategy` 预览。保存和回测各需原生确认，拒绝即停，文本无效。
+- `invalid_request` 指明字段。仅预览失败且原意明确时按回执修正一次，仍失败或有歧义则停下说明。冲突查最新版本。提交冲突带 request_key 或结果 `unconfirmed` 时用 `read_strategy_records({request_key})` 查回执，禁止重放。业务报错不得翻查安装目录、源码、配置、发布清单或其他文件。
 
 ## 选择创建方式
 
 1. 六模板按 `kind` 只传对应 `params`。`ma_cross` 用 fast/slow，`momentum`、`breakout` 用 n，`rsi_reversal` 用 n/oversold/overbought，`bollinger` 用 n/k，`volume_breakout` 用 n/vol_mult。固定篮子限 1–3 只沪深 A 股或股票型场内 ETF。动态资产池用 2–20 只 A 股和 `asset_pool:{top_n,rebalance_days,ranking_days,weighting:"equal"}`，同一技术规则过滤后按窗口动量排名，前 top_n 等权再平衡。
-2. 已安装的策略包先用 `list_strategy_plugins` 查已启用版本。固定篮子传 `plugin:{package_id,version}` 和符合 `params_schema` 的 `params`，省略 `kind` 和 `rule`。制作、导入 .hhstrat.zip、启停和卸载请到「验证与演进 → 策略包」，聊天不读本地包。
+2. 策略包先用 `list_strategy_plugins` 查启用版本。固定篮子传 `plugin:{package_id,version}` 和符合 `params_schema` 的 `params`，省略 `kind` 和 `rule`。制作、导入 .hhstrat.zip、启停和卸载请到「验证与演进 → 策略包」，聊天不读本地包。
 3. 多条件、穿越或自定义退出用 `kind:"composable"`。`payload.rule` 六项必填 `version`（整数 1）、`timeframe`（1m/5m/15m/30m/60m/1d）、`parameters`、`signal`、`exits`、`execution`。不要写 `entry` 或另传 `costs`。`parameters` 最多声明 16 项，如 `{"band_k":{"default":2,"min":1,"max":4,"step":0.5}}`。`payload.params` 只覆盖已声明参数，无可调项时两个对象均填 `{}`。
 
 ### 完整调用示例
 
-仅在用户指定时使用。日线收盘上穿下轨（20 根均线减两倍标准差）买入，上穿中轨退出，均在下一根开盘成交。示例关闭四个执行开关，实际调用先核实并补回证券身份。
+仅在用户指定时使用。日线收盘上穿下轨（20根均线减两倍标准差）买入，上穿中轨退出，均在下一根开盘成交。示例关闭四个开关，调用前核实并补回证券身份。
 
 ```json
-{
-  "action":"create",
-  "payload":{
-    "name":"贵州茅台布林带上穿回测","kind":"composable","params":{},
-    "securities":[{"code":"600519","name":"贵州茅台"}],
-    "rationale":"验证收盘上穿下轨后能否回到中轨","direction":"其他",
-    "paper_trade":false,"signal_notifications":false,
-    "evolution_notifications":false,"auto_apply_evolution":false,
-    "rule":{
-      "version":1,"timeframe":"1d","parameters":{},
-      "signal":{
-        "op":"cross_above","left":{"op":"field","field":"close"},
-        "right":{"op":"sub","left":{"op":"rolling","fn":"mean","field":"close","window":20},
-          "right":{"op":"mul","left":{"op":"constant","value":2},
-            "right":{"op":"rolling","fn":"std","field":"close","window":20}}}
-      },
-      "exits":[{"id":"mid","when":{"op":"cross_above",
-        "left":{"op":"field","field":"close"},
-        "right":{"op":"rolling","fn":"mean","field":"close","window":20}},"fill":"next_open"}],
-      "execution":{"entry_fill":"next_open","allow_fractional":true,
-        "commission_bps":5,"sell_tax_bps":0,"slippage_bps":0}
-    }
+{"action":"create","payload":{
+  "name":"贵州茅台布林带上穿回测","kind":"composable","params":{},
+  "securities":[{"code":"600519","name":"贵州茅台"}],
+  "rationale":"验证收盘上穿下轨后能否回到中轨","direction":"其他",
+  "paper_trade":false,"signal_notifications":false,"evolution_notifications":false,"auto_apply_evolution":false,
+  "rule":{"version":1,"timeframe":"1d","parameters":{},
+    "signal":{"op":"cross_above","left":{"op":"field","field":"close"},
+      "right":{"op":"sub","left":{"op":"rolling","fn":"mean","field":"close","window":20},
+        "right":{"op":"mul","left":{"op":"constant","value":2},"right":{"op":"rolling","fn":"std","field":"close","window":20}}}},
+    "exits":[{"id":"mid","when":{"op":"cross_above","left":{"op":"field","field":"close"},
+      "right":{"op":"rolling","fn":"mean","field":"close","window":20}},"fill":"next_open"}],
+    "execution":{"entry_fill":"next_open","allow_fractional":true,"commission_bps":5,"sell_tax_bps":0,"slippage_bps":0}
   }
-}
+}}
 ```
 
 `execution` 五项必填。入场固定 next_open，允许分数股用 true，false 按 100 股取整。三项成本各为 0–1000 基点。退出按顺序检查 1–8 项，id 唯一，和参数名一样须小写字母开头，只含小写字母、数字和下划线，最长 32 位。退出 fill 可为 next_open 或明确约定的当根收盘 close。新策略省略四个执行开关会默认开启，先说明影响，按用户意图设置。
@@ -56,7 +46,7 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 先看程序回执。`waiting_for_binding` 表示等待来源确认，不承诺自动重测、模拟或通知。手动回测需要完整区间、日历和回测许可。`local_only` 只报告状态，提示在本地策略详情查看，不从历史工具、截图、导出或其他账户补读收益和成交。
 
 - 样本内外固定 70/30，反复调参后的样本外不算独立检验。资产池按共同交易日对齐，下一交易日开盘换股，报告入选次数、换手和逐证券贡献。
-- 回执完成才讨论结果。candidate 待回测，retired 已停止，active 仍须查 automation.simulation_members，不能说可跟单、已持仓或生效。passed/not_passed/insufficient 是独立的样本外结论。行情全失败不激活候选。失败、样本不足和策略无效分开。
+- 回执完成才讨论结果。candidate 待回测，retired 已停止，active 仍须查 automation.simulation_members，不能说可跟单、已持仓或生效。passed/not_passed/insufficient 是独立的样本外结论。行情全失败不激活候选。区分回测执行失败、样本不足、未达标与达标，不据报错判定策略无效。
 - shadow 只按已完成行情更新。可回测的策略先核对截止日，换源后重测并单独确认起点。当前板块快照只用快照日之后的新行情，换源后重新确认起点，历史名单不能跟踪。旧记录保留，新段不继承旧仓或拼接收益。手动更新仍须确认最新版本。
 - 仅做多研究模拟，不模拟实盘涨跌停成交限制。按回执说明费用、滑点、股数，名称优先、代码辅助。网络失败、过期、停止、重启中断分别说明，先查回执，不自动重试，不跨实例、索取密钥或调用交易接口。引用记录时末尾单列「数据来源」，写真实来源、时间和策略版本，沿用回执提供的链接。后台建议注明“本实例策略记录、尚未验证”。模型推断与程序结论分开。
 
@@ -85,11 +75,11 @@ description: 当用户希望建立可验证的技术规则研究策略，运行�
 ## 可组合策略、跨周期与板块范围
 
 - 行情值是 `{"op":"field","field":"close"}`；字段仅 open/high/low/close/volume。常量 `{"op":"constant","value":2}`，参数 `{"op":"param","name":"band_k"}`。没有裸字段或 `value` 节点。
-- lookback 为 1–250 整数，同周期变化率 `{"op":"change","field":"volume","lookback":1}`；分钟线叠加已完成日线用 `{"op":"change","field":"volume","lookback":1,"timeframe":"1d"}`。盘中只使用前一完整交易日，15:00 当期最后 K 线完成后才纳入当日全天量；禁止用固定8根30分钟量合计冒充日量。
+- 同周期变化率 `{"op":"change","field":"volume","lookback":1}`，lookback 为 1–250 整数。分钟线叠加已完成日线时加 `"timeframe":"1d"`。盘中只用前一完整交易日，15:00 末根 K 线完成后才用当日全天量，不用固定8根30分钟量代替。
 - 滚动指标 `{"op":"rolling","fn":"mean|sum|min|max|std","field":"close","window":20}`；window 为 2–500 整数。布林带由 rolling mean/std 与 `add/sub/mul` 组合，不能造未声明指标。一元 abs/neg 使用 arg，二元算术节点 `{"op":"add|sub|mul|div|max|min","left":...,"right":...}`。
 - 比较 `{"op":"gt|gte|lt|lte|eq|neq","left":...,"right":...}`；穿越 `{"op":"cross_above|cross_below",...}` 表示上一根尚未穿越且当前完成穿越。逻辑 `{"op":"all|any","args":[...]}`（2–16项）或 `{"op":"not","arg":...}`。任何额外字段会被拒绝。
 - 退出项固定 `{"id":"target","when":...,"fill":"next_open|close"}`；仅退出条件可用 `{"op":"position","field":"return"}`（另支持 bars/entry_price/close），return 表示相对实际入场价的收益率。“收益率低于5%”是 `<0.05`，不是亏损5%。确认摘要必须完整显示规则、费用、股数和有效范围。
 
-组合条件只纳入沪深 A 股。研究对象选显式 `securities` 或 `universe:{name, 可选 as_of}`。显式股票沿用核实过的证券身份。先查询可用 `read_strategy_records({universe_name, universe_as_of?})`，名称如“光伏板块”“航天板块”“CPO板块”。国证官方别名走历史调样重建，只有 `historical_backtest=true` 且请求落在成员有效区间内才能回测；同花顺其他主题只读取完整当前名单，`snapshot_kind=current_snapshot` 只能等待快照日之后完成的新 K 线正向跟踪，不能回填历史。项目只支持沪深 A 股/场内基金，其他交易场所会列入 `excluded_members`，例如CPO来源50只时只能如实称纳入49只。固定名单不随调样自动换仓。
+组合条件限沪深 A 股，用已核实身份的 `securities` 或 `universe:{name, 可选 as_of}`。板块先查 `read_strategy_records({universe_name, universe_as_of?})`，如“光伏板块”“航天板块”“CPO板块”。国证官方别名走历史调样重建，只有 `historical_backtest=true` 且请求落在成员有效区间内才能回测；同花顺其他主题只读取完整当前名单，`snapshot_kind=current_snapshot` 只能等待快照日之后完成的新 K 线正向跟踪，不能回填历史。项目只支持沪深 A 股/场内基金，其他交易场所会列入 `excluded_members`，例如CPO来源50只时只能如实称纳入49只。固定名单不随调样自动换仓。
 
-创建或回测后，用正式回执中的策略编号调用 open_product_view（view=evolution，strategy_id 为该编号，回测时另传本次 run.id 作为 run_id），原样给出「验证与演进」链接。多个策略分别生成。禁止猜编号。区分回测执行失败、样本不足、未达标和达标，模拟是否启动以实际记录为准。
+创建或回测后，逐条调用 open_product_view（view=evolution，strategy_id 取正式回执中的策略编号，回测另传本次 run.id 作为 run_id），原样给出「验证与演进」链接，禁止猜编号。模拟是否启动以实际记录为准。
