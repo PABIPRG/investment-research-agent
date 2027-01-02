@@ -78,8 +78,10 @@ export function checkProfileHost(
 
 function upgradeHint(tarball: string | undefined, version: string) {
   const source = tarball ? '将 pkg 设为本次 .tgz 的绝对路径，' : ''
-  const spec = tarball ? '"$pkg"' : name + '@' + version
-  return `如需升级，请先停止火火，${source}运行 dsh plugin --profile huohuo add ${spec} --save-exact --ignore-scripts。`
+  const command = tarball
+    ? 'npx "file:$pkg" update --tarball "$pkg"'
+    : `npx ${name}@${version} update`
+  return `如需升级，请先停止火火，${source}运行 ${command}。`
 }
 
 export function dsh(args: string[], home: string) {
@@ -151,6 +153,14 @@ export async function inspect(dir: string, expected: 'web' | 'huohuo' = profile)
   }
 }
 
+export function checkMigration(profiles: string) {
+  if (
+    stat(join(profiles, '.huohuo-migration.json')) ||
+    stat(join(profiles, '.huohuo-migrate.lock'))
+  )
+    throw Error('有迁移正在执行或尚未完成。请先核对 migrate 的结果。')
+}
+
 /** Setup only creates a new profile. Updates and removal belong to dsh plugin. */
 export async function setupProfile({
   home,
@@ -170,14 +180,7 @@ export async function setupProfile({
     target = join(profiles, profile)
   mkdirSync(profiles, { recursive: true, mode: 0o700 })
   if (!stat(profiles)?.isDirectory()) throw Error('profiles 必须是实际目录，不能是符号链接。')
-  function checkMigration() {
-    if (
-      stat(join(profiles, '.huohuo-migration.json')) ||
-      stat(join(profiles, '.huohuo-migrate.lock'))
-    )
-      throw Error('有迁移正在执行或尚未完成。请先核对 migrate 的结果。')
-  }
-  checkMigration()
+  checkMigration(profiles)
   const installedTarget = stat(target)
   // Migration deliberately leaves the original Web data and host workspace in place.
   const legacyWeb = Boolean(
@@ -216,7 +219,7 @@ export async function setupProfile({
     if (!/^- id: webserver\s*$/m.test(output) || !/^- id: huohuo-dsh-connection\s*$/m.test(output))
       throw Error('Web 或火火组件未加载，未启用新 Profile。请检查 DSH 版本后重试。')
     chmodSync(fresh, 0o700)
-    checkMigration()
+    checkMigration(profiles)
     if (stat(target)) throw Error(conflict)
     renameSync(fresh, target)
     return { created: true, version: release.version, legacyWeb }

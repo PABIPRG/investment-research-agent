@@ -42,8 +42,11 @@ export function releaseBody({ version, filename, sha256, source, repository, run
     ? `**原来用 \`dsh web\` 启动火火的用户**，如需保留旧记录，请先看[迁移说明](https://github.com/${repository}/blob/${source}/docs/老用户切换指南.md)。保留旧插件，停止使用同一数据目录的 DSH 进程，再运行 \`npx ${spec} migrate\`。确认后会先备份，再迁移和校验。目标已有记录时会停止。\n\n`
     : ''
   const install = setup ? `npx ${spec} setup\ndsh huohuo` : `dsh plugin --profile web add ${spec}\ndsh web`
+  const updateCommand = manifest.huohuo?.profileUpdate === 1
+    ? `npx ${spec} update`
+    : `dsh plugin --profile huohuo add ${spec}`
   const update = setup
-    ? `**已经用 \`dsh huohuo\` 启动火火**，请先备份数据，留好上一版安装包。在原终端按 Ctrl+C 停止火火，更新成功后再启动。\n\n\`\`\`sh\ndsh plugin --profile huohuo add ${spec}\ndsh huohuo\n\`\`\`\n\n${migrate}首次安装用 \`setup\`，保留旧安装，不迁移旧记录。仍在旧 Profile 更新时，用 \`dsh plugin --profile web add ${spec}\`，然后运行 \`dsh web\`。\n\n`
+    ? `**已经用 \`dsh huohuo\` 启动火火**，请先备份数据，留好上一版安装包。在原终端按 Ctrl+C 停止火火，更新成功后再启动。\n\n\`\`\`sh\n${updateCommand}\ndsh huohuo\n\`\`\`\n\n${migrate}首次安装用 \`setup\`，保留旧安装，不迁移旧记录。仍在旧 Profile 更新时，用 \`dsh plugin --profile web add ${spec}\`，然后运行 \`dsh web\`。\n\n`
     : ''
   const state = dryRun
     ? '> 发布演练。本次没有上传 npm 包、创建 GitHub Release 或提交 README 更新。'+(preview?'预览版只更新 preview。':'')

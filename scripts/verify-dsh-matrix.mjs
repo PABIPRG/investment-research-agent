@@ -10,6 +10,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   readlink,
   rm,
   symlink,
@@ -281,6 +282,7 @@ async function verify(row, pkg, settings) {
     const profile = join(env.DSH_HOME, 'profiles/huohuo')
     const manifest = join(profile, 'node_modules', pkg.name, 'package.json')
     let snapshot
+    const data = join(profile, 'huohuo-data')
     for (const stage of ['首次安装', '重复安装']) {
       row.stage = stage
       const { stdout } = await run(npm.command, [
@@ -297,6 +299,18 @@ async function verify(row, pkg, settings) {
       const plugin = await json(manifest)
       assert.equal(plugin.version, pkg.version)
       assert.equal(plugin.name, pkg.name)
+      if (plugin.huohuo?.profileUpdate === 1) {
+        const slots = await readdir(join(data, 'environments'))
+        assert.equal(slots.length, 1)
+        assert.match(slots[0], /^[a-f0-9]{64}$/)
+        assert.equal(
+          (await json(join(data, 'environments', slots[0], 'complete.json'))).key,
+          slots[0],
+        )
+        for (const file of ['active-release.json', 'instance.json', 'business.sqlite3'])
+          assert.ok(!existsSync(join(data, file)), '安装不应激活业务实例')
+        row.preparedDuringSetup = true
+      }
       assert.ok(!existsSync(join(env.DSH_HOME, 'profiles/web')))
       assert.ok(!existsSync(join(profile, 'node_modules/@deepseek-ai/dsh')))
       const current = await Promise.all(
@@ -306,7 +320,8 @@ async function verify(row, pkg, settings) {
       snapshot = current
     }
     if (settings.full) {
-      if (settings.pythonEnv) {
+      // Never overlay a preflighted venv with scripts pointing to a different profile.
+      if (settings.pythonEnv && !row.preparedDuringSetup) {
         row.stage = '复制受控测试的 Python 环境'
         const key = basename(settings.pythonEnv)
         assert.match(key, /^[a-f0-9]{64}$/)
@@ -315,6 +330,7 @@ async function verify(row, pkg, settings) {
           recursive: true,
           verbatimSymlinks: true,
         })
+        row.seeded = true
       }
       await session(row, env, run, false)
       await session(row, env, run, true)
@@ -360,7 +376,7 @@ async function main() {
         node: process.versions.node,
         platform: process.platform + '-' + process.arch,
         full: options.full,
-        seeded: !!options.pythonEnv,
+        seeded: rows.some((row) => row.seeded),
         rows,
       },
       null,

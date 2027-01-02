@@ -168,7 +168,16 @@ export async function assertEmptyTrial(
   release: ComponentRelease,
 ) {
   if (!stat(snapshot)?.isDirectory()) throw Error(trialConflict)
-  if (!readdirSync(snapshot).length) return
+  // setup now prepares Python before the first launch. These entries contain
+  // no business records and are left in place by the migration cutover.
+  if (
+    readdirSync(snapshot, { withFileTypes: true }).every(
+      (entry) =>
+        (entry.isDirectory() && ['environments', 'cache', 'runtimes'].includes(entry.name)) ||
+        (entry.isFile() && /^prepare\.log(?:\.[123])?$/.test(entry.name)),
+    )
+  )
+    return
   if (stat(join(snapshot, 'sdk')) && !stat(join(snapshot, 'sdk'))?.isDirectory())
     throw Error(trialConflict)
   for (const entry of [

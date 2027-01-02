@@ -99,7 +99,7 @@
     "@deepseek-ai/dsh-tools": "0.2.1-rc.2",
     "@deepseek-ai/dsh-user-approval": "0.2.1-rc.2",
     "@deepseek-ai/dsh-working-directory": "0.2.1-rc.2",
-    "semver": "7.8.5"
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-fs-local": "0.2.1-rc.2",
@@ -115,7 +115,7 @@
     "@modelcontextprotocol/client": "2.3.0",
     "fflate": "0.8.3",
     "undici": "8.12.2",
-    "ws": "8.23.0",
+    "ws": "8.23.4",
     "zod": "4.6.7"
   }
 }

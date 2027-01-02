@@ -45,7 +45,7 @@ npm install -g @deepseek-ai/dsh pnpm@10.20.0
 npx @pab-iprg/huohuo-dsh@latest setup
 ```
 
-安装成功后，运行下面的命令[打开火火](#首次进入)。以后启动也只需这一条。
+源码版的 `setup` 会在终端准备并校验 Python 和投研依赖，中断后可以重跑。安装成功后，运行下面的命令[打开火火](#首次进入)。以后启动也只需这一条。
 
 ```sh
 dsh huohuo
@@ -75,7 +75,7 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 ### 首次进入
 
 1. 打开终端打印的完整网址，保留其中的 `?token=…`。认证后浏览器会自动去掉 `token`。
-2. 等待首次准备完成，DSH Web 会显示火火工作空间。准备失败或取消后可以在页面重试。
+2. 进入火火工作空间。使用旧安装方式或本地环境损坏时，页面会提示补齐依赖，失败或取消后可以重试。
 3. 在「设置 → 模型」配置 API Key，再回到「对话」选择模型。第一条可以问「帮我查贵州茅台 2025 年年报里的营业收入和归母净利润，附上出处」。回答里的出处可以打开核对。
 
 ## 在火火里做什么
@@ -118,16 +118,16 @@ npx @pab-iprg/huohuo-dsh@latest migrate
 
 ## 更新
 
-先[核对版本兼容性](#版本兼容性)。按 Ctrl+C 停止火火，更新 `huohuo` Profile 中的插件，成功后再启动。
+先[核对版本兼容性](#版本兼容性)，在原终端按 Ctrl+C 停止火火。**使用支持 `update` 的版本时**，运行以下命令，看到更新成功后再启动。已发布版本请以[对应版本的说明](https://github.com/PABIPRG/investment-research-agent/releases)为准。
 
 ```sh
-dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest
+npx @pab-iprg/huohuo-dsh@latest update
 dsh huohuo
 ```
 
-如果升级 DSH 后旧火火无法加载，请直接更新插件。重复 `setup` 或运行 `npm update -g` 都不会更新已有 Profile 中的插件。打开本次启动打印的完整带 token 网址。
+`update` 会先准备目标版本的依赖，再让 DSH 更新独立的 `huohuo` Profile。依赖不变就复用已有环境。需要补装时优先复用可校验的文件和缓存。准备失败或取消，旧插件仍可启动，恢复后重跑 `update` 即可。打开新进程打印的完整认证网址。
 
-源码版升级时，依赖没有变化就复用已有环境。依赖变化时，在独立的新环境中复用可验证且未变化的依赖，只安装剩余部分。无法安全复用时走完整准备，旧环境和业务数据保留。准备页区分首次安装、升级准备和日常启动。较早环境缺少复用记录时仍可能完整准备一次。[更新与回退说明](packages/dsh-plugin/README.md)
+目标版本没有 `update` 时，仍可运行 `dsh plugin --profile huohuo add @pab-iprg/huohuo-dsh@latest`，再用 `dsh huohuo` 启动。直接用 DSH 更新时，第一次打开可能需要补装依赖。重复 `setup` 或运行 `npm update -g` 都不会升级已有插件。[更新与回退说明](packages/dsh-plugin/README.md)
 
 ## 后台运行与数据
 
@@ -206,7 +206,7 @@ npx "file:$pkg" setup --tarball "$pkg"
 dsh huohuo
 ```
 
-若要测试已有 `huohuo` 独立 Profile 的升级，请在打包命令末尾追加高于已安装版本的测试版本号。默认打包版本号来自源码模板。停止火火后，把上面的 `npx` 安装步骤换成 `dsh plugin --profile huohuo add "$pkg" --save-exact --ignore-scripts`，更新成功后再启动。
+若要测试已有 `huohuo` 独立 Profile 的升级，请在打包命令末尾追加高于已安装版本的测试版本号。默认打包版本号来自源码模板。停止火火后，把上面的 `npx` 安装步骤换成 `npx "file:$pkg" update --tarball "$pkg"`，更新成功后再启动。
 
 - 运行 `npm run test:dsh-matrix` 自动验证多个 DSH 版本的首次和重复安装。加 `-- --full` 可验证浏览器、受控研究和重启。环境准备与自选版本见[开发指引](docs/开发指引.md#dsh-版本兼容验证)。
 - [手动发布火火](docs/单插件代码交付与生态发布准备.md#手动发布火火)介绍如何演练、发布预览版或正式版，以及更新 Release 和中英文首页。启用模型摘要后，Actions 演练也会调用模型，可能产生费用。

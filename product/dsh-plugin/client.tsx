@@ -85,6 +85,9 @@ export async function apply(ctx: DshUiContext) {
     panel = next
     for (const listener of listeners) listener()
   }
+  // Don't flash an installation dialog while the local probe and service start.
+  // A long startup still gets the ordinary status and cancel controls.
+  const quietUntil = Date.now() + 5000
   let preparationTimer: number | undefined
   let refreshRequest: AbortController | undefined
   const setText = (element: HTMLElement, text: string) => {
@@ -98,7 +101,7 @@ export async function apply(ctx: DshUiContext) {
     const preparing = next.status === 'preparing'
     setText(activity, preparing || next.dependenciesInstalled ? view.activity || '正在初始化' : '')
     metrics.hidden = Boolean(next.dependenciesInstalled) || (!preparing && !(next.status === 'failed' && next.preparation)) || (next.dependencyCount === undefined && (!next.preparation || next.preparation.activity === 'checking'))
-    setText(metrics.querySelector('dt')!, next.preparationMode === 'upgrade' ? '待更新依赖' : '依赖包进度')
+    setText(metrics.querySelector('dt')!, next.preparationMode === 'upgrade' ? '待补齐依赖' : '依赖包进度')
     const values = preparationMetrics(next.preparation, next.dependencyCount, now, next.status === 'failed')
     metricValues.forEach((element, index) => setText(element, values[index]))
     setText(elapsed, preparing ? view.elapsed : '')
@@ -121,6 +124,9 @@ export async function apply(ctx: DshUiContext) {
       return
     }
     needsReload = true
+    if (next.status === 'preparing' && !dialog.open && Date.now() < quietUntil
+        && (!next.preparationMode || next.preparationMode === 'startup')
+        && next.dependencyCount === undefined && next.totalBytes === undefined) return
     // 已启动时，用户可以直接在当前设置页处理失败。离开后由原来的弹窗接管。
     if (state.status === 'ready' && listeners.size && !dialog.open) return
     const view = preparationView(next.preparation, Date.now(), next.dependenciesInstalled, next.dependencyCount, { mode: next.preparationMode, reused: next.dependenciesReused })

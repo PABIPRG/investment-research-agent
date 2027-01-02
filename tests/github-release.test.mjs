@@ -358,3 +358,15 @@ test('manual release keeps a read-only default and isolates model, npm and READM
   for (const id of ['plan','verify']) assert.doesNotMatch(jobs[id], /: write|npm ci|npm run build/)
   assert.equal((yaml.match(/id-token: write/g)||[]).length,2)
 })
+
+test('only releases carrying the preflight command recommend update, pinned to the actual package', () => {
+  const build = { ...manifest, bin: { 'huohuo-dsh': 'setup.js' } }
+  const body = profileUpdate => releaseBody({ version, filename, sha256, source, repository, runId: 42,
+    manifest: { ...build, huohuo: { profileUpdate, profileMigration: 1 } } })
+  const command = `npx ${packageName}@${version} update`
+  assert.ok(!body(undefined).includes(command))
+  assert.ok(body(1).includes(command))
+  assert.ok(!body(1).includes('dsh plugin --profile huohuo add'))
+  assert.ok(body(1).includes(`npx ${packageName}@${version} migrate`))
+  assert.ok(body(1).includes(`npx ${packageName}@${version} setup`))
+})

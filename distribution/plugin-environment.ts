@@ -164,6 +164,11 @@ export async function prepareEnvironment(options: {
   root: string; packageDirectory: string; command: Command; signal: AbortSignal
   progress: (progress: PreparationProgress) => Promise<void>; explicitPython?: string; managed?: boolean; pipIndex?: string
   onDependencyPlan?: (names: string[]) => void
+  onPreparationRequired?: () => void
+  /** A ready startup needs only the local versions/import probe. CLI preflight still runs full checks. */
+  startup?: boolean
+  /** A candidate must never quarantine or replace a previously completed slot. */
+  preserveCompleted?: boolean
   discover?: typeof resolvePython; fetcher?: typeof fetch; disk?: typeof checkDisk
 }): Promise<{ python: string; environment: string }> {
   const { root, packageDirectory, command, signal, progress } = options
@@ -184,42 +189,47 @@ export async function prepareEnvironment(options: {
     if (process.platform === 'linux' && !(process.report.getReport() as any).header?.glibcVersionRuntime) throw Error('托管 Python 需要 glibc；此系统请提供兼容的 Python 3.11+。')
     const archive = join(root, 'cache', artifact.sha256 + '.tgz')
     const target = join(root, 'runtimes', artifact.sha256)
-    // Reject poisoned cache, but permit a bounded retry to replace it.
-    try { await verifyArtifact(archive, artifact) } catch (error: any) { if (error.code !== 'ENOENT') await rm(archive, { force: true }) }
-    const fetchArtifact = options.fetcher ?? fetch
-    const fetchPython: typeof fetch = async (input, init) => {
-      if (input !== artifact.apiAsset) return fetchArtifact(input, init)
-      const response = await fetchArtifact(input, { ...init, headers: { Accept: 'application/octet-stream' } })
-      // Unauthenticated asset requests can return metadata instead of a download.
-      if (response.ok && /json/i.test(response.headers.get('content-type') ?? '')) {
-        await response.body?.cancel()
-        return new Response(null, { status: 404 })
-      }
-      return response
-    }
-    const download = { ...artifact, mirrors: [...(artifact.mirrors ?? []), ...(artifact.apiAsset ? [artifact.apiAsset] : [])] }
-    let updates = Promise.resolve(), last = 0
-    let usingFallback = false
-    let progressError: unknown
-    try { await downloadArtifact(download, archive, fetchPython, event => {
-      const now = Date.now()
-      if (now - last < 250 && event.status === 'receiving') return
-      last = now
-      if (event.status === 'retry') usingFallback = true
-      const stage = usingFallback
-        ? event.status === 'retry' || event.status === 'start' ? '正在切换 Python 下载源' : '下载并校验 Python（备用源）'
-        : '下载并校验 Python'
-      updates = updates.then(() => progress({ stage, bytes: event.bytes, totalBytes: artifact.downloadBytes })).catch(error => { progressError ??= error })
-    }, signal) } finally { await updates }
-    if (progressError) throw progressError
-    signal.throwIfAborted()
     let installed = false
     try { installed = (await readJSON(join(target, 'complete.json'))).sha256 === artifact.sha256 } catch {}
     if (installed) {
       try { await command(join(target, artifact.executable), ['-c', 'import sys,ssl,sqlite3,venv; assert sys.version_info >= (3,11)']) }
-      catch { signal.throwIfAborted(); installed = false }
+      catch {
+        signal.throwIfAborted()
+        if (options.preserveCompleted) throw Error('原有托管 Python 未通过检查，已停止准备。请先启动火火修复。')
+        installed = false
+      }
     }
     if (!installed) {
+      options.onPreparationRequired?.()
+      // Reject poisoned cache, but permit a bounded retry to replace it.
+      try { await verifyArtifact(archive, artifact) } catch (error: any) { if (error.code !== 'ENOENT') await rm(archive, { force: true }) }
+      const fetchArtifact = options.fetcher ?? fetch
+      const fetchPython: typeof fetch = async (input, init) => {
+        if (input !== artifact.apiAsset) return fetchArtifact(input, init)
+        const response = await fetchArtifact(input, { ...init, headers: { Accept: 'application/octet-stream' } })
+        // Unauthenticated asset requests can return metadata instead of a download.
+        if (response.ok && /json/i.test(response.headers.get('content-type') ?? '')) {
+          await response.body?.cancel()
+          return new Response(null, { status: 404 })
+        }
+        return response
+      }
+      const download = { ...artifact, mirrors: [...(artifact.mirrors ?? []), ...(artifact.apiAsset ? [artifact.apiAsset] : [])] }
+      let updates = Promise.resolve(), last = 0
+      let usingFallback = false
+      let progressError: unknown
+      try { await downloadArtifact(download, archive, fetchPython, event => {
+        const now = Date.now()
+        if (now - last < 250 && event.status === 'receiving') return
+        last = now
+        if (event.status === 'retry') usingFallback = true
+        const stage = usingFallback
+          ? event.status === 'retry' || event.status === 'start' ? '正在切换 Python 下载源' : '下载并校验 Python（备用源）'
+          : '下载并校验 Python'
+        updates = updates.then(() => progress({ stage, bytes: event.bytes, totalBytes: artifact.downloadBytes })).catch(error => { progressError ??= error })
+      }, signal) } finally { await updates }
+      if (progressError) throw progressError
+      signal.throwIfAborted()
       await progress({ stage: '展开并检查 Python' })
       await mkdir(join(root, 'runtimes'), { recursive: true, mode: 0o700 })
       const staging = join(root, 'runtimes', '.prepare-' + randomUUID())
@@ -240,6 +250,27 @@ export async function prepareEnvironment(options: {
   const requirements = await readFile(requirementsPath)
   if (!requirements.length || !/^[\w.-]+==/m.test(requirements.toString()) || !requirements.includes('--hash=sha256:')) throw Error('业务依赖锁缺失或无摘要，请重新安装插件。')
   const key = sha(identity + ':' + sha(requirements) + ':' + sha(await readFile(buildRequirementsPath)))
+  const environment = join(root, 'environments', key)
+  const executable = join(environment, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  const probe = ['-c', environmentProbeRunner]
+  const versions = ['-c', dependencyVerificationRunner, buildRequirementsPath, requirementsPath]
+  const localProbe = (python: string) => command(python, [
+    '-c', dependencyVerificationRunner + '\n' + environmentProbeRunner, buildRequirementsPath, requirementsPath,
+  ])
+  const marker = join(environment, 'complete.json')
+  let saved
+  try { saved = await readJSON(marker) } catch { /* An incomplete slot is never selected. */ }
+  const complete = saved?.key === key
+  if (options.startup && complete && validContract(saved.contract)
+      && saved.identity === identity && saved.requirements === sha(requirements)) {
+    // Keep checking every active pin and native imports, without pip check, lock parsing
+    // in a separate interpreter, or rewriting the receipt on every launch.
+    try {
+      await localProbe(executable)
+      signal.throwIfAborted()
+      return { python: executable, environment: key }
+    } catch { signal.throwIfAborted() } // Confirm the failure with full checks before repair.
+  }
   let contract: DependencyContract | undefined
   try {
     let output = ''
@@ -248,12 +279,6 @@ export async function prepareEnvironment(options: {
     if (validContract(value)) contract = value
   } catch { /* Older pip or an unknown lock layout uses the existing hash-locked installer. */ }
   signal.throwIfAborted()
-  const environment = join(root, 'environments', key)
-  const executable = join(environment, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
-  const probe = ['-c', environmentProbeRunner]
-  const versions = ['-c', dependencyVerificationRunner, buildRequirementsPath, requirementsPath]
-  let complete = false
-  try { complete = (await readJSON(join(environment, 'complete.json'))).key === key } catch {}
   if (complete) {
     // A marker alone is never sufficient evidence that the interpreter still works.
     await progress({ stage: '校验已有业务环境', dependenciesInstalled: true, ...(contract ? { dependenciesReused: Object.keys(contract).length } : {}) })
@@ -262,10 +287,13 @@ export async function prepareEnvironment(options: {
       await command(executable, versions)
       await command(executable, probe)
       // Enrich legacy markers only after the existing environment passes all checks.
-      if (contract) await atomicJSON(join(environment, 'complete.json'), { key, identity, requirements: sha(requirements), contract })
+      if (contract && (!validContract(saved.contract) || saved.identity !== identity || saved.requirements !== sha(requirements))) {
+        await atomicJSON(marker, { key, identity, requirements: sha(requirements), contract })
+      }
       return { python: executable, environment: key }
     } catch {
       signal.throwIfAborted()
+      if (options.preserveCompleted) throw Error('已有环境未通过新版检查，已保留原环境。请先检查原版能否正常启动。')
       await rename(environment, environment + '.damaged-' + randomUUID())
     }
   }
@@ -285,14 +313,27 @@ export async function prepareEnvironment(options: {
         const existingPython = join(directory, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
         await progress({ stage: '校验已有业务环境', dependenciesInstalled: true, dependenciesReused: names.length })
         try {
-          await command(existingPython, ['-m', 'pip', '--isolated', 'check'])
-          await command(existingPython, versions)
-          await command(existingPython, probe)
+          if (options.startup) await localProbe(existingPython)
+          else {
+            await command(existingPython, ['-m', 'pip', '--isolated', 'check'])
+            await command(existingPython, versions)
+            await command(existingPython, probe)
+          }
+          signal.throwIfAborted()
           return { python: existingPython, environment: slot.name }
         } catch { signal.throwIfAborted() }
       } else if (names.length > (seed?.names.length ?? 0)) seed = { directory, names }
     }
   }
+  if (options.preserveCompleted) {
+    for (const file of ['active-release.json', 'previous-release.json']) {
+      const pointer = await readJSON(join(root, file)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+      })
+      if (pointer?.environment === key) throw Error('现有环境的完成记录缺失，已停止更新。请先启动原版修复。')
+    }
+  }
+  options.onPreparationRequired?.()
   // Only the incomplete candidate slot is replaced. Existing completed slots and DB remain untouched.
   await rm(environment, { recursive: true, force: true })
   await mkdir(join(root, 'environments'), { recursive: true, mode: 0o700 })
@@ -334,7 +375,7 @@ export async function prepareEnvironment(options: {
   if (plan) options.onDependencyPlan?.(plan)
   const dependencyCount = plan?.length
   const indexes = dependencyIndexes(options.pipIndex)
-  const stage = dependencyCount === 0 ? '校验业务依赖' : '下载并校验业务依赖'
+  const stage = dependencyCount === 0 ? '校验业务依赖' : '准备并校验业务依赖'
   const reuseProgress = dependenciesReused === undefined ? {} : { dependenciesReused }
   await progress({ stage, dependencyCount, ...reuseProgress })
   let preferred = 0
